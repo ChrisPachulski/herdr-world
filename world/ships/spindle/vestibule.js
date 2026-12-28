@@ -671,7 +671,7 @@ function shell(bins, lens) {
   cube(bins.rail, 2 * ROOM.half, 0.012, 0.16, 0, F + 0.006, z0);
   // A bead over the seam where the flight deck's lining begins.
   const reach = Math.acos((F - AXIS) / LINING);
-  tube(bins.rib, Array.from({ length: 33 }, (_, i) => [LINING * Math.sin(reach * (i / 16 - 1)), AXIS + LINING * Math.cos(reach * (i / 16 - 1)), z1]), 0.014, { steps: 44, sides: 6 });
+  tube(bins.rib, Array.from({ length: 33 }, (_, i) => [LINING * Math.sin(reach * (i / 16 - 1)), AXIS + LINING * Math.cos(reach * (i / 16 - 1)), z1]), 0.014, { steps: 96, sides: 10 });
   const crown = AXIS + LINING;
   cube(bins.surround, 0.2, 0.05, z1 - z0 - 0.3, 0, crown - 0.04, (z0 + z1) / 2, ['+v']);
   for (const z of [5.6, 6.6, 7.6]) {
@@ -683,8 +683,8 @@ function shell(bins, lens) {
       const x = s * 0.42;
       const at = [x, AXIS + Math.sqrt(LINING * LINING - x * x), z];
       const n = unit([-x, AXIS - at[1], 0]);
-      collar(bins.steel, add(at, n, -0.006), n, 0.074, 0.102, 0.024, 30);
-      disc(lens, add(at, n, 0.008), n, 0.075, { sides: 30, colour: rgb(LAMPS.white) });
+      collar(bins.steel, add(at, n, -0.006), n, 0.074, 0.102, 0.024, 60);
+      disc(lens, add(at, n, 0.008), n, 0.075, { sides: 60, colour: rgb(LAMPS.white) });
     }
   }
 }
@@ -700,7 +700,7 @@ function frame(into, z) {
   shape.absarc(0, AXIS, inner, PI - open, open, true);
   shape.lineTo(ROOM.half, foot);
   const e = 0.014;
-  pour(into, smoothed(new THREE.ExtrudeGeometry(shape, { depth: deep - 2 * e, curveSegments: 40, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 2 }).translate(0, 0, z - deep / 2 + e), 0.7));
+  pour(into, smoothed(new THREE.ExtrudeGeometry(shape, { depth: deep - 2 * e, curveSegments: 64, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 2 }).translate(0, 0, z - deep / 2 + e), 0.7));
 }
 
 // The hatch round the pad's hole: the white fastened edging (painted on the room's sheet), the
@@ -1114,14 +1114,14 @@ function catalogue(zone, bins, art, later, mats, own) {
 // the top), the mug, a few loose cards.
 function desk(zone, bins, lens) {
   const { base, elbow, head } = LAMP_AT;
-  turned(bins.steel, base, [0, 1, 0], [[0.076, 0], [0.076, 0.013], [0.073, 0.02], [0.066, 0.024], [0.024, 0.028], [0.017, 0.034], [0.014, 0.046], [0, 0.048]], 40);
+  turned(bins.steel, base, [0, 1, 0], [[0.076, 0], [0.076, 0.013], [0.073, 0.02], [0.066, 0.024], [0.024, 0.028], [0.017, 0.034], [0.014, 0.046], [0, 0.048]], 64);
   rod(bins.steel, add(base, [0, 0.025, 0]), elbow, 0.011, 16);
   rod(bins.steel, elbow, head, 0.011, 16);
   turned(bins.dark, add(elbow, [0, 0, -0.022]), [0, 0, 1], [[0, 0], [0.017, 0], [0.021, 0.004], [0.021, 0.04], [0.017, 0.044], [0, 0.044]], 24);
   const mouth = add(head, [-0.04, -0.13, -0.02]);
   const long = Math.hypot(...sub(mouth, head));
-  turned(bins.rail, head, sub(mouth, head), [[0, -0.024], [0.014, -0.023], [0.018, -0.018], [0.019, -0.006], [0.027, -0.003], [0.033, 0.005], [0.075, long - 0.004], [0.0765, long - 0.001], [0.0755, long + 0.001], [0.072, long]], 40);
-  cone(lens, add(head, [0, -0.005, 0]), add(mouth, [0, 0.003, 0]), 0.026, 0.072, { sides: 40, inward: true, colour: rgb('#FFE7C2') });
+  turned(bins.rail, head, sub(mouth, head), [[0, -0.024], [0.014, -0.023], [0.018, -0.018], [0.019, -0.006], [0.027, -0.003], [0.033, 0.005], [0.075, long - 0.004], [0.0765, long - 0.001], [0.0755, long + 0.001], [0.072, long]], 80);
+  cone(lens, add(head, [0, -0.005, 0]), add(mouth, [0, 0.003, 0]), 0.026, 0.072, { sides: 80, inward: true, colour: rgb('#FFE7C2') });
   disc(lens, add(mouth, [0.008, 0.025, 0.004]), sub(mouth, head), 0.03, { colour: rgb('#FFF6E4') });
   glow(zone, LAMPS.warm, 0.32, mouth[0], mouth[1] - 0.01, mouth[2], 0.7);
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial({ map: poolTexture(), color: LAMPS.warm, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }));

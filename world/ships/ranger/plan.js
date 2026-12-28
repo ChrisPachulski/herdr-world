@@ -86,7 +86,7 @@ const areas = {
     anchors: { trunk: foot(0, -5.6), control: foot(-0.82, -5.45, -Math.PI / 2) },
   },
   cabin: {
-    id: 'cabin', name: 'Crew cabin', zone: 'cabin', budget: 49000, lights: 3, headroom: 2.2,
+    id: 'cabin', name: 'Crew cabin', zone: 'cabin', budget: 55500, lights: 3, headroom: 2.2,
     spawn: foot(0, -2.42),
     shapes: [rectangle(1.95, joins.cabin - 0.01, joins.cockpit)],
     blocks: [
@@ -102,7 +102,7 @@ const areas = {
     },
   },
   cockpit: {
-    id: 'cockpit', name: 'Cockpit', zone: 'cockpit', budget: 79000, lights: 3, headroom: 2.15,
+    id: 'cockpit', name: 'Cockpit', zone: 'cockpit', budget: 87500, lights: 3, headroom: 2.15,
     spawn: foot(0, 1),
     shapes: [rectangle(1.48, joins.cockpit - 0.01, 3.9)],
     blocks: [
@@ -164,5 +164,5 @@ export const LAYOUT = {
     at: [3.85, 2.65, -2.0], look: [1.3, 1.9, 27], fov: 55,
     orbit: { at: [3.85, 2.65, -2.0], look: [5.8, -28, 27], fov: 60 },
   },
-  budget: { airlock: 44500, cabin: 49000, cockpit: 79000, entry: 2500, seen: 153500 },
+  budget: { airlock: 44500, cabin: 55500, cockpit: 87500, entry: 2500, seen: 168500 },
 };

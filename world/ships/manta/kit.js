@@ -140,7 +140,7 @@ palette('manta', {
 
 // The photographed grain each surface in the rooms wears (wear.js) over the colour it has: a
 // working freighter's, handled and grimed but looked after.
-const USED = { ship: 'manta', room: 'room', ahead: 0, scale: 1.4, grime: 0.2, chips: 0.004, relief: 0.15, spread: 0.15, dirt: '#24201B', contrast: 1.2 };
+const USED = { ship: 'manta', room: 'room', ahead: 0, scale: 1.4, grime: 0.2, chips: 0.004, relief: 0.15, spread: 0.15, dirt: '#24201B', contrast: 1.2, bareRough: 0.6, bareMetal: 0.4 };   // its chips dull, so none glints beside a lamp
 const ENAMEL = { set: 'plastic', setScale: 0.5, setStrength: [1.2, 2, 1.5] };
 const BRUSHED = { set: 'metal', setScale: 0.3, setStrength: [1.4, 1.8, 1.4], mirror: 0.6, chips: 0 };
 const WOVEN = { set: 'canvas', setScale: 0.22, setStrength: [0.9, 2, 1], chips: 0 };
@@ -153,7 +153,7 @@ const GRAIN = {
   velcro: { set: 'suede', setScale: 0.2, setStrength: [0.3, 2, 1], chips: 0 },
   qdeck: DECK,
   hdeck: DECK,
-  frame: { ...ENAMEL, grime: 0.45, chips: 0.02 },
+  frame: { ...ENAMEL, grime: 0.45, chips: 0 },            // no bare metal: a chip that close to a roof lamp is a white speck
   crate: { set: 'veneer', setScale: 0.8, setStrength: [3, 1.5, 1], grime: 0.45, chips: 0 },
   drum: { set: 'painted', setScale: 0.9, setStrength: [0.3, 1, 0.8], grime: 0.4 },
 };
@@ -356,9 +356,10 @@ export const unit = (a) => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
-// A heap of triangles for one material, made into one mesh at the end.
+// A heap of triangles for one material, made into one mesh at the end. `ends` keeps where its rods
+// and bars stop, so that a room's mesh can close the corners where two of them meet (elbows).
 export function bin() {
-  return { position: [], normal: [], uv: [] };
+  return { position: [], normal: [], uv: [], ends: [] };
 }
 
 // One flat piece through four corners, turned to face `facing`; normals per corner if given.
@@ -388,6 +389,12 @@ export function tri(into, a, b, c, facing, normals = null) {
 // than twice as wide as it is thick), and the most an edge is eased by.
 const EASED = { least: 0.02, strip: 0.036, most: 0.014 };
 
+// How far the edges of a box of these half sizes are eased.
+function easeOf(half) {
+  const [thin, wide] = half.map((x) => 2 * Math.abs(x)).sort((a, b) => a - b);
+  return thin < (wide > 2 * thin ? EASED.strip : EASED.least) ? 0 : Math.min(EASED.most, thin * 0.28);
+}
+
 // A box about `c` with its three axes, half sizes along them, and which faces to leave off
 // ('+u', '-u', '+v', '-v', '+w', '-w'). Its edges are eased where two faces meet: a narrow face
 // between them that takes its normals from both, so the light rolls round the edge. An edge beside
@@ -395,8 +402,7 @@ const EASED = { least: 0.02, strip: 0.036, most: 0.014 };
 // length runs on into the next. Slivers and thin flat strips are left sharp (EASED).
 export function block(into, c, axes, half, skip = [], square = []) {
   const way = axes.map(unit);
-  const [thin, wide] = half.map((x) => 2 * Math.abs(x)).sort((a, b) => a - b);
-  const ease = thin < (wide > 2 * thin ? EASED.strip : EASED.least) ? 0 : Math.min(EASED.most, thin * 0.28);
+  const ease = easeOf(half);
   const name = (axis, side) => (side > 0 ? '+' : '-') + 'uvw'[axis];
   const kept = (axis, side) => !skip.includes(name(axis, side));
   const soft = (axis, side) => ease > 0 && kept(axis, side) && !square.includes(name(axis, side));
@@ -445,9 +451,15 @@ export function block(into, c, axes, half, skip = [], square = []) {
 // The same, square to the ship: a box `w` by `h` by `d` about [x, y, z].
 export const cube = (into, w, h, d, x, y, z, skip = []) => block(into, [x, y, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [w / 2, h / 2, d / 2], skip);
 
+// The two ends of a length from a to b noted in its heap: where each is, the way it points, and its
+// outline there, each point as its place off the middle and its normal.
+function stops(into, a, b, along, outline, thick) {
+  into.ends?.push({ into, at: a, out: along.map((x) => -x), outline, thick }, { into, at: b, out: along, outline, thick });
+}
+
 // A round rod from a to b, with `sides` faces, and never fewer than eight on one thick
-// enough to see, or twelve on a stout one.
-export function rod(into, a, b, radius, sides = 6) {
+// enough to see, or twelve on a stout one. With `round` its two ends are closed and domed.
+export function rod(into, a, b, radius, sides = 6, round = false) {
   if (radius >= 0.005) sides = Math.max(radius < 0.03 ? 8 : 12, sides);
   const axis = unit(sub(b, a));
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
@@ -464,7 +476,18 @@ export function rod(into, a, b, radius, sides = 6) {
       [0, 1, 2].map((d) => a[d] + ring[1][d] * radius),
     ];
     quad(into, corners, unit([0, 1, 2].map((d) => ring[0][d] + ring[1][d])), undefined, [ring[0], ring[0], ring[1], ring[1]]);
+    if (!round) continue;
+    for (const [end, s, from, to] of [[a, -1, 0, 3], [b, 1, 1, 2]]) {
+      const way = axis.map((x) => x * s);
+      tri(into, end.map((x, d) => x + way[d] * radius * 0.45), corners[from], corners[to], way, [way, ring[0], ring[1]]);
+    }
   }
+  if (round) return;
+  stops(into, a, b, axis, Array.from({ length: sides }, (_, i) => {
+    const t = (i / sides) * TAU;
+    const out = [0, 1, 2].map((d) => Math.cos(t) * side[d] + Math.sin(t) * up[d]);
+    return [out.map((x) => x * radius), out];
+  }), radius);
 }
 
 // A flat bar of width `w` and depth `d` from a to b, its depth along `up`.
@@ -474,6 +497,60 @@ export function bar(into, a, b, w, d, up = [0, 1, 0]) {
   const top = cross(across, along);
   const mid = [0, 1, 2].map((k) => (a[k] + b[k]) / 2);
   block(into, mid, [across, top, along], [w / 2, d / 2, Math.hypot(...sub(b, a)) / 2], [], ['+w', '-w']);
+  const ease = easeOf([w / 2, d / 2, Infinity]);
+  const point = (i, j, n) => [[0, 1, 2].map((k) => across[k] * i + top[k] * j), n];
+  const outline = [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([i, j]) => {
+    const beside = across.map((x) => x * i);
+    const over = top.map((x) => x * j);
+    const two = [point((i * w) / 2, j * (d / 2 - ease), beside), point(i * (w / 2 - ease), (j * d) / 2, over)];
+    return i === j ? two : two.reverse();
+  });
+  stops(into, a, b, along, outline, Math.min(w, d) / 2);
+}
+
+// The corner where two rods or two bars of one heap meet at an angle, closed: each stops square, so
+// the outside of the bend stands open like a book. The one's outline is turned round the meeting
+// point until it lies on the other's, in a step for every thirty degrees or so. The inside of the bend is
+// buried in both and left out. Thin ones turn in fewer steps.
+const MET = { near: 0.7, straight: 0.985, fold: 0.9, turn: Math.PI / 6, thin: 0.012 };
+function elbows(ends) {
+  for (let i = 1; i < ends.length; i += 1) {
+    for (let j = 0; j < i; j += 1) {
+      const [one, two] = ends[i].thick >= ends[j].thick ? [ends[i], ends[j]] : [ends[j], ends[i]];
+      const bend = dot(one.out, two.out);
+      if (bend > MET.fold || bend < -MET.straight || Math.hypot(...sub(one.at, two.at)) > MET.near * one.thick) continue;
+      const axis = unit(cross(two.out, one.out));
+      const whole = Math.acos(Math.max(-1, Math.min(1, -bend)));
+      const turned = (v, t) => {
+        const beside = cross(axis, v);
+        const along = dot(axis, v) * (1 - Math.cos(t));
+        return v.map((x, k) => x * Math.cos(t) + beside[k] * Math.sin(t) + axis[k] * along);
+      };
+      const way = dot(turned(one.out, whole), two.out) < dot(turned(one.out, -whole), two.out) ? whole : -whole;
+      const outside = unit([0, 1, 2].map((k) => one.out[k] + two.out[k]));
+      const steps = Math.max(1, Math.round(whole / (MET.turn * (one.thick < MET.thin ? 1.5 : 1))));
+      one.outline.forEach(([p, n], k) => {
+        let [q, m] = one.outline[(k + 1) % one.outline.length];
+        const [from, to] = [dot(p, outside), dot(q, outside)];
+        if (Math.max(from, to) < 1e-4 || Math.hypot(...sub(p, q)) < 1e-6) return;
+        // A side that crosses the hinge line is cut at it, where the turn leaves it in place.
+        const cut = (a, b) => a.map((x, d) => x + ((b[d] - x) * from) / (from - to));
+        if (from < 0) [p, n] = [cut(p, q), unit(cut(n, m))];
+        else if (to < 0) [q, m] = [cut(p, q), unit(cut(n, m))];
+        for (let s = 0; s < steps; s += 1) {
+          const [t, u] = [(way * s) / steps, (way * (s + 1)) / steps];
+          const normals = [turned(n, t), turned(m, t), turned(m, u), turned(n, u)];
+          const four = [turned(p, t), turned(q, t), turned(q, u), turned(p, u)].map((v) => v.map((x, d) => x + one.at[d]));
+          const facing = unit([0, 1, 2].map((d) => normals[0][d] + normals[1][d] + normals[2][d] + normals[3][d]));
+          // Where one end of the side is on the hinge line the piece is a triangle.
+          const still = (a, b) => Math.hypot(...sub(four[a], four[b])) < 1e-6;
+          if (still(0, 3)) tri(one.into, four[0], four[1], four[2], facing, normals.slice(0, 3));
+          else if (still(1, 2)) tri(one.into, four[0], four[1], four[3], facing, [normals[0], normals[1], normals[3]]);
+          else quad(one.into, four, facing, undefined, normals);
+        }
+      });
+    }
+  }
 }
 
 // Whether `parent` is part of a room (stock.js zones), not of the hull or of what stands by it.
@@ -495,9 +572,11 @@ function curved(geometry) {
 
 // One mesh of everything put in `into`, or null when nothing was. A material marked metrePlate
 // has its faces mapped in metres, so a plate texture keeps one scale on every part. In the rooms
-// its curves are shaded smooth and its material takes a grain (dressed).
+// the corners where its rods and bars meet are closed (elbows; never on the hull, whose weight is held), its curves are shaded smooth and its material takes a grain (dressed).
 export function mesh(parent, into, material, name = '') {
   if (!into.position.length) return null;
+  const inside = material.isMeshStandardMaterial && aboard(parent);
+  if (inside && into.ends) elbows(into.ends);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(into.position, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(into.normal, 3));
@@ -512,7 +591,7 @@ export function mesh(parent, into, material, name = '') {
     }
   }
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(into.uv, 2));
-  if (material.isMeshStandardMaterial && aboard(parent)) {
+  if (inside) {
     curved(geometry);
     dressed(material);
   }

@@ -313,7 +313,7 @@ function collar(parent, r0, r1, h, material, x, y, z, sides = 24) {
   for (let i = 0; i < sides; i += 1) for (let k = 1; k < rows.length; k += 1) facet(into, at(rows[k - 1], i), at(rows[k - 1], i + 1), at(rows[k], i + 1), at(rows[k], i));
   return shape(parent, into, material, x, y, z);
 }
-const ball = (parent, r, material, x, y, z) => sphere(parent, r, material, x, y, z, r > 0.05 ? 24 : r > 0.02 ? 14 : 8, r > 0.02 ? 8 : 6, false);
+const ball = (parent, r, material, x, y, z) => sphere(parent, r, material, x, y, z, r > 0.05 ? 24 : r > 0.02 ? 18 : 8, r > 0.02 ? 10 : 6, false);
 
 // A cushion: a box rounded right over.
 function cushion(parent, w, h, d, material, x, y, z) {
@@ -1082,9 +1082,9 @@ function room(heap, A, m) {
     face(heap, m.panel, [s * W.x[1], ROOF + deep / 2, mid], [-s, 0, 0], W.z[0] - W.z[1], deep);
     face(heap, m.panel, [0, ROOF + deep / 2, s > 0 ? W.z[0] : W.z[1]], [0, 0, -s], W.x[1] - W.x[0], deep);
   }
-  const seal = frame(heap, W.x[1] - W.x[0] - 0.03, W.z[0] - W.z[1] - 0.03, 0.08, 0.022, 0.02, m.red, 0, ROOF + 0.004, mid);
+  const seal = frame(heap, W.x[1] - W.x[0] - 0.03, W.z[0] - W.z[1] - 0.03, 0.08, 0.022, 0.02, m.red, 0, ROOF + 0.004, mid, 9);
   seal.rotation.x = Math.PI / 2;
-  const trim = frame(heap, W.x[1] - W.x[0] + 0.01, W.z[0] - W.z[1] + 0.01, 0.1, 0.05, 0.015, m.frame, 0, ROOF + 0.002, mid);
+  const trim = frame(heap, W.x[1] - W.x[0] + 0.01, W.z[0] - W.z[1] + 0.01, 0.1, 0.05, 0.015, m.frame, 0, ROOF + 0.002, mid, 9);
   trim.rotation.x = Math.PI / 2;
 
   // The strip lamps along both ceiling corners, in a sloping cove from the liner to the ceiling (38).
@@ -1319,15 +1319,16 @@ function station(g, A, m, i, own) {
   const name = s > 0 ? 'port' : 'starboard';
 
   // The window: a black reveal through the wall to the hull, a white bezel on the liner, the pane.
-  const reveal = new THREE.Mesh(extrude(ring([PORTS.w + 0.05, PORTS.h + 0.05, PORTS.corner + 0.025], [PORTS.w, PORTS.h, PORTS.corner]), BLOCK.half - WALL - 0.02), m.frame);
+  const reveal = new THREE.Mesh(extrude(ring([PORTS.w + 0.05, PORTS.h + 0.05, PORTS.corner + 0.025], [PORTS.w, PORTS.h, PORTS.corner]), BLOCK.half - WALL - 0.02, 11), m.frame);
+  reveal.geometry = smoothed(reveal.geometry, 0.5);
   reveal.position.set(WALL - 0.002, py, zc);
   orient(reveal, [1, 0, 0]);
   g.add(reveal);
-  const bezel = new THREE.Mesh(moulded(ring([0.62, 0.7, 0.05], [PORTS.w + 0.05, PORTS.h + 0.05, PORTS.corner + 0.025]), 0.042, 0.01), m.bezel);
+  const bezel = new THREE.Mesh(moulded(ring([0.62, 0.7, 0.05], [PORTS.w + 0.05, PORTS.h + 0.05, PORTS.corner + 0.025]), 0.042, 0.01, 11), m.bezel);
   bezel.position.set(WALL + 0.013, py, zc);
   orient(bezel, [-1, 0, 0]);
   g.add(bezel);
-  const pane = keep(new THREE.Mesh(new THREE.ShapeGeometry(rounded(PORTS.w, PORTS.h, PORTS.corner), 4), m.glass));
+  const pane = keep(new THREE.Mesh(new THREE.ShapeGeometry(rounded(PORTS.w, PORTS.h, PORTS.corner), 11), m.glass));
   pane.position.set(BLOCK.half - 0.04, py, zc);
   orient(pane, [-1, 0, 0]);
   pane.name = `trident-bay-window-${name}`;
@@ -1622,15 +1623,15 @@ function aftHatch(heap, A, m) {
   band.quadraticCurveTo(-bi, sill, -bi, sill - bend);
   band.lineTo(-bi, 0);
   band.closePath();
-  const blue = new THREE.Mesh(moulded(band, 0.05, 0.008, 6), m.band);
+  const blue = new THREE.Mesh(moulded(band, 0.05, 0.008, 12), m.band);
   blue.position.set(hx, FLOOR, AFT - 0.01);
   heap.add(blue);
 
   // The sill: a plate across the bulkhead's thickness, flush with the carpet either side.
   square(heap, half * 2, 0.03, 0.2, m.alu, hx, FLOOR - 0.015, AFT - 0.02, false);
   // The silver rim through the bulkhead, and the lobby side's blue frame round it.
-  frame(heap, half * 2, high + 0.1, 0.16, BLUE.rim, 0.2, m.alu, hx, FLOOR + (high - 0.1) / 2, AFT - 0.13);
-  const lobby = frame(heap, half * 2 + BLUE.rim * 2, high + 0.2, 0.2, 0.09, 0.02, m.band, hx, FLOOR + (high - 0.2) / 2 + BLUE.rim, LAYOUT.lobby.z[0] - 0.035);
+  frame(heap, half * 2, high + 0.1, 0.16, BLUE.rim, 0.2, m.alu, hx, FLOOR + (high - 0.1) / 2, AFT - 0.13, 12);
+  const lobby = frame(heap, half * 2 + BLUE.rim * 2, high + 0.2, 0.2, 0.09, 0.02, m.band, hx, FLOOR + (high - 0.2) / 2 + BLUE.rim, LAYOUT.lobby.z[0] - 0.035, 12);
   lobby.rotation.y = Math.PI;
 
   // The leaf, swung open on its starboard hinge and stowed flat against the bulkhead: its rounded
@@ -1641,11 +1642,16 @@ function aftHatch(heap, A, m) {
   const leaf = new THREE.Mesh(moulded(rounded(half * 2 - 0.02, high - 0.04, 0.16), 0.05, 0.012, 10), m.light);
   leaf.position.set(lx, ly, lz);
   heap.add(leaf);
-  collar(heap, 0.098, 0.135, 0.02, m.dark, lx, ly + 0.25, lz + 0.05);
+  // The rib pressed into its face a hand's width in from the edge, which stiffens it.
+  const rib = new THREE.Mesh(moulded(ring([half * 2 - 0.13, high - 0.15, 0.12], [half * 2 - 0.18, high - 0.2, 0.095]), 0.009, 0.004, 6), m.light);
+  rib.position.set(lx, ly, lz + 0.049);
+  heap.add(rib);
+  collar(heap, 0.098, 0.135, 0.02, m.dark, lx, ly + 0.25, lz + 0.05, 40);
   cyl(heap, 0.1, 0.1, 0.01, m.glass, lx, ly + 0.25, lz + 0.055, { foot: false }).rotation.x = Math.PI / 2;
   for (let k = 0; k < 4; k += 1) {
     const a = (k / 4) * TAU + Math.PI / 4;
-    box(heap, 0.022, 0.16, 0.015, m.alu, lx + Math.sin(a) * 0.21, ly + 0.25 + Math.cos(a) * 0.21, lz + 0.058).rotation.z = -a;
+    cyl(heap, 0.0125, 0.0125, 0.16, m.alu, lx + Math.sin(a) * 0.21, ly + 0.25 + Math.cos(a) * 0.21, lz + 0.064).rotation.z = -a;
+    box(heap, 0.05, 0.034, 0.026, m.dark, lx + Math.sin(a) * 0.29, ly + 0.25 + Math.cos(a) * 0.29, lz + 0.062).rotation.z = -a;
   }
   for (const dy of [0.72, -0.62]) {
     pull(heap, [lx - 0.107, ly + dy, lz + 0.05], [lx + 0.107, ly + dy, lz + 0.05], [0, 0, 0.042], 0.0135, m.handle, 12);

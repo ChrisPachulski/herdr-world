@@ -216,7 +216,7 @@ function holdBuilt() {
   return { parts, zone: scene.getObjectByName('zone:hold') };
 }
 
-test('the hold keeps within its 24,000 triangles and its three lamps', () => {
+test('the hold keeps within its 34,000 triangles and its three lamps', () => {
   const { zone } = holdBuilt();
   let triangles = 0;
   let lights = 0;
@@ -224,7 +224,7 @@ test('the hold keeps within its 24,000 triangles and its three lamps', () => {
     if (object.isMesh) triangles += (object.geometry.index ? object.geometry.index.count : object.geometry.attributes.position.count) / 3;
     if (object.isLight) lights += 1;
   });
-  assert.ok(triangles <= 24000, `the hold has ${triangles} triangles`);
+  assert.ok(triangles <= 34000, `the hold has ${triangles} triangles`);
   assert.equal(lights, 3);
 });
 

@@ -285,7 +285,7 @@ export const AREAS = {
       id: 'airlock',
       name: 'Airlock',
       zone: 'airlock',
-      budget: 9000,
+      budget: 13500,
       lights: 1,
       // Where boarding may set the owner straight down, with the hatch shut: a step in, looking aft
       // through the inner hatch into the bay. The first area's, and nothing may stand on it.
@@ -308,7 +308,7 @@ export const AREAS = {
       id: 'bay',
       name: 'Survey bay',
       zone: 'bay',
-      budget: 26000,
+      budget: 29500,
       lights: 3,
       spawn: { at: [0.9, DECK.main, -7.0], facing: 0 },
       // The bay's floor between the racks and the stations, the strip through the inner hatch from
@@ -340,7 +340,7 @@ export const AREAS = {
       id: 'galley',
       name: 'Galley',
       zone: 'galley',
-      budget: 6000,
+      budget: 8500,
       lights: 1,
       spawn: { at: [-1.6, DECK.main, -4.2], facing: PI },
       shapes: [
@@ -357,7 +357,7 @@ export const AREAS = {
       id: 'bunks',
       name: 'Crew quarters',
       zone: 'bunks',
-      budget: 9000,
+      budget: 12600,
       lights: 2,
       spawn: { at: [0, DECK.main, -9.6], facing: 0 },
       // The lobby, both booths' standing room in front of their bunks, and their doorways.
@@ -483,10 +483,10 @@ export const MONITOR = [0, LAYOUT.table.top, -3.25];
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  hatch: 9300,     // the airlock and its inner hatch
-  bay: 26000,      // the survey bay, its aft hatch and the ladder up to the slab
-  quarters: 15000, // the galley (6,000) and the crew quarters (9,000)
+  hatch: 13800,    // the airlock and its inner hatch
+  bay: 29500,      // the survey bay, its aft hatch and the ladder up to the slab
+  quarters: 21100, // the galley (8,500) and the crew quarters (12,600)
   dome: 83000,     // the dome deck: the helm, the panels, the dome, the floor hatch and the ladder's head
   entry: 2000,     // what is built round the hull outside while boarding
-  seen: 132000,
+  seen: 147000,
 };

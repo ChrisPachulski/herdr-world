@@ -24,7 +24,7 @@
 // What this file gives, as every part of the inside does (stock.js, rooms): AREAS, DOORWAYS,
 // build, controls, idle, cockpit; and for the hull, outside() and burn().
 import { THREE, std, basic, box, cyl, glow, sign, canvasTex } from '../../../storyboard/rig.js';
-import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
+import { relief, roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { ground } from '../stock.js';
 import { PAL, lit, chequer, grating, chevrons, stencil, bar, plate, lamp, gather } from './kit.js';
 import { ENGINES, THRUST, DOORWAYS as ALL, BELLS, PODS, QUADS, LIFT, LEVEL, HULL, LADDER, HATCH, DECKHOUSE } from './plan.js';
@@ -470,6 +470,8 @@ const BOARD = { x: -WALL + 0.36, z0: -7.55, z1: -4.75, y1: FLOOR + 1.85 };
 const BENCH = { x0: -WALL, x1: -3.75, z0: -4.3, z1: FORE };
 // The thrust bay's feed lines come down each side wall to head height: the feet keep off them.
 const LINES = { inset: 0.95 };
+// The tiles of the thrust bay's aft bulkhead, eleven rows from its floor to its deckhead.
+const TILE = (TOP - FLOOR) / 11;
 // The feed header across the thrust bay's deckhead.
 const HEADER = { y: TOP - 0.18, r: 0.15, z: PART - THICK / 2 - 0.42 };
 
@@ -528,53 +530,84 @@ function panels(repeatX) {
   return map;
 }
 
-// The thrust bay's aft bulkhead: black heat-shield tiles, worn and patched, with the yellow-green
-// outline of each mount ring painted round it.
-function tiles(pen, w, h) {
-  pen.fillStyle = '#1C1D20';
-  pen.fillRect(0, 0, w, h);
-  const cell = Math.round(h / 11);
-  for (let y = 0; y < h; y += cell) {
-    for (let x = 0; x < w; x += cell) {
-      const k = hash(x * 0.37 + y * 1.91);
-      pen.fillStyle = k > 0.92 ? '#3A3C40' : k > 0.6 ? '#2A2C30' : '#222327';
-      pen.fillRect(x + 1, y + 1, cell - 2, cell - 2);
-      if (k > 0.85) {
-        pen.fillStyle = 'rgba(200,200,190,0.35)';
-        pen.fillRect(x + cell * (0.2 + k * 0.35), y + cell * 0.3, cell * 0.14, cell * 0.14);
+// Heat-shield tiles, `ROWS` rows of as many as fit the width, each a square with rounded corners
+// standing out of its dark joint. `colour` gives a tile's colour for a number from 0 to 1 and `marks`
+// draws what is on it; `bond` sets every other row half a tile along, and one that runs off the end comes
+// in again at the start, so the picture repeats. With `heights` it draws how high each stands (relief).
+const ROWS = 8;
+function tiled({ joint, colour, marks, bond = false }, heights = false) {
+  return (pen, w, h) => {
+    const cell = h / ROWS;
+    const square = (x, y, inset, fill) => {
+      pen.fillStyle = fill;
+      pen.beginPath();
+      pen.roundRect(x + inset, y + inset, cell - 2 * inset, cell - 2 * inset, cell * 0.07);
+      pen.fill();
+    };
+    pen.fillStyle = heights ? '#303030' : joint;
+    pen.fillRect(0, 0, w, h);
+    const across = Math.round(w / cell);
+    for (let row = 0; row < ROWS; row += 1) {
+      const along = bond && row % 2 ? 0.5 : 0;
+      for (let i = along ? -1 : 0; i < across; i += 1) {
+        const n = ((i + across) % across) + row * across;
+        const [x, y, k] = [(i + along) * cell, row * cell, hash(n * 1.7 + 5)];
+        if (heights) {
+          // The edge rolls over into the joint, and no two tiles are set quite level.
+          const top = 150 + Math.round(24 * hash(n + 90));
+          for (let s = 0; s <= 5; s += 1) square(x, y, cell * (0.02 + 0.008 * s), `rgb(${[0, 1, 2].map(() => Math.round(48 + (top - 48) * Math.sin((s / 5) * (Math.PI / 2)))).join()})`);
+        } else {
+          square(x, y, cell * 0.022, colour(k));
+          // Heat has darkened it toward its edges, some tiles more than others.
+          for (let s = 0; s < 3; s += 1) {
+            pen.strokeStyle = `rgba(12,11,10,${(0.05 + 0.09 * hash(n + 31)).toFixed(3)})`;
+            pen.lineWidth = cell * (0.05 + 0.06 * s);
+            pen.strokeRect(x + cell * 0.022, y + cell * 0.022, cell * 0.956, cell * 0.956);
+          }
+        }
+        marks(pen, x, y, cell, k, heights, n);
       }
     }
-  }
-  const ppm = w / (2 * WALL);
-  for (const [x, y] of BELLS) {
-    pen.strokeStyle = '#A9B23A';
-    pen.lineWidth = 0.05 * ppm;
-    pen.beginPath();
-    pen.arc((x + WALL) * ppm, h - (y - FLOOR) * ppm, 1.32 * ppm, 0, Math.PI * 2);
-    pen.stroke();
-    pen.strokeStyle = '#B8492A';
-    pen.lineWidth = 0.02 * ppm;
-    pen.beginPath();
-    pen.arc((x + WALL) * ppm, h - (y - FLOOR) * ppm, 1.37 * ppm, 0, Math.PI * 2);
-    pen.stroke();
-  }
+  };
 }
 
-// A heat-shield dome's skin: rows of grey tiles with dark joints, some scorched, some patched.
-function domeSkin(pen, w, h) {
-  pen.fillStyle = '#16171A';
-  pen.fillRect(0, 0, w, h);
-  const cell = 16;
-  for (let y = 0; y < h; y += cell / 2) {
-    for (let x = (y / (cell / 2)) % 2 ? cell / 2 : 0; x < w; x += cell) {
-      const k = hash(x * 0.53 + y * 2.17);
-      pen.fillStyle = k > 0.9 ? '#B8B4A6' : k > 0.55 ? '#7C8086' : k > 0.25 ? '#6A6E75' : '#55585E';
-      pen.fillRect(x + 1, y + 1, cell - 2, cell / 2 - 2);
-      if (k > 0.8) {
-        pen.fillStyle = 'rgba(15,14,12,0.45)';
-        pen.fillRect(x + 3, y + 2, cell - 7, 2);
-      }
-    }
+// The thrust bay's aft bulkhead: black tiles, worn, with a pale plug where one has been drilled and
+// filled.
+const BLACK_TILES = {
+  joint: '#101114',
+  colour: (k) => (k > 0.92 ? '#3A3C40' : k > 0.6 ? '#2A2C30' : '#222327'),
+  marks(pen, x, y, cell, k, heights) {
+    if (k <= 0.88) return;
+    pen.fillStyle = heights ? '#D8D8D8' : 'rgba(200,200,190,0.35)';
+    pen.beginPath();
+    pen.arc(x + cell * (0.3 + 0.4 * hash(k * 91)), y + cell * 0.36, cell * 0.06, 0, Math.PI * 2);
+    pen.fill();
+  },
+};
+
+// The domes' tiles: grey, some new and pale, those with their part number stencilled on.
+const GREY_TILES = {
+  joint: '#16171A',
+  bond: true,
+  colour: (k) => (k > 0.9 ? '#B8B4A6' : k > 0.55 ? '#7C8086' : k > 0.25 ? '#6A6E75' : '#55585E'),
+  marks(pen, x, y, cell, k, heights, n) {
+    if (k <= 0.8 || heights) return;
+    pen.fillStyle = 'rgba(15,14,12,0.45)';
+    pen.fillRect(x + cell * 0.32, y + cell * 0.57, cell * 0.36, cell * 0.022);
+    stencil(pen, `${391 + (n % 7)}-${100 + Math.floor(hash(n) * 800)}`, x + cell * 0.5, y + cell * 0.47, cell * 0.12, 'rgba(15,14,12,0.6)', 'center', cell * 0.5);
+  },
+};
+
+// The outline of a mount painted round it on the bulkhead: yellow-green within, red without, on a
+// clear square `OUTLINE` metres across.
+const OUTLINE = 2.8;
+function outline(pen, w, h) {
+  for (const [paint, r, wide] of [['#A9B23A', 1.32, 0.05], ['#B8492A', 1.37, 0.02]]) {
+    pen.strokeStyle = paint;
+    pen.lineWidth = (wide * w) / OUTLINE;
+    pen.beginPath();
+    pen.arc(w / 2, h / 2, (r * w) / OUTLINE, 0, Math.PI * 2);
+    pen.stroke();
   }
 }
 
@@ -718,12 +751,24 @@ function insideMats() {
   blanket.map.wrapS = THREE.RepeatWrapping;
   blanket.map.wrapT = THREE.RepeatWrapping;
   blanket.map.repeat.set(4, 2);
-  const dome = std('#FFFFFF', { rough: 0.6, metal: 0.25, flat: false, side: THREE.DoubleSide });
-  dome.map = canvasTex(128, 64, domeSkin);
-  dome.map.wrapS = THREE.RepeatWrapping;
-  dome.map.wrapT = THREE.RepeatWrapping;
-  dome.map.repeat.set(3, 2);
-  worn(dome, { set: 'concrete', setScale: 0.7, setStrength: [0.6, 1, 0.8], grime: 0.4, relief: 0.2, mirror: 0.1 });
+  // The tiles, their relief drawn with them, under the fine pitting of a cast face.
+  const inTiles = (material, look, w, h, x, y) => {
+    material.map = canvasTex(w, h, tiled(look));
+    material.normalMap = relief(canvasTex(w, h, tiled(look, true)).image, { strength: 2.4, wrap: true });
+    for (const map of [material.map, material.normalMap]) {
+      if (!map) continue;
+      map.wrapS = THREE.RepeatWrapping;
+      map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(x, y);
+    }
+    return worn(material, { set: 'concrete', setScale: 0.7, setStrength: [0.5, 0.6, 0.8], grime: 0.4, relief: 0.1, mirror: 0.1 });
+  };
+  const dome = inTiles(std('#FFFFFF', { rough: 0.6, metal: 0.25, flat: false, side: THREE.DoubleSide }), GREY_TILES, 2048, 1024, 1, 1);
+  const tileWall = inTiles(std('#FFFFFF', { rough: 0.5, metal: 0.1 }), BLACK_TILES, 2048, 1024, (2 * WALL) / (16 * TILE), (TOP - FLOOR) / (ROWS * TILE));
+  const mark = worn(std('#FFFFFF', { rough: 0.55, metal: 0.1 }), { ...KNOCKED, grime: 0.35 });
+  mark.map = canvasTex(1024, 1024, outline);
+  mark.transparent = true;
+  mark.depthWrite = false;
   for (const material of [wall, side]) worn(material, PLATES);
   const heart = worn(std('#8A8078', { rough: 0.55, metal: 0.4 }), { set: 'steel', setScale: 0.8, setStrength: [0.8, 1, 1], grime: 0.4, relief: 0.2 });
   heart.map = canvasTex(128, 128, injectorFace);
@@ -744,8 +789,9 @@ function insideMats() {
     governor: std('#9DA694', { rough: 0.6 }),
     uptake: worn(std('#2F5584', { rough: 0.45, metal: 0.2 }), KNOCKED),
     brass: std('#A88B4C', { rough: 0.35, metal: 0.75 }),
-    lagging: std('#CDBB8E', { rough: 0.5, metal: 0.35 }),
-    strap: std('#8A7C5C', { rough: 0.7 }),
+    // Close under the lamp the weave of the cloth and the brushing of the foil are only just seen.
+    lagging: worn(std('#CDBB8E', { rough: 0.6, metal: 0.2 }), { set: 'canvas', setScale: 0.3, setStrength: [0.35, 0.3, 0.4], grime: 0.35, relief: 0.12 }),
+    strap: worn(std('#8A7C5C', { rough: 0.7 }), { set: 'canvas', setScale: 0.3, setStrength: [0.5, 0.45, 0.5], grime: 0.35, relief: 0.1 }),
     hose: std('#1E2124', { rough: 0.6 }),
     dark: std('#2B2F33', { rough: 0.6 }),
     red: std(PAL.red, { rough: 0.5 }),
@@ -757,10 +803,12 @@ function insideMats() {
     tube: lit('#EEF4FF'),
     wood: std('#8A6A44', { rough: 0.8 }),
     steel: std('#6E757D', { rough: 0.45, metal: 0.6 }),
-    foil: std('#BCA982', { rough: 0.45, metal: 0.55 }),
+    foil: worn(std('#BCA982', { rough: 0.5, metal: 0.5 }), { set: 'metal', setScale: 0.9, setStrength: [0.45, 0.3, 0.5], grime: 0.35, relief: 0.1, mirror: 0.4 }),
     hoseBlue: std('#1E2D4A', { rough: 0.5 }),
     channel: std('#D8DADB', { rough: 0.5, metal: 0.3 }),
     dome,
+    tileWall,
+    mark,
     heart,                                                           // the injector face at each dome's heart: glows with the burn
     rim: worn(std('#D7B947', { rough: 0.45, metal: 0.25 }), { ...KNOCKED, chips: 0.02 }),   // the painted beads on the edges of the dome's steps
     needle: basic('#15171A', { fog: false }),
@@ -793,14 +841,21 @@ function solidOnly(shape) {
 }
 
 // A turned part from its profile of [radius, height] points, bottom to top, standing along `axis`
-// at `at`; edges that turn less than `crease` are lit as round. A picture on it runs evenly up it.
+// at `at`; edges that turn less than `crease` are lit as round. A picture on it runs evenly up it,
+// or, given `rows`, repeats `around` times and reaches rows[i] of itself at point i, its foot toward
+// the last. `arc` is the part of the whole turn that is made, as two fractions of it (along z, from
+// the bottom).
 const ALONG = { y: [0, 0, 0], x: [0, 0, -Math.PI / 2], '-x': [0, 0, Math.PI / 2], z: [Math.PI / 2, 0, 0] };
-function turned(parent, profile, sides, material, at, axis = 'y', crease = 0.9) {
-  const shape = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+function turned(parent, profile, sides, material, at, axis = 'y', crease = 0.9, { around = 1, rows = null, arc = [0, 1] } = {}) {
+  const [from, part] = [arc[0], arc[1] - arc[0]];
+  const shape = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), Math.round(sides * part), from * Math.PI * 2, part * Math.PI * 2);
   const far = [0];
   for (let i = 1; i < profile.length; i += 1) far.push(far[i - 1] + Math.hypot(profile[i][0] - profile[i - 1][0], profile[i][1] - profile[i - 1][1]));
   const { uv } = shape.attributes;
-  for (let i = 0; i < uv.count; i += 1) uv.setY(i, far[i % profile.length] / far[far.length - 1]);
+  for (let i = 0; i < uv.count; i += 1) {
+    if (rows) uv.setXY(i, -(from + uv.getX(i) * part) * around, -rows[i % profile.length]);
+    else uv.setY(i, far[i % profile.length] / far[far.length - 1]);
+  }
   const mesh = new THREE.Mesh(smoothed(solidOnly(shape), crease), material);
   mesh.position.set(...at);
   mesh.rotation.set(...ALONG[axis]);
@@ -827,7 +882,7 @@ function handwheel(parent, r, material, at) {
   const wheel = new THREE.Group();
   wheel.position.set(...at);
   parent.add(wheel);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.11, 5, 18), material);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.11, 6, 26), material);
   rim.rotation.x = Math.PI / 2;
   wheel.add(rim);
   cyl(wheel, r * 0.22, r * 0.22, r * 0.36, material, 0, 0, 0, 10, false);
@@ -852,13 +907,13 @@ function placard(parent, w, h, draw, o = {}) {
   return mesh;
 }
 
-// An insulated pipe from a to b: the lagging and a strap every `every` metres.
-function lagged(parent, a, b, r, mats, every = 0.75) {
-  pipe(parent, a, b, r, mats.lagging, 10);
+// An insulated pipe from a to b: the lagging and a strap every `every` metres, lying close on it.
+function lagged(parent, a, b, r, mats, every = 0.75, sides = 10) {
+  pipe(parent, a, b, r, mats.lagging, sides);
   const from = new THREE.Vector3(...a);
   const to = new THREE.Vector3(...b);
   const long = from.distanceTo(to);
-  for (let d = every / 2; d < long; d += every) pipe(parent, from.clone().lerp(to, d / long).toArray(), from.clone().lerp(to, Math.min(1, (d + 0.06) / long)).toArray(), r + 0.02, mats.strap, 10);
+  for (let d = every / 2; d < long; d += every) pipe(parent, from.clone().lerp(to, d / long).toArray(), from.clone().lerp(to, Math.min(1, (d + 0.06) / long)).toArray(), r + 0.007, mats.strap, sides);
 }
 
 // A curved insulated line or hose through `points`, `r` in radius.
@@ -964,7 +1019,7 @@ function engineRoom(zone, into, mats) {
     box(into, bankX1 - bankX0 - 0.1, 0.16, pitch - 0.08, mats.cover, cx, MACHINE.bank + 0.08, z, false);
     for (const dz of [-0.12, 0, 0.12]) box(into, bankX1 - bankX0 - 0.16, 0.03, 0.025, mats.cover, cx, MACHINE.bank + 0.175, z + dz, false);
     // A crankcase door: a dished lid with a raised lip, four studs round it and its dog in the middle.
-    turned(into, [[0.2, 0], [0.2, 0.036], [0.188, 0.045], [0.16, 0.045], [0.148, 0.03], [0, 0.032]], 18, mats.machine, [caseX0, FLOOR + 0.78, z], '-x');
+    turned(into, [[0.2, 0], [0.2, 0.036], [0.188, 0.045], [0.16, 0.045], [0.148, 0.03], [0, 0.032]], 32, mats.machine, [caseX0, FLOOR + 0.78, z], '-x');
     for (let k = 0; k < 4; k += 1) cyl(into, 0.011, 0.011, 0.02, mats.steel, caseX0 - 0.046, FLOOR + 0.78 + Math.sin((k + 0.5) * 1.571) * 0.174, z + Math.cos((k + 0.5) * 1.571) * 0.174, 5, false).rotation.z = Math.PI / 2;
     cyl(into, 0.03, 0.03, 0.04, mats.dark, caseX0 - 0.046, FLOOR + 0.78, z, 8, false).rotation.z = Math.PI / 2;
     box(into, 0.022, 0.15, 0.03, mats.dark, caseX0 - 0.07, FLOOR + 0.78, z, false);
@@ -978,11 +1033,11 @@ function engineRoom(zone, into, mats) {
   dial.map = canvasTex(64, 64, (pen, w, h) => gauge(pen, w / 2, h / 2, w * 0.42, '', { needle: 0.55 }));
   for (const z of [z0 + 1.0, z0 + 2.4]) {
     pipe(into, [bankX0 - 0.15, MACHINE.bank - 0.05, z], [bankX0 - 0.15, MACHINE.bank + 0.4, z], 0.015, mats.steel, 4);
-    const face = new THREE.Mesh(new THREE.CircleGeometry(0.09, 20), dial);
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.09, 32), dial);
     face.rotation.y = -Math.PI / 2;
     face.position.set(bankX0 - 0.18, MACHINE.bank + 0.48, z);
     into.add(face);
-    turned(into, [[0, 0], [0.095, 0], [0.105, 0.012], [0.105, 0.048], [0.088, 0.046]], 20, mats.steel, [bankX0 - 0.14, MACHINE.bank + 0.48, z], '-x');
+    turned(into, [[0, 0], [0.095, 0], [0.105, 0.012], [0.105, 0.048], [0.088, 0.046]], 32, mats.steel, [bankX0 - 0.14, MACHINE.bank + 0.48, z], '-x');
   }
 
   // The forward end: the gear case, the turbocharger high on it with the blue uptake rising to
@@ -991,12 +1046,13 @@ function engineRoom(zone, into, mats) {
   const endZ = z1;
   block(into, caseX1 - caseX0 + 0.2, MACHINE.bank - FLOOR - MACHINE.bed - 0.1, 0.18, mats.machine, cx, (MACHINE.bank + FLOOR + MACHINE.bed - 0.1) / 2, endZ - 0.3, 0.05);
   const turbo = [cx + 0.45, MACHINE.bank - 0.05, endZ - 0.1];
-  turned(into, [[0, -0.15], [0.28, -0.15], [0.33, -0.12], [0.36, -0.05], [0.36, 0.05], [0.33, 0.12], [0.28, 0.15], [0, 0.15]], 24, mats.machine, turbo, 'z', 0.7);
-  cyl(into, 0.16, 0.2, 0.12, mats.machine, turbo[0], turbo[1], turbo[2] + 0.2, 10, false).rotation.x = Math.PI / 2;
-  cyl(into, 0.2, 0.2, 0.08, mats.uptake, turbo[0], turbo[1] + 0.4, turbo[2], 10, false);
-  pipe(into, [turbo[0], turbo[1] + 0.3, turbo[2]], [turbo[0], TRUNK.y, turbo[2]], 0.15, mats.uptake, 10);
-  pipe(into, [turbo[0], TRUNK.y, turbo[2]], [TRUNK.x, TRUNK.y, turbo[2] - 0.1], 0.17, mats.uptake, 10);
-  cyl(into, TRUNK.r + 0.02, TRUNK.r + 0.02, 0.1, mats.uptake, TRUNK.x, TRUNK.y, turbo[2] - 0.12, 10, false).rotation.x = Math.PI / 2;
+  turned(into, [[0, -0.15], [0.28, -0.15], [0.33, -0.12], [0.36, -0.05], [0.36, 0.05], [0.33, 0.12], [0.28, 0.15], [0, 0.15]], 40, mats.machine, turbo, 'z', 0.7);
+  cyl(into, 0.16, 0.2, 0.12, mats.machine, turbo[0], turbo[1], turbo[2] + 0.2, 28, false).rotation.x = Math.PI / 2;
+  cyl(into, 0.2, 0.2, 0.08, mats.uptake, turbo[0], turbo[1] + 0.4, turbo[2], 28, false);
+  pipe(into, [turbo[0], turbo[1] + 0.3, turbo[2]], [turbo[0], TRUNK.y, turbo[2]], 0.15, mats.uptake, 28);
+  ball(into, 0.17, mats.uptake, turbo[0], TRUNK.y, turbo[2], 28, 14);
+  pipe(into, [turbo[0], TRUNK.y, turbo[2]], [TRUNK.x, TRUNK.y, turbo[2] - 0.1], 0.17, mats.uptake, 28);
+  turned(into, [[0, -0.05], [TRUNK.r + 0.008, -0.05], [TRUNK.r + 0.02, -0.038], [TRUNK.r + 0.02, 0.038], [TRUNK.r + 0.008, 0.05], [0, 0.05]], 40, mats.uptake, [TRUNK.x, TRUNK.y, turbo[2] - 0.12], 'z');
   block(into, 0.42, 0.62, 0.34, mats.governor, cx - 0.75, MACHINE.case + 0.05, endZ - 0.12, 0.035);
   box(into, 0.2, 0.12, 0.012, mats.red, cx - 0.82, MACHINE.case + 0.2, endZ + 0.055, false);
   box(into, 0.12, 0.08, 0.012, mats.red, cx - 0.68, MACHINE.case - 0.1, endZ + 0.055, false);
@@ -1014,16 +1070,16 @@ function engineRoom(zone, into, mats) {
     rest: 0.04,
   }));
   const flange = (at, along) => {
-    const ring = cyl(into, 0.17, 0.17, 0.05, mats.machine, ...at, 10, false);
+    const ring = cyl(into, 0.17, 0.17, 0.05, mats.machine, ...at, 28, false);
     if (along === 'x') ring.rotation.z = Math.PI / 2;
     if (along === 'z') ring.rotation.x = Math.PI / 2;
   };
   const low = FLOOR + 0.5;
-  pipe(into, [x0 - 0.05, low, endZ + 0.12], [cx + 0.2, low, endZ + 0.12], 0.11, mats.machine, 10);
-  pipe(into, [x0 - 0.05, FLOOR, endZ + 0.12], [x0 - 0.05, low, endZ + 0.12], 0.11, mats.machine, 10);
-  pipe(into, [cx + 0.2, low, endZ + 0.12], [cx + 0.2, low, endZ - 0.15], 0.11, mats.machine, 10);
-  ball(into, 0.11, mats.machine, x0 - 0.05, low, endZ + 0.12);
-  ball(into, 0.11, mats.machine, cx + 0.2, low, endZ + 0.12);
+  pipe(into, [x0 - 0.05, low, endZ + 0.12], [cx + 0.2, low, endZ + 0.12], 0.11, mats.machine, 24);
+  pipe(into, [x0 - 0.05, FLOOR, endZ + 0.12], [x0 - 0.05, low, endZ + 0.12], 0.11, mats.machine, 24);
+  pipe(into, [cx + 0.2, low, endZ + 0.12], [cx + 0.2, low, endZ - 0.15], 0.11, mats.machine, 24);
+  ball(into, 0.11, mats.machine, x0 - 0.05, low, endZ + 0.12, 24, 12);
+  ball(into, 0.11, mats.machine, cx + 0.2, low, endZ + 0.12, 24, 12);
   flange([cx - 0.5, low, endZ + 0.12], 'x');
   flange([x0 - 0.05, low - 0.25, endZ + 0.12]);
   flange([cx + 0.2, low, endZ - 0.02], 'z');
@@ -1057,8 +1113,8 @@ function engineRoom(zone, into, mats) {
   // The trunking along the deckhead: the big lagged trunk from the uptake aft over the machine
   // and through the bulkhead, a smaller line beside it, a cable tray along the starboard side,
   // two pipes over the walkway with a valve wheel.
-  lagged(into, [TRUNK.x, TRUNK.y, turbo[2] - 0.17], [TRUNK.x, TRUNK.y, back], TRUNK.r, mats, 0.7);
-  lagged(into, [3.95, TOP - 0.2, FORE - 0.1], [3.95, TOP - 0.2, back], 0.13, mats, 0.9);
+  lagged(into, [TRUNK.x, TRUNK.y, turbo[2] - 0.17], [TRUNK.x, TRUNK.y, back], TRUNK.r, mats, 0.7, 36);
+  lagged(into, [3.95, TOP - 0.2, FORE - 0.1], [3.95, TOP - 0.2, back], 0.13, mats, 0.9, 24);
   for (const z of [-4.9, -6.5]) box(into, 0.06, TOP - TRUNK.y - TRUNK.r, 0.06, mats.steel, TRUNK.x, (TOP + TRUNK.y + TRUNK.r) / 2, z, false);
   box(into, 0.46, 0.012, len, mats.tray, -3.9, TOP - 0.215, mid, false);
   for (const s of [-1, 1]) box(into, 0.02, 0.075, len, mats.tray, -3.9 + s * 0.24, TOP - 0.2075, mid, false);
@@ -1121,11 +1177,11 @@ function engineRoom(zone, into, mats) {
   tools(into, mats, [-WALL + 0.045, FLOOR + 1.45, bzc - 0.05], BENCH.z1 - BENCH.z0 - 0.15, 0.62);
   const drum = [x0 - 0.45, z0 + 0.2];
   // The drum: rolled rims, a sunk lid with its two bungs, a hoop pressed over each third.
-  turned(into, [[0.28, 0], [0.3, 0.014], [0.29, 0.035], [0.29, 0.845], [0.3, 0.866], [0.282, 0.88], [0.274, 0.862], [0, 0.862]], 24, mats.uptake, [drum[0], FLOOR, drum[1]]);
-  for (const y of [0.3, 0.62]) turned(into, [[0.29, -0.024], [0.304, -0.008], [0.304, 0.008], [0.29, 0.024]], 24, mats.dark, [drum[0], FLOOR + y, drum[1]]);
+  turned(into, [[0.28, 0], [0.3, 0.014], [0.29, 0.035], [0.29, 0.845], [0.3, 0.866], [0.282, 0.88], [0.274, 0.862], [0, 0.862]], 40, mats.uptake, [drum[0], FLOOR, drum[1]]);
+  for (const y of [0.3, 0.62]) turned(into, [[0.29, -0.024], [0.304, -0.008], [0.304, 0.008], [0.29, 0.024]], 40, mats.dark, [drum[0], FLOOR + y, drum[1]]);
   for (const [dx, r] of [[-0.18, 0.035], [0.17, 0.026]]) cyl(into, r * 0.9, r, 0.022, mats.steel, drum[0] + dx, FLOOR + 0.873, drum[1] + 0.05, 8, false);
   const label = placard(into, 0.3, 0.16, plateOf('LUBE OIL', { back: '#E6E3DA', ink: PAL.ink, band: null }), { x: drum[0], y: FLOOR + 0.46, z: drum[1], ppm: 400 });
-  label.geometry = new THREE.CylinderGeometry(0.292, 0.292, 0.16, 12, 1, true, -0.51, 1.03);
+  label.geometry = new THREE.CylinderGeometry(0.292, 0.292, 0.16, 16, 1, true, -0.51, 1.03);
   label.rotation.y = -0.6;
 
   // The guard rail along the walkway side of the machine.
@@ -1268,7 +1324,7 @@ function partition(into, mats) {
   placard(into, 1.2, 0.22, plateOf('THRUST BAY'), { x: -0.2, y: GAP_HIGH + 0.27, z: PART + THICK / 2 + 0.11, ppm: 220, back: mats.dark, thick: 0.1 });
   placard(into, 1.2, 0.22, plateOf('ENGINE ROOM'), { x: 0.2, y: GAP_HIGH + 0.27, z: PART - THICK / 2 - 0.11, ry: Math.PI, ppm: 220, back: mats.dark, thick: 0.1 });
   // Where the trunk goes through: a collar round it on each face.
-  for (const z of [PART + THICK / 2 + 0.03, PART - THICK / 2 - 0.03]) cyl(into, TRUNK.r + 0.08, TRUNK.r + 0.08, 0.06, mats.sill, TRUNK.x, TRUNK.y, z, 12, false).rotation.x = Math.PI / 2;
+  for (const z of [PART + THICK / 2 + 0.03, PART - THICK / 2 - 0.03]) cyl(into, TRUNK.r + 0.08, TRUNK.r + 0.08, 0.06, mats.sill, TRUNK.x, TRUNK.y, z, 28, false).rotation.x = Math.PI / 2;
 }
 
 // The thrust bay: the grated floor and the chequer walk panel, the deckhead, the quilted side
@@ -1292,14 +1348,29 @@ function thrustBay(into, mats) {
   }
 
   // The aft bulkhead, tiled, and the dome over each mount.
-  placard(into, 2 * WALL, TOP - FLOOR, tiles, { x: 0, y: (FLOOR + TOP) / 2, z: AFT + 0.005, ppm: 140 });
+  plate(into, [[-WALL, FLOOR, AFT + 0.005], [WALL, FLOOR, AFT + 0.005], [WALL, TOP, AFT + 0.005], [-WALL, TOP, AFT + 0.005]], mats.tileWall);
   for (const [x, y] of BELLS) {
     // The dome: stepped rings of tile, each step's edge rolled under a painted bead, round a deep
-    // recess with the injector face at its heart.
-    const steps = [[1.3, 0], [1.3, 0.1], [1.12, 0.12], [1.12, 0.22], [0.92, 0.24], [0.92, 0.34], [0.7, 0.36], [0.7, 0.42], [0.67, 0.44], [0.49, 0.44], [0.45, 0.41], [0.41, 0.1]];
-    turned(into, steps, 32, mats.dome, [x, y, AFT + 0.02], 'z', 0.7);
-    for (const [r, d] of [[1.3, 0.1], [1.12, 0.22], [0.92, 0.34], [0.7, 0.44]]) turned(into, [[r + 0.012, d - 0.03], [r + 0.004, d + 0.012], [r - 0.045, d + 0.016]], 32, mats.rim, [x, y, AFT + 0.02], 'z', 1.6);
-    const heart = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), mats.heart);
+    // recess with the injector face at its heart. The beads, which show as the rings' edges, are
+    // turned finest and the tiles behind them coarser; what lies under the floor is not made. Each
+    // step is laid in whole tiles, one row across its tread and one up its riser.
+    const foot = [x, y, AFT + 0.02];
+    const over = (r) => {
+      const under = r > y - FLOOR ? Math.acos((y - FLOOR) / r) / (Math.PI * 2) - 0.005 : 0;
+      return [under, 1 - under];
+    };
+    const ring = new THREE.Mesh(new THREE.PlaneGeometry(OUTLINE, OUTLINE), mats.mark);
+    ring.position.set(x, y, AFT + 0.012);
+    into.add(ring);
+    for (const [profile, sides, around, rows] of [
+      [[[1.3, 0], [1.3, 0.1]], 44, 3, [0, 1]],
+      [[[1.3, 0.1], [1.12, 0.12], [1.12, 0.22]], 44, 3, [1, 2, 3]],
+      [[[1.12, 0.22], [0.92, 0.24], [0.92, 0.34]], 40, 2.5, [4, 5, 6]],
+      [[[0.92, 0.34], [0.7, 0.36], [0.7, 0.44]], 36, 2, [7, 8, 9]],
+      [[[0.7, 0.44], [0.49, 0.44], [0.45, 0.41], [0.41, 0.1]], 30, 1.5, [10, 11, 11.3, 13]],
+    ]) turned(into, profile, sides, mats.dome, foot, 'z', 0.7, { around, rows: rows.map((row) => row / ROWS), arc: over(profile[profile.length - 1][0]) });
+    for (const [r, d, sides] of [[1.3, 0.1, 92], [1.12, 0.22, 80], [0.92, 0.34, 68], [0.7, 0.44, 56]]) turned(into, [[r + 0.012, d - 0.03], [r + 0.004, d + 0.012], [r - 0.045, d + 0.016]], sides, mats.rim, foot, 'z', 1.6, { arc: over(r - 0.045) });
+    const heart = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), mats.heart);
     heart.position.set(x, y, AFT + 0.02 + 0.105);
     into.add(heart);
   }
@@ -1308,7 +1379,7 @@ function thrustBay(into, mats) {
   // the floor, with its handwheel; a riser from it up to the header.
   const { x: mx, z0: mz0, z1: mz1, half, high } = MANIFOLD;
   const mz = (mz0 + mz1) / 2;
-  lagged(into, [TRUNK.x, TRUNK.y, front], [TRUNK.x, TRUNK.y, mz], TRUNK.r, mats, 0.4);
+  lagged(into, [TRUNK.x, TRUNK.y, front], [TRUNK.x, TRUNK.y, mz], TRUNK.r, mats, 0.4, 36);
   box(into, half * 2, high - FLOOR, mz1 - mz0, mats.machine, mx, (high + FLOOR) / 2, mz, false);
   box(into, half * 2 + 0.08, 0.06, mz1 - mz0 + 0.08, mats.sill, mx, FLOOR + 0.03, mz, false);
   for (const y of [FLOOR + 0.6, FLOOR + 1.1]) box(into, half * 2 + 0.04, 0.05, mz1 - mz0 + 0.04, mats.sill, mx, y, mz, false);
@@ -1318,22 +1389,28 @@ function thrustBay(into, mats) {
   pipe(into, [mx, high, mz], [mx, HEADER.y, HEADER.z], 0.15, mats.foil, 8);
 
   // The header across the deckhead, the lines down each side into the outer mounts with dark
-  // hoses beside them, and the line along the deckhead into the middle mount.
+  // hoses beside them, and the line along the deckhead into the middle mount. Each goes into its
+  // dome through a collar standing on the tiles.
+  const collar = (x, y, d, r, sides) => turned(into, [[r + 0.045, d - 0.03], [r + 0.04, d + 0.07], [r - 0.004, d + 0.085]], sides, mats.steel, [x, y, AFT + 0.02], 'z');
   lagged(into, [-WALL + 0.55, HEADER.y, HEADER.z], [WALL - 0.55, HEADER.y, HEADER.z], HEADER.r, mats, 0.8);
   for (const s of [-1, 1]) {
     const [bx, by] = BELLS.find(([x]) => Math.sign(x) === s);
     const out = s * (WALL - 0.4);
-    const down = [[s * (WALL - 0.55), HEADER.y, HEADER.z], [out, HEADER.y - 0.2, HEADER.z - 0.25], [out, by + 0.45, (HEADER.z + AFT) / 2], [bx + s * 1.0, by, AFT + 0.35]];
-    const feed = line(into, down, 0.2, mats.foil, 14, 12);
-    line(into, down.map(([x, y, z], i) => [x - s * 0.24, y - (i ? 0.15 : 0), z + 0.12]), 0.06, mats.hoseBlue, 12, 6);
+    const down = [[s * (WALL - 0.55), HEADER.y, HEADER.z], [out, HEADER.y - 0.2, HEADER.z - 0.25], [out, by + 0.45, (HEADER.z + AFT) / 2], [bx + s * 1.0, by, AFT + 0.24]];
+    const feed = line(into, down, 0.2, mats.foil, 12, 14);
+    const hose = down.map(([x, y, z], i) => [x - s * 0.24, y - (i ? 0.15 : 0), z + 0.12]);
+    line(into, hose, 0.06, mats.hoseBlue, 12, 8);
+    collar(bx + s * 1.0, by, 0.23, 0.2, 24);
+    collar(hose[3][0], hose[3][1], 0.35, 0.06, 12);
     for (const k of [0.45, 0.62]) {
       const at = feed.geometry.parameters.path.getPointAt(k);
       const way = feed.geometry.parameters.path.getTangentAt(k).multiplyScalar(0.04);
-      pipe(into, at.clone().sub(way).toArray(), at.clone().add(way).toArray(), 0.215, mats.strap, 10);
+      pipe(into, at.clone().sub(way).toArray(), at.clone().add(way).toArray(), 0.206, mats.strap, 14);
     }
   }
   const centre = BELLS.find(([x]) => x === 0) ?? BELLS[1];
-  line(into, [[0, HEADER.y, HEADER.z], [0, TOP - 0.16, (HEADER.z + AFT) / 2], [0, centre[1] + 1.0, AFT + 0.22]], 0.13, mats.foil, 10, 8);
+  line(into, [[0, HEADER.y, HEADER.z], [0, TOP - 0.16, (HEADER.z + AFT) / 2], [0, centre[1] + 1.01, AFT + 0.4], [0, centre[1] + 1.0, AFT + 0.24]], 0.13, mats.foil, 10, 16);
+  collar(0, centre[1] + 1.0, 0.23, 0.13, 24);
 }
 
 // Lamps: three tube-lit pools in the engine room, one work light in the thrust bay, and a dim fill.
