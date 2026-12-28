@@ -13,12 +13,108 @@
 //
 // Everything is in the hull's coordinates (plan.js), which are the room's.
 import { THREE, sign } from '../../../storyboard/rig.js';
+import { roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { hinge, between } from '../stock.js';
 import { CANOPY, LADDER, SLOT, STEP, STEP_Y, DOOR, WALKWAY, TIMING, canopyHalf, glassAt, canopyTurn, skinTop } from './plan.js';
-import { PAL, STENCIL, hullSurfaces, bin, cube, rod, bar, mesh, quad, unit, hitBox } from './kit.js';
+import { PAL, STENCIL, hullSurfaces, bin, block, cube, rod, bar, mesh, quad, tri, unit, hitBox } from './kit.js';
 
 const [HX, HY, HZ] = CANOPY.hinge;
 const SQUARE = Math.atan2(LADDER.dir[0], LADDER.dir[1]);  // turns +z of a group to point out along the ladder
+
+///////////////
+// Bent parts
+///////////////
+
+// A quarter turn of a section's outline about (x, y), from the angle `from`, in `steps` faces.
+const arc = (x, y, r, from, steps) => Array.from({ length: steps + 1 }, (_, i) => {
+  const a = from + (Math.PI / 2) * (i / steps);
+  const n = [Math.cos(a), Math.sin(a)];
+  return { p: [x + n[0] * r, y + n[1] * r], n };
+});
+
+// A section to draw along a path: a flat `w` wide and `d` deep with its corners rounded, by `under`
+// on the side away from `up` and by `over` on the side toward it, as points and normals in turn.
+function moulded(w, d, under, over) {
+  return [
+    ...arc(w / 2 - over, d / 2 - over, over, 0, 1),
+    ...arc(-w / 2 + over, d / 2 - over, over, Math.PI / 2, 1),
+    ...arc(-w / 2 + under, -d / 2 + under, under, Math.PI, 3),
+    ...arc(w / 2 - under, -d / 2 + under, under, Math.PI * 1.5, 3),
+  ];
+}
+// The same with a flange behind it, `wide` across and `thick` through, its corners rounded and the
+// step down to the bar filleted.
+function flanged(w, d, wide, thick) {
+  const [a, b, top, step] = [wide / 2, w / 2, d / 2, d / 2 - thick];
+  const half = [
+    { p: [b + 0.005, step], n: [0, -1] },
+    ...arc(a - 0.009, step + 0.009, 0.009, -Math.PI / 2, 2),
+    ...arc(a - 0.004, top - 0.004, 0.004, 0, 1),
+  ];
+  const under = [...arc(b - 0.012, -top + 0.012, 0.012, -Math.PI / 2, 2), { p: [b, step - 0.005], n: [1, 0] }];
+  const right = [...under, ...half];
+  return [...right, ...right.map(({ p, n }) => ({ p: [-p[0], p[1]], n: [-n[0], n[1]] })).reverse()];
+}
+const tube = (r, sides) => Array.from({ length: sides }, (_, i) => {
+  const n = [Math.cos((i / sides) * Math.PI * 2), Math.sin((i / sides) * Math.PI * 2)];
+  return { p: [n[0] * r, n[1] * r], n };
+});
+
+// A path through `points` with each corner between them bent round over `r`.
+function bent(points, r, steps = 5) {
+  const at = points.map((p) => new THREE.Vector3(...p));
+  const path = [at[0]];
+  for (let i = 1; i < at.length - 1; i += 1) {
+    const reach = (to) => at[i].clone().lerp(to, Math.min(0.5, r / at[i].distanceTo(to)));
+    const curve = new THREE.QuadraticBezierCurve3(reach(at[i - 1]), at[i], reach(at[i + 1]));
+    path.push(...curve.getPoints(steps));
+  }
+  path.push(at.at(-1));
+  return path.map((p) => p.toArray());
+}
+
+// One unbroken piece of `section` drawn along `path`, its depth toward `up`, shaded as one curve and
+// closed at its ends.
+function drawn(into, path, section, up = [0, 1, 0]) {
+  const points = path.map((p) => new THREE.Vector3(...p));
+  const upward = new THREE.Vector3(...up);
+  const rings = points.map((p, i) => {
+    const along = points[Math.min(points.length - 1, i + 1)].clone().sub(points[Math.max(0, i - 1)]).normalize();
+    const across = along.clone().cross(upward).normalize();
+    const top = across.clone().cross(along);
+    const out = ([a, b]) => across.clone().multiplyScalar(a).addScaledVector(top, b);
+    return { along, at: section.map((s) => out(s.p).add(p).toArray()), n: section.map((s) => out(s.n).toArray()), mid: p.toArray() };
+  });
+  const uvs = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  for (let i = 0; i < rings.length - 1; i += 1) {
+    const [a, b] = [rings[i], rings[i + 1]];
+    for (let j = 0; j < section.length; j += 1) {
+      const k = (j + 1) % section.length;
+      const normals = [a.n[j], b.n[j], b.n[k], a.n[k]];
+      quad(into, [a.at[j], b.at[j], b.at[k], a.at[k]], unit([0, 1, 2].map((d) => normals[0][d] + normals[2][d])), uvs, normals);
+    }
+  }
+  for (const [ring, side] of [[rings[0], -1], [rings.at(-1), 1]]) {
+    const facing = ring.along.clone().multiplyScalar(side).toArray();
+    for (let j = 0; j < section.length; j += 1) tri(into, ring.mid, ring.at[j], ring.at[(j + 1) % section.length], facing);
+  }
+}
+
+// One mesh of what drawn() put in `into`, with the normals it gave.
+function piece(parent, into, material) {
+  const geometry = new THREE.BufferGeometry();
+  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) geometry.setAttribute(name, new THREE.Float32BufferAttribute(into[name], size));
+  const made = new THREE.Mesh(geometry, material);
+  parent.add(made);
+  return made;
+}
+
+// Every material here is shaded smooth, so a rounded edge shows as one.
+function smoothSurfaces() {
+  const s = hullSurfaces();
+  for (const material of Object.values(s)) if (material.flatShading) material.flatShading = false;
+  return s;
+}
 
 ///////////////
 // The canopy's shape
@@ -32,33 +128,28 @@ const onGlass = (u, z, lift = 0) => {
 };
 const Z0 = HZ + 0.03;                               // the aft bow, just ahead of the hinge
 const MID = 4.15;                                   // the arch over the middle of the bubble
-// The frame's lines over the glass, each a list of [u, z]: the sill rails, the aft bow, the arch,
-// the bow at the windscreen, the windscreen's centre post and its two side posts, and the spine.
+// The frame's mouldings, each following the glass's curve in one piece, rounded on the side the
+// pilot sees: its line over the glass as a list of [u, z], how far off the glass it lies, and its
+// section. The arch and the windscreen's bow are flanged, as wide as the hull's own frame behind
+// them, so its straight lengths do not show past the curve.
 function frameLines() {
   const along = (u, z0, z1, n) => Array.from({ length: n + 1 }, (_, i) => [u, z0 + ((z1 - z0) * i) / n]);
-  const across = (z, n = 8) => Array.from({ length: n + 1 }, (_, i) => [-1 + (2 * i) / n, z]);
+  const across = (z, n = 26) => Array.from({ length: n + 1 }, (_, i) => [-1 + (2 * i) / n, z]);
+  const rail = moulded(0.05, 0.04, 0.014, 0.005);
+  const post = moulded(0.072, 0.04, 0.014, 0.005);
+  const arch = flanged(0.052, 0.046, 0.094, 0.026);
   return [
-    along(-1, Z0, CANOPY.fore, 10),
-    along(1, Z0, CANOPY.fore, 10),
-    across(Z0),
-    across(MID),
-    across(CANOPY.bow),
-    along(0, CANOPY.bow, CANOPY.fore, 4),
-    along(-0.46, CANOPY.bow, CANOPY.fore, 4),
-    along(0.46, CANOPY.bow, CANOPY.fore, 4),
-    along(0, Z0, CANOPY.bow, 5),
+    { line: along(-1, Z0, CANOPY.fore, 22), lift: -0.03, section: rail },
+    { line: along(1, Z0, CANOPY.fore, 22), lift: -0.03, section: rail },
+    { line: across(Z0), lift: -0.038, section: moulded(0.058, 0.056, 0.016, 0.005) },
+    { line: across(MID), lift: -0.028, section: arch },
+    { line: across(CANOPY.bow), lift: -0.028, section: arch },
+    ...[-0.46, 0, 0.46].map((u) => ({ line: along(u, CANOPY.bow, CANOPY.fore, 8), lift: -0.028, section: post })),
+    { line: along(0, Z0, CANOPY.bow, 12), lift: -0.028, section: moulded(0.058, 0.04, 0.014, 0.005) },
   ];
 }
-
-// The frame as bars along those lines, `lift` off the glass, `w` wide and `d` deep.
-function frame(into, lift, w, d) {
-  for (const line of frameLines()) {
-    for (let i = 0; i < line.length - 1; i += 1) {
-      const a = onGlass(...line[i], lift);
-      const b = onGlass(...line[i + 1], lift);
-      bar(into, a, b, w, d);
-    }
-  }
+function frame(into) {
+  for (const { line, lift, section } of frameLines()) drawn(into, line.map(([u, z]) => onGlass(u, z, lift)), section);
 }
 
 // The glass as one sheet over the canopy, `lift` off the skin, in coordinates from the hinge.
@@ -82,13 +173,23 @@ function glass(into, lift = 0, nu = 8, nz = 14) {
 const ROOT = [0.7, CANOPY.sill - 0.25, 3.25];
 const PIN = [0.7 - HX, glassAt(0.7, 3.85) - 0.06 - HY, 3.85 - HZ];
 const RAM = 0.62;                                   // the barrel's and the rod's length
+// Each is turned as one piece, `shape` a list of [radius, height, how far its corner is rounded].
+function turned(shape, sides) {
+  const points = [new THREE.Vector2(0, shape[0][1])];
+  shape.forEach(([r, y, ease], i) => {
+    const here = new THREE.Vector2(r, y);
+    const near = (other) => here.clone().lerp(other, Math.min(0.5, ease / Math.max(1e-6, here.distanceTo(other))));
+    const next = shape[i + 1] ? new THREE.Vector2(...shape[i + 1]) : new THREE.Vector2(0, y);
+    const last = i ? new THREE.Vector2(...shape[i - 1]) : new THREE.Vector2(0, y);
+    points.push(...new THREE.QuadraticBezierCurve(near(last), here, near(next)).getPoints(2));
+  });
+  points.push(new THREE.Vector2(0, shape.at(-1)[1]));
+  return new THREE.LatheGeometry(points, sides);
+}
 function ramParts(parent, material, rodMaterial) {
-  const cylinder = new THREE.CylinderGeometry(1, 1, 1, 8);
-  cylinder.translate(0, 0.5, 0);
-  const barrel = new THREE.Mesh(cylinder, material);
-  barrel.scale.set(0.035, RAM, 0.035);
-  const piston = new THREE.Mesh(cylinder, rodMaterial);
-  piston.scale.set(0.018, RAM, 0.018);
+  // The barrel, a foot at its root and a gland nut where the rod runs in.
+  const barrel = new THREE.Mesh(turned([[0.035, 0, 0.006], [0.035, 0.05, 0.002], [0.031, 0.056, 0.002], [0.031, RAM - 0.06, 0.002], [0.035, RAM - 0.055, 0.002], [0.035, RAM, 0.006]], 20), material);
+  const piston = new THREE.Mesh(turned([[0.018, 0, 0.005], [0.018, RAM, 0.003]], 18), rodMaterial);
   parent.add(barrel, piston);
   return { barrel, piston };
 }
@@ -177,7 +278,7 @@ function walkwayStrip(parent, material, wide, lift = 0.012, steps = 14) {
 // The ladder, its slot and door, the walkway and the step, and the canopy, on the hull. Returns
 // the parts doors() moves.
 export function buildHull(g, made) {
-  const s = hullSurfaces();
+  const s = smoothSurfaces();
   // The slot in the leading edge: a dark throat behind a door hinged along its top edge, which
   // swings up and in.
   const square = hinge(g, LADDER.head[0], LADDER.top, LADDER.head[1]);
@@ -206,12 +307,10 @@ export function buildHull(g, made) {
   for (const side of [-1, 1]) {
     const x = side * LADDER.half;
     bar(rails, [x, 0, -0.02], [x, 0, LADDER.long], 0.045, 0.03);
-    // The grab handle: the rail run on 0.85 m past the head, bent in at its top.
-    bar(rails, [x, 0, 0], [x, 0, -0.8], 0.035, 0.03);
-    bar(rails, [x, 0, -0.8], [x * 0.82, 0, -0.9], 0.035, 0.03);
+    // The grab handle: the rail run on 0.85 m past the head as a tube, bent in at its top.
+    drawn(rails, bent([[x, 0, 0], [x, 0, -0.8], [x * 0.82, 0, -0.9]], 0.07), tube(0.0165, 12));
     // The J hook over the lip, under the head.
-    bar(dark, [x * 0.92, 0.0, 0.02], [x * 0.92, 0.07, -0.06], 0.03, 0.02);
-    bar(dark, [x * 0.92, 0.07, -0.06], [x * 0.92, 0.0, -0.14], 0.03, 0.02);
+    drawn(dark, bent([[x * 0.92, 0.0, 0.02], [x * 0.92, 0.07, -0.06], [x * 0.92, 0.0, -0.14]], 0.04), moulded(0.03, 0.02, 0.006, 0.006), [1, 0, 0]);
     // The folding joint halfway down, and the foot.
     cube(dark, 0.07, 0.06, 0.1, x, 0, LADDER.long * 0.5);
     cube(dark, 0.08, 0.05, 0.12, x, -0.02, LADDER.long - 0.04);
@@ -221,9 +320,9 @@ export function buildHull(g, made) {
     const along = LADDER.long * (k / LADDER.risers);
     const up = [0, Math.cos(LADDER.rake), -Math.sin(LADDER.rake)];   // the deck's up, in the ladder's own turn
     const fore = [0, Math.sin(LADDER.rake), Math.cos(LADDER.rake)];  // and level out along it
-    const at = (x, z) => [x, 0.012 + z * fore[1], along + z * fore[2]];
-    quad(rungs, [at(-LADDER.half, -0.04), at(LADDER.half, -0.04), at(LADDER.half, 0.04), at(-LADDER.half, 0.04)], up);
-    rod(dark, [-LADDER.half, 0, along], [LADDER.half, 0, along], 0.012, 4);
+    // A folded tread, its top where the feet stand, and the bar it is fixed to.
+    block(rungs, [0, 0.012 - up[1] * 0.012, along - up[2] * 0.012], [[1, 0, 0], up, fore], [LADDER.half, 0.012, 0.04]);
+    rod(dark, [-LADDER.half, 0, along], [LADDER.half, 0, along], 0.012, 10);
   }
   cube(red, 0.05, 0.002, 0.16, LADDER.half + 0.03, -0.03, LADDER.long * 0.5 + 0.12);
   mesh(ladder, rails, s.gear);
@@ -290,7 +389,15 @@ export const DOORWAYS = [];
 // ram.
 export function build({ zones }) {
   const zone = zones.cockpit;
-  const s = hullSurfaces();
+  const s = smoothSurfaces();
+  // What the hand finds worn: the frame's green paint rubbed to metal here and there, the handle's red
+  // enamel, the ram's grey barrel and its bright rod.
+  const used = { ship: 'manta', room: 'room', ahead: 0, scale: 1.4, dirt: '#24201B', contrast: 1.2, spread: 0.2 };
+  const enamel = { ...used, set: 'plastic', setScale: 0.35, setStrength: [1.4, 3, 1.8], relief: 0.25 };
+  wear(s.frameIn, { ...enamel, grime: 0.4, chips: 0.012, fill: 1.3 });
+  wear(s.red, { ...enamel, grime: 0.35, chips: 0.01, fill: 1.3 });
+  wear(s.gear, { ...enamel, grime: 0.4, chips: 0.008, mirror: 0.3 });
+  wear(s.chrome, { ...used, set: 'metal', setScale: 0.25, setStrength: [1, 1, 1], grime: 0.12, chips: 0, relief: 0.05, mirror: 0.9 });
   const windows = bin();
   glass(windows, -0.012, 8, 14);
   const seat = hinge(zone, HX, HY, HZ);             // the glass is laid out from the hinge; this one stays put
@@ -298,15 +405,20 @@ export function build({ zones }) {
   pane.userData.outside = 'window';
   const canopy = hinge(zone, HX, HY, HZ);
   const bars = bin();
-  frame(bars, -0.03, 0.05, 0.04);
-  mesh(canopy, bars, s.frameIn);
-  // The handle on the port sill rail, by the pilot's left hand: a red grip on two arms.
+  frame(bars);
+  piece(canopy, bars, s.frameIn);
+  // The handle on the port sill rail, by the pilot's left hand: a red bar bent up at both ends to the
+  // rail, with a thicker grip round its middle.
   const handle = bin();
   const [hx, hy, hz] = onGlass(1, 4.55, -0.09);
-  bar(handle, [hx - 0.02, hy, hz - 0.08], [hx - 0.07, hy - 0.05, hz - 0.08], 0.02, 0.02);
-  bar(handle, [hx - 0.02, hy, hz + 0.08], [hx - 0.07, hy - 0.05, hz + 0.08], 0.02, 0.02);
-  bar(handle, [hx - 0.07, hy - 0.05, hz - 0.1], [hx - 0.07, hy - 0.05, hz + 0.1], 0.028, 0.028);
-  mesh(canopy, handle, s.red);
+  const plane = [-0.05, 0.05, 0];                   // square to the plane the bar is bent in
+  const out = (z) => [hx - 0.07, hy - 0.05, hz + z];
+  const rail = (z) => [hx - 0.012, hy + 0.046, hz + z];
+  drawn(handle, bent([rail(-0.09), out(-0.09), out(0.09), rail(0.09)], 0.035), tube(0.0105, 12), plane);
+  piece(canopy, handle, s.red);
+  const grip = new THREE.Mesh(roundedBox(0.031, 0.031, 0.115, 0.0145, 2), s.red);
+  grip.position.set(...out(0));
+  canopy.add(grip);
   hitBox(canopy, 'boarding-canopy', 0.22, 0.2, 0.36, hx - 0.06, hy - 0.04, hz);
   const ram = ramParts(zone, s.gear, s.chrome);
   fitRam(ram, 0);
