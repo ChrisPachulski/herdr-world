@@ -102,7 +102,7 @@ export function hitBox(parent, name, w, h, d, x, y, z, turn = 0) {
 ///////////////
 
 // Kept under the kit's name for the rooms that took them from here; they are every ship's now.
-export { smoothed, roundedBox } from '../../../storyboard/wear/round.js';
+export { smoothed, roundedBox } from '../../../storyboard/shipkit.js';
 
 ///////////////
 // Red alert
