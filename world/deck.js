@@ -16,6 +16,8 @@ import { buildChart } from './chart.js';
 import { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH, STREET, PLAZA, RISE, HALO, BAY, at, paintedOf } from './bowl.js';
 import { buildBays, tintBays, GLASS_TOP } from './bays.js';
 import { hallPaints } from './blender/hall/paints.js';
+import { wear, palette } from '../storyboard/wear/wear.js';
+import { roundedBox, smoothed } from '../storyboard/wear/round.js';
 
 const GLASS = { dome: 0.12, eye: 15, bay: 6.5, ribs: 20 };   // the dome's rise as a share of its span, its open eye's radius, metres between the stores bridge's posts, ribs over the dome
 
@@ -167,12 +169,147 @@ function plating() {
   return map;
 }
 
-// A plated floor material over `w` x `h` metres of 4 m tiles, polished and taking the hall's light.
-function platedFloor(w, h, polish = 1) {
-  const map = plating();
-  map.repeat.set(w / 4, h / 4);
-  map.userData.rough.repeat.copy(map.repeat);
-  return new THREE.MeshStandardMaterial({ map, roughnessMap: map.userData.rough, roughness: 0.62 / polish, metalness: 0.55, color: '#D4DCE8', envMap: SHINE, envMapIntensity: 0.9 });
+// A plated floor material, polished and taking the hall's light. Its geometry's uvs count the 4 m
+// tiles (tiles); the drawn plating is one pair of maps, shared by every floor laid with it.
+let PLATING = null;
+function platedFloor(polish = 1) {
+  PLATING ??= plating();
+  return new THREE.MeshStandardMaterial({ map: PLATING, roughnessMap: PLATING.userData.rough, roughness: 0.62 / polish, metalness: 0.55, color: '#D4DCE8', envMap: SHINE, envMapIntensity: 0.9 });
+}
+
+// A flat geometry's uvs made to count 4 m tiles, where one of its own uvs' units is `w` x `h` metres.
+function tiles(geometry, w = 1, h = 1) {
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, (uv.getX(i) * w) / 4, (uv.getY(i) * h) / 4);
+  return geometry;
+}
+
+// The plates the hangar's steel is made up of: 3 m long, a third of the terrace's height tall, each
+// a slightly different steel, with a dark joint between them, a lit edge under it and a row of
+// countersunk bolts along it. One tile is two plates by two.
+const PLATE = { w: 3, h: RISE / 3 };
+function plateJoints() {
+  const S = 1024;
+  const P = S / 2;
+  const map = canvasTex(S, S, (g) => {
+    ['#DDE1E6', '#D3D7DD', '#D7DBE1', '#E2E5EA'].forEach((tone, i) => {
+      const x = (i % 2) * P;
+      const y = Math.floor(i / 2) * P;
+      g.fillStyle = tone;
+      g.fillRect(x, y, P, P);
+      g.fillStyle = '#FFFFFF';
+      g.fillRect(x, y + 3, P, 2);
+      g.fillRect(x + 3, y, 2, P);
+      g.fillStyle = '#4A5058';
+      g.fillRect(x, y, P, 3);
+      g.fillRect(x, y + P - 3, P, 3);
+      g.fillRect(x, y, 3, P);
+      g.fillRect(x + P - 3, y, 3, P);
+      g.fillStyle = '#8A9199';
+      for (let k = 0; k < 6; k += 1) {
+        for (const [bx, by] of [[(k + 0.5) * (P / 6), 18], [(k + 0.5) * (P / 6), P - 18]]) {
+          g.beginPath();
+          g.arc(x + bx, y + by, 4, 0, TAU);
+          g.fill();
+        }
+      }
+    });
+  });
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  return map;
+}
+
+// Uvs that count those tiles over a geometry of loose triangles, each face laid from the side it
+// most nearly faces: in its own metres, so the joints run on across parts that share an origin.
+function jointed(geometry) {
+  const at = geometry.attributes.position;
+  const uv = new Float32Array(at.count * 2);
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < at.count; i += 3) {
+    a.fromBufferAttribute(at, i);
+    b.fromBufferAttribute(at, i + 1).sub(a);
+    c.fromBufferAttribute(at, i + 2).sub(a);
+    b.cross(c);
+    const [x, y, z] = [Math.abs(b.x), Math.abs(b.y), Math.abs(b.z)];
+    for (let k = i; k < i + 3; k += 1) {
+      const u = x > y && x > z ? at.getZ(k) : at.getX(k);
+      const v = y >= x && y >= z ? at.getZ(k) : at.getY(k);
+      uv[k * 2] = u / (PLATE.w * 2);
+      uv[k * 2 + 1] = v / (PLATE.h * 2);
+    }
+  }
+  return geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+// The same loose triangles seen from behind.
+function turned(geometry) {
+  const back = geometry.clone();
+  for (const { array, itemSize: n } of Object.values(back.attributes)) {
+    for (let i = 0; i < array.length; i += n * 3) for (let k = 0; k < n; k += 1) [array[i + n + k], array[i + n * 2 + k]] = [array[i + n * 2 + k], array[i + n + k]];
+  }
+  const normal = back.attributes.normal.array;
+  for (let i = 0; i < normal.length; i += 1) normal[i] = -normal[i];
+  return back;
+}
+
+// A box with its edges rounded to `r`, standing with its middle at x, y, z.
+const slab = (w, h, d, x, y, z, r = 0.05, steps = 1) => roundedBox(w, h, d, r, steps).translate(x, y, z);
+
+// The hangar's metal, worn (storyboard/wear/wear.js) under the hangar's own name: the bodies of the
+// ramps, the terrace and the stores in scuffed steel plates, the floors in tread plate over the
+// hall's plating, the kick strips, posts and framing brushed. Made once and kept however often the
+// hall is laid out again, so no layout compiles them anew.
+palette('hangar', {
+  sky: new THREE.Color('#9DB6D8').multiplyScalar(0.12),
+  ground: new THREE.Color('#5A6472').multiplyScalar(0.05),
+  ahead: new THREE.Color('#000000'),
+});
+const HANGAR_WEAR = { ship: 'hangar', ahead: 0, chips: 0, mirror: 0, dirt: '#15181D', bare: '#8A929C' };
+const BRUSHED = { ...HANGAR_WEAR, scale: 1, grime: 0.4, relief: 0.15, spread: 0.2, set: 'metal', setScale: 0.6, setStrength: [1, 0.8, 1] };
+// The wide floors take the tread plate lightly, so the drawn plates and the hall's reflection stay
+// what is seen first; the ramps, walked up, take it in full.
+const TREAD = { ...HANGAR_WEAR, scale: 0.5, grime: 0.45, relief: 0.1, spread: 0.3, set: 'plate', setScale: 1.6, setStrength: [1.3, 1.2, 1] };
+const FLOOR = { ...TREAD, grime: 0.35, spread: 0.2, setStrength: [0.55, 0.22, 0.5] };
+let METAL = null;
+function metals() {
+  if (METAL) return METAL;
+  const brushed = (color, rough, metal, mirror, fill = 1) => wear(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, envMap: SHINE, envMapIntensity: mirror }), { ...BRUSHED, fill });
+  const crate = (color) => wear(std(color, { rough: 0.8, flat: false }), { ...HANGAR_WEAR, scale: 0.8, grime: 0.5, relief: 0.2, spread: 0.2, set: 'steel', setScale: 1.6, setStrength: [1.2, 0.8, 1] });
+  const joints = plateJoints();
+  const plates = (color, fill) => wear(new THREE.MeshStandardMaterial({ map: joints, color, roughness: 0.6, metalness: 0.45, envMap: SHINE, envMapIntensity: 0.6 }), { ...HANGAR_WEAR, scale: 0.5, grime: 0.35, relief: 0.2, spread: 0.3, fill, low: 0.45, under: 0.9, set: 'steel', setScale: 2.4, setStrength: [1.45, 1.4, 1.4] });
+  METAL = {
+    body: plates('#505C6C', 2),
+    stores: plates('#2E3641', 1),                    // the stores' own walls: a dimmer room
+    kick: brushed('#4C5866', 0.5, 0.45, 0.8, 2.5),
+    post: brushed('#59616C', 0.5, 0.4, 0.6),
+    frame: brushed('#333C48', 0.42, 0.7, 1.2),
+    floor: wear(platedFloor(), FLOOR),
+    terrace: wear(platedFloor(0.85), FLOOR),
+    ramp: wear(platedFloor(0.9), TREAD),
+    walk: wear(platedFloor(1.3), FLOOR),
+    plaza: wear(new THREE.MeshStandardMaterial({ map: joints, color: '#222A35', roughness: 0.5, metalness: 0.6, envMap: SHINE, envMapIntensity: 1 }), { ...BRUSHED, scale: 0.5, grime: 0.25, setScale: 1.2, setStrength: [0.8, 0.5, 0.8] }),
+    crates: ['#5A6270', '#4A515C'].map(crate),
+    line: new THREE.MeshStandardMaterial({ color: '#2E4458', emissive: '#5E8FB8', emissiveIntensity: 1.25, roughness: 0.6, metalness: 0.4 }),   // the lit line low along the lane's sides
+  };
+  for (const material of Object.values(METAL).flat()) material.userData.keep = true;
+  return METAL;
+}
+
+// A ramp's body: a solid wedge `run` long and `wide` either side of its middle, its long edges
+// and its foot's corners rounded to `r`. It goes on a little under the floor and into the terrace,
+// so it meets both on a flat face and not on a rounded one.
+function rampBody(run, wide, r = 0.1) {
+  const under = r + 0.02;
+  const profile = new THREE.Shape();
+  profile.moveTo((-under * run) / RISE, -under);
+  profile.lineTo(run + under, -under);
+  profile.lineTo(run + under, RISE - 0.01);
+  profile.lineTo(run, RISE);
+  profile.closePath();
+  const solid = new THREE.ExtrudeGeometry(profile, { depth: (wide - r) * 2, bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelOffset: -r, bevelSegments: 3 });
+  solid.translate(0, 0, r - wide);
+  return jointed(smoothed(solid));
 }
 
 // A shaft of light down through the dome's open eye onto the podium: the haze it lights, brightest
@@ -345,7 +482,7 @@ export function buildDeck(scene, renderer = null) {
         skin.traverse((child) => {
           if (!child.isMesh) return;
           child.geometry.dispose();
-          for (const material of [].concat(child.material)) material.dispose();
+          for (const material of [].concat(child.material)) if (!material.userData.keep) material.dispose();
         });
         skin.removeFromParent();
       }
@@ -409,14 +546,13 @@ export function buildDeck(scene, renderer = null) {
 // shadows across the floor.
 function buildSkin(wall) {
   const g = new THREE.Group();
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(wall + 0.5, 160), platedFloor(wall * 2, wall * 2));
+  const metal = metals();
+  const floor = new THREE.Mesh(tiles(new THREE.CircleGeometry(wall + 0.5, 160), wall * 2, wall * 2), metal.floor);
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, 0, CZ);
   floor.receiveShadow = true;
   g.add(floor);
-  const steel = std('#2A323D', { rough: 0.42, metal: 0.7 });
-  steel.envMap = SHINE;
-  steel.envMapIntensity = 1.2;
+  const framing = [];                               // the rails and the bridge's framing, joined into one mesh below
   const skirt = new THREE.Mesh(new THREE.CylinderGeometry(wall + 0.5, wall - 2, 9, 160, 1, true), std('#151A21', { rough: 0.7, metal: 0.4, side: THREE.DoubleSide }));
   skirt.position.set(0, -4.5, CZ);
   g.add(skirt);
@@ -435,7 +571,10 @@ function buildSkin(wall) {
     pane.position.set(0, RISE + tall / 2, CZ);
     pane.renderOrder = 2;
     g.add(pane);
-    for (const y of [RISE + 0.1, HIGH - 0.2]) ring(g, wall, y, '#2A323D', 0.12, 1, a0, a1 - a0).position.z = CZ;
+    for (const y of [RISE + 0.1, HIGH - 0.2]) {
+      const rail = new THREE.TorusGeometry(wall, 0.12, 8, Math.max(24, Math.round((160 * (a1 - a0)) / TAU)), a1 - a0);
+      framing.push(rail.rotateZ(a0 - Math.PI / 2).rotateX(-Math.PI / 2).translate(0, y, CZ));
+    }
     ring(g, wall - 0.25, HIGH - 0.9, '#BFE0FF', 0.05, 1, a0, a1 - a0).position.z = CZ;
   }
   const inRuns = (a) => runs.some(([lo, hi]) => a > lo + 0.01 && a < hi - 0.01);
@@ -450,7 +589,7 @@ function buildSkin(wall) {
     const [sx, sz] = at(a, wall - 0.3);
     strips.push([sx, RISE + tall / 2, sz, a]);
   }
-  many(g, new THREE.BoxGeometry(0.22, tall, 0.34), steel, posts, true);
+  many(g, roundedBox(0.22, tall, 0.34, 0.04, 2), metal.frame, posts, true);
   many(g, new THREE.BoxGeometry(0.05, tall - 4, 0.04), basic('#9FD8FF', { opacity: 0.85, fog: false }), strips);
 
   // The openings' frames: lit edges up both sides of the mouth and of the bridge.
@@ -481,11 +620,9 @@ function buildSkin(wall) {
   // Slim ribs, all alike and nothing hung from them: the dome reads as one sheet of glass. The
   // lit rim round the open eye is the only line across it; the lit line at the glass's head
   // (above) is where the wall meets the dome.
-  for (let i = 0; i < GLASS.ribs; i += 1) {
-    const rib = new THREE.Mesh(new THREE.TubeGeometry(curve(((i + 0.5) / GLASS.ribs) * TAU), 24, 0.2, 6), steel);
-    rib.castShadow = true;
-    g.add(rib);
-  }
+  const ribs = new THREE.Mesh(joined(Array.from({ length: GLASS.ribs }, (_, i) => new THREE.TubeGeometry(curve(((i + 0.5) / GLASS.ribs) * TAU), 24, 0.2, 8))), metal.frame);
+  ribs.castShadow = true;
+  g.add(ribs);
   const rim = ring(g, sphere * Math.sin(top), base + sphere * Math.cos(top), '#BFE0FF', 0.3);
   rim.position.z = CZ;
 
@@ -494,7 +631,7 @@ function buildSkin(wall) {
   const run = NEAR - from;
   if (run > 0.5) {
     const mid = from + run / 2;
-    const walk = new THREE.Mesh(new THREE.PlaneGeometry(STREET * 2 + 3.2, run + 1), platedFloor(STREET * 2 + 3, run, 1.3));
+    const walk = new THREE.Mesh(tiles(new THREE.PlaneGeometry(STREET * 2 + 3.2, run + 1), STREET * 2 + 3, run), metal.walk);
     walk.rotation.x = -Math.PI / 2;
     walk.position.set(0, 0, mid);
     walk.receiveShadow = true;
@@ -506,15 +643,16 @@ function buildSkin(wall) {
       pane.position.set(side * (STREET + 1.6), high / 2, mid);
       pane.renderOrder = 2;
       g.add(pane);
-      for (let z = from; z <= NEAR + 0.01; z += Math.max(1, run / Math.max(1, Math.round(run / GLASS.bay)))) box(g, 0.3, high, 0.45, steel, side * (STREET + 1.6), high / 2, z, false);
-      box(g, 0.5, 0.5, run, steel, side * (STREET + 1.6), high, mid, false);
+      for (let z = from; z <= NEAR + 0.01; z += Math.max(1, run / Math.max(1, Math.round(run / GLASS.bay)))) framing.push(slab(0.3, high, 0.45, side * (STREET + 1.6), high / 2, z, 0.04));
+      framing.push(slab(0.5, 0.5, run, side * (STREET + 1.6), high, mid));
     }
     const roof = new THREE.Mesh(new THREE.PlaneGeometry(STREET * 2 + 3.2, run), glass);
     roof.rotation.x = Math.PI / 2;
     roof.position.set(0, DOOR.h + 1.2, mid);
     g.add(roof);
-    box(g, STREET * 2 + 3.6, 1.2, 0.8, steel, 0, DOOR.h + 1.6, from, false);
+    framing.push(slab(STREET * 2 + 3.6, 1.2, 0.8, 0, DOOR.h + 1.6, from, 0.08));
   }
+  g.add(new THREE.Mesh(joined(framing), metal.frame));
   return g;
 }
 
@@ -527,7 +665,7 @@ function buildStoresBlock(parent) {
   const face = WALL.y + WALL.h / 2 + 5;
   const wide = DOOR.w + 16;
   const back = DOOR.deep + 3;
-  const shell = std('#1E242D', { rough: 0.65, metal: 0.45 });
+  const shell = [];                                 // the block's plated sides, roof and pockets, joined into one mesh below
   const front = paint(piece('hall', 'stores'), hallPaints(SHINE, 9));
   front.position.set(0, 0, NEAR);
   front.traverse((child) => {
@@ -536,12 +674,13 @@ function buildStoresBlock(parent) {
   parent.add(front);
   const pocket = DOOR.w / 2 + 0.4 + DOOR.w / 2 + 0.6 - wide / 2;   // how far an open leaf reaches past the block's side
   for (const side of [-1, 1]) {
-    box(parent, pocket, DOOR.h + 1.6, 2.2, shell, side * (wide / 2 + pocket / 2), (DOOR.h + 1.6) / 2, NEAR + 0.45, false);
-    box(parent, 1.2, face, back, shell, side * (wide / 2 - 0.6), face / 2, NEAR + back / 2, false);
+    shell.push(slab(pocket, DOOR.h + 1.6, 2.2, side * (wide / 2 + pocket / 2), (DOOR.h + 1.6) / 2, NEAR + 0.45, 0.08));
+    shell.push(slab(1.2, face, back, side * (wide / 2 - 0.6), face / 2, NEAR + back / 2, 0.08));
     for (let y = 6; y < face - 2; y += 6) box(parent, 0.18, 0.18, back - 2, basic('#7FA6CF', { fog: false }), side * (wide / 2 + 0.05), y, NEAR + back / 2, false);
   }
-  box(parent, wide, 1.2, back, shell, 0, face, NEAR + back / 2, false);
-  box(parent, wide, face, 1.2, shell, 0, face / 2, NEAR + back, false);
+  shell.push(slab(wide, 1.2, back, 0, face, NEAR + back / 2, 0.08));
+  shell.push(slab(wide, face, 1.2, 0, face / 2, NEAR + back, 0.08));
+  parent.add(new THREE.Mesh(jointed(joined(shell)), metals().body));
 }
 
 // The stores lane: from the plaza's rim to the doorway, edged in hazard stripes, its name on the
@@ -566,23 +705,22 @@ function buildLane(scene, streaks) {
   floorWords(scene, 'SHIP STORES   ↓   PODIUM', 14, 1.6, HAZARD, 0, 0.04, CZ + PLAZA + 3, 0);
 }
 
-// Geometries of positions and normals (and their indices) joined into one.
+// Geometries joined into one: loose triangles of positions and normals, and uvs where all have them.
 function joined(parts) {
-  const position = [];
-  const normal = [];
-  const index = [];
-  let base = 0;
-  for (const part of parts) {
-    position.push(...part.attributes.position.array);
-    normal.push(...part.attributes.normal.array);
-    for (const i of part.index.array) index.push(base + i);
-    base += part.attributes.position.count;
-    part.dispose();
-  }
+  const names = ['position', 'normal', 'uv'].filter((name) => parts.every((part) => part.attributes[name]));
+  const loose = parts.map((part) => (part.index ? part.toNonIndexed() : part));
   const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-  out.setIndex(index);
+  for (const name of names) {
+    const size = loose[0].attributes[name].itemSize;
+    const all = new Float32Array(loose.reduce((sum, part) => sum + part.attributes[name].array.length, 0));
+    let next = 0;
+    for (const part of loose) {
+      all.set(part.attributes[name].array, next);
+      next += part.attributes[name].array.length;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(all, size));
+  }
+  for (const part of parts) part.dispose();
   return out;
 }
 
@@ -594,10 +732,11 @@ function joined(parts) {
 // plaza: polished plating and bright steel that mirror the hangar (the deck's SHINE), the lit
 // paints in the hall's own blue.
 function podiumModel() {
-  const metal = (color, rough, metalness, mirror) => finish(color, SHINE, { rough, metal: metalness, mirror });
+  const worn = (material, setStrength) => wear(material, { ...BRUSHED, grime: 0.3, setScale: 0.8, setStrength });
+  const metal = (color, rough, metalness, mirror) => worn(finish(color, SHINE, { rough, metal: metalness, mirror }), [1, 0.6, 0.8]);
   const model = paint(piece('hall', 'podium'), {
-    plate: metal('#1E2631', 0.3, 0.6, 1.2),         // the risers' panels: dark and polished, as the plaza floor
-    plate_light: finish('#3A4350', SHINE, { rough: 0.35, metal: 0.55, mirror: 1.2, plain: true }),   // the treads: polished clean, as the plaza floor
+    plate: metal('#29323F', 0.3, 0.6, 1.2),         // the risers' panels: dark and polished, as the plaza floor
+    plate_light: worn(finish('#3A4350', SHINE, { rough: 0.35, metal: 0.55, mirror: 1.2, plain: true }), [1, 0.5, 0.8]),   // the treads: brushed and polished, as the plaza floor
     frame: metal('#2A313C', 0.45, 0.7, 1),          // the column's ribs and fins, the heads' barrels and yokes
     steel: metal('#AEB3BA', 0.25, 1, 1.3),          // the nosings, bezels, collar and latches
     dark: finish('#07090C', SHINE, { rough: 0.8, plain: true }),
@@ -615,7 +754,12 @@ function buildPodium(scene) {
   const g = new THREE.Group();
   g.position.set(0, 0, CZ);
   scene.add(g);
-  const polish = new THREE.Mesh(new THREE.CircleGeometry(PLAZA - 3, 160), new THREE.MeshStandardMaterial({ color: '#141A22', roughness: 0.5, metalness: 0.6, envMap: SHINE, envMapIntensity: 1 }));
+  // Laid in rings of plates 3.5 m deep, 24 to the round, their joints under the lit rings and rays.
+  const round = new THREE.RingGeometry(0.01, PLAZA - 3, 144, 2);
+  const uv = round.attributes.uv;
+  const from = round.attributes.position;
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, ((i % 145) / 144) * 12, (PLAZA - 3 - Math.hypot(from.getX(i), from.getY(i))) / 7);
+  const polish = new THREE.Mesh(round, metals().plaza);
   polish.rotation.x = -Math.PI / 2;
   polish.position.y = 0.02;
   polish.receiveShadow = true;
@@ -714,41 +858,6 @@ function buildPodium(scene) {
   return { group: g, lens, pool, spot, beams };
 }
 
-// The terrace round the hall, 7 m up, from just in front of the terrace tier to the wall: its
-// top, its face toward the plaza lit along its lip in each machine's colour, a rail along the lip,
-// the lane cut through it to the stores door with its sides, a ramp up in each gap between
-// machines, a tint in each machine's colour on the floor of its wedge, and a tow path from the
-// podium's ring out to each wedge with the machine's name. `wedges` are the plan's wedges with
-// each machine's `accent`, `name` and whether it is `lit`.
-// The terrace's face toward the plaza, one span of it about 14 m long: smooth dark panels with
-// fine seams between them and one thin lit line low along its foot. The rooms under the terrace
-// are the crew bays (bays.js), seen as real rooms behind their own glass, so the face itself
-// carries nothing painted on. `lit` draws only what glows, for the emissive map.
-function facade(lit) {
-  const W = 1024;
-  const H = 512;
-  return canvasTex(W, H, (g) => {
-    g.fillStyle = lit ? '#000000' : '#1C222A';
-    g.fillRect(0, 0, W, H);
-    if (!lit) {
-      for (let i = 0; i < 4; i += 1) {
-        const x0 = (i * W) / 4;
-        const fade = g.createLinearGradient(0, 0, 0, H);
-        fade.addColorStop(0, '#242B35');
-        fade.addColorStop(1, '#1A2028');
-        g.fillStyle = fade;
-        g.fillRect(x0 + 3, 0, W / 4 - 6, H);
-        g.fillStyle = '#12161C';                    // the seam between panels
-        g.fillRect(x0, 0, 3, H);
-      }
-      g.fillStyle = '#12161C';
-      g.fillRect(0, H * 0.5, W, 2);
-    }
-    g.fillStyle = lit ? '#5E8FB8' : '#2E4458';      // one lit line along the foot
-    g.fillRect(0, H - 30, W, 3);
-  });
-}
-
 // What each of a machine's parts on the terrace shows, from its colour and state: the one place
 // buildTerrace and tint read it, so a tinted terrace is the one dress would have built. A berth
 // or ramp with no wedge is shown as an unlit one's.
@@ -810,6 +919,12 @@ function retint(parts, wedge) {
   return true;
 }
 
+// The terrace round the hall, 7 m up, from just in front of the terrace tier to the wall: its
+// top, its face toward the plaza lit along its lip in each machine's colour, a rail along the lip,
+// the lane cut through it to the stores door with its sides, a ramp up in each gap between
+// machines, a tint in each machine's colour on the floor of its wedge, and a tow path from the
+// podium's ring out to each wedge with the machine's name. `wedges` are the plan's wedges with
+// each machine's `accent`, `name` and whether it is `lit`.
 function buildTerrace(plan, wedges) {
   const g = new THREE.Group();
   // Each machine's parts whose look is its colour or state, for tint (retint).
@@ -818,7 +933,7 @@ function buildTerrace(plan, wedges) {
   const r0 = plan.terrace.r0;
   const r1 = plan.terrace.r1 + 0.5;                 // to the foot of the glass
   const a0 = Math.asin(STREET / r0);
-  const top = platedFloor(1, 1, 0.85);                // shape UVs are metres: one tile each 4 m
+  const metal = metals();
   // The top, as a shape: inner arc, out along the lane's side, outer arc back, in along the other.
   const shape = new THREE.Shape();
   const pt = (x, z) => [x, -(z - CZ)];
@@ -836,44 +951,42 @@ function buildTerrace(plan, wedges) {
     shape.lineTo(...pt(x, z));
   }
   shape.closePath();
-  const deck = new THREE.Mesh(new THREE.ShapeGeometry(shape), top);
+  const deck = new THREE.Mesh(tiles(new THREE.ShapeGeometry(shape)), metal.terrace);   // a shape's uvs are its metres
   deck.rotation.x = -Math.PI / 2;
   deck.position.set(0, RISE, CZ);
   deck.receiveShadow = true;
   g.add(deck);
-  const faceMat = new THREE.MeshStandardMaterial({ color: '#1E242D', roughness: 0.8, metalness: 0.3, side: THREE.DoubleSide });
   // The face over the crew gallery's glass (bays.js builds the glass, its doors and the gallery
-  // behind it): a plain dark band from the glass's head to the terrace's edge, with one lit line
-  // along its foot.
+  // behind it): a band of steel plates from the glass's head to the terrace's edge, with one lit
+  // line along its foot, and its back toward the gallery.
   const over = RISE - GLASS_TOP;
-  const face = new THREE.Mesh(new THREE.CylinderGeometry(r0, r0, over, 240, 1, true, a0, TAU - 2 * a0), faceMat);
-  face.position.set(0, GLASS_TOP + over / 2, CZ);
-  face.receiveShadow = true;
-  g.add(face);
+  const face = new THREE.CylinderGeometry(r0, r0, over, 240, 1, true, a0, TAU - 2 * a0).toNonIndexed();
+  face.translate(0, GLASS_TOP + over / 2, 0);
+  const faceUv = face.attributes.uv;
+  const plates = Math.round((r0 * (TAU - 2 * a0)) / PLATE.w);
+  for (let i = 0; i < faceUv.count; i += 1) faceUv.setXY(i, (faceUv.getX(i) * plates) / 2, face.attributes.position.getY(i) / (PLATE.h * 2));
+  face.translate(0, 0, CZ);
+  const steel = [face, turned(face)];               // with the lane's sides, joined into one mesh below
   ring(g, r0 - 0.06, GLASS_TOP + 0.12, '#9FD8FF', 0.03, 0.9, a0, TAU - 2 * a0).position.z = CZ;
   g.userData.bays = buildBays(plan, wedges, { shine: SHINE });
   g.add(g.userData.bays);
   // The lane's sides, where the terrace is cut through: the same ops rooms looking onto the lane.
   const lengthOut = Math.sqrt(r1 * r1 - STREET * STREET) - Math.sqrt(r0 * r0 - STREET * STREET);
-  const sideMap = facade(false);
-  const sideGlow = facade(true);
-  for (const m of [sideMap, sideGlow]) {
-    m.wrapS = THREE.RepeatWrapping;
-    m.repeat.set(Math.max(1, Math.round((lengthOut - BAY.d) / 14)), 1);
-  }
-  const sideMat = new THREE.MeshStandardMaterial({ map: sideMap, emissiveMap: sideGlow, emissive: '#FFFFFF', emissiveIntensity: 1.25, roughness: 0.6, metalness: 0.4, envMap: SHINE, envMapIntensity: 0.5 });
   // Beyond the crew gallery the wall is solid to the terrace; over the gallery's end door it is a
   // band over the glass (bays.js).
   const z0 = Math.sqrt(r0 * r0 - STREET * STREET);
   const zg = Math.sqrt((r0 + BAY.d) ** 2 - STREET * STREET);
   const z1 = Math.sqrt(r1 * r1 - STREET * STREET);
   for (const side of [-1, 1]) {
-    const wall = box(g, 0.6, RISE, z1 - zg, [faceMat, faceMat, faceMat, faceMat, faceMat, faceMat], side * (STREET + 0.3), RISE / 2, CZ + (zg + z1) / 2, false);
-    wall.material[side < 0 ? 0 : 1] = sideMat;        // the face toward the lane
-    wall.receiveShadow = true;
-    box(g, 0.6, RISE - GLASS_TOP, zg - z0, faceMat, side * (STREET + 0.3), (RISE + GLASS_TOP) / 2, CZ + (z0 + zg) / 2, false).receiveShadow = true;
+    // The wall goes on a little under the floor, so it meets it on a flat face and not a rounded one.
+    steel.push(jointed(slab(0.6, RISE + 0.1, z1 - zg, side * (STREET + 0.3), RISE / 2 - 0.05, CZ + (zg + z1) / 2)));
+    steel.push(jointed(slab(0.6, RISE - GLASS_TOP, zg - z0, side * (STREET + 0.3), (RISE + GLASS_TOP) / 2, CZ + (z0 + zg) / 2)));
+    box(g, 0.01, 0.041, z1 - zg - 0.1, metal.line, side * (STREET + 0.002), 0.39, CZ + (zg + z1) / 2, false);
     box(g, 0.14, 0.14, lengthOut, basic(HAZARD, { fog: false }), side * (STREET + 0.1), RISE + 0.07, CZ + (z0 + z1) / 2, false);
   }
+  const sides = new THREE.Mesh(joined(steel), metal.body);
+  sides.receiveShadow = true;
+  g.add(sides);
   // A pool of light on the floor under each ship, in its machine's colour: every berth reads as
   // lit, as a hangar's would under its own lamps.
   const pool = canvasTex(128, 128, (c) => {
@@ -933,7 +1046,7 @@ function buildTerrace(plan, wedges) {
     const [x, z] = at(a, r0 + 0.35);
     posts.push([x, RISE + 0.55, z]);
   }
-  many(g, new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), std('#59616C', { rough: 0.5, metal: 0.4 }), posts);
+  many(g, new THREE.CylinderGeometry(0.05, 0.05, 1.1, 12), metal.post, posts);
   const rail = basic('#7CCBFF', { opacity: 0.55, fog: false });
   let start = a0 + 0.02;
   for (const [lo, hi] of [...gaps].sort((a, b) => a[0] - b[0])) {
@@ -951,9 +1064,7 @@ function buildTerrace(plan, wedges) {
   // plated deck between two low glass rails, each capped with a line lit in the bay's colour,
   // a few lit chevrons laid flat on it pointing up, and a lit threshold where it meets the
   // terrace.
-  const rampMat = new THREE.MeshStandardMaterial({ color: '#2E3641', roughness: 0.6, metalness: 0.45, envMap: SHINE, envMapIntensity: 0.6 });
   const railGlass = new THREE.MeshStandardMaterial({ color: '#9FC4EA', roughness: 0.06, metalness: 0.8, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, envMap: SHINE, envMapIntensity: 0.8 });
-  const kick = std('#1E242D', { rough: 0.5, metal: 0.6 });
   // A chevron lying flat, its point up the ramp (+x): one joined piece, not two bars.
   const arrow = new THREE.Shape();
   [[-0.35, -1.2], [0.45, 0], [-0.35, 1.2], [-0.7, 1.2], [0.1, 0], [-0.7, -1.2]].forEach(([x, y], i) => (i ? arrow.lineTo(x, y) : arrow.moveTo(x, y)));
@@ -974,19 +1085,12 @@ function buildTerrace(plan, wedges) {
     holder.position.set(fx, 0, fz);
     holder.rotation.y = ramp.phi - Math.PI / 2;      // x runs out along the bearing, up the ramp
     // The body: a solid wedge as wide as the parapets' outsides.
-    const profile = new THREE.Shape();
-    profile.moveTo(0, 0);
-    profile.lineTo(run, 0);
-    profile.lineTo(run, RISE);
-    profile.closePath();
-    const wide = half + 0.45;
-    const solid = new THREE.Mesh(new THREE.ExtrudeGeometry(profile, { depth: wide * 2, bevelEnabled: false }), rampMat);
-    solid.position.z = -wide;
+    const solid = new THREE.Mesh(rampBody(run, half + 0.45), metal.body);
     solid.castShadow = true;
     solid.receiveShadow = true;
     holder.add(solid);
     // The deck: plated, laid along the slope just over the body.
-    const deck = new THREE.Mesh(new THREE.PlaneGeometry(long, half * 2), platedFloor(long, half * 2, 0.9));
+    const deck = new THREE.Mesh(tiles(new THREE.PlaneGeometry(long, half * 2), long, half * 2), metal.ramp);
     deck.rotation.set(-Math.PI / 2, 0, 0);
     const tilt = new THREE.Group();
     tilt.position.set(run / 2, RISE / 2 + 0.015, 0);
@@ -998,8 +1102,8 @@ function buildTerrace(plan, wedges) {
     // edge lit in the bay's colour.
     const capMat = basic(accent, { opacity: 0.95, fog: false });
     parts.lit.push(capMat);
+    tilt.add(new THREE.Mesh(joined([-1, 1].map((side) => slab(long, 0.14, 0.2, 0, 0.07, side * (half + 0.2), 0.035, 2))), metal.kick));
     for (const side of [-1, 1]) {
-      box(tilt, long, 0.14, 0.2, kick, 0, 0.07, side * (half + 0.2), false);
       const pane = box(tilt, long, 0.95, 0.03, railGlass, 0, 0.62, side * (half + 0.2), false);
       pane.renderOrder = 2;
       box(tilt, long, 0.045, 0.07, capMat, 0, 1.11, side * (half + 0.2), false);
@@ -1078,19 +1182,27 @@ function buildDoor(scene) {
 
   // The stores: a dim room as wide as the doorway, where the spare ships wait.
   const room = new THREE.Group();
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(w + 6, deep), std('#16191E', { rough: 0.8 }));
+  const metal = metals();
+  const crates = [[], []];                          // the stacks' two colours, each joined into one mesh below
+  const floor = new THREE.Mesh(tiles(new THREE.PlaneGeometry(w + 6, deep), w + 6, deep), metal.terrace);
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, 0.005, NEAR + 1 + deep / 2);
   room.add(floor);
-  box(room, w + 6, 1, deep, std('#1B1F25'), 0, h + 1.5, NEAR + 1 + deep / 2, false);
-  box(room, w + 6, h + 2, 1, std('#262A31'), 0, (h + 2) / 2, NEAR + 1.5 + deep, false);
+  const walls = [slab(w + 6, 1, deep, 0, h + 1.5, NEAR + 1 + deep / 2), slab(w + 6, h + 2, 1, 0, (h + 2) / 2, NEAR + 1.5 + deep)];
   for (const sx of [-1, 1]) {
-    box(room, 1, h + 2, deep, std('#262A31'), sx * (w / 2 + 3.5), (h + 2) / 2, NEAR + 1 + deep / 2, false);
+    walls.push(slab(1, h + 2, deep, sx * (w / 2 + 3.5), (h + 2) / 2, NEAR + 1 + deep / 2));
     for (let at = NEAR + 6; at < NEAR + deep; at += 7) {
       box(room, 0.2, 0.4, 3, basic('#9FB6D0', { fog: false }), sx * (w / 2 + 2.9), h - 1, at, false);
-      for (let k = 0; k < 3; k += 1) box(room, 1.6, 1.6, 1.6, std(k % 2 ? '#4A515C' : '#5A6270', { rough: 0.8 }), sx * (w / 2 + 1.6), 0.8 + k * 1.6, at + 2.4);
+      for (let k = 0; k < 3; k += 1) crates[k % 2].push(slab(1.6, 1.6, 1.6, sx * (w / 2 + 1.6), 0.8 + k * 1.6, at + 2.4, 0.06));
     }
   }
+  room.add(new THREE.Mesh(jointed(joined(walls)), metal.stores));
+  crates.forEach((boxes, k) => {
+    const stack = new THREE.Mesh(joined(boxes), metal.crates[k]);
+    stack.castShadow = true;
+    stack.receiveShadow = true;
+    room.add(stack);
+  });
   for (let at = NEAR + 4; at < NEAR + deep; at += 4) box(room, 0.3, 0.02, 2, std('#E0B020', { rough: 0.6 }), 0, 0.012, at, false);
   const inside = new THREE.PointLight('#AFC8E8', 0.9, 60, 0);
   inside.position.set(0, h - 2, NEAR + deep / 2);
