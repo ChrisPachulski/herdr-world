@@ -681,6 +681,79 @@ export function bag(cloth, webbing, c, [w, h, d], facing = [0, 0, 1]) {
   block(webbing, at(0, h * 0.3, d / 2 + 0.006), [side, up, n], [0.03, 0.012, 0.006]);
 }
 
+// The same bag packed full, for a room it is seen close in: its outline bows out on every side, its
+// front domes up from there and the straps lie over it. Returns `on(a, y)`, where a fitting sewn to it
+// sits: a placing (p, q, depth) out of its front `a` along it and `y` up it from its middle.
+export function fullBag(cloth, webbing, c, [w, h, d], facing = [0, 0, 1], { round = 28, over = 10 } = {}) {
+  const n = unit(facing);
+  const up = [0, 1, 0];
+  const side = unit(cross(up, n));
+  const at = (a, y, f) => c.map((v, k) => v + side[k] * a + up[k] * y + n[k] * f);
+  const [SQUARE, DOME] = [4, 3];
+  const power = (v, e) => Math.sign(v) * Math.abs(v) ** e;
+  // How far out from its middle (0) to its outline (1) a point is, how deep the front is there, and
+  // the way it faces.
+  const share = (a, y) => Math.min(1, (Math.abs((2 * a) / w) ** SQUARE + Math.abs((2 * y) / h) ** SQUARE) ** (1 / SQUARE));
+  const depth = (s) => (d / 2) * (1 - s ** DOME) ** (1 / DOME);
+  const way = (a, y) => {
+    const s = Math.max(1e-6, share(a, y));
+    const [p, q] = [[a, w], [y, h]].map(([v, size]) => (power((2 * v) / size, SQUARE - 1) * s ** (DOME - SQUARE) * 2) / size);
+    return unit([0, 1, 2].map((k) => side[k] * p + up[k] * q + (n[k] * ((2 * depth(s)) / d) ** (DOME - 1) * 2) / d));
+  };
+  // Its outline, turning evenly, and rings of it from the wall out to the front.
+  const outline = Array.from({ length: round }, (_, i) => {
+    const t = ((i + 0.5) / round) * TAU;
+    const [p, q] = [w * Math.cos(t), h * Math.sin(t)].map((v) => power(v, 1 / (SQUARE - 1)));
+    const long = (Math.abs(p) ** SQUARE + Math.abs(q) ** SQUARE) ** (1 / SQUARE);
+    return [((p / long) * w) / 2, ((q / long) * h) / 2];
+  });
+  const ring = (s, f = depth(s)) => outline.map(([a, y]) => ({ p: at(a * s, y * s, f), n: way(a * s, y * s) }));
+  const back = ring(0.94, -d / 2).map(({ p }, i) => ({ p, n: unit(way(...outline[i]).map((v, k) => v - 0.3 * n[k])) }));
+  const rings = [back, ...[1, 0.975, 0.9, 0.74, 0.45].map((s) => ring(s))];
+  const patch = (into, four) => quad(into, four.map(({ p }) => p), unit([0, 1, 2].map((k) => four.reduce((sum, corner) => sum + corner.n[k], 0))), undefined, four.map((corner) => corner.n));
+  for (let k = 1; k < rings.length; k += 1) {
+    for (let i = 0; i < round; i += 1) {
+      const j = (i + 1) % round;
+      patch(cloth, [rings[k - 1][i], rings[k - 1][j], rings[k][j], rings[k][i]]);
+    }
+  }
+  const [front, middle] = [rings.at(-1), { p: at(0, 0, d / 2), n }];
+  for (let i = 0; i < round; i += 1) {
+    const [a, b] = [front[i], front[(i + 1) % round]];
+    const three = dot(cross(sub(a.p, middle.p), sub(b.p, middle.p)), n) >= 0 ? [middle, a, b] : [middle, b, a];
+    for (const corner of three) {
+      cloth.position.push(...corner.p);
+      cloth.normal.push(...corner.n);
+      cloth.uv.push(0, 0);
+    }
+  }
+  // Each strap from the wall over the front and back to the wall, its two edges turned down to the cloth.
+  for (const x of [-0.28 * w, 0.28 * w]) {
+    const run = (a, lift) => {
+      const top = (h / 2) * (1 - Math.abs((2 * a) / w) ** SQUARE) ** (1 / SQUARE);
+      const points = Array.from({ length: over + 1 }, (_, i) => {
+        const y = top * power(Math.cos((i / over) * Math.PI), 0.7);
+        const faces = way(a, y);
+        return { p: at(a, y, depth(share(a, y))).map((v, k) => v + faces[k] * lift), n: faces };
+      });
+      const wall = (y, end) => ({ p: at(a, y * 0.94, -d / 2).map((v, k) => v + end.n[k] * lift), n: end.n });
+      return [wall(top, points[0]), ...points, wall(-top, points[over])];
+    };
+    const strap = [[-0.021, -0.001, -0.8], [-0.018, 0.005, 0], [0.018, 0.005, 0], [0.021, -0.001, 0.8]]
+      .map(([a, lift, lean]) => run(x + a, lift).map(({ p, n: faces }) => ({ p, n: unit(faces.map((v, k) => v + side[k] * lean)) })));
+    for (let e = 1; e < strap.length; e += 1) {
+      for (let i = 1; i < strap[e].length; i += 1) patch(webbing, [strap[e - 1][i - 1], strap[e][i - 1], strap[e][i], strap[e - 1][i]]);
+    }
+  }
+  return (a, y) => {
+    const faces = way(a, y);
+    const along = unit(cross(up, faces));
+    const rise = cross(faces, along);
+    const from = at(a, y, depth(share(a, y)));
+    return (p, q, out) => from.map((v, k) => v + along[k] * p + rise[k] * q + faces[k] * out);
+  };
+}
+
 // A round tube from a to b ([x, y, z], its axis), `r` inside, its skin facing in: the docking tube's
 // wall. `from` and `to` are the bearings round the axis it covers (0 straight up), so a walkway can
 // run along its floor. Its skin is mapped in metres round it and along it, and kept so (mesh above).

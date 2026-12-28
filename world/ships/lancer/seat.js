@@ -73,8 +73,8 @@ const TONE = {
 ///////////////
 
 // How the seat's surfaces wear (wear.js), in a fighter kept in good order: a little grime, and the
-// photographed grain of what each is made of over the colour it has. The cockpit has one lamp, in
-// front of the headbox; what faces away from it is lit by the wear's own dim fill.
+// photographed grain of what each is made of over the colour it has. The warm lamp hangs
+// under the canopy forward of the headbox; what faces away from it is lit by the wear's own dim fill.
 const KEPT = { ship: 'lancer', room: 'room', ahead: 0, scale: 1.2, grime: 0.18, chips: 0, relief: 0.12, spread: 0.12, dirt: '#1B1F26' };
 const ENAMEL = { set: 'plastic', setScale: 0.35, setStrength: [1, 2.5, 1.4], fill: 1.5 };
 const BRUSHED = { set: 'metal', setScale: 0.25, setStrength: [1.4, 1.6, 1.2], mirror: 0.6, fill: 1.2 };
@@ -111,7 +111,7 @@ function materials() {
     headbox: std(TONE.headbox, { rough: 0.5, metal: 0.3, flat: false }),
     cushion: std(new THREE.Color(PAL.cushion).multiplyScalar(0.68), { rough: 0.95, flat: false }),   // a close weave holds shade between its threads
     pack: new THREE.MeshStandardMaterial({ map: packFace(), roughness: 0.95 }),
-    pad: std(new THREE.Color(TONE.pad).multiplyScalar(0.5), { rough: 0.8, flat: false }),   // the one lamp hangs a hand's breadth in front of it
+    pad: std(TONE.pad, { rough: 0.8, flat: false }),
     band: std(TONE.band, { rough: 0.9, flat: false }),
     harness: std(PAL.harness, { rough: 0.9, flat: false }),
     metal: std(PAL.metal, { rough: 0.3, metal: 0.75, flat: false }),

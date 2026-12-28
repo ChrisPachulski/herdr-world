@@ -237,6 +237,25 @@ function strap(into, points, normals, wide = 0.045, thick = 0.007, bend = 0.035)
   }
 }
 
+// A small plate or a sewn label on a face toward the aisle on `side`, h high and w wide about [y, z]: its
+// corners round, its edge rolled over `lift` out from the face, which lies `on(y, z)` out from x.
+function tab(into, [x, y, z], side, h, w, r, lift, on) {
+  const ring = (inset) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([up, along], n) => [0, 1, 2].map((k) => {
+    const t = ((n + k / 2) * Math.PI) / 2;
+    const [dy, dz] = [up * (h / 2 - r) + Math.cos(t) * (r - inset), along * (w / 2 - r) + Math.sin(t) * (r - inset)];
+    return [dy, dz];
+  }));
+  const place = ([dy, dz], out) => [x - side * (on(dy, dz) + out), y + dy, z + dz];
+  const [foot, top] = [ring(0), ring(Math.min(lift, r) * 0.6)];
+  const ahead = [-side, 0, 0];
+  const rim = foot.map((p, i) => unit([0, p[0] - top[i][0], p[1] - top[i][1]]));
+  foot.forEach((p, i) => {
+    const k = (i + 1) % foot.length;
+    quad(into, [place(p, 0), place(foot[k], 0), place(top[k], lift), place(top[i], lift)], add(add(rim[i], rim[k]), ahead), undefined, [rim[i], rim[k], ahead, ahead]);
+    if (i > 0 && k > 0) tri(into, place(top[0], lift), place(top[i], lift), place(top[k], lift), ahead);
+  });
+}
+
 // A length of woven webbing from a to b, `wide` across and `thick` along `up`: its face crowned and
 // rolled over at both edges, its back flat.
 const WOVEN = [[-1, -0.5, [-1, 0]], [-0.9, 0.2, [-0.85, 0.53]], [-0.62, 0.5, [-0.22, 0.975]], [0.62, 0.5, [0.22, 0.975]], [0.9, 0.2, [0.85, 0.53]], [1, -0.5, [1, 0]]];
@@ -344,9 +363,9 @@ function section() {
 }
 const SECTION = section();
 const P = SECTION.points;
-// The points the lining and the hoops are drawn between: the walls and the roof each in one stretch.
+// The points the hoops are drawn between: the walls and the roof each in one stretch.
 const DRAWN = P.map((_, i) => i).filter((i) => ![1, 2, 12, 22, 23].includes(i));
-// The hoops turn round the shoulders in twice as many steps as the lining: each stretch between two
+// The hoops turn round the shoulders in twice as many steps as the section: each stretch between two
 // drawn points as its ends' [x, y] and inward normals.
 const BENT = DRAWN.slice(1).flatMap((k, n) => {
   const i = DRAWN[n];
@@ -359,6 +378,18 @@ const BENT = DRAWN.slice(1).flatMap((k, n) => {
 });
 // How far round the section each point is, in metres, so the lining's stitching runs on over the shoulders.
 const ROUND = P.reduce((far, p, i) => [...far, i ? far[i - 1] + Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : 0], []);
+// The points a stringer runs along, and the lining round the section: held flat behind each stringer and
+// at the foot of the walls, and full between them, so a stringer stands straight off it. Each place is
+// its [x, y], its inward normal, how far round it is and how much of the swell it takes (0 or 1).
+const STRINGERS = [1, 2, 3, 7, 11, 13, 17, 21, 22, 23];
+const LINED = P.flatMap((p, i) => {
+  if (i === 12) return [];
+  const here = { p, normal: SECTION.normals[i], far: ROUND[i], swell: STRINGERS.includes(i) || !P[i - 1] || !P[i + 1] ? 0 : 1 };
+  const next = i === 11 ? 13 : i + 1;
+  if (!P[next] || (i > 2 && i < 21 && i !== 11)) return [here];
+  const inset = 0.1 / (ROUND[next] - ROUND[i]);
+  return [here, ...[inset, 1 - inset].map((t) => ({ p: lerp([...p, 0], [...P[next], 0], t).slice(0, 2), normal: SECTION.legs[i], far: ROUND[i] + (ROUND[next] - ROUND[i]) * t, swell: 1 }))];
+});
 // A point of the section at z, set in by `inset` along its normal.
 const onWall = (i, z, inset = 0, normal = SECTION.normals[i]) => [P[i][0] + normal[0] * inset, P[i][1] + normal[1] * inset, z];
 // The shut ramp's inner face at height y: its z.
@@ -579,13 +610,13 @@ function shell(b) {
   const zs = [];
   for (let i = 0; i < rows.length - 1; i += 1) zs.push([rows[i], 0], [(rows[i] + rows[i + 1]) / 2, PILLOW]);
   zs.push([Z1, 0]);
-  for (let n = 1; n < DRAWN.length; n += 1) {
-    const [i, k] = [DRAWN[n - 1], DRAWN[n]];
-    const leg = SECTION.legs[i];
+  for (let n = 1; n < LINED.length; n += 1) {
+    const [one, two] = [LINED[n - 1], LINED[n]];
+    const on = ({ p, normal, swell }, z, inset) => [p[0] + normal[0] * inset * swell, p[1] + normal[1] * inset * swell, z];
     for (let j = 0; j < zs.length - 1; j += 1) {
       const [za, ia] = zs[j];
       const [zb, ib] = zs[j + 1];
-      quad(b.quilt, [onWall(i, za, ia), onWall(k, za, ia), onWall(k, zb, ib), onWall(i, zb, ib)], [leg[0], leg[1], 0], [[za, ROUND[i]], [za, ROUND[k]], [zb, ROUND[k]], [zb, ROUND[i]]]);
+      quad(b.quilt, [on(one, za, ia), on(two, za, ia), on(two, zb, ib), on(one, zb, ib)], [...add([...one.normal, 0], [...two.normal, 0])], [[za, one.far], [za, two.far], [zb, two.far], [zb, one.far]]);
     }
   }
   // The hoops: a web standing off the lining and a wider flange on its inner edge, its rims rounded,
@@ -609,7 +640,7 @@ function shell(b) {
       }
     }
   }
-  for (const i of [1, 2, 3, 7, 11, 13, 17, 21, 22, 23]) bar(b.frame, onWall(i, Z0 + 0.02, 0.03), onWall(i, Z1 - 0.02, 0.03), 0.04, 0.05, [...SECTION.normals[i], 0]);
+  for (const i of STRINGERS) bar(b.frame, onWall(i, Z0 + 0.02, 0.03), onWall(i, Z1 - 0.02, 0.03), 0.04, 0.05, [...SECTION.normals[i], 0]);
   for (const side of [-1, 1]) cube(b.dark, 0.04, 0.12, Z1 - Z0, side * (X1 - 0.02), DECK + 0.06, (Z0 + Z1) / 2);
   const back = (y) => Math.min(Z0, shutZ(y) + 0.01);
   for (let i = 0; i < P.length - 1; i += 1) {
@@ -665,7 +696,7 @@ function deck(b) {
 }
 
 // The roof: strip lamps in housings along both shoulders between the hoops, cable trays with their
-// cable runs either side of the middle, and lamps low at the foot of the walls where they are clear
+// cable runs hung under the hoops either side of the middle, and lamps low at the foot of the walls where they are clear
 // of the cargo.
 function roof(b) {
   const bays = [Z1, ...HOOPS, Z0];
@@ -678,17 +709,22 @@ function roof(b) {
       bar(b.lamp, onWall(at, z - 0.2, 0.066), onWall(at, z + 0.2, 0.066), 0.065, 0.006, up);
     }
   }
+  // Clear under the hoops' flanges, and between the heavier hoops at the two ends.
+  const HUNG = ROOF - 0.15;
+  const ends = [Z0 + 0.15, Z1 - 0.13];
   for (const x of [-0.3, 0.3]) {
     // A tray folded from sheet: its floor, a rounded bend each side and a lip standing up from it.
     const tray = [[-0.07, 0.03], [-0.07, 0], [-0.058, -0.01], [0.058, -0.01], [0.07, 0], [0.07, 0.03]];
     for (let i = 1; i < tray.length; i += 1) {
       const [[xa, ya], [xb, yb]] = [tray[i - 1], tray[i]];
-      const at = ([dx, dy], z) => [x + dx, ROOF - 0.1 + dy, z];
+      const at = ([dx, dy], z) => [x + dx, HUNG + dy, z];
       const [na, nb] = [i === 2 ? [-1, 0, 0] : [0, -1, 0], i === 4 ? [1, 0, 0] : [0, -1, 0]];
-      quad(b.steel, [at([xa, ya], Z0 + 0.15), at([xb, yb], Z0 + 0.15), at([xb, yb], Z1 - 0.1), at([xa, ya], Z1 - 0.1)], [yb - ya, xa - xb, 0], undefined, i === 2 || i === 4 ? [na, nb, nb, na] : null);
+      quad(b.steel, [at([xa, ya], ends[0]), at([xb, yb], ends[0]), at([xb, yb], ends[1]), at([xa, ya], ends[1])], [yb - ya, xa - xb, 0], undefined, i === 2 || i === 4 ? [na, nb, nb, na] : null);
     }
-    for (const dx of [-0.04, 0, 0.04]) rod(b.cable, [x + dx, ROOF - 0.075, Z0 + 0.15], [x + dx, ROOF - 0.075, Z1 - 0.1], 0.013, 5);
-    for (const z of HOOPS) bar(b.steel, [x, ROOF - 0.1, z], [x, ROOF, z], 0.02, 0.02, [1, 0, 0]);
+    for (const dx of [-0.04, 0, 0.04]) rod(b.cable, [x + dx, HUNG + 0.012, ends[0]], [x + dx, HUNG + 0.012, ends[1]], 0.013, 5);
+    // A saddle under it at each hoop, its two ends up against the hoop's flange.
+    const saddle = [[-0.072, ROOF - 0.105], [-0.072, HUNG - 0.003], [-0.063, HUNG - 0.012], [0.063, HUNG - 0.012], [0.072, HUNG - 0.003], [0.072, ROOF - 0.105]];
+    for (const z of HOOPS) strap(b.steel, saddle.map(([dx, y]) => [x + dx, y, z]), [[-1, 0, 0], [-1, -1, 0], [0, -1, 0], [1, -1, 0], [1, 0, 0]], 0.04, 0.005, 0);
   }
   for (const [x, z] of [[X1, -2.5], [X1, -3.7], [X0, -4.7], [X1, -6.85], [X0, -6.85]]) {
     const s = Math.sign(x);
@@ -730,7 +766,7 @@ function seats(b) {
 
 // One stack of soft bags on a low pallet against the wall on `side` (-1 starboard, 1 port), from z0
 // forward, `rows` along the hold and `high` deep: each bag with its own olive handle straps and a
-// pale label pocket, the stack strapped down over its top and its aisle face to the rings.
+// pale label pocket, the stack strapped down over its top, its back foot tucked in the pallet and its front on the deck.
 function bags(b, c, side, z0, rows, high) {
   const half = [0.25, 0.2, 0.2];
   const xc = side * (OUT - half[0]);
@@ -743,20 +779,27 @@ function bags(b, c, side, z0, rows, high) {
       const hidden = [k > 0 && '-y', k < high - 1 && '+y', r > 0 && '-z', r < rows - 1 && '+z'].filter(Boolean);
       sack(c.bag, at, half, 0.03, 0.05, [side < 0 ? '-x' : '+x', ...(k === 0 ? ['-y'] : [])], hidden);
       // The handle straps lie on the bag's swell, [across the face, out from the bag's middle].
-      const lie = [[-0.193, 0.228], [-0.176, 0.25], [-0.14, 0.264], [0, 0.275], [0.14, 0.264], [0.176, 0.25], [0.193, 0.228]];
-      const over = lie.map(([t, out]) => [at[0] - side * out, t]);
-      strap(b.strap, over.map(([x, t]) => [x, at[1] + t, at[2] + 0.06]), lie.slice(1).map(() => [-side, 0, 0]), 0.035, 0.006, 0);
-      strap(b.strap, over.map(([x, t]) => [x, at[1] + 0.06, at[2] + t]), lie.slice(1).map(() => [-side, 0, 0]), 0.035, 0.006, 0);
-      const face = at[0] - side * 0.272;
-      cube(b.label, 0.005, 0.08, 0.1, face, at[1] - 0.08, at[2] - 0.09);
-      cube(b.steel, 0.012, 0.035, 0.03, face - side * 0.01, at[1] + 0.06, at[2] + 0.06);
+      const lie = [[-0.199, 0.214], [-0.176, 0.25], [-0.14, 0.264], [0, 0.275], [0.14, 0.264], [0.176, 0.25], [0.199, 0.214]];
+      // Where a side of the bag is open to view they run on round it and are tucked in behind.
+      const round = [[0.2125, 0.185], [0.229, 0], [0.209, -0.235]];
+      const handle = (low, high_, place, away) => {
+        const line = [...(low ? round.map(([t, out]) => [-t, out]).reverse() : []), ...lie, ...(high_ ? round : [])];
+        const facing = line.slice(1).map(([t, out], n) => (Math.min(out, line[n][1]) > 0.21 ? [-side, 0, 0] : away.map((v) => v * Math.sign(t))));
+        strap(b.strap, line.map(([t, out]) => place(at[0] - side * out, t)), facing, 0.035, 0.006, 0);
+      };
+      handle(false, k === high - 1, (x, t) => [x, at[1] + t, at[2] + 0.06], [0, 1, 0]);
+      handle(r === 0, r === rows - 1, (x, t) => [x, at[1] + 0.06, at[2] + t], [0, 0, 1]);
+      // The label lies on the swell between the straps, the buckle over their crossing.
+      const full = (t) => 1 - (Math.abs(t) / 0.15) * 0.5625;
+      tab(b.label, [at[0], at[1] - 0.08, at[2] - 0.006], side, 0.08, 0.085, 0.012, 0.004, (y, z) => 0.251 + 0.03 * full(y - 0.08) * full(z - 0.006));
+      tab(b.steel, [at[0], at[1] + 0.06, at[2] + 0.06], side, 0.044, 0.044, 0.01, 0.009, () => 0.279);
     }
   }
   const top = DECK + 0.06 + high * 0.4 + 0.035;
   const aisle = xc - side * (half[0] + 0.04);
   for (let r = 0; r < rows; r += 1) {
     const z = z0 + 0.21 + r * 0.42 - 0.08;
-    strap(b.strap, [[side * 0.5, DECK + 0.012, z], [aisle, DECK + 0.25, z], [aisle, top, z], [side * OUT, top, z]], [[-side, 1, 0], [-side, 0, 0], [0, 1, 0]], 0.05, 0.008);
+    strap(b.strap, [[side * 0.5, DECK + 0.012, z], [aisle, DECK + 0.25, z], [aisle, top, z], [side * (OUT - 0.06), top - 0.018, z], [side * (OUT - 0.002), top - 0.05, z], [side * (OUT - 0.002), DECK + 0.05, z]], [[-side, 1, 0], [-side, 0, 0], [0, 1, 0], [side, 1, 0], [side, 0, 0]], 0.05, 0.008);
     buckle(b.steel, 0.022, 0.09, 0.07, [aisle - side * 0.012, DECK + 0.55, z], 0.008);
   }
 }
@@ -860,7 +903,7 @@ function cargo(b, c, zone) {
   [-5.05, -5.62, -6.19].forEach((z, i) => drum(b, c, zone, dx, z, S, i === 1 ? ['COOLANT', 'MT-18  200 L'] : ['LUBE OIL', 'MT-18  200 L']));
   const band = DECK + 0.44;
   const front = dx - S * 0.285;
-  strap(b.strap, [[S * OUT, band, -4.78], [front, band, -4.78], [front, band, -6.46], [S * OUT, band, -6.46]], [[0, 0, 1], [-S, 0, 0], [0, 0, -1]], 0.06, 0.008, 0.14);
+  strap(b.strap, [[S * X1, band, -4.78], [front, band, -4.78], [front, band, -6.46], [S * X1, band, -6.46]], [[0, 0, 1], [-S, 0, 0], [0, 0, -1]], 0.06, 0.008, 0.14);
   cube(b.steel, 0.02, 0.1, 0.08, dx - S * 0.3, band, -5.34);
   for (const [z, ring] of [[-5.05, -4.75], [-6.19, -6.25]]) {
     hook(b.steel, [dx - S * 0.25, DECK + 0.9, z], [S * 0.505, DECK + 0.9, z]);   // over the drum's rim
@@ -873,7 +916,7 @@ function cargo(b, c, zone) {
   cube(b.dark, 0.29, 0.03, 0.43, 0.86, DECK + 0.2, -3.0, ['+v', '-v']);
   bar(b.dark, [0.69, DECK + 0.2, -3.12], [0.69, DECK + 0.2, -2.88], 0.03, 0.02, [-1, 0, 0]);
   for (const z of [-3.15, -2.85]) buckle(b.steel, 0.014, 0.04, 0.04, [0.699, DECK + 0.25, z]);
-  strap(b.strap, [[0.5, DECK + 0.012, -3.0], [0.68, DECK + 0.304, -3.0], [1.04, DECK + 0.304, -3.0]], [[-1, 1, 0], [0, 1, 0]], 0.045, 0.006);
+  strap(b.strap, [[0.5, DECK + 0.012, -3.0], [0.68, DECK + 0.304, -3.0], [1.025, DECK + 0.304, -3.0], [1.025, DECK + 0.01, -3.0]], [[-1, 1, 0], [0, 1, 0], [1, 0, 0]], 0.045, 0.006);
   const hubs = [bladder(b, c, zone, DECK + 0.36, -4.75), bladder(b, c, zone, DECK + 0.36, -5.5), bladder(b, c, zone, DECK + 0.36 + 0.615, -5.125)];
   chainDown(b, [0.5, DECK, -4.25], hubs[0]);
   chainDown(b, [0.5, DECK, -6.25], hubs[1]);

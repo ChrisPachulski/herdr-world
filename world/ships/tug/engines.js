@@ -611,17 +611,75 @@ function outline(pen, w, h) {
   }
 }
 
-// The quilted insulation blanket on the thrust bay's walls: pale squares
-// stitched in rows.
-function quilt(pen, w, h) {
-  pen.fillStyle = '#8E928E';
-  pen.fillRect(0, 0, w, h);
-  for (let y = 0; y < h; y += 8) {
-    for (let x = 0; x < w; x += 8) {
-      pen.fillStyle = hash(x + y * 3.1) > 0.5 ? '#D2D5D0' : '#BEC2BC';
-      pen.fillRect(x + 1, y + 1, 6, 6);
+// The quilted insulation blanket on the thrust bay's walls: pale square pads puffed up between their
+// stitched seams, `across` and `up` a wall, `puff` metres deep. One tile of its picture is `tile` pads
+// each way.
+const QUILT = { across: 6, up: 7, tile: 4, puff: 0.022 };
+// A point of the quilt at x, y in pads: how high the cloth stands (0 in a seam, about 1 in the middle
+// of a pad), puckered where the stitching draws it in; and whether it is on a stitch.
+function quilted(x, y) {
+  const n = Math.floor(x) + 8 * Math.floor(y);
+  const across = Math.sin(Math.PI * (x % 1));
+  const up = Math.sin(Math.PI * (y % 1));
+  const swell = (s) => 1 - (1 - s) ** 2;
+  const pucker = (along, s, k) => Math.sin(Math.PI * 2 * (8 * along + hash(k))) * (0.6 + 0.4 * Math.sin(Math.PI * 2 * (3 * along + hash(k + 5)))) * s * Math.exp(-5 * s);
+  const high = swell(across) * swell(up) * (0.86 + 0.14 * hash(n + 3)) + 0.6 * (pucker(y, across, n) * up + pucker(x, up, n + 40) * across);
+  const dash = (along) => (along * 22) % 1 < 0.66;
+  const stitch = (across < 0.022 && dash(y)) || (up < 0.022 && dash(x));
+  return { n, high: Math.min(1.1, Math.max(0, high)) + (stitch ? 0.07 : 0), stitch };
+}
+// Two pictures of a tile of it: its colours, and its heights for relief(). A height is spread over the
+// three channels by the weights relief() reads them with, for finer steps than one channel has.
+const STEPS = [[0, 0, 0], [0, 0, 1], [1, 0, 0], [1, 0, 1], [0, 1, 0], [0, 1, 1], [1, 1, 0], [1, 1, 1]];
+const WEIGHTS = [0, 0.15, 0.3, 0.45, 0.55, 0.7, 0.85, 1];
+const quilt = (heights) => (pen, w, h) => {
+  const picture = pen.createImageData(w, h);
+  if (!picture?.data) return;                       // under Node the canvas draws nothing
+  const [seam, thread, ...pads] = [[142, 146, 142], [146, 149, 143], [210, 213, 208], [190, 194, 188]];
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const { n, high, stitch } = quilted((x / w) * QUILT.tile, (y / h) * QUILT.tile);
+      const level = high * 210;
+      const step = STEPS[WEIGHTS.findLastIndex((weight) => weight <= level % 1)];
+      const cloth = pads[hash(n * 3.1) > 0.5 ? 0 : 1];
+      const k = Math.min(1, high * 2.4);
+      for (let c = 0; c < 3; c += 1) picture.data[(y * w + x) * 4 + c] = heights ? Math.floor(level) + step[c] : stitch ? thread[c] : seam[c] * (0.62 + 0.38 * k) * (1 - k) + cloth[c] * k;
+      picture.data[(y * w + x) * 4 + 3] = 255;
     }
   }
+  pen.putImageData(picture, 0, 0);
+};
+
+// A side wall's quilting, on side `s`, from z0 aft to z1 and y0 up to y1: each pad a low block with
+// sloping sides, its seams on the wall. The light rolls over the pads by their relief, so the blocks
+// carry the wall's own normal.
+function quilting(parent, s, [z0, z1], [y0, y1], material) {
+  const [position, normal, uv] = [[], [], []];
+  const { across, up, tile, puff } = QUILT;
+  const corners = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  const inset = 0.24;
+  for (let i = 0; i < across; i += 1) {
+    for (let j = 0; j < up; j += 1) {
+      const foot = corners.map(([a, b]) => [i + a, j + b, 0]);
+      const top = corners.map(([a, b]) => [i + inset + a * (1 - 2 * inset), j + inset + b * (1 - 2 * inset), puff]);
+      const faces = [top, ...corners.map((_, k) => [foot[k], foot[(k + 1) % 4], top[(k + 1) % 4], top[k]])];
+      for (const face of faces) {
+        for (const k of s < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) {
+          const [a, b, off] = face[k];
+          position.push(s * (WALL - off), y0 + (b / up) * (y1 - y0), z0 + (a / across) * (z1 - z0));
+          normal.push(-s, 0, 0);
+          uv.push(a / tile, b / tile);
+        }
+      }
+    }
+  }
+  const shape = new THREE.BufferGeometry();
+  shape.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  shape.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  shape.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const mesh = new THREE.Mesh(shape, material);
+  parent.add(mesh);
+  return mesh;
 }
 
 // A gauge's face at (cx, cy), radius r: white face, black ticks over 270 degrees from lower left,
@@ -746,11 +804,10 @@ function insideMats() {
   wall.map = panels((FORE - PART) / 0.9);
   const side = std('#FFFFFF', { rough: 0.8, side: THREE.DoubleSide });
   side.map = panels((2 * WALL) / 0.9);
-  const blanket = std('#FFFFFF', { rough: 0.7, metal: 0.2, side: THREE.DoubleSide });
-  blanket.map = canvasTex(64, 64, quilt);
-  blanket.map.wrapS = THREE.RepeatWrapping;
-  blanket.map.wrapT = THREE.RepeatWrapping;
-  blanket.map.repeat.set(4, 2);
+  const blanket = worn(std('#FFFFFF', { rough: 0.7, metal: 0.1 }), { set: 'canvas', setScale: 0.3, setStrength: [0.5, 0.5, 0.6], grime: 0.4, relief: 0.05 });
+  blanket.map = canvasTex(768, 768, quilt(false));
+  blanket.normalMap = relief(canvasTex(768, 768, quilt(true)).image, { strength: 15, wrap: true });
+  for (const map of [blanket.map, blanket.normalMap]) if (map) map.wrapS = map.wrapT = THREE.RepeatWrapping;
   // The tiles, their relief drawn with them, under the fine pitting of a cast face.
   const inTiles = (material, look, w, h, x, y) => {
     material.map = canvasTex(w, h, tiled(look));
@@ -913,7 +970,7 @@ function lagged(parent, a, b, r, mats, every = 0.75, sides = 10) {
   const from = new THREE.Vector3(...a);
   const to = new THREE.Vector3(...b);
   const long = from.distanceTo(to);
-  for (let d = every / 2; d < long; d += every) pipe(parent, from.clone().lerp(to, d / long).toArray(), from.clone().lerp(to, Math.min(1, (d + 0.06) / long)).toArray(), r + 0.007, mats.strap, sides);
+  for (let d = every / 2; d < long; d += every) pipe(parent, from.clone().lerp(to, d / long).toArray(), from.clone().lerp(to, Math.min(1, (d + 0.06) / long)).toArray(), r + 0.004, mats.strap, sides);
 }
 
 // A curved insulated line or hose through `points`, `r` in radius.
@@ -1342,7 +1399,7 @@ function thrustBay(into, mats) {
   box(into, 0.36, 0.06, 0.26, mats.steel, 0.32, FLOOR + 0.06, mid - 0.25, false);
   box(into, 2 * WALL, 0.05, len, mats.deckhead, 0, TOP + 0.025, mid, false);
   for (const s of [-1, 1]) {
-    plate(into, [[s * WALL, FLOOR, front], [s * WALL, FLOOR, AFT], [s * WALL, TOP, AFT], [s * WALL, TOP, front]], mats.blanket);
+    quilting(into, s, [front, AFT], [FLOOR, TOP], mats.blanket);
     box(into, 0.24, 0.2, len, mats.channel, s * (WALL - 0.2), TOP - 0.14, mid, false);
     for (const z of [mid - 0.5, mid + 0.4]) box(into, 0.06, 0.14, 0.1, mats.red, s * (WALL - 0.33), TOP - 0.2, z, false);
   }
@@ -1390,27 +1447,28 @@ function thrustBay(into, mats) {
 
   // The header across the deckhead, the lines down each side into the outer mounts with dark
   // hoses beside them, and the line along the deckhead into the middle mount. Each goes into its
-  // dome through a collar standing on the tiles.
-  const collar = (x, y, d, r, sides) => turned(into, [[r + 0.045, d - 0.03], [r + 0.04, d + 0.07], [r - 0.004, d + 0.085]], sides, mats.steel, [x, y, AFT + 0.02], 'z');
-  lagged(into, [-WALL + 0.55, HEADER.y, HEADER.z], [WALL - 0.55, HEADER.y, HEADER.z], HEADER.r, mats, 0.8);
+  // dome through a collar standing `high` on the tiles.
+  const collar = (x, y, d, r, sides, high = 0.085) => turned(into, [[r + 0.045, d - 0.03], [r + 0.04, d + high - 0.015], [r - 0.02, d + high]], sides, mats.steel, [x, y, AFT + 0.02], 'z');
+  lagged(into, [-WALL + 0.55, HEADER.y, HEADER.z], [WALL - 0.55, HEADER.y, HEADER.z], HEADER.r, mats, 0.8, 24);
   for (const s of [-1, 1]) {
     const [bx, by] = BELLS.find(([x]) => Math.sign(x) === s);
     const out = s * (WALL - 0.4);
     const down = [[s * (WALL - 0.55), HEADER.y, HEADER.z], [out, HEADER.y - 0.2, HEADER.z - 0.25], [out, by + 0.45, (HEADER.z + AFT) / 2], [bx + s * 1.0, by, AFT + 0.24]];
-    const feed = line(into, down, 0.2, mats.foil, 12, 14);
+    const feed = line(into, down, 0.2, mats.foil, 14, 24);
     const hose = down.map(([x, y, z], i) => [x - s * 0.24, y - (i ? 0.15 : 0), z + 0.12]);
-    line(into, hose, 0.06, mats.hoseBlue, 12, 8);
-    collar(bx + s * 1.0, by, 0.23, 0.2, 24);
-    collar(hose[3][0], hose[3][1], 0.35, 0.06, 12);
+    line(into, hose, 0.06, mats.hoseBlue, 12, 12);
+    collar(bx + s * 1.0, by, 0.23, 0.2, 32);
+    collar(hose[3][0], hose[3][1], 0.35, 0.06, 16);
     for (const k of [0.45, 0.62]) {
       const at = feed.geometry.parameters.path.getPointAt(k);
       const way = feed.geometry.parameters.path.getTangentAt(k).multiplyScalar(0.04);
-      pipe(into, at.clone().sub(way).toArray(), at.clone().add(way).toArray(), 0.206, mats.strap, 14);
+      pipe(into, at.clone().sub(way).toArray(), at.clone().add(way).toArray(), 0.206, mats.strap, 24);
     }
   }
   const centre = BELLS.find(([x]) => x === 0) ?? BELLS[1];
-  line(into, [[0, HEADER.y, HEADER.z], [0, TOP - 0.16, (HEADER.z + AFT) / 2], [0, centre[1] + 1.01, AFT + 0.4], [0, centre[1] + 1.0, AFT + 0.24]], 0.13, mats.foil, 10, 16);
-  collar(0, centre[1] + 1.0, 0.23, 0.13, 24);
+  line(into, [[0, HEADER.y, HEADER.z], [0, TOP - 0.16, (HEADER.z + AFT) / 2], [0, centre[1] + 1.01, AFT + 0.4], [0, centre[1] + 1.0, AFT + 0.24]], 0.13, mats.foil, 12, 24);
+  // This one is wider than the step it stands on, so its collar reaches out past the next step's bead.
+  collar(0, centre[1] + 1.0, 0.23, 0.13, 32, 0.19);
 }
 
 // Lamps: three tube-lit pools in the engine room, one work light in the thrust bay, and a dim fill.
