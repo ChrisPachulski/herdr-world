@@ -280,7 +280,7 @@ const MOULDED = { set: 'plastic', setScale: 0.5, setStrength: [1.2, 2, 1.4], mir
 const TURNED = { set: 'metal', setScale: 0.2, setStrength: [0.8, 1, 1.2], mirror: 0.5, relief: 0 };
 const HIDE = { set: 'leather', setScale: 0.22, setStrength: [0.6, 1.6, 1.5], mirror: 0.25, relief: 0 };
 const WOVEN = { set: 'canvas', setScale: 0.15, setStrength: [0.6, 0.8, 0.8], relief: 0 };
-const CLOTH = { set: 'suede', setScale: 0.3, setStrength: [0.4, 0.5, 0.6], relief: 0 };
+const CLOTH = { set: 'suede', setScale: 0.45, setStrength: [0.2, 0.2, 0.4], relief: 0 };
 const made = (look, how) => wear(new THREE.MeshStandardMaterial({ vertexColors: true, ...look }), { ...KEPT, ...how });
 function solid(colour, rough, how) {
   const material = std(colour, { rough });
@@ -436,7 +436,7 @@ function tube(into, points, radius, { sides = 12, bend = 0.03, turns = 4, closed
 
 // A moulded edge round a piece of a face, and a turned rim round one of its dials.
 const frame = (into, f, s0, v0, s1, v1, r, d = 0, bend = 0.012) => tube(into, [on(f, s0, v0, d), on(f, s1, v0, d), on(f, s1, v1, d), on(f, s0, v1, d)], r, { sides: 6, bend, turns: 3, closed: true });
-const rim = (into, f, s, v, r, thick = 0.005) => lay(into, new THREE.TorusGeometry(r, thick, 5, 20), on(f, s, v, 0.001), [f.a, f.u, f.n]);
+const rim = (into, f, s, v, r, thick = 0.005) => lay(into, new THREE.TorusGeometry(r, thick, 5, 32), on(f, s, v, 0.001), [f.a, f.u, f.n]);
 
 // A flat strap from a to b, `wide` across and `thick`, lying on a surface whose outward is `up`.
 function strap(into, a, b, wide, thick, up) {
@@ -1056,8 +1056,8 @@ function stair(into, faces) {
   });
   for (const s of [-1, 1]) {
     const edge = [];
-    for (let k = 0; k <= 6; k += 1) {
-      const y = F + ((CF - F) * k) / 6;
+    for (let k = 0; k <= 18; k += 1) {
+      const y = F + ((CF - F) * k) / 18;
       edge.push([s * (halfAt(y) + 0.01), y]);
     }
     flat(into.white, [[s * S.half, F], ...edge, [s * S.half, CF]], S.z[0], -1);
@@ -1089,11 +1089,11 @@ function stair(into, faces) {
 function enclosure(into, line) {
   floor(into, S.z[1] - 0.02, CANOPY.z1, CF, { runner: 0.8 });
   for (const s of [-1, 1]) plate(into.floor, square(Math.min(s * S.half, s * (halfAt(CF) + 0.02)), Math.max(s * S.half, s * (halfAt(CF) + 0.02)), S.z[0], S.z[1]), CF);
-  lining(into.lining, S.z[0], CANOPY.fair, { from: CF, sides: 18 });
-  lining(into.lining, CANOPY.fair, CANOPY.z1, { from: CF, up: SPRING, sides: 9 });
+  lining(into.lining, S.z[0], CANOPY.fair, { from: CF });
+  lining(into.lining, CANOPY.fair, CANOPY.z1, { from: CF, up: SPRING, sides: 28 });
   // The fairing: the lining's arc over the stair drawn up into the canopy's ellipse at the glass.
   const a0 = Math.acos((SPRING - AXIS) / LINING);
-  const across = 32;
+  const across = 72;
   const rows = 8;
   const crown = bin();
   const at = (k, j) => {
@@ -1133,8 +1133,8 @@ function enclosure(into, line) {
   // The bulkhead ahead of the panel, under the windscreen.
   const reach = Math.acos((CF - AXIS) / SKIN);
   const skin = [];
-  for (let k = 0; k <= 16; k += 1) {
-    const b = -reach + (2 * reach * k) / 16;
+  for (let k = 0; k <= 64; k += 1) {
+    const b = -reach + (2 * reach * k) / 64;
     skin.push([SKIN * Math.sin(b), AXIS + SKIN * Math.cos(b)]);
   }
   flat(into.surround, skin, CANOPY.z1 + 0.005, -1);
@@ -1145,15 +1145,15 @@ function enclosure(into, line) {
   const toAxis = (points) => (i) => unit([-points[i][0], AXIS - points[i][1], 0]);
   for (const z of [CANOPY.z0, CANOPY.hoop, CANOPY.z1 - 0.03]) {
     for (const s of [-1, 1]) {
-      const points = Array.from({ length: 13 }, (_, i) => {
-        const a = hi + ((lo - hi) * i) / 12;
+      const points = Array.from({ length: 25 }, (_, i) => {
+        const a = hi + ((lo - hi) * i) / 24;
         return [s * LINING * Math.sin(a), AXIS + LINING * Math.cos(a)];
       });
       band(into.rib, points, toAxis(points), z, 0.06, 0.035);
     }
   }
-  const over = Array.from({ length: 49 }, (_, i) => {
-    const a = -lo + (2 * lo * i) / 48;
+  const over = Array.from({ length: 97 }, (_, i) => {
+    const a = -lo + (2 * lo * i) / 96;
     return [LINING * Math.sin(a), AXIS + LINING * Math.cos(a)];
   });
   band(into.rib, over, toAxis(over), CANOPY.fair, 0.08, 0.04);
@@ -1200,7 +1200,7 @@ function sideConsole(into, faces, f, side, z0, z1, bays) {
 function canopy(zone, into, line) {
   const panes = bin();
   const tint = bin();
-  const steps = 48;
+  const steps = 80;
   const phi = (k) => -Math.PI / 2 + (Math.PI * k) / steps;
   for (const [heap, scale, inset] of [[panes, 1, 0], [tint, 0.985, 0.012]]) {
     const at = (k, z) => [...ellipse(phi(k), scale), z];
@@ -1213,8 +1213,8 @@ function canopy(zone, into, line) {
     // The windscreen: between the ellipse and the spine's skin, across the front.
     const top = Array.from({ length: steps + 1 }, (_, k) => ellipse(phi(k), scale));
     const foot = Math.acos((CANOPY.cy - AXIS) / SKIN);
-    const low = Array.from({ length: 25 }, (_, k) => {
-      const b = foot - (2 * foot * k) / 24;
+    const low = Array.from({ length: 49 }, (_, k) => {
+      const b = foot - (2 * foot * k) / 48;
       return [SKIN * Math.sin(b), AXIS + SKIN * Math.cos(b)];
     });
     flat(heap, [...top, ...low], CANOPY.z1 - inset, -1);
@@ -1252,8 +1252,8 @@ function canopy(zone, into, line) {
   const yFoot = AXIS + Math.sqrt(SKIN * SKIN - MULLION * MULLION);
   for (const s of [-1, 1]) soft(into.dark, [s * MULLION, (yTop + yFoot) / 2, CANOPY.z1 - 0.03], SQUARE, [0.02, (yTop - yFoot) / 2, 0.0225], 0.014);
   const foot = Math.acos((CANOPY.cy - AXIS) / SKIN);
-  const skin = Array.from({ length: 25 }, (_, k) => {
-    const b = -foot + (2 * foot * k) / 24;
+  const skin = Array.from({ length: 49 }, (_, k) => {
+    const b = -foot + (2 * foot * k) / 48;
     return [SKIN * Math.sin(b), AXIS + SKIN * Math.cos(b)];
   });
   band(into.dark, skin, (i) => unit([skin[i][0], skin[i][1] - AXIS, 0]), CANOPY.z1 - 0.03, 0.045, 0.03);
@@ -1417,7 +1417,11 @@ function jumpSeat(into, faces) {
   plate(into.surround, square(-halfAt(WORKTOP) - 0.02, front, z0, z1), WORKTOP);
   soft(into.white, [front, CF + (WORKTOP - CF) / 2, (z0 + z1) / 2], SQUARE, [0.009, (WORKTOP - CF) / 2 - 0.04, (z1 - z0) / 2 - 0.03], 0.008);
   tube(into.dark, [[front, WORKTOP - 0.012, z0], [front, WORKTOP - 0.012, z1]], 0.0145);
-  for (const z of [z0, z1]) flat(into.white, [[front, CF], [front, WORKTOP], [-halfAt(WORKTOP), WORKTOP], [-halfAt(CF), CF]], z, z === z0 ? -1 : 1);
+  for (const z of [z0, z1]) {
+    flat(into.white, [[front, CF], [front, WORKTOP], [-halfAt(WORKTOP), WORKTOP], [-halfAt(CF), CF]], z, z === z0 ? -1 : 1);
+    // The rolled nose up its corner and back along the worktop's end, as the consoles have.
+    tube(into.surround, [[front, CF + 0.01, z], [front, WORKTOP - 0.006, z], [-halfAt(WORKTOP), WORKTOP - 0.006, z]], 0.012, { bend: 0.03 });
+  }
   sheet(faces, keypad, 0, 0, keypad.w, keypad.h, 0, onAtlas(keypad));
   block(into.panel, on(keypad, keypad.w / 2, keypad.h / 2, -0.012), [keypad.a, keypad.u, keypad.n], [keypad.w / 2, keypad.h / 2, 0.011], ['+w']);
   frame(into.panel, keypad, 0, 0, keypad.w, keypad.h, 0.005);

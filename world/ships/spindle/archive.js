@@ -852,7 +852,7 @@ function lockers(B, paper, s, z0, z1, first, opens = null) {
       const { zc, yc } = grid.at(c, r);
       const name = `SP-1${String.fromCharCode(first + c)}${String(r + 1).padStart(2, '0')}`;
       if (opens && name === opens.tag) continue;
-      pad(B.white, s, 0, 0.03, yc - h / 2, yc + h / 2, zc - w / 2, zc + w / 2, { R: 0.018, e: 0.008 });
+      pad(B.locker, s, 0, 0.03, yc - h / 2, yc + h / 2, zc - w / 2, zc + w / 2, { R: 0.018, e: 0.008 });
       for (const [u, v] of [[-0.3, 0.2], [0.2, 0.2], [-0.3, -0.2], [0.2, -0.2]]) pad(B.velcro, s, 0.03, 0.0325, yc + v * h - 0.014, yc + v * h + 0.014, zc + s * u * w - 0.018, zc + s * u * w + 0.018, SOFT);
       for (const u of [-0.42, 0.42]) pad(B.felt, s, 0.03, 0.0335, yc - 0.03, yc + 0.035, zc + s * u * w - 0.022, zc + s * u * w + 0.022, SOFT);
       rod(B.steel, on(s, 0.031, yc - h / 2 + 0.018, zc - w * 0.44), on(s, 0.031, yc - h / 2 + 0.018, zc + w * 0.44), 0.0055, 10);
@@ -1240,6 +1240,8 @@ function conduit(zone, B, z0, z1) {
 // felt patches, a locker's inside, bright fittings, and the lamps of the racks. Joined with the
 // kit's by kind.
 let OWN = null;
+// A locker's front, a shade under the kit's white: it faces its bay's lamp from half a metre.
+const LOCKER_WHITE = '#E3E1DA';
 // A finish of the kit's by name, for what is neither paint nor metal.
 const bound = (material, finish) => {
   material.userData.finish = finish;
@@ -1255,6 +1257,7 @@ function own() {
     felt: bound(std('#B9B6A8', { rough: 0.95 }), 'cloth'),
     cabinet: std(COLOURS.harness, { rough: 0.6, metal: 0.2 }),
     cavity: std('#D9D6CC', { rough: 0.7 }),
+    locker: std(LOCKER_WHITE, { rough: 0.7 }),
     chrome: std('#C9CED3', { rough: 0.35, metal: 0.7 }),
     green: basic(LAMPS.green, { fog: false }),
     blue: basic(LAMPS.blue, { fog: false }),
@@ -1381,7 +1384,7 @@ export function build({ zones }) {
 
   // The conduit, and a lamp to each bay; the conduit's glow is the lamps' lens.
   const glow = conduit(zone, B, z0, z1);
-  for (const at of LAYOUT.lamps.archive) lamp(zone, at, LAMPS.white, { power: 3.9, distance: 6, lens: false });
+  for (const at of LAYOUT.lamps.archive) lamp(zone, at, LAMPS.white, { power: 3.5, distance: 6, lens: false });
 
   // The sheet packed; the heaps made into meshes; the zone's statics joined by kind.
   const printed = std('#FFFFFF', { rough: 0.75 });
@@ -1401,8 +1404,10 @@ export function build({ zones }) {
   delete B.paper;
   delete B.glass;
   meshes(zone, B, mats, 'archive');
-  mesh(locker.hinge, locker.leaf.white, S.white, 'sp-archive-locker-leaf');
-  mesh(locker.hinge, locker.leaf.paper, printed, 'sp-archive-locker-face');
+  mesh(locker.hinge, locker.leaf.white, mats.locker, 'sp-archive-locker-leaf');
+  const front = std('#E3E2E0', { rough: 0.75 });
+  front.map = printed.map;
+  mesh(locker.hinge, locker.leaf.paper, front, 'sp-archive-locker-face');
   merge(zone, new Set(Object.values(mats)));
 
   // The screens: a picture to each bay, painted with its first page; the readers and the locker
