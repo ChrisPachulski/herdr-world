@@ -273,7 +273,7 @@ export const CORRIDOR = {
   id: 'corridor',
   name: 'Hall',
   zone: 'corridor',
-  budget: 9500,
+  budget: 19500,
   lights: 2,
   spawn: { at: [-0.9, 0, 3.6], facing: 0 },
   shapes: [
@@ -314,7 +314,7 @@ export const PASSAGE = {
   id: 'passage',
   name: 'Passage',
   zone: 'passage',
-  budget: 5000,
+  budget: 11500,
   lights: 1,
   spawn: { at: [0, 0, -4.1], facing: 0 },
   shapes: [
@@ -333,7 +333,7 @@ export const ENGINE = {
   id: 'engine',
   name: 'Engine room',
   zone: 'engine',
-  budget: 8500,
+  budget: 21000,
   lights: 1,
   spawn: { at: [0, 0, -5.7], facing: 0 },
   // narrowing aft with the hull, where a standing eye clears its top
@@ -551,10 +551,10 @@ export const BUDGET = {
   helm: 9000,                                       // helm.js: the window strip, the captain's chair, the column, yoke and throttle
   bridge: 58000,                                    // bridge.js: the rest of the bridge
   hold: 21000,                                      // hold.js: the cargo hold, the companionway and the hatch room
-  corridor: 20500,                                  // corridor.js: the hall, the passage and the engine room
+  corridor: 51000,                                  // corridor.js: the hall, the passage and the engine room
   lounge: 39500,                                    // lounge.js: the game room, the galley, the crew quarters and the supply closet
   entry: 1500,                                      // what is built round the hull outside while boarding
-  seen: 109000,
+  seen: 118000,
 };
 
 export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };
