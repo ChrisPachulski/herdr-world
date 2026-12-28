@@ -514,7 +514,7 @@ export const AREAS = {
       id: 'deck',
       name: 'The flight deck',
       zone: 'deck',
-      budget: 36000,
+      budget: 104000,
       lights: 3,
       spawn: { at: [0, UP, 3.95], facing: PI },
       shapes: [
@@ -557,7 +557,7 @@ export const DOORWAYS = {
 export const BUDGET = {
   ramp: 9000,  // the sill, the doorway's frame, the shut ramp, the crew chief's station
   bay: 114000,  // the bay, its doors, the stair and the bulkhead
-  deck: 36000,
+  deck: 104000,
   entry: 3000,
   seen: 145000,
 };
