@@ -414,7 +414,7 @@ export const AREAS = {
     id: 'transporter',
     name: 'Transporter room',
     zone: 'transporter',
-    budget: 21400,
+    budget: 52000,
     lights: 2,
     spawn: { at: PADS.room.at, facing: PADS.room.facing },
     shapes: [
@@ -439,7 +439,7 @@ export const AREAS = {
     id: 'core',
     name: 'Energy core',
     zone: 'core',
-    budget: 7000,
+    budget: 21000,
     lights: 2,
     spawn: { at: [8.5, 0, -24.4], facing: 0 },
     shapes: [{ kind: 'circle', at: CORE.at, r: CORE.r, y: 0 }],
@@ -450,7 +450,7 @@ export const AREAS = {
     id: 'briefing',
     name: 'Briefing room',
     zone: 'briefing',
-    budget: 10000,
+    budget: 20000,
     lights: 1,
     spawn: { at: [5.9, 0, -16.5], facing: Math.PI / 2 },
     shapes: [
@@ -484,9 +484,9 @@ export const BUDGET = {
   bridge: 26000,                                    // cockpit.js: the bridge's shell, window, ceiling, door, cones, chair, stands, viewscreen
   console: 18000,                                   // panel.js: the console ring and everything on it, and the wings in the bays
   decks: 23000,                                     // decks.js: the aft passage, the port bay passage, the cargo hold
-  chambers: 31000,                                  // chambers.js: the transporter room, the energy core, the briefing room
+  chambers: 92000,                                  // chambers.js: the transporter room, the energy core, the briefing room
   entry: 2000,                                      // what is built round the hull outside while boarding: the beam at the deck pad
-  seen: 75000,
+  seen: 97000,
 };
 
 export const INTERIOR = { climb: 0.45, eye: 1.7, hull: HULL, pads: PADS, porch: PORCH, budget: BUDGET };
