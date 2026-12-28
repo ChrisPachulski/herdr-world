@@ -247,7 +247,7 @@ export const AREAS = {
       id: 'lift',
       name: 'The lift',
       zone: 'lift',
-      budget: 6000,
+      budget: 18000,
       lights: 1,
       spawn: { at: [0, 0, PADZ], facing: PI },
       // The pad at the deck (none in flight) and at the top, flush with the vestibule's floor; and
@@ -421,7 +421,7 @@ export const MONITOR = [0, round(CF + 0.95), 12.6];
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  lift: 6000,       // the pad, its threads and post, the window planes, the shaft
+  lift: 18000,      // the pad, its threads and post, the window planes, the shaft
   vestibule: 16000, // the hatch, the reading stations, the catalogue
   cockpit: 72000,   // the stair, the seats, the panel, the canopy from inside
   archive: 127000,  // the five bays
