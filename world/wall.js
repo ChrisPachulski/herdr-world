@@ -247,8 +247,8 @@ function backing({ rTop, rFoot, tall }, { plates = 16, seam = 0.05, steps = 12 }
 // The ring, centred at (x, y, z): `faces` faces round a band `h` metres high, each face as wide
 // round as the canvas is to its height, so the board is never stretched. The band leans out at
 // the top by `lean` radians, its faces turned a little down to the floor; dark steel plates inside,
-// a lit rim round the top and the foot, a rounded steel rib at each seam, and a rod to the roof
-// between each two.
+// a lit rim round the top and the foot, a rounded steel rib lying along each seam, and a rod to
+// the roof between each two.
 export function createRing(scene, x, y, z, { faces = 3, h = 7.2, lean = 0.24, width = 2304, height = 720, least = 0.75, most = 1.8, seen = 40 } = {}) {
   const texture = displayTexture(width, height);
   const g = texture.image.getContext('2d');
@@ -283,7 +283,7 @@ export function createRing(scene, x, y, z, { faces = 3, h = 7.2, lean = 0.24, wi
     const a = (k / faces) * TAU;
     const rib = new THREE.Matrix4().makeRotationY(a)
       .multiply(new THREE.Matrix4().makeTranslation(0, 0, r + 0.12))
-      .multiply(new THREE.Matrix4().makeRotationX(-lean));
+      .multiply(new THREE.Matrix4().makeRotationX(lean));
     frame.push({ geometry: roundedBox(0.34, outer.tall + 0.3, 0.3, 0.06, 2), matrix: rib });
     const rodAt = a + Math.PI / faces;
     rods.push({ rod: cyl(holder, 0.06, 0.06, 1, rodSteel, 0, 0, 0, 10, false), sin: Math.sin(rodAt), cos: Math.cos(rodAt) });
