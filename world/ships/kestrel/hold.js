@@ -22,7 +22,8 @@
 //   controls               the cargo door's handle (kestrel-cargo)
 //   idle(t, own, drive)    the door swung to `cargo`, shut and held shut in flight
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
-import { PAL, FACE, lit, batch, barMatrix, pool, hash, smooth, clamp, motion } from './kit.js';
+import { relief, roundedBox, wear } from '../../../storyboard/shipkit.js';
+import { PAL, FACE, batch, barMatrix, pool, hash, smooth, clamp, motion } from './kit.js';
 import { HOLD_AREA, HATCH, HOLD, BULKHEAD, COCKPIT, CARGO, SPINE, widthAt } from './plan.js';
 
 export const AREAS = [HOLD_AREA];
@@ -90,9 +91,9 @@ function drawLiner(pen, w, h) {
   for (let i = 0; i < bands; i += 1) {
     const y0 = (h * i) / bands;
     const fade = pen.createLinearGradient(0, y0, 0, y0 + h / bands);
-    fade.addColorStop(0, '#868B89');
-    fade.addColorStop(0.5, '#B3B8B5');
-    fade.addColorStop(1, '#868B89');
+    fade.addColorStop(0, '#888D8B');
+    fade.addColorStop(0.5, '#B2B7B4');
+    fade.addColorStop(1, '#888D8B');
     pen.fillStyle = fade;
     pen.fillRect(6, y0, w - 12, h / bands);
   }
@@ -120,20 +121,28 @@ function drawLiner(pen, w, h) {
   }
 }
 
-// Floor plating a metre square: dark treadplate in four panels, countersunk screws along the seams.
-function drawFloor(pen, w, h) {
-  pen.fillStyle = '#41464C';
-  pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = 'rgba(120,128,136,0.35)';
-  pen.lineWidth = 2;
-  for (let y = 8; y < h; y += 16) {
-    for (let x = (y / 16) % 2 ? 8 : 0; x < w; x += 16) {
-      pen.beginPath();
-      pen.moveTo(x, y - 4);
-      pen.lineTo(x + 7, y + 3);
-      pen.stroke();
+// How far the same liner stands off the wall, light the furthest: each band puffed between its
+// stitching, puckered where the thread draws it in, sunk at the seam round its edge.
+function drawQuilt(pen, w, h) {
+  const bands = 7;
+  const high = h / bands;
+  for (let y = 0; y < h; y += 1) {
+    const up = Math.sin((Math.PI * ((y + 0.5) % high)) / high) ** 0.6;
+    for (let x = 0; x < w; x += 2) {
+      const edge = clamp((Math.min(x, w - x) - 6) / 34) ** 0.5;
+      const pucker = 0.1 * (1 - up) * Math.sin((x * Math.PI) / 11 + Math.floor(y / high) * 2);
+      const level = Math.round(255 * clamp(0.1 + 0.75 * up * edge + pucker));
+      pen.fillStyle = `rgb(${level}, ${level}, ${level})`;
+      pen.fillRect(x, y, 2, 1);
     }
   }
+}
+
+// Floor plating a metre square: four panels, countersunk screws along the seams; its tread is the
+// photographed plate it wears.
+function drawFloor(pen, w, h) {
+  pen.fillStyle = '#474C52';
+  pen.fillRect(0, 0, w, h);
   pen.strokeStyle = '#25292D';
   pen.lineWidth = 4;
   for (const v of [0, w / 2]) {
@@ -197,56 +206,14 @@ function drawDoor(pen, w, h) {
   }
 }
 
-// A cargo net's cords, a diamond mesh on a clear ground: half a metre square.
-function drawNet(pen, w, h) {
-  pen.clearRect(0, 0, w, h);
-  pen.strokeStyle = '#3B4434';
-  pen.lineWidth = 7;
-  const n = 5;
-  for (let i = -n; i <= 2 * n; i += 1) {
-    pen.beginPath();
-    pen.moveTo((i * w) / n, 0);
-    pen.lineTo((i * w) / n + w, h);
-    pen.moveTo((i * w) / n, h);
-    pen.lineTo((i * w) / n + w, 0);
-    pen.stroke();
+// A lamp's diffuser across its width: full light in the middle, falling off toward its frame, fine
+// ribs along it.
+function drawLens(pen, w, h) {
+  for (let x = 0; x < w; x += 1) {
+    const k = Math.min(1, (1 - Math.abs((2 * x + 1) / w - 1)) * 2.2) ** 0.5 * (x % 4 ? 1 : 0.95);
+    pen.fillStyle = `rgb(${Math.round(150 + 93 * k)}, ${Math.round(162 + 85 * k)}, ${Math.round(184 + 71 * k)})`;
+    pen.fillRect(x, 0, 1, h);
   }
-  pen.fillStyle = '#262C22';
-  for (let i = 0; i <= n; i += 1) {
-    for (let j = 0; j <= n; j += 1) {
-      pen.beginPath();
-      pen.arc((i * w) / n, (j * h) / n, 7, 0, Math.PI * 2);
-      pen.fill();
-    }
-  }
-}
-
-// Red seat webbing on a clear ground, half a metre square (40): broad straps down it, woven through
-// three narrower ones across, the stitching along their edges.
-function drawWebbing(pen, w, h) {
-  pen.clearRect(0, 0, w, h);
-  const n = 5;
-  const band = w / n;
-  for (let i = 0; i < n; i += 1) {
-    pen.fillStyle = '#A8322A';
-    pen.fillRect(i * band + band * 0.06, 0, band * 0.82, h);
-  }
-  for (let j = 0; j < 3; j += 1) {
-    pen.fillStyle = '#C24236';
-    pen.fillRect(0, (j * h) / 3 + h * 0.1, w, h * 0.12);
-  }
-  pen.strokeStyle = 'rgba(60,14,10,0.7)';
-  pen.lineWidth = 2;
-  pen.setLineDash([4, 3]);
-  for (let i = 0; i < n; i += 1) {
-    for (const x of [i * band + band * 0.12, i * band + band * 0.82]) {
-      pen.beginPath();
-      pen.moveTo(x, 0);
-      pen.lineTo(x, h);
-      pen.stroke();
-    }
-  }
-  pen.setLineDash([]);
 }
 
 // A parcel's side: corrugated card, the operator's orange tape round it with FARLINE PARCEL on it,
@@ -475,6 +442,38 @@ function atlas(cells) {
 // Materials
 ///////////////
 
+// The photographed grain each surface wears over its own colour.
+const ENAMEL = { set: 'plastic', setScale: 0.6, setStrength: [1.5, 3, 2], grime: 0.3 };
+const CHIPPED = { ...ENAMEL, grime: 0.35, chips: 0.02 };
+const BRUSHED = { set: 'metal', setScale: 0.35, setStrength: [1.6, 2, 1.5], grime: 0.25, mirror: 0.2, room: 'room' };
+const CLOTH = { set: 'canvas', setScale: 0.2, setStrength: [0.8, 1.5, 1], grime: 0.3 };
+const WORN = {
+  liner: { set: 'canvas', setScale: 0.35, setStrength: [0.5, 1, 1], grime: 0.35, low: 0.3, fill: 0.8, tint: '#F4EFE6' },
+  floor: { set: 'plate', setScale: 0.6, setStrength: [1, 1.8, 1.4], grime: 0.45 },
+  plate: { ...ENAMEL, grime: 0.45, fill: 0.45, tint: '#EDE6DA' },
+  lining: ENAMEL,
+  parcel: { set: 'concrete', setScale: 0.4, setStrength: [0.6, 0.6, 1], grime: 0.25 },
+  crate: { set: 'painted', setScale: 0.8, setStrength: [0.08, 0.8, 1], grime: 0.45 },
+  cards: { ...ENAMEL, setStrength: [0.8, 2, 2], grime: 0.2 },
+  rib: { ...ENAMEL, fill: 0.7, tint: '#F2E8D8' },
+  locker: ENAMEL,
+  cradle: CHIPPED,
+  track: BRUSHED,
+  ring: BRUSHED,
+  cup: ENAMEL,
+  roller: BRUSHED,
+  brass: BRUSHED,
+  strap: CLOTH,
+  red: CHIPPED,
+  green: ENAMEL,
+  yellow: CHIPPED,
+  black: ENAMEL,
+  housing: ENAMEL,
+  seat: CLOTH,
+  seat2: CLOTH,
+  cord: CLOTH,
+};
+
 let made = null;
 // The hold's own materials, made once: the pictures above on lit surfaces.
 function materials() {
@@ -485,37 +484,50 @@ function materials() {
     texture.wrapT = THREE.RepeatWrapping;
     return texture;
   };
-  const face = (map, o = {}) => new THREE.MeshStandardMaterial({ map, roughness: o.rough ?? 0.8, metalness: o.metal ?? 0, flatShading: true, side: o.side ?? THREE.FrontSide, alphaTest: o.alpha ?? 0 });
+  // A drawn surface; `rise` is how strongly its rivets, seams and screws stand off it, `heights` a
+  // drawing of its own for that.
+  const face = (map, { rough = 0.8, metal = 0, rise = 0, heights = map, flat = true } = {}) => {
+    const material = new THREE.MeshStandardMaterial({ map, roughness: rough, metalness: metal, flatShading: flat });
+    const raised = rise ? relief(heights.image, { strength: rise, wrap: map.wrapS === THREE.RepeatWrapping }) : null;
+    if (raised) {
+      raised.wrapS = map.wrapS;
+      raised.wrapT = map.wrapT;
+      material.normalMap = raised;
+    }
+    return material;
+  };
+  const solid = (color, o = {}) => std(color, { flat: false, ...o });
   const lockers = Object.fromEntries(LOCKERS.map((locker, i) => [`l${i}`, [CELL[0], CELL[1], (pen, w, h) => drawLocker(pen, w, h, locker)]]));
   const cards = atlas({ ...PLACARDS, ...lockers });
   made = {
-    liner: face(tile(256, 512, drawLiner), { rough: 0.9 }),
-    floor: face(tile(512, 512, drawFloor), { rough: 0.75, metal: 0.25 }),
-    plate: face(tile(512, 512, drawPlate), { rough: 0.6, metal: 0.3 }),
-    lining: face(tile(512, 512, drawDoor), { rough: 0.7, metal: 0.1 }),
-    net: face(tile(256, 256, drawNet), { rough: 1, side: THREE.DoubleSide, alpha: 0.4 }),
-    webbing: face(tile(256, 256, drawWebbing), { rough: 1, side: THREE.DoubleSide, alpha: 0.4 }),
-    parcel: face(canvasTex(256, 192, drawParcel), { rough: 0.95 }),
-    crate: face(canvasTex(384, 192, drawCrate), { rough: 0.9 }),
-    cards: face(cards.texture, { rough: 0.7 }),
+    liner: face(tile(256, 512, drawLiner), { rough: 0.9, rise: 16, heights: tile(256, 512, drawQuilt) }),
+    floor: face(tile(512, 512, drawFloor), { rough: 0.75, metal: 0.25, rise: 1.5 }),
+    plate: face(tile(512, 512, drawPlate), { rough: 0.6, metal: 0.3, rise: 2.5 }),
+    lining: face(tile(512, 512, drawDoor), { rough: 0.7, metal: 0.1, rise: 1.5 }),
+    parcel: face(canvasTex(256, 192, drawParcel), { rough: 0.95, rise: 0.5 }),
+    crate: face(canvasTex(384, 192, drawCrate), { rough: 0.9, rise: 1.5 }),
+    cards: face(cards.texture, { rough: 0.7, flat: false }),
+    lens: Object.assign(basic('#FFFFFF', { fog: false }), { map: canvasTex(64, 8, drawLens) }),
     rects: cards.rects,
-    rib: std('#B4BAC0', { rough: 0.6, metal: 0.25 }),
-    locker: std('#D3D7D8', { rough: 0.6 }),
-    cradle: std('#D4862E', { rough: 0.35, metal: 0.55 }),
-    track: std('#AEB4BA', { rough: 0.35, metal: 0.7 }),
-    ring: std('#C9CED3', { rough: 0.3, metal: 0.8 }),
-    cup: std('#23272B', { rough: 0.6, metal: 0.4 }),
-    roller: std('#7C838A', { rough: 0.3, metal: 0.7 }),
-    brass: std('#B08D4A', { rough: 0.35, metal: 0.75 }),
-    strap: std('#D99A26', { rough: 0.9 }),
-    red: std('#C42E24', { rough: 0.45, metal: 0.1 }),
-    green: std('#1F7A45', { rough: 0.5 }),
-    yellow: std(PAL.rescue, { rough: 0.55 }),
-    black: std('#16181A', { rough: 0.5 }),
-    housing: std('#30353A', { rough: 0.5, metal: 0.4 }),
-    seat: std(PAL.webbing, { rough: 0.95 }),
-    cord: std('#4A5440', { rough: 0.95 }),
+    rib: solid('#B4BAC0', { rough: 0.6, metal: 0.25 }),
+    locker: solid('#D3D7D8', { rough: 0.6 }),
+    cradle: solid('#D4862E', { rough: 0.42, metal: 0.25 }),
+    track: solid('#AEB4BA', { rough: 0.35, metal: 0.7 }),
+    ring: solid('#C9CED3', { rough: 0.3, metal: 0.8 }),
+    cup: solid('#23272B', { rough: 0.6, metal: 0.4 }),
+    roller: solid('#7C838A', { rough: 0.3, metal: 0.7 }),
+    brass: solid('#B08D4A', { rough: 0.35, metal: 0.75 }),
+    strap: solid('#D99A26', { rough: 0.9 }),
+    red: solid('#C42E24', { rough: 0.45, metal: 0.1 }),
+    green: solid('#1F7A45', { rough: 0.5 }),
+    yellow: solid(PAL.rescue, { rough: 0.55 }),
+    black: solid('#16181A', { rough: 0.5 }),
+    housing: solid('#30353A', { rough: 0.5, metal: 0.4 }),
+    seat: solid('#A8322A', { rough: 0.95 }),
+    seat2: solid('#C24236', { rough: 0.95 }),
+    cord: solid('#4A5440', { rough: 0.95 }),
   };
+  for (const [name, how] of Object.entries(WORN)) wear(made[name], { ship: 'kestrel', chips: 0, relief: 0.15, spread: 0.1, ...how });
   return made;
 }
 
@@ -608,6 +620,106 @@ function card(rect, w, h) {
   return g;
 }
 
+// The same cell on a moulded plate: its corners rounded to r, its edge rolled back over `thick`; its
+// back lies where the card would.
+function plaque(rect, w, h, r = 0.01, thick = 0.004) {
+  const ring = (inset) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sx, sy], q) => [0, 1, 2, 3].map((k) => {
+    const a = (q + k / 3) * (Math.PI / 2);
+    const [c, n] = [Math.cos(a), Math.sin(a)];
+    return { p: [sx * (w / 2 - r) + c * (r - inset), sy * (h / 2 - r) + n * (r - inset)], n: [c, n] };
+  }));
+  const [face, edge] = [ring(thick), ring(0)];
+  const position = [];
+  const normal = [];
+  const uvs = [];
+  const point = ({ p, n }, z, lean) => {
+    position.push(...p, z);
+    normal.push(n[0] * Math.sin(lean), n[1] * Math.sin(lean), Math.cos(lean));
+    uvs.push(rect[0] + (p[0] / w + 0.5) * (rect[2] - rect[0]), rect[1] + (p[1] / h + 0.5) * (rect[3] - rect[1]));
+  };
+  face.forEach((a, i) => {
+    const j = (i + 1) % face.length;
+    if (i > 0 && j > 0) for (const v of [face[0], a, face[j]]) point(v, thick, 0);
+    for (const [v, z, lean] of [[edge[i], 0, 1.3], [edge[j], 0, 1.3], [a, thick, 0], [edge[j], 0, 1.3], [face[j], thick, 0], [a, thick, 0]]) point(v, z, lean);
+  });
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
+    .setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+}
+
+// The section of a bar for sweep(): `wide` by `deep` with its edges rounded to r in `turns` steps
+// each, or a circle of radius r in `sides`. Each point is [across, deep, and its normal's two].
+const squared = (wide, deep, r = Math.min(wide, deep) * 0.25, turns = 2) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sx, sy], q) => Array.from({ length: turns + 1 }, (_, k) => {
+  const a = (q + k / turns) * (Math.PI / 2);
+  return [sx * (wide / 2 - r) + r * Math.cos(a), sy * (deep / 2 - r) + r * Math.sin(a), Math.cos(a), Math.sin(a)];
+}));
+const round = (r, sides) => Array.from({ length: sides }, (_, k) => {
+  const a = (k / sides) * Math.PI * 2;
+  return [r * Math.cos(a), r * Math.sin(a), Math.cos(a), Math.sin(a)];
+});
+
+// One bar bent through `points`, its section's width kept along `held`: a frame, a rail or a strap
+// in one piece, with no joint where it turns. Its ends are rolled over by `ease`; `closed` joins
+// the last point to the first.
+function sweep(points, shape, held, { closed = false, ease = 0.006 } = {}) {
+  const path = points.map((p) => new THREE.Vector3(...p));
+  const last = path.length - 1;
+  const hold = new THREE.Vector3(...held);
+  const rings = path.map((at, i) => {
+    const before = path[closed ? (i + last) % (last + 1) : Math.max(0, i - 1)];
+    const after = path[closed ? (i + 1) % (last + 1) : Math.min(last, i + 1)];
+    const t = after.clone().sub(before).normalize();
+    const v = hold.clone().addScaledVector(t, -hold.dot(t)).normalize();
+    return { at, t, v, u: t.clone().cross(v), shrink: 0, lean: 0 };
+  });
+  if (closed) rings.push(rings[0]);
+  else {
+    const [a, z] = [rings[0], rings[last]];
+    rings.unshift({ ...a, shrink: ease, lean: -1 });
+    rings.push({ ...z, shrink: ease, lean: 1 });
+    rings[1] = { ...a, at: a.at.clone().addScaledVector(a.t, ease) };
+    rings[last + 1] = { ...z, at: z.at.clone().addScaledVector(z.t, -ease) };
+  }
+  const corner = ({ at, t, v, u, shrink, lean }, [x, y, nx, ny]) => ({
+    p: at.clone().addScaledVector(v, x - nx * shrink).addScaledVector(u, y - ny * shrink),
+    n: new THREE.Vector3().addScaledVector(v, nx).addScaledVector(u, ny).addScaledVector(t, lean).normalize(),
+  });
+  const drawn = rings.map((ring) => shape.map((s) => corner(ring, s)));
+  const position = [];
+  const normal = [];
+  const push = (...ends) => ends.forEach(({ p, n }) => {
+    position.push(p.x, p.y, p.z);
+    normal.push(n.x, n.y, n.z);
+  });
+  for (let i = 0; i + 1 < drawn.length; i += 1) {
+    shape.forEach((_, k) => {
+      const j = (k + 1) % shape.length;
+      const [a, b, c, d] = [drawn[i][k], drawn[i][j], drawn[i + 1][k], drawn[i + 1][j]];
+      push(a, b, c, b, d, c);
+    });
+  }
+  if (!closed) {
+    for (const [ring, way, t] of [[drawn[0], -1, rings[0].t], [drawn[drawn.length - 1], 1, rings[rings.length - 1].t]]) {
+      const flat = ring.map(({ p }) => ({ p, n: t.clone().multiplyScalar(way) }));
+      for (let k = 1; k + 1 < flat.length; k += 1) push(flat[0], ...(way > 0 ? [flat[k], flat[k + 1]] : [flat[k + 1], flat[k]]));
+    }
+  }
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+}
+const X = [1, 0, 0];
+const Y = [0, 1, 0];
+const Z = [0, 0, 1];
+// `n` + 1 numbers from a to c.
+const steps = (a, c, n) => Array.from({ length: n + 1 }, (_, i) => a + ((c - a) * i) / n);
+
+// How far the wall leans in over a card at height y, so that the card lies along it.
+const slope = (z, y) => Math.atan((inner(z, y - 0.04) - inner(z, y + 0.04)) / 0.08);
+// And how far one on the -x wall is turned about the upright for the hold's narrowing toward its ends.
+const turned = (z, y) => Math.PI / 2 - Math.atan((inner(z + 0.1, y) - inner(z - 0.1, y)) / 0.2);
+
 // A plane w by h with its picture repeated every `tile` metres, facing +z before it is turned.
 function sheet(w, h, tile = 1) {
   const g = new THREE.PlaneGeometry(w, h);
@@ -685,21 +797,24 @@ function shell(b, m) {
   b.add(section(ZA), m.plate, 0, 0, ZA);
   for (const x of [-0.36, 0.36]) b.bar([x, F + 0.05, ZA + 0.03], [x, C - 0.02, ZA + 0.03], 0.06, 0.05, m.rib);
   b.bar([-inner(ZA, 2.62) + 0.04, 2.62, ZA + 0.03], [inner(ZA, 2.62) - 0.04, 2.62, ZA + 0.03], 0.05, 0.06, m.rib);
-  b.add(card(m.rects.aft, 0.6, 0.346), m.cards, 0, 3.08, ZA + 0.008);
+  b.add(plaque(m.rects.aft, 0.6, 0.346, 0.02), m.cards, 0, 3.08, ZA + 0.008);
 
   // The frames: a flat rib up each wall and across the ceiling (38), broken by the cargo door, the
   // spine hatch's opening and the light line.
-  const ribY = WALL_Y.filter((y) => y > F + 0.01 && y < C - 0.01);
-  const ys = [F, ...ribY, C - 0.035];
   for (const z of RIBS) {
     for (const side of [-1, 1]) {
-      for (let j = 0; j + 1 < ys.length; j += 1) {
-        if (side > 0 && doorBand(z) && ys[j] >= CARGO.sill - 0.01 && ys[j + 1] <= CARGO.head + 0.01) continue;
-        b.bar([side * (inner(z, ys[j]) - 0.03), ys[j], z], [side * (inner(z, ys[j + 1]) - 0.03), ys[j + 1], z], 0.065, 0.06, m.rib, 0.03);
-      }
+      const wall = (y) => [side * (inner(z, y) - 0.03), y, z];
+      const over = C - 0.035;
+      const bend = C - 0.16;
       const reach = inner(z, C) - 0.03;
       const gap = inSpine(z) ? SPINE.half + 0.04 : 0.08;
-      b.bar([side * reach, C - 0.035, z], [side * gap, C - 0.035, z], 0.06, 0.065, m.rib);
+      const run = Math.min(0.12, (reach - gap) * 0.6);
+      const [a, k, c] = [wall(bend), [side * reach, over, z], [side * (reach - run), over, z]];
+      const turn = steps(0, 1, 5).map((t) => a.map((v, i) => (1 - t) ** 2 * v + 2 * t * (1 - t) * k[i] + t * t * c[i]));
+      const broken = side > 0 && doorBand(z);
+      if (broken) b.add(sweep(steps(F, CARGO.sill, 2).map(wall), squared(0.06, 0.065), Z), m.rib);
+      const low = broken ? CARGO.head : F;
+      b.add(sweep([...steps(low, bend, broken ? 2 : 12).slice(0, -1).map(wall), ...turn, [side * gap, over, z]], squared(0.06, 0.065), Z), m.rib);
     }
   }
 
@@ -707,17 +822,13 @@ function shell(b, m) {
   // clamps under the upper one (38).
   const along = [ZA + 0.02, ...[...RIBS].reverse(), HZ - 0.01];
   for (const side of [-1, 1]) {
-    for (let i = 0; i + 1 < along.length; i += 1) {
-      const [z0, z1] = [along[i], along[i + 1]];
-      if (!(side > 0 && z0 < CARGO.z[1] && z1 > CARGO.z[0])) {
-        b.bar([side * (inner(z0, WAIST) - 0.04), WAIST, z0], [side * (inner(z1, WAIST) - 0.04), WAIST, z1], 0.05, 0.08, m.rib, 0.002);
-      }
-      b.bar([side * (inner(z0, C - 0.07) - 0.035), C - 0.07, z0], [side * (inner(z1, C - 0.07) - 0.035), C - 0.07, z1], 0.06, 0.06, m.rib, 0.002);
-      const py = C - 0.24;
-      tube(b, [side * (inner(z0, py) - 0.09), py, z0], [side * (inner(z1, py) - 0.09), py, z1], 0.04, m.track, 8);
-      tube(b, [side * (inner(z0, py - 0.1) - 0.07), py - 0.1, z0], [side * (inner(z1, py - 0.1) - 0.07), py - 0.1, z1], 0.02, m.housing, 6);
-    }
-    for (const z of RIBS) b.add(new THREE.BoxGeometry(0.1, 0.18, 0.035), m.black, side * (inner(z, C - 0.29) - 0.08), C - 0.29, z - 0.07);
+    const rail = (zs, y, off) => zs.map((z) => [side * (inner(z, y) - off), y, z]);
+    const waist = side > 0 ? [along.filter((z) => z <= CARGO.z[0] + 1e-6), along.filter((z) => z >= CARGO.z[1] - 1e-6)] : [along];
+    for (const zs of waist) if (zs.length > 1) b.add(sweep(rail(zs, WAIST, 0.04), squared(0.08, 0.05), Y), m.rib);
+    b.add(sweep(rail(along, C - 0.07, 0.035), squared(0.06, 0.06), Y), m.rib);
+    b.add(sweep(rail(along, C - 0.24, 0.09), round(0.04, 18), Y), m.track);
+    b.add(sweep(rail(along, C - 0.34, 0.07), round(0.02, 12), Y), m.housing);
+    for (const z of RIBS) b.add(roundedBox(0.1, 0.18, 0.035, 0.015), m.black, side * (inner(z, C - 0.29) - 0.08), C - 0.29, z - 0.07);
   }
 
   // The spine hatch overhead (39): the coaming round its opening, the two doors' inner faces with
@@ -743,7 +854,7 @@ function shell(b, m) {
   const pull = s1 - 0.32;
   b.bar([0, sy - 0.03, pull], [0, C - 0.06, pull], 0.022, 0.022, m.black);
   for (let i = 0; i < 4; i += 1) b.add(new THREE.BoxGeometry(0.045, 0.03, 0.03), i % 2 ? m.black : m.yellow, -0.0675 + i * 0.045, C - 0.07, pull);
-  b.add(card(m.rects.spine, 0.32, 0.056), m.cards, 0.3, C + 0.07, s1 - 0.003, Math.PI);
+  b.add(plaque(m.rects.spine, 0.32, 0.056), m.cards, 0.3, C + 0.07, s1 - 0.003, Math.PI);
 
   // The light line: housings down the middle of the ceiling and along the hatch's seam, each with
   // its lit diffusers.
@@ -752,7 +863,7 @@ function shell(b, m) {
     b.add(new THREE.BoxGeometry(0.11, 0.03, z1 - z0), m.housing, 0, y - 0.015, (z0 + z1) / 2);
     const n = Math.max(1, Math.round((z1 - z0) / 0.62));
     const each = (z1 - z0) / n;
-    for (let i = 0; i < n; i += 1) b.add(new THREE.BoxGeometry(0.075, 0.016, each - 0.06), lit('#F3F7FF'), 0, y - 0.034, z0 + each * (i + 0.5));
+    for (let i = 0; i < n; i += 1) b.add(new THREE.BoxGeometry(0.075, 0.016, each - 0.06), m.lens, 0, y - 0.034, z0 + each * (i + 0.5));
   }
 }
 
@@ -770,13 +881,13 @@ function bulkhead(b, m) {
   for (const side of [-1, 1]) {
     b.bar([side * (H + 0.03), SILL - 0.03, HZ - 0.03], [side * (H + 0.03), TOP - 0.03, HZ - 0.03], 0.06, 0.06, m.rib);
     b.add(new THREE.BoxGeometry(0.01, TOP - SILL, CZ - HZ), m.plate, side * (H + 0.005), (TOP + SILL) / 2, (HZ + CZ) / 2);
-    b.bar([side * (H + 0.03), 2.42, HZ - 0.12], [side * (H + 0.03), 3.12, HZ - 0.12], 0.026, 0.026, m.yellow);
+    b.add(sweep([[side * (H + 0.03), 2.42, HZ - 0.12], [side * (H + 0.03), 3.12, HZ - 0.12]], round(0.014, 12), X), m.yellow);
     for (const y of [2.44, 3.1]) b.bar([side * (H + 0.03), y, HZ - 0.06], [side * (H + 0.03), y, HZ - 0.13], 0.02, 0.02, m.track);
   }
   b.bar([-H - 0.06, TOP - 0.03, HZ - 0.03], [H + 0.06, TOP - 0.03, HZ - 0.03], 0.06, 0.06, m.rib);
   b.bar([-H - 0.06, SILL - 0.02, HZ - 0.03], [H + 0.06, SILL - 0.02, HZ - 0.03], 0.06, 0.04, m.track);
   b.add(new THREE.BoxGeometry(2 * H, 0.01, CZ - HZ), m.floor, 0, SILL - 0.005, (HZ + CZ) / 2);
-  b.add(card(m.rects.hatch, 0.5, 0.083), m.cards, 0, (STEP.top + SILL) / 2 + 0.04, HZ - 0.002, Math.PI);
+  b.add(plaque(m.rects.hatch, 0.5, 0.083), m.cards, 0, (STEP.top + SILL) / 2 + 0.04, HZ - 0.002, Math.PI);
   const [t0, t1] = STEP.z;
   b.add(new THREE.BoxGeometry(2 * H + 0.04, STEP.top - F, t1 - t0), m.plate, 0, (STEP.top + F) / 2, (t0 + t1) / 2);
   b.add(sheet(2 * H + 0.04, t1 - t0, 0.5).rotateX(-Math.PI / 2), m.floor, 0, STEP.top + 0.002, (t0 + t1) / 2);
@@ -796,7 +907,7 @@ function bulkhead(b, m) {
         const x = (side * (x0 + x1)) / 2;
         const y = (y0 + y1) / 2;
         b.add(new THREE.BoxGeometry(x1 - x0, y1 - y0, deep), m.locker, x, y, HZ - deep / 2);
-        b.add(card(m.rects[`l${i}`], x1 - x0 - 0.008, y1 - y0 - 0.008), m.cards, x, y, front - 0.002, Math.PI);
+        b.add(plaque(m.rects[`l${i}`], x1 - x0 - 0.008, y1 - y0 - 0.008, 0.016, 0.007), m.cards, x, y, front - 0.002, Math.PI);
         for (const dx of [-0.09, 0.09]) b.add(new THREE.BoxGeometry(0.05, 0.016, 0.02), m.black, x + dx, y1 - 0.012, front - 0.01);
         i += 1;
       }
@@ -824,12 +935,12 @@ function bulkhead(b, m) {
   b.add(new THREE.CylinderGeometry(0.018, 0.018, 0.008, 10).rotateX(Math.PI / 2), m.locker, ex[0] + 0.02, ex[1] + 0.47, ex[2] - 0.03);
   for (const y of [0.1, 0.32]) b.add(new THREE.BoxGeometry(0.15, 0.025, 0.13), m.housing, ex[0], ex[1] + y, ex[2] + 0.01);
   b.add(new THREE.BoxGeometry(0.12, 0.36, 0.015), m.housing, ex[0], ex[1] + 0.2, HZ - 0.008);
-  b.add(card(m.rects.fire, 0.07, 0.11), m.cards, ex[0], ex[1] + 0.2, ex[2] - 0.0635, Math.PI);
+  b.add(plaque(m.rects.fire, 0.07, 0.11, 0.006, 0.002), m.cards, ex[0], ex[1] + 0.2, ex[2] - 0.0635, Math.PI);
 
   // The first-aid kit, +x of the hatch: a green case on a bracket, its lid's catches.
   const kit = [H + 0.27, 1.96, HZ - 0.06];
   b.add(new THREE.BoxGeometry(0.3, 0.22, 0.1), m.green, kit[0], kit[1], kit[2]);
-  b.add(card(m.rects.firstaid, 0.27, 0.198), m.cards, kit[0], kit[1], kit[2] - 0.0505, Math.PI);
+  b.add(plaque(m.rects.firstaid, 0.27, 0.198, 0.016), m.cards, kit[0], kit[1], kit[2] - 0.0505, Math.PI);
   for (const dx of [-0.1, 0.1]) b.add(new THREE.BoxGeometry(0.03, 0.02, 0.02), m.black, kit[0] + dx, kit[1] + 0.11, kit[2] - 0.04);
   b.add(new THREE.BoxGeometry(0.34, 0.03, 0.12), m.housing, kit[0], kit[1] - 0.125, kit[2] + 0.005);
 }
@@ -862,7 +973,7 @@ function cockpitFace(b, m) {
   for (const y of [dy0 + 0.25, (dy0 + dy1) / 2, dy1 - 0.25]) b.bar([d0 + 0.04, y, dz + 0.02], [d1 - 0.04, y, dz + 0.02], 0.035, 0.02, m.rib);
   for (const y of [dy0 + 0.15, dy1 - 0.15]) b.add(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 6), m.track, d0 - 0.005, y, CZ + 0.045);
   b.bar([d1 - 0.07, 2.88, dz + 0.04], [d1 - 0.07, 3.04, dz + 0.04], 0.022, 0.022, m.black);
-  b.add(card(m.rects.cockpit, 0.3, 0.07), m.cards, (d0 + d1) / 2, dy1 - 0.12, dz + 0.0155);
+  b.add(plaque(m.rects.cockpit, 0.3, 0.07), m.cards, (d0 + d1) / 2, dy1 - 0.12, dz + 0.0155);
 
   // The extinguisher bracket, -x of the hatch.
   const ex = [-(H + 0.3), SILL + 0.1, CZ + 0.07];
@@ -895,7 +1006,7 @@ function floor(b, m) {
     for (const side of [-1, 1]) b.add(new THREE.BoxGeometry(0.014, 0.03, z1 - z0), m.track, x + side * 0.075, F + 0.015, (z0 + z1) / 2);
     for (let z = z0 + 0.12; z < z1 - 0.06; z += 0.25) b.add(new THREE.CylinderGeometry(0.019, 0.019, 0.13, 6), m.roller, x, F + 0.014, z, 0, 0, Math.PI / 2);
   }
-  b.add(card(m.rects.tie, 0.3, 0.075), m.cards, -(inner(-0.75, 3.0) - 0.03), 3.0, -0.75, Math.PI / 2);
+  b.add(plaque(m.rects.tie, 0.3, 0.075), m.cards, -(inner(-0.75, 3.0) - 0.012), 3.0, -0.75, turned(-0.75, 3.0), slope(-0.75, 3.0));
 }
 
 ///////////////
@@ -983,7 +1094,20 @@ function cargo(b, m) {
   parcels(b, m, -1, nz[0] + 0.03, nz[1] - 0.03, [[F + 0.002, 0.33], [F + 0.34, 0.28]], 67, BAY + 0.02);
   const nx = -(BAY - 0.005);
   const ny = [F + 0.03, F + 0.72];
-  b.add(sheet(nz[1] - nz[0], ny[1] - ny[0], 0.5), m.net, nx, (ny[0] + ny[1]) / 2, (nz[0] + nz[1]) / 2, Math.PI / 2);
+  // Its cords, a tenth of a metre apart along the border and crossing on the slant, knotted where
+  // they meet.
+  const high = ny[1] - ny[0];
+  const cells = Math.round((nz[1] - nz[0]) / 0.1);
+  const mesh = (nz[1] - nz[0]) / cells;
+  const rows = Math.round(high / mesh);
+  const knot = (i, j) => [nx, ny[0] + (j * high) / rows, nz[0] + i * mesh];
+  for (let i = -rows; i < cells; i += 1) {
+    const [j0, j1] = [Math.max(0, -i), Math.min(rows, cells - i)];
+    if (j1 <= j0) continue;
+    b.add(sweep([knot(i + j0, j0), knot(i + j1, j1)], round(0.005, 6), X), m.cord);
+    b.add(sweep([knot(cells - i - j0, j0), knot(cells - i - j1, j1)], round(0.005, 6), X), m.cord);
+  }
+  for (let j = 1; j < 2 * rows; j += 1) for (let i = j % 2; i < 2 * cells; i += 2) if (i) b.add(new THREE.SphereGeometry(0.0095, 6, 3), m.cord, ...knot(i / 2, j / 2));
   b.bar([nx, ny[0], nz[0]], [nx, ny[0], nz[1]], 0.02, 0.035, m.cord);
   b.bar([nx, ny[1], nz[0]], [nx, ny[1], nz[1]], 0.02, 0.035, m.cord);
   for (const z of nz) b.bar([nx, ny[0], z], [nx, ny[1], z], 0.02, 0.035, m.cord);
@@ -1033,15 +1157,31 @@ function jumpSeat(b, m) {
   tube(b, [back, 2.94, z0 - 0.02], [back, 2.94, z1 + 0.02], 0.016, m.track, 6);
   tube(b, [front, pan, z0 - 0.02], [front, pan, z1 + 0.02], 0.016, m.track, 6);
   tube(b, [front + 0.01, F + 0.18, z0], [front + 0.01, F + 0.18, z1], 0.012, m.track, 6);
-  b.add(sheet(z1 - z0 - 0.02, 2.92 - pan - 0.02, 0.5), m.webbing, back + 0.005, (pan + 2.92) / 2, zm, Math.PI / 2);
-  b.add(sheet(front - back - 0.02, z1 - z0 - 0.02, 0.5).rotateX(-Math.PI / 2), m.webbing, (back + front) / 2, pan + 0.005, zm);
+  // The webbing: broad straps down the back and out along the pan, woven over and under narrower
+  // ones across, and sagging a little between the tubes.
+  const weave = (long, crossings, place, held, cross) => {
+    const wide = (z1 - z0 - 0.02) / 5;
+    const pitch = long / crossings;
+    const sag = (along) => 4 * (along / long) * (1 - along / long);
+    const over = (along, i) => 0.004 * Math.cos(Math.PI * (along / pitch - 0.5 + i));
+    for (let i = 0; i < 5; i += 1) {
+      const z = z0 + 0.01 + (i + 0.5) * wide;
+      b.add(sweep(steps(0, long, crossings * 4).map((along) => place(along, z, over(along, i), sag(along))), squared(wide * 0.84, 0.005, 0.0024, 1), held, { ease: 0.002 }), m.seat);
+    }
+    for (let j = 0; j < crossings; j += 1) {
+      const along = (j + 0.5) * pitch;
+      b.add(sweep(steps(-0.5, 5.5 - 1, 20).map((i) => place(along, z0 + 0.01 + (i + 0.5) * wide, -0.004 * Math.cos(Math.PI * (j + i)), sag(along))), squared(0.058, 0.005, 0.0024, 1), cross, { ease: 0.002 }), m.seat2);
+    }
+  };
+  weave(2.94 - pan, 5, (along, z, off, sag) => [back + 0.006 + off - 0.012 * sag, pan + along, z], Z, Y);
+  weave(front - back, 3, (along, z, off, sag) => [back + along, pan + 0.006 + off - 0.018 * sag, z], Z, X);
   for (const z of [z0 + 0.08, z1 - 0.08]) {
     b.bar([back + 0.03, pan + 0.02, z], [front + 0.02, pan + 0.03, z], 0.04, 0.008, m.strap);
     b.bar([front + 0.02, pan + 0.03, z], [front + 0.03, pan - 0.25, z + (z < zm ? 0.06 : -0.06)], 0.04, 0.008, m.strap);
   }
   b.add(new THREE.BoxGeometry(0.02, 0.05, 0.07), m.roller, front + 0.035, pan - 0.27, zm);
   const pz = FIRST - 0.75;                          // between the second frame and the third
-  b.add(card(m.rects.seat, 0.24, 0.064), m.cards, -(inner(pz, 3.12) - 0.03), 3.12, pz, Math.PI / 2);
+  b.add(plaque(m.rects.seat, 0.24, 0.064), m.cards, -(inner(pz, 3.12) - 0.012), 3.12, pz, turned(pz, 3.12), slope(pz, 3.12));
 }
 
 // The cargo door from inside (25, 16): the frame round the opening on the liner, the stripes on
@@ -1050,20 +1190,22 @@ function jumpSeat(b, m) {
 // it is open.
 function cargoDoor(zone, b, m) {
   const [z0, z1] = CARGO.z;
-  const ys = WALL_Y.filter((y) => y >= CARGO.sill - 1e-6 && y <= CARGO.head + 1e-6);
-  for (const z of [z0 - 0.035, z1 + 0.035]) {
-    for (let j = 0; j + 1 < ys.length; j += 1) b.bar([inner(z, ys[j]) - 0.03, ys[j], z], [inner(z, ys[j + 1]) - 0.03, ys[j + 1], z], 0.07, 0.07, m.rib, 0.03);
-  }
-  const edges = [z0 - 0.07, SPAN, z1 + 0.07];
-  for (const y of [CARGO.sill - 0.035, CARGO.head + 0.035]) {
-    for (let i = 0; i + 1 < edges.length; i += 1) b.bar([inner(edges[i], y) - 0.03, y, edges[i]], [inner(edges[i + 1], y) - 0.03, y, edges[i + 1]], 0.07, 0.07, m.rib, 0.02);
-  }
+  const bend = 0.07;
+  const [fz0, fz1, fy0, fy1] = [z0 - 0.035, z1 + 0.035, CARGO.sill - 0.035, CARGO.head + 0.035];
+  const corners = [[fz1 - bend, fy1 - bend], [fz0 + bend, fy1 - bend], [fz0 + bend, fy0 + bend], [fz1 - bend, fy0 + bend]];
+  const frame = corners.flatMap(([cz, cy], q) => {
+    const arc = steps(0, 1, 4).map((k) => [cz + bend * Math.cos((q + k) * (Math.PI / 2)), cy + bend * Math.sin((q + k) * (Math.PI / 2))]);
+    const [nz, ny] = [corners[(q + 1) % 4][0] + bend * Math.cos((q + 1) * (Math.PI / 2)), corners[(q + 1) % 4][1] + bend * Math.sin((q + 1) * (Math.PI / 2))];
+    const [az, ay] = arc[4];
+    return [...arc, ...steps(0, 1, 8).slice(1, -1).map((k) => [az + (nz - az) * k, ay + (ny - ay) * k])];
+  });
+  b.add(sweep(frame.map(([z, y]) => [inner(z, y) - 0.03, y, z]), squared(0.07, 0.07), X, { closed: true }), m.rib);
   const sy = CARGO.sill - 0.035;
   b.add(card(m.rects.hazard, z1 - z0 + 0.12, 0.06), m.cards, inner(SPAN, sy) - 0.078, sy, SPAN, -Math.PI / 2);
 
   // The lamp on the forward jamb, lit while the door is open, and its label.
   const jz = z1 + 0.035;
-  b.add(card(m.rects.lamp, 0.06, 0.02), m.cards, inner(jz, 2.86) - 0.067, 2.86, jz, -Math.PI / 2);
+  b.add(plaque(m.rects.lamp, 0.06, 0.02, 0.004, 0.002), m.cards, inner(jz, 2.86) - 0.067, 2.86, jz, -Math.PI / 2);
   const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.04, 0.045), basic('#3A2E1A', { fog: false }));
   lamp.position.set(inner(jz, 2.94) - 0.072, 2.94, jz);
   zone.add(lamp);
@@ -1082,21 +1224,15 @@ function cargoDoor(zone, b, m) {
   skin.translate(-HINGE_X, -CARGO.head, -SPAN);
   d.add(skin, m.lining);
   const at = (z, y, off = 0.025) => [inner(z, y) - off, y, z];
-  const rib = (a, c) => d.bar(local(a), local(c), 0.045, 0.045, m.rib, 0.02);
-  for (const y of [2.06, 2.47, 3.12]) {
-    const zs = [z0 + 0.07, SPAN - 0.25, SPAN + 0.25, z1 - 0.07];
-    for (let i = 0; i + 1 < zs.length; i += 1) rib(at(zs[i], y), at(zs[i + 1], y));
-  }
-  for (const z of [z0 + 0.12, z1 - 0.12]) {
-    const vs = [CARGO.sill + 0.06, 2.3, 2.75, CARGO.head - 0.06];
-    for (let j = 0; j + 1 < vs.length; j += 1) rib(at(z, vs[j]), at(z, vs[j + 1]));
-  }
+  const rib = (points, held) => d.add(sweep(points.map(local), squared(0.045, 0.045), held), m.rib);
+  for (const y of [2.06, 2.47, 3.12]) rib(steps(z0 + 0.07, z1 - 0.07, 6).map((z) => at(z, y)), Y);
+  for (const z of [z0 + 0.12, z1 - 0.12]) rib(steps(CARGO.sill + 0.06, CARGO.head - 0.06, 8).map((y) => at(z, y)), Z);
   const wx = inner(SPAN, WINDOW.y) - 0.02;
-  d.add(new THREE.TorusGeometry(WINDOW.r + 0.02, 0.024, 4, 20), m.housing, ...local([wx, WINDOW.y, SPAN]), -Math.PI / 2);
+  d.add(new THREE.TorusGeometry(WINDOW.r + 0.02, 0.024, 10, 36), m.housing, ...local([wx, WINDOW.y, SPAN]), -Math.PI / 2);
   const pz = SPAN + 0.43;
-  d.add(card(m.rects.door, 0.25, 0.119), m.cards, ...local([inner(pz, WINDOW.y) - 0.022, WINDOW.y, pz]), -Math.PI / 2);
+  d.add(plaque(m.rects.door, 0.25, 0.119, 0.012), m.cards, ...local([inner(pz, WINDOW.y) - 0.012, WINDOW.y, pz]), -Math.PI / 2, slope(pz, WINDOW.y));
   d.done(door, false);
-  const pane = new THREE.Mesh(new THREE.CircleGeometry(WINDOW.r, 20).rotateY(-Math.PI / 2), basic(PAL.glass, { opacity: 0.3 }));
+  const pane = new THREE.Mesh(new THREE.CircleGeometry(WINDOW.r, 36).rotateY(-Math.PI / 2), basic(PAL.glass, { opacity: 0.3 }));
   pane.userData.outside = 'window';
   pane.position.set(...local([wx + 0.01, WINDOW.y, SPAN]));
   door.add(pane);
@@ -1110,7 +1246,7 @@ function cargoDoor(zone, b, m) {
   const h = batch();
   h.add(new THREE.BoxGeometry(0.016, 0.1, 0.26), m.housing, 0, 0, 0);
   for (const dzh of [-0.1, 0.1]) h.bar([0, 0, dzh], [-0.06, 0, dzh], 0.022, 0.022, m.track);
-  h.bar([-0.06, 0, -0.11], [-0.06, 0, 0.11], 0.028, 0.028, m.red);
+  h.add(sweep([[-0.06, 0, -0.115], [-0.06, 0, 0.115]], round(0.015, 14), X), m.red);
   h.done(handle, false);
 
   // The opening, shown as a window onto the hangar while the door stands open.
