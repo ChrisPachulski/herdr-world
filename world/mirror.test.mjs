@@ -845,8 +845,9 @@ test('seen along the hollow glass from close by, the pass draws the hall three t
     const [turnedPicture, far, all] = passes;
     assert.deepEqual(passes.map((pass) => pass.pick[2]), [3, 1, 0], 'which turning spot each drawing places a point at');
     for (const pass of passes) {
-      near(pass.pick[0], split[0] / W.WARP.texel, 1e-2, 'the parting, in texels');
-      near(pass.pick[1], split[1] / W.WARP.texel, 1e-2, 'the parting, in texels');
+      // Counted from where the line the pass searches begins: WARP.overlap before the glass's own.
+      near(pass.pick[0], (split[0] + W.WARP.overlap) / W.WARP.texel, 1e-2, 'the parting, in texels');
+      near(pass.pick[1], (split[1] + W.WARP.overlap) / W.WARP.texel, 1e-2, 'the parting, in texels');
       assert.equal(pass.pick[3], 1);
       assert.equal(pass.target, passes[0].target, 'the drawings went into different pictures');
       assert.equal(pass.clear, false, 'a drawing cleared the ones before it');
@@ -920,14 +921,15 @@ test('seen along the hollow glass from close by, the pass draws the hall three t
     passes.length = 0;
     const straight = owner(eyeAt, at(Math.PI, R, 2.5));
     assert.ok(M.tickMirror(renderer, scene, straight, 0, true));
-    // One drawing, made as it ever was: the glass not parted.
-    assert.deepEqual(passes.map((pass) => pass.pick), [[-1e9, 1e9, 0, 0]]);
+    // One drawing, of the whole glass from its one end to its other: the glass not parted.
+    const whole = [W.WARP.overlap / W.WARP.texel, (W.WARP.overlap + line.length) / W.WARP.texel, 0, 0];
+    assert.deepEqual(passes.map((pass) => pass.pick), [whole]);
     assert.equal(M.warpStats.second.drawings, 0);
     // As before, to compare: one drawing, each point at its shortest way, the glass not parted.
     passes.length = 0;
     M.MIRROR.second = false;
     assert.ok(M.tickMirror(renderer, scene, camera, 0, true));
-    assert.deepEqual(passes.map((pass) => pass.pick), [[-1e9, 1e9, 0, 0]]);
+    assert.deepEqual(passes.map((pass) => pass.pick), [whole]);
     assert.deepEqual(passes.map((pass) => pass.turned), [true]);
   } finally {
     Object.assign(M.MIRROR, { warp: kept.warp, warpIdle: kept.idle, warpEvery: kept.every, second: kept.second, warpLeast: kept.least, secondSpread: kept.spread });
@@ -1099,5 +1101,54 @@ test('each side of the hangar entrance searches the glass in view on its own sid
     assert.ok(windows.some(([lo]) => lo < 12));
     assert.ok(windows.some(([, hi]) => hi > line.length - 12));
     assert.ok(windows.every(([lo, hi]) => hi - lo < line.length / 2), 'a single search crossed the unseen back of the gallery');
+  }
+});
+
+test('a point whose place in the glass lies just past the glass\'s end still has one there, so a face the end cuts is drawn up to it', async () => {
+  const { glassLine } = await import('./bays.js');
+  const line = glassLine({ terrace: { r0: 50 } });
+  const scene = new THREE.Scene();
+  M.mirrorMaterials(null);
+  M.mirrorGlass({ line, top: 5.6 });
+  M.mirrorHolograms(() => []);
+  let pass = null;
+  const { renderer } = warpRenderer((drawn) => {
+    if (drawn !== scene) return;
+    const u = W.warpUniforms;
+    pass = { win: u.uMirrorWin.value.toArray(), pick: u.uMirrorPick.value.toArray(), rows: u.uMirrorLine.value.image.data };
+  });
+  const past = W.WARP.overlap / W.WARP.texel;
+  const length = line.length / W.WARP.texel;
+  for (const side of [1, -1]) {
+    // In the lane by one end of the glass, looking at that end.
+    const [x, z] = line.at(side > 0 ? 0 : line.length);
+    const camera = owner(V(-side * 6, 2.3, z - 7), V(x, 2.1, z - 2));
+    pass = null;
+    assert.ok(M.tickMirror(renderer, scene, camera, 0), 'no picture');
+    assert.deepEqual(pass.pick.slice(2), [0, 0], 'one drawing, not parted');
+    near(pass.pick[0], past, 1e-6, 'the glass\'s own first end');
+    near(pass.pick[1], past + length, 1e-6, 'the glass\'s own last end');
+    // The search as the shader makes it, over the line the pass was given.
+    const row = (f) => Array.from(pass.rows.subarray(f * 4, f * 4 + 4));
+    const searched = {
+      length: (pass.win[2] - 1) * W.WARP.texel,
+      at: (s) => {
+        const i = Math.min(Math.floor(s / W.WARP.texel), pass.win[2] - 2);
+        const [a, b] = [row(i), row(i + 1)];
+        return a.map((v, k) => v + (b[k] - v) * (s / W.WARP.texel - i));
+      },
+    };
+    const e = [camera.position.x, camera.position.z];
+    // Each point stands in the lane's middle; its place is on the straight wall between it and the eye.
+    for (const [away, beyond] of [[-4, false], [11, true]]) {
+      const p = [0, z + away];
+      const [spot] = W.turnSpot(searched, e, p, pass.win.slice(0, 2), pass.pick.slice(0, 3), false);
+      assert.ok(spot >= 0, `the point ${away} m from the end has no place`);
+      const from = Math.abs(x - e[0]);
+      const at = e[1] + ((p[1] - e[1]) * from) / (from + Math.abs(x - p[0]));
+      const want = side > 0 ? past + (z - at) / W.WARP.texel : past + length - (z - at) / W.WARP.texel;
+      near(spot, want, 0.5, 'its place, in texels');
+      assert.equal(side > 0 ? spot < past : spot > past + length, beyond, 'which side of the glass\'s end it lies');
+    }
   }
 });
