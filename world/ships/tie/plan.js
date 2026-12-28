@@ -295,7 +295,7 @@ export const COCKPIT = {
   name: 'Cockpit',
   zone: 'cockpit',
   origin: [0, CY, 0],
-  budget: 51000,
+  budget: 65000,
   lights: 3,
   spawn: { at: LANDING.floor, facing: Math.PI },
   shapes: [
