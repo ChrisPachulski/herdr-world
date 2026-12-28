@@ -486,7 +486,7 @@ export const BUDGET = {
   decks: 38400,                                     // decks.js: the aft passage, the port bay passage, the cargo hold
   chambers: 92000,                                  // chambers.js: the transporter room, the energy core, the briefing room
   entry: 2000,                                      // what is built round the hull outside while boarding: the beam at the deck pad
-  seen: 154000,
+  seen: 191000,
 };
 
 export const INTERIOR = { climb: 0.45, eye: 1.7, hull: HULL, pads: PADS, porch: PORCH, budget: BUDGET };
