@@ -22,6 +22,7 @@
 // what moves, and every face drawn on a canvas, is a mesh of its own. The ladder's head in the aft
 // starboard corner is deck.js's; this file leaves its well open in the floor.
 import { THREE, basic, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { relief, roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { surfaces, lamps, bin, quad, block, rod, pipe, plate, mesh, hitBox, shell, skirting, lamp, lightStrip, corners, unit, hash, FACE, MONO, LAMPS, INK, COLOURS } from './kit.js';
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, DECKS, CEILING, GLASS, HALF, CORNER, HELM, JUMP, STATE, WELL, octagon, flightState } from './plan.js';
 
@@ -194,12 +195,66 @@ function placard(pen, words, x, y, w, h, red = true) {
   label(pen, words, x + w / 2, y + h / 2 + 1, w * 0.86, h * 0.72, { color: red ? '#FFFFFF' : '#1A1A1A' });
 }
 
-// A face of the inside drawn on a canvas: lit by the room and glowing a little of itself, the panel's
-// own backlight, so it never goes black.
-function face(parent, f, a, b, w, h, draw, { ppm = 900, glow = 0.42, name = '', lift = 0.002 } = {}) {
+// The photographed grain this deck's own materials wear (wear.js) over the colours they have, as the
+// shared surfaces of kit.js wear theirs.
+const WORN = { ship: 'heron', room: 'room', ahead: 0, grime: 0.18, chips: 0, relief: 0.1, spread: 0.12, dirt: '#2A2621' };
+const ENAMEL = { ...WORN, set: 'plastic', setScale: 0.4, setStrength: [1, 2.6, 1.4], mirror: 0.25 };
+const FACED = { ...ENAMEL, grime: 0.06, fill: 5 };         // a drawn face takes more of the room's own light, in place of the glow it does not have
+const HIDE = { ...WORN, set: 'leather', setScale: 0.4, setStrength: [0.35, 2.4, 1.6], mirror: 0.3 };
+const BRUSHED = { ...WORN, set: 'metal', setScale: 0.35, setStrength: [1, 1.6, 1.2], mirror: 0.45 };
+const WOVEN = { ...WORN, set: 'canvas', setScale: 0.12, setStrength: [0.5, 1.2, 0.8] };
+
+// What of a drawn face is lit from behind: its legends and its pale lines, and not the enamel they
+// stand on. The drawing itself where a canvas cannot be read (under Node).
+function legends(map) {
+  const { width, height } = map.image;
+  const pixels = map.image.getContext?.('2d')?.getImageData?.(0, 0, width, height);
+  if (!pixels?.data) return map;
+  const { data } = pixels;
+  for (let i = 0; i < data.length; i += 4) {
+    const lum = (data[i] * 0.3 + data[i + 1] * 0.55 + data[i + 2] * 0.15) / 255;
+    const k = clamp((lum - 0.5) / 0.25);
+    for (let c = 0; c < 3; c += 1) data[i + c] *= k;
+  }
+  return canvasTex(width, height, (pen) => pen.putImageData(pixels, 0, 0));
+}
+
+// The material of a drawn face: moulded enamel with its line work standing in relief, its legends
+// lit from behind by `glow`, or a printed card or a painted door with no light of its own at 0.
+function drawn(map, glow, how = FACED) {
+  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.62, metalness: 0.12 });
+  if (glow > 0) Object.assign(material, { emissive: new THREE.Color(0xffffff), emissiveMap: legends(map), emissiveIntensity: glow });
+  const normalMap = relief(map.image, { strength: 0.7 });
+  if (normalMap) Object.assign(material, { normalMap, normalScale: new THREE.Vector2(0.6, 0.6) });
+  return wear(material, how);
+}
+
+// Panels moulded with round edges for a face `w` by `h` drawn as one: `cells` gives each panel's
+// middle and size on the face, and their fronts lie in its plane.
+function moulded(w, h, cells, deep = 0.024, r = 0.007) {
+  const into = { position: [], normal: [], uv: [] };
+  for (const [a, b, cw, ch] of cells) {
+    const box = roundedBox(cw, ch, deep, r, 2);
+    const p = box.attributes.position.array;
+    for (let i = 0; i < p.length; i += 3) {
+      const [x, y] = [p[i] + a, p[i + 1] + b];
+      into.position.push(x, y, p[i + 2] - deep / 2);
+      into.uv.push(x / w + 0.5, y / h + 0.5);
+    }
+    for (const n of box.attributes.normal.array) into.normal.push(n);
+    box.dispose();
+  }
+  const geometry = new THREE.BufferGeometry();
+  for (const [key, size] of [['position', 3], ['normal', 3], ['uv', 2]]) geometry.setAttribute(key, new THREE.Float32BufferAttribute(into[key], size));
+  return geometry;
+}
+
+// A face of the inside drawn on a canvas and lit by the room, its legends glowing a little: the
+// panel's own backlight, so they can be read in the red of a burn. Flat where it lies in a bezel;
+// given `cells`, moulded panels standing out of the wall.
+function face(parent, f, a, b, w, h, draw, { ppm = 900, glow = 0.42, name = '', lift = 0.002, cells = null, how = FACED } = {}) {
   const map = canvasTex(Math.max(8, Math.round(w * ppm)), Math.max(8, Math.round(h * ppm)), draw);
-  const material = new THREE.MeshStandardMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: glow, roughness: 0.78, metalness: 0.12 });
-  const made = put(new THREE.Mesh(new THREE.PlaneGeometry(w, h), material), f, a, b, lift);
+  const made = put(new THREE.Mesh(cells ? moulded(w, h, cells) : new THREE.PlaneGeometry(w, h), drawn(map, glow, how)), f, a, b, lift);
   made.name = name;
   parent.add(made);
   return made;
@@ -227,18 +282,36 @@ function redraw(live, value) {
   live.map.needsUpdate = true;
 }
 
-// Any geometry of three.js, laid into a heap at a point.
+// What `laid` puts into a heap keeps the normals it was given when the heap is eased (kit.js mesh).
+function kept(into, laid) {
+  const from = into.position.length;
+  laid();
+  into.parts?.push({ from, to: into.position.length, eased: () => false });
+}
+
+// Any geometry of three.js, laid into a heap at a point, the light rolling round its shallow bends.
 function lay(into, geometry, at = [0, 0, 0]) {
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
   g.translate(...at);
-  const [p, n, uv] = [g.attributes.position.array, g.attributes.normal.array, g.attributes.uv.array];
-  for (let i = 0; i < p.length; i += 1) {
-    into.position.push(p[i]);
-    into.normal.push(n[i]);
-  }
-  for (let i = 0; i < uv.length; i += 1) into.uv.push(uv[i]);
+  const n = smoothed(new THREE.BufferGeometry().setAttribute('position', g.attributes.position), 0.9).attributes.normal.array;
+  const [p, uv] = [g.attributes.position.array, g.attributes.uv.array];
+  kept(into, () => {
+    for (let i = 0; i < p.length; i += 1) {
+      into.position.push(p[i]);
+      into.normal.push(n[i]);
+    }
+    for (let i = 0; i < uv.length; i += 1) into.uv.push(uv[i]);
+  });
   if (g !== geometry) g.dispose();
   geometry.dispose();
+}
+
+// A turned part, a knob, a collar or a cap: radius r0 at its top and r1 at its foot, both ends eased.
+function turned(r0, r1, high) {
+  const e = Math.min(0.004, Math.min(r0, r1, high) * 0.22);
+  const points = [[0, -high / 2], [r1 - e, -high / 2], [r1, -high / 2 + e], [r0, high / 2 - e], [r0 - e, high / 2], [0, high / 2]];
+  const r = Math.max(r0, r1);
+  return new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), r < 0.012 ? 12 : r < 0.035 ? 18 : 28);
 }
 
 // A small hex-headed bolt standing out of a face.
@@ -274,85 +347,92 @@ function painted(parent, into, material, name) {
   return made;
 }
 
-// One triangle, turned to face `facing`.
-function tri(into, corners, facing, uvs = [[0, 0], [1, 0], [0, 1]]) {
-  const n = unit(cross(sub(corners[1], corners[0]), sub(corners[2], corners[0])));
-  const out = dot(n, facing) >= 0;
-  for (const k of out ? [0, 1, 2] : [0, 2, 1]) {
-    into.position.push(...corners[k]);
-    into.normal.push(...(out ? n : n.map((x) => -x)));
-    into.uv.push(...uvs[k]);
-  }
-}
-
-// A cushion or a moulded block: a box about `c` on its three axes with every edge bevelled by `e`, so
-// it shades round its edges as a padded or cast thing does. Its texture is laid a metre to a metre
-// across each face.
+// A cushion or a moulded block: a box about `c` on its three axes with every edge and corner rounded
+// by `e`, so light rolls round it as round a padded or cast thing. Its texture is laid a metre to a
+// metre across each face.
 function pad(into, c, axes, half, e) {
   const [u, v, w] = axes.map(unit);
-  const at = (p) => [0, 1, 2].map((d) => c[d] + p[0] * u[d] + p[1] * v[d] + p[2] * w[d]);
-  const dir = (p) => [0, 1, 2].map((d) => p[0] * u[d] + p[1] * v[d] + p[2] * w[d]);
-  const inner = half.map((h) => Math.max(0.001, h - e));
-  const flat = (p, n) => {
-    const k = [0, 1, 2].reduce((m, i) => (Math.abs(n[i]) > Math.abs(n[m]) ? i : m), 0);
-    const [i, j] = [[1, 2], [0, 2], [0, 1]][k];
-    return [p[i], p[j]];
-  };
-  const put4 = (local, n) => quad(into, local.map(at), dir(n), local.map((p) => flat(p, n)));
-  const point = (k, s, l, t, m, r, full) => {
-    const p = [0, 0, 0];
-    p[k] = s * (full === k ? half[k] : inner[k]);
-    p[l] = t * (full === l ? half[l] : inner[l]);
-    p[m] = r * inner[m];
-    return p;
-  };
-  for (let k = 0; k < 3; k += 1) {
-    const [i, j] = [[1, 2], [0, 2], [0, 1]][k];
-    for (const s of [-1, 1]) {
-      const corner = (a, b) => {
-        const p = [0, 0, 0];
-        p[k] = s * half[k];
-        p[i] = a * inner[i];
-        p[j] = b * inner[j];
-        return p;
-      };
-      const n = [0, 0, 0];
-      n[k] = s;
-      put4([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], n);
-    }
-  }
-  for (const [k, l, m] of [[0, 1, 2], [0, 2, 1], [1, 2, 0]]) {
-    for (const s of [-1, 1]) {
-      for (const t of [-1, 1]) {
-        const n = [0, 0, 0];
-        n[k] = s;
-        n[l] = t;
-        put4([point(k, s, l, t, m, -1, k), point(k, s, l, t, m, 1, k), point(k, s, l, t, m, 1, l), point(k, s, l, t, m, -1, l)], n);
+  const box = roundedBox(2 * half[0], 2 * half[1], 2 * half[2], Math.min(e, 0.98 * Math.min(...half)), e >= 0.02 ? 3 : e >= 0.006 ? 2 : 1);
+  const [p, n] = [box.attributes.position.array, box.attributes.normal.array];
+  const turn = (a, i) => [0, 1, 2].map((d) => a[i] * u[d] + a[i + 1] * v[d] + a[i + 2] * w[d]);
+  const order = dot(cross(u, v), w) > 0 ? [0, 3, 6] : [0, 6, 3];
+  kept(into, () => {
+    for (let t = 0; t < p.length; t += 9) {
+      const [i, j] = [[1, 2], [0, 2], [0, 1]][Math.floor((3 * t) / p.length)];   // the box's faces come an axis at a time
+      for (const k of order) {
+        into.position.push(...add(turn(p, t + k), c));
+        into.normal.push(...turn(n, t + k));
+        into.uv.push(p[t + k + i], p[t + k + j]);
       }
     }
-  }
-  for (const s of [-1, 1]) {
-    for (const t of [-1, 1]) {
-      for (const r of [-1, 1]) {
-        const sign = [s, t, r];
-        const local = [0, 1, 2].map((k) => sign.map((g, d) => g * (d === k ? half[d] : inner[d])));
-        tri(into, local.map(at), dir(sign), local.map((p) => flat(p, sign)));
-      }
-    }
-  }
+  });
+  box.dispose();
 }
 
-// A strap of webbing along a run of points, lying on whatever it is laid over: each length a thin
-// flat band whose face turns toward that length's `normals` entry.
-function strap(into, points, normals, width = 0.045, thick = 0.005) {
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const [a, b] = [points[i], points[i + 1]];
-    const along = sub(b, a);
-    const long = Math.hypot(...along);
-    const side = unit(cross(normals[i], along));
-    const up = unit(cross(along, side));
-    block(into, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], [along, side, up], [long / 2 + thick, width / 2, thick / 2]);
+// A bar of flat section swept along a run of points in one piece, its bends eased over `back` metres
+// and its edges rounded by `e`; its face turns toward each length's `normals` entry.
+function sweep(into, points, normals, width, thick, e, back) {
+  const mix = (a, b, t) => [0, 1, 2].map((d) => a[d] + (b[d] - a[d]) * t);
+  const path = [{ p: points[0], n: normals[0] }];
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const [a, q, b] = [points[i - 1], points[i], points[i + 1]];
+    const from = mix(q, a, Math.min(0.45, back / Math.hypot(...sub(q, a))));
+    const to = mix(q, b, Math.min(0.45, back / Math.hypot(...sub(b, q))));
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) path.push({ p: mix(mix(from, q, t), mix(q, to, t), t), n: mix(normals[i - 1], normals[i], t) });
   }
+  path.push({ p: points[points.length - 1], n: normals[normals.length - 1] });
+  // The section: a flat bar's outline, its corners turned in two steps.
+  const outline = [];
+  for (const [i, [sx, sy]] of [[1, 1], [-1, 1], [-1, -1], [1, -1]].entries()) {
+    for (let k = 0; k <= 2; k += 1) {
+      const t = ((i + k / 2) * PI) / 2;
+      const [x, y] = [Math.cos(t), Math.sin(t)];
+      outline.push([sx * (width / 2 - e) + x * e, sy * (thick / 2 - e) + y * e, x, y]);
+    }
+  }
+  let run = 0;
+  const rings = path.map(({ p, n }, i) => {
+    const way = unit(sub(path[Math.min(i + 1, path.length - 1)].p, path[Math.max(i - 1, 0)].p));
+    const side = unit(cross(n, way));
+    const up = cross(way, side);
+    if (i) run += Math.hypot(...sub(p, path[i - 1].p));
+    const spot = (x, y) => [0, 1, 2].map((d) => x * side[d] + y * up[d]);
+    return outline.map(([x, y, nx, ny]) => ({ p: add(p, spot(x, y)), n: spot(nx, ny), uv: [run / 0.18, x / width + 0.5], way }));
+  });
+  kept(into, () => {
+    const put3 = (three, facing) => {
+      const out = facing ?? add(add(three[0].n, three[1].n), three[2].n);
+      const faced = dot(cross(sub(three[1].p, three[0].p), sub(three[2].p, three[0].p)), out) >= 0;
+      for (const k of faced ? [0, 1, 2] : [0, 2, 1]) {
+        into.position.push(...three[k].p);
+        into.normal.push(...(facing ?? three[k].n));
+        into.uv.push(...three[k].uv);
+      }
+    };
+    for (let i = 1; i < rings.length; i += 1) {
+      for (let k = 0; k < outline.length; k += 1) {
+        const [a, b, c, d] = [rings[i - 1][k], rings[i][k], rings[i][(k + 1) % outline.length], rings[i - 1][(k + 1) % outline.length]];
+        put3([a, b, c]);
+        put3([a, c, d]);
+      }
+    }
+    for (const [ring, way] of [[rings[0], rings[0][0].way.map((x) => -x)], [rings[rings.length - 1], rings[rings.length - 1][0].way]]) {
+      for (let k = 1; k < ring.length - 1; k += 1) put3([ring[0], ring[k], ring[k + 1]], way);
+    }
+  });
+}
+
+// A strap of webbing along a run of points, lying on whatever it is laid over.
+const strap = (into, points, normals, width = 0.045, thick = 0.005) => sweep(into, points, normals, width, thick, thick * 0.45, 0.025);
+
+// A round tube along a run of points, laid into a heap that carries its own colours: eased by kit.js
+// in one of the shared surfaces, and taken from there.
+function tube(into, points, radius) {
+  const run = bin();
+  pipe(run, points, radius, 12);
+  const { geometry } = mesh(new THREE.Group(), run, surfaces().rail);
+  for (const key of ['position', 'normal', 'uv']) for (const x of geometry.attributes[key].array) into[key].push(x);
+  geometry.dispose();
 }
 
 // Any geometry of three.js, moved by `matrix` and laid into a heap.
@@ -371,7 +451,7 @@ function boot(r0, r1, high, folds = 4) {
     points.push(new THREE.Vector2(i % 2 ? r * 0.82 : r, high * q));
   }
   points.push(new THREE.Vector2(0.001, high));
-  return new THREE.LatheGeometry(points, 10);
+  return new THREE.LatheGeometry(points, 24);
 }
 
 ///////////////
@@ -584,8 +664,6 @@ function drawAir(pen, w) {
   pen.fillRect((AIR.flow[0] - 0.035) * k, (AIR.flow[1] - 0.055) * k, 0.07 * k, 0.11 * k);
   for (const [i, words] of ['SUIT FAN 1', 'SUIT FAN 2', 'CO2 SENSOR'].entries()) {
     label(pen, words, (0.12 + i * 0.18) * k, 0.4 * k, 0.16 * k, 14);
-    pen.fillStyle = '#C9CDD1';
-    pen.fillRect((0.12 + i * 0.18) * k - 4, 0.43 * k, 8, 0.03 * k);
   }
 }
 
@@ -600,7 +678,7 @@ function drawLockers(pen, w, h, words) {
     rounded(pen, x, y, ww, hh, 8);
     pen.stroke();
     pen.fillStyle = '#2A2E33';
-    pen.fillRect(x + ww / 2 - 14, y + hh * 0.18, 28, 8);
+    pen.fillRect(x + ww / 2 - 14, y + hh * 0.46, 28, 8);
     placard(pen, name, x + ww * 0.15, y + hh * 0.3, ww * 0.7, Math.min(26, hh * 0.08), false);
   });
 }
@@ -633,8 +711,6 @@ function drawComms(pen, w) {
   pen.stroke();
   label(pen, 'AUDIO', 0.1 * k, 0.36 * k, 0.12 * k, 16);
   for (let i = 0; i < 12; i += 1) {
-    pen.fillStyle = '#C9CDD1';
-    pen.fillRect((0.08 + i * 0.1) * k, 0.42 * k, 0.018 * k, 0.07 * k);
     label(pen, ['T/R', 'REC', 'OFF'][i % 3], (0.089 + i * 0.1) * k, 0.52 * k, 0.08 * k, 12, { color: INK.dim });
   }
   label(pen, 'LANDING RADAR', 1.11 * k, 0.04 * k, 0.19 * k, 18);
@@ -996,8 +1072,8 @@ function room(b) {
     const long = Math.hypot(c[0] - a[0], c[1] - a[1]);
     quad(b.padding, [[a[0], RIM, a[1]], [c[0], RIM, c[1]], [q[0], TOP, q[1]], [p[0], TOP, p[1]]], [-(a[0] + c[0]), -1.2, -(a[1] + c[1])], [[0, 0], [long, 0], [long * 0.8, slope], [long * 0.2, slope]]);
     // A rib up each corner of the cove, and one round its edge at the flat.
-    rod(b.rib, [a[0] * 0.985, RIM - 0.01, a[1] * 0.985], [p[0] * 0.99, TOP - 0.01, p[1] * 0.99], 0.032, 4);
-    rod(b.rib, [p[0] * 0.995, TOP - 0.015, p[1] * 0.995], [q[0] * 0.995, TOP - 0.015, q[1] * 0.995], 0.022, 4);
+    rod(b.rib, [a[0] * 0.985, RIM - 0.01, a[1] * 0.985], [p[0] * 0.99, TOP - 0.01, p[1] * 0.99], 0.028, 14);
+    rod(b.rib, [p[0] * 0.995, TOP - 0.015, p[1] * 0.995], [q[0] * 0.995, TOP - 0.015, q[1] * 0.995], 0.02, 12);
   }
   // The flat of the overhead, with the light well's splayed mouth cut out of it.
   const [hx, hz] = OVER_HALF.map((v) => v + SPLAY);
@@ -1012,6 +1088,21 @@ function room(b) {
   // The skirting at the floor, the trim under the cove.
   skirting(b.rib, 'flight', F + 0.04, 0.08, 0.025);
   skirting(b.trim, 'flight', RIM - 0.015, 0.03, 0.02);
+}
+
+// A window's surround: one cast frame round an opening `w` by `h`, `s` wide and `d` proud of the wall,
+// its corners rounded inside and out (30) and its edges eased.
+function surround(into, f, w, h, s, d) {
+  const outline = (shape, x, y, r) => {
+    shape.moveTo(x - r, -y);
+    for (const [cx, cy, t] of [[x - r, r - y, -PI / 2], [x - r, y - r, 0], [r - x, y - r, PI / 2], [r - x, r - y, PI]]) shape.absarc(cx, cy, r, t, t + PI / 2, false);
+    return shape;
+  };
+  const shape = outline(new THREE.Shape(), w / 2 + s, h / 2 + s, 0.05);
+  shape.holes.push(outline(new THREE.Path(), w / 2, h / 2, 0.035));
+  const e = 0.006;
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: d - e, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 2, curveSegments: 5 });
+  cast(into, geometry, new THREE.Matrix4().makeBasis(V3(f.r), V3(f.u), V3(f.n)).setPosition(V3(f.at)));
 }
 
 // One glazed opening: its jamb out through the hull, the pane at its outer end (a window onto
@@ -1036,10 +1127,7 @@ function glaze(zone, b, f, w, h, name) {
   // The surround: a flat frame round the opening on the wall, a bolt every 10 cm or so.
   const s = BEZEL;
   const d = 0.022;
-  slab(b.steel, f, 0, h / 2 + s / 2, d / 2, w + 2 * s, s, d, ['-w']);
-  slab(b.steel, f, 0, -h / 2 - s / 2, d / 2, w + 2 * s, s, d, ['-w']);
-  slab(b.steel, f, -w / 2 - s / 2, 0, d / 2, s, h, d, ['-w']);
-  slab(b.steel, f, w / 2 + s / 2, 0, d / 2, s, h, d, ['-w']);
+  surround(b.steel, f, w, h, s, d);
   const along = Math.max(2, Math.round((w + s) / 0.1));
   const up = Math.max(2, Math.round((h + s) / 0.1));
   for (let i = 0; i <= along; i += 1) {
@@ -1064,8 +1152,7 @@ function canopy(zone, b, glow) {
   });
   // Grab rails each side of the centre pane, standing off the wall (frame 30).
   for (const x of [0.86, -0.86]) {
-    rod(b.rail, [x, F + 1.2, H - 0.06], [x, F + 2.05, H - 0.06], 0.016, 6);
-    for (const y of [F + 1.2, F + 2.05]) rod(b.rail, [x, y, H - 0.06], [x, y, H], 0.012, 5);
+    pipe(b.rail, [[x, F + 1.2, H], [x, F + 1.2, H - 0.06], [x, F + 2.05, H - 0.06], [x, F + 2.05, H]], 0.016, 14);
   }
   // The overhead window: the light well's four sides splayed down and out from the pane to the flat,
   // so they face the lamps under them; its pane; its surround on the flat; and the two lamp strips
@@ -1085,10 +1172,7 @@ function canopy(zone, b, glow) {
   pane.name = 'hn-overhead-window';
   zone.add(pane);
   const s = BEZEL;
-  slab(b.steel, OVER, 0, mz + s / 2, 0.011, 2 * mx + 2 * s, s, 0.022, ['-w']);
-  slab(b.steel, OVER, 0, -mz - s / 2, 0.011, 2 * mx + 2 * s, s, 0.022, ['-w']);
-  slab(b.steel, OVER, -mx - s / 2, 0, 0.011, s, 2 * mz, 0.022, ['-w']);
-  slab(b.steel, OVER, mx + s / 2, 0, 0.011, s, 2 * mz, 0.022, ['-w']);
+  surround(b.steel, OVER, 2 * mx, 2 * mz, s, 0.022);
   for (let i = 0; i <= 8; i += 1) {
     const a = -mx - s / 2 + ((2 * mx + s) * i) / 8;
     bolt(b.dark, OVER, a, mz + s / 2, 0.022);
@@ -1133,7 +1217,7 @@ function sills(zone, b) {
     for (const x of [0.9, 1.34]) rod(b.rail, [s * x, F + 0.08, z0 - 0.06], [s * x, F + 0.08, z0], 0.011, 5);
   }
   const map = canvasTex(STOW.w, STOW.h, drawStowage);
-  const material = new THREE.MeshStandardMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.3, roughness: 0.78, metalness: 0.12 });
+  const material = drawn(map, 0.12);
   mesh(zone, decals, material, 'hn-flight-sills');
   return material;
 }
@@ -1155,13 +1239,26 @@ function consoleBody(zone, b) {
     quad(b.desk, [[s * wl, SHELF, LIP.z], [s * w1, SHELF, z1], [s * w1, DECK_TOP, z1], [s * wt, DECK_TOP, LIP.top]], [s, 0, -0.2]);
   }
   quad(b.desk, [[-w0, F, z0], [w0, F, z0], [w0, F + 0.12, z0], [-w0, F + 0.12, z0]], [0, 0, -1]);
+  // Two moulded panels let into each side, and one along the glare shield.
+  for (const s of [1, -1]) {
+    const way = unit([s * (w1 - w0), 0, z1 - z0]);
+    const long = Math.hypot(w1 - w0, z1 - z0);
+    // Its corners turned: up the face, back along the glare shield's edge.
+    rod(b.desk, [s * w0, F, z0], [s * w0, SHELF - 0.02, z0], 0.009, 12);
+    rod(b.desk, [s * wt, DECK_TOP - 0.002, LIP.top], [s * w1, DECK_TOP - 0.002, z1], 0.009, 12);
+    for (const q of [0.26, 0.74]) {
+      const at = [s * (w0 + (w1 - w0) * q), F + 0.4, z0 + (z1 - z0) * q];
+      pad(b.desk, at, [way, [0, 1, 0], cross(way, [0, 1, 0])], [long * 0.21, 0.32, 0.01], 0.008);
+    }
+  }
+  pad(b.desk, [0, DECK_TOP, (LIP.top + z1) / 2 - 0.03], SQUARE, [wt - 0.05, 0.008, (z1 - LIP.top) / 2 - 0.12], 0.007);
   // The shelf, a slab with its lip standing out over the face under it; its rounded front edge.
-  block(b.desk, [0, SHELF - 0.012, (LIP.front + LIP.z) / 2], SQUARE, [w0 + 0.02, 0.012, (LIP.z - LIP.front) / 2]);
+  pad(b.desk, [0, SHELF - 0.012, (LIP.front + LIP.z) / 2], SQUARE, [w0 + 0.02, 0.012, (LIP.z - LIP.front) / 2], 0.008);
   rod(b.trim, [-w0 - 0.02, SHELF - 0.012, LIP.front], [w0 + 0.02, SHELF - 0.012, LIP.front], 0.013, 6);
   // The glare shield over the main panel and on to the canopy's sill, and the hood over the main
   // panel's top edge.
   quad(b.desk, [[-wt, DECK_TOP, LIP.top], [wt, DECK_TOP, LIP.top], [w1, DECK_TOP, z1], [-w1, DECK_TOP, z1]], [0, 1, 0]);
-  block(b.desk, [0, DECK_TOP + 0.012, LIP.top - 0.005], SQUARE, [wt + 0.01, 0.012, 0.025]);
+  pad(b.desk, [0, DECK_TOP + 0.012, LIP.top - 0.005], SQUARE, [wt + 0.01, 0.012, 0.025], 0.0115);
   // The faces: the main panel and the face under the shelf.
   face(zone, DASH, 0, 0, DASH_W, DASH_H, drawDash, { ppm: 1150, glow: 0.5, name: 'hn-flight-panel' });
   face(zone, LOWER, 0, 0, LOWER_W, LOWER_H, drawLower, { ppm: 640, glow: 0.42, name: 'hn-flight-lower' });
@@ -1207,6 +1304,12 @@ function toggle(b, x, y, guarded) {
   rod(b.steel, [x - 0.018, y + 0.016, z - 0.044], [x + 0.018, y + 0.016, z - 0.044], 0.003, 4);
 }
 
+// A rack panel's switch at [x, y] of the frame `f`: its nut and its bat, thrown up.
+function bat(b, f, x, y, c) {
+  pad(b.dark, on(f, x, y, c + 0.003), [f.r, f.u, f.n], [0.013, 0.013, 0.005], 0.004);
+  rod(b.rail, on(f, x, y, c + 0.006), on(f, x, y + 0.017, c + 0.036), 0.0052, 10);
+}
+
 // The instruments that move, in the main panel's frame: the ball, the tapes, the fuel bar, the gear
 // lamps, the landing lights' and abort lamps, the guidance computer's display, the clock and the
 // flank camera's screen.
@@ -1215,7 +1318,7 @@ function instruments(zone) {
   // The attitude ball, turning behind its bezel; the fixed index in front of it, amber.
   const skin = canvasTex(512, 256, drawBall);
   const holder = put(new THREE.Group(), DASH, AT.ball[0], AT.ball[1], -0.028);
-  own.ball = new THREE.Mesh(new THREE.SphereGeometry(0.074, 22, 14), new THREE.MeshStandardMaterial({ map: skin, emissive: 0xffffff, emissiveMap: skin, emissiveIntensity: 0.4, roughness: 0.75, metalness: 0.05 }));
+  own.ball = new THREE.Mesh(new THREE.SphereGeometry(0.074, 32, 18), new THREE.MeshStandardMaterial({ map: skin, emissive: 0xffffff, emissiveMap: skin, emissiveIntensity: 0.4, roughness: 0.75, metalness: 0.05 }));
   own.ball.name = 'hn-flight-ball';
   holder.add(own.ball);
   zone.add(holder);
@@ -1273,7 +1376,7 @@ function shelf(zone, b, own) {
   // The keypad's block and its face with the keys drawn; the keys' raised rims over them, which
   // press in together.
   slab(b.desk, KEYS, 0, 0, -0.03, 0.235, 0.195, 0.06, ['-w']);
-  face(zone, KEYS, 0, 0, 0.22, 0.18, drawKeys, { ppm: 1400, glow: 0.45, name: 'hn-flight-keypad-face' });
+  face(zone, KEYS, 0, 0, 0.22, 0.18, drawKeys, { ppm: 1400, glow: 0.22, name: 'hn-flight-keypad-face' });
   const keys = bin();
   KEYROWS.forEach((row, r) => row.forEach((_, i) => {
     const s = KEY.size;
@@ -1347,11 +1450,25 @@ function fittings() {
   quilt.wrapT = THREE.RepeatWrapping;
   quilt.repeat.set(6, 6);
   const web = canvasTex(128, 32, drawWebbing);
+  web.wrapS = THREE.RepeatWrapping;
+  const stuffing = relief(quilt.image, { strength: 2.4, wrap: true });
   FIT = {
     cushion: new THREE.MeshStandardMaterial({ vertexColors: true, map: quilt, roughness: 0.92, metalness: 0 }),
     web: new THREE.MeshStandardMaterial({ color: SEATING.web, map: web, roughness: 0.85, metalness: 0 }),
     hard: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.45 }),
   };
+  if (stuffing) {
+    stuffing.wrapS = stuffing.wrapT = THREE.RepeatWrapping;
+    stuffing.repeat.copy(quilt.repeat);
+    FIT.cushion.normalMap = stuffing;
+  }
+  wear(FIT.cushion, HIDE);
+  wear(FIT.web, WOVEN);
+  wear(FIT.hard, BRUSHED);
+  wear(OWN.guard, ENAMEL);
+  wear(OWN.extinguisher, ENAMEL);
+  wear(OWN.pencil, ENAMEL);
+  wear(OWN.cord, WOVEN);
   return FIT;
 }
 const SEATING = {
@@ -1388,7 +1505,7 @@ function inward(s, a) {
 function upholstery(h, o) {
   const P = (p) => add(p, o);
   const soft = (c, axes, half, e, colour) => {
-    pad(h.soft, P(c), axes, half, e);
+    pad(h.soft, P(c), axes, half, Math.min(e * 1.5, 0.9 * Math.min(...half)));   // stuffed: rounder than it is flat
     tint(h.soft, colour);
   };
   const hard = (c, axes, half, e, colour) => {
@@ -1410,7 +1527,7 @@ function upholstery(h, o) {
   soft(backAt(0, 0.4, 0), B3, [0.12, 0.075, 0.034], 0.026, SEATING.head);
   for (const s of [-1, 1]) {
     soft(backAt(s * 0.14, 0.4, 0.03), inward(s, 0.6), [0.022, 0.07, 0.048], 0.016, SEATING.head);
-    rod(h.hard, P(backAt(s * 0.07, 0.28, -0.04)), P(backAt(s * 0.07, 0.34, -0.03)), 0.011, 6);
+    tube(h.hard, [P(backAt(s * 0.07, 0.28, -0.04)), P(backAt(s * 0.07, 0.34, -0.03))], 0.011);
   }
   tint(h.hard, SEATING.frame);
   // The harness.
@@ -1424,18 +1541,10 @@ function upholstery(h, o) {
     hard([s * 0.262, -0.745, -0.2], SQUARE, [0.012, 0.022, 0.03], 0.005, SEATING.boss);
   }
   strap(h.web, [[0, -0.77, 0.229], [0, -0.684, 0.229], [0, -0.684, 0.16], [0, -0.697, 0.08]].map(P), [[0, 0, 1], up, up], 0.05);
-  cast(h.hard, new THREE.CylinderGeometry(0.04, 0.042, 0.016, 16), place(P([0, -0.69, 0.05])));
+  cast(h.hard, turned(0.04, 0.042, 0.016), place(P([0, -0.69, 0.05])));
   tint(h.hard, SEATING.boss);
-  cast(h.hard, new THREE.CylinderGeometry(0.022, 0.026, 0.012, 12), place(P([0, -0.677, 0.05])));
+  cast(h.hard, turned(0.022, 0.026, 0.012), place(P([0, -0.677, 0.05])));
   tint(h.hard, SEATING.bright);
-}
-
-// A beam of box section from a to b, its edges bevelled.
-function beam(into, a, b, wide, deep) {
-  const along = sub(b, a);
-  const up = unit(cross(along, [1, 0, 0]));
-  const side = unit(cross(up, along));
-  pad(into, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], [along, side, up], [Math.hypot(...along) / 2, wide / 2, deep / 2], Math.min(wide, deep) * 0.2);
 }
 
 // The hand controllers at the armrests' front ends (30): each on a base with a rubber boot; on the
@@ -1453,19 +1562,19 @@ function controllers(h) {
   const w = [0, -Math.sin(lean), Math.cos(lean)];
   const g0 = [-0.33, -0.39, 0.095];
   const along = (k, f = 0) => [g0[0], g0[1] + v[1] * k + w[1] * f, g0[2] + v[2] * k + w[2] * f];
-  cast(h.hard, new THREE.CylinderGeometry(0.017, 0.021, 0.1, 10), place(along(0.05), lean, 0, 0, [1, 1, 1.35]));
+  cast(h.hard, turned(0.017, 0.021, 0.1), place(along(0.05), lean, 0, 0, [1, 1, 1.35]));
   tint(h.hard, SEATING.grip);
   pad(h.hard, along(0.112, 0.008), [[1, 0, 0], v, w], [0.022, 0.018, 0.033], 0.008);
   tint(h.hard, SEATING.grip);
-  cast(h.hard, new THREE.CylinderGeometry(0.007, 0.008, 0.012, 8), place(along(0.132, -0.008), lean));
+  cast(h.hard, turned(0.007, 0.008, 0.012), place(along(0.132, -0.008), lean));
   pad(h.hard, along(0.068, 0.027), [[1, 0, 0], v, w], [0.006, 0.014, 0.008], 0.003);
   tint(h.hard, SEATING.dark);
   // Translation: a short stalk and the handle across it, its knob outboard.
-  cast(h.hard, new THREE.CylinderGeometry(0.009, 0.011, 0.04, 8), place([0.33, -0.368, 0.095]));
+  cast(h.hard, turned(0.009, 0.011, 0.04), place([0.33, -0.368, 0.095]));
   tint(h.hard, SEATING.frame);
-  cast(h.hard, new THREE.CylinderGeometry(0.016, 0.016, 0.1, 10), place([0.345, -0.342, 0.095], 0, 0, PI / 2 - 0.15, [1, 1, 1.2]));
+  cast(h.hard, turned(0.016, 0.016, 0.1), place([0.345, -0.342, 0.095], 0, 0, PI / 2 - 0.15, [1, 1, 1.2]));
   tint(h.hard, SEATING.grip);
-  cast(h.hard, new THREE.SphereGeometry(0.02, 10, 8), place([0.395, -0.334, 0.095]));
+  cast(h.hard, new THREE.SphereGeometry(0.02, 16, 12), place([0.395, -0.334, 0.095]));
   tint(h.hard, SEATING.dark);
 }
 
@@ -1479,15 +1588,16 @@ function helmSeat(zone, b) {
   for (const s of [-1, 1]) {
     const x = px + s * 0.47;
     const run = [[px + s * 0.27, F + 0.04, pz - 0.38], [x, F + 0.3, pz - 0.5], [x, py - 0.25, pz - 0.42], [x, py - 0.04, pz - 0.06]];
-    for (let i = 0; i < run.length - 1; i += 1) beam(b.steel, run[i], run[i + 1], 0.06, 0.04);
+    // Each arm one bar of box section, bent and not mitred, its flat side turned out of each length.
+    sweep(b.steel, run, run.slice(1).map((p, i) => unit(cross(sub(p, run[i]), [1, 0, 0]))), 0.06, 0.04, 0.011, 0.07);
     pad(b.steel, [px + s * 0.4, F + 0.07, pz - 0.42], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.1, 0.05, 0.012], 0.006);
     // The boss: a drum round the bearing, chamfered at both ends so it does not read as a flat disc
     // from the seat, the pin's hub standing out of its inboard face, its cap and the ring of bolts
     // on its outboard face.
-    const drum = [[0, -0.045], [0.05, -0.045], [0.07, -0.026], [0.07, 0.026], [0.05, 0.045], [0, 0.045]].map(([r, y]) => new THREE.Vector2(r, y));
-    cast(b.steel, new THREE.LatheGeometry(drum, 20), place([x + s * 0.005, py, pz], 0, 0, PI / 2));
-    cast(b.dark, new THREE.CylinderGeometry(0.024, 0.03, 0.02, 12), place([x - s * 0.05, py, pz], 0, 0, PI / 2));
-    cast(b.dark, new THREE.CylinderGeometry(0.044, 0.05, 0.03, 12), place([x + s * 0.064, py, pz], 0, 0, PI / 2));
+    const drum = [[0, -0.045], [0.046, -0.045], [0.052, -0.0425], [0.068, -0.029], [0.07, -0.023], [0.07, 0.023], [0.068, 0.029], [0.052, 0.0425], [0.046, 0.045], [0, 0.045]].map(([r, y]) => new THREE.Vector2(r, y));
+    cast(b.steel, new THREE.LatheGeometry(drum, 36), place([x + s * 0.005, py, pz], 0, 0, PI / 2));
+    cast(b.dark, turned(0.024, 0.03, 0.02), place([x - s * 0.05, py, pz], 0, 0, PI / 2));
+    cast(b.dark, turned(0.044, 0.05, 0.03), place([x + s * 0.064, py, pz], 0, 0, PI / 2));
     for (let i = 0; i < 6; i += 1) {
       const t = (i / 6) * TAU + 0.3;
       cast(b.dark, new THREE.CylinderGeometry(0.008, 0.008, 0.012, 6), place([x + s * 0.054, py + Math.cos(t) * 0.058, pz + Math.sin(t) * 0.058], 0, 0, PI / 2));
@@ -1500,22 +1610,23 @@ function helmSeat(zone, b) {
   upholstery(h, [0, 0, 0]);
   // The tubular frame: round the pan, up the back, the side frames up to the trunnion pins, and the
   // collars where the pins run in the bosses.
-  pipe(h.hard, [[-0.27, -0.795, 0.2], [0.27, -0.795, 0.2], [0.27, -0.795, -0.3], [-0.27, -0.795, -0.3], [-0.27, -0.795, 0.2]], 0.017, 6);
+  tube(h.hard, [[0, -0.795, 0.2], [0.27, -0.795, 0.2], [0.27, -0.795, -0.3], [-0.27, -0.795, -0.3], [-0.27, -0.795, 0.2], [0, -0.795, 0.2]], 0.017);
   for (const s of [-1, 1]) {
-    pipe(h.hard, [[s * 0.27, -0.795, -0.3], [s * 0.272, -0.42, -0.36], [s * 0.262, -0.02, -0.405]], 0.017, 6);
-    pipe(h.hard, [[s * 0.27, -0.795, 0.18], [s * 0.38, -0.3, 0.04], [s * 0.4, 0, 0]], 0.016, 6);
-    rod(h.hard, [s * 0.272, -0.42, -0.36], [s * 0.38, -0.3, 0.04], 0.013, 5);
-    rod(h.hard, [s * 0.262, -0.02, -0.405], [s * 0.4, 0, 0], 0.013, 5);
-    rod(h.hard, [s * 0.27, -0.795, -0.2], [s * 0.33, -0.495, -0.2], 0.012, 5);
+    tube(h.hard, [[s * 0.27, -0.795, -0.3], [s * 0.272, -0.42, -0.36], [s * 0.262, -0.02, -0.405]], 0.017);
+    tube(h.hard, [[s * 0.27, -0.795, 0.18], [s * 0.38, -0.3, 0.04], [s * 0.4, 0, 0]], 0.016);
+    tube(h.hard, [[s * 0.272, -0.42, -0.36], [s * 0.38, -0.3, 0.04]], 0.013);
+    tube(h.hard, [[s * 0.262, -0.02, -0.405], [s * 0.4, 0, 0]], 0.013);
+    cast(h.hard, new THREE.SphereGeometry(0.021, 16, 12), place([s * 0.262, -0.02, -0.405]));   // the joint at the frame's top
+    tube(h.hard, [[s * 0.27, -0.795, -0.2], [s * 0.33, -0.495, -0.2]], 0.012);
     tint(h.hard, SEATING.frame);
-    cast(h.hard, new THREE.CylinderGeometry(0.03, 0.03, 0.06, 12), place([s * 0.42, 0, 0], 0, 0, PI / 2));
+    cast(h.hard, turned(0.03, 0.03, 0.06), place([s * 0.42, 0, 0], 0, 0, PI / 2));
     tint(h.hard, SEATING.boss);
     // The armrest, padded, on its post.
-    pad(h.soft, [s * 0.33, -0.47, -0.08], SQUARE, [0.038, 0.024, 0.15], 0.014);
+    pad(h.soft, [s * 0.33, -0.47, -0.08], SQUARE, [0.038, 0.024, 0.15], 0.021);
     tint(h.soft, SEATING.bolster);
   }
   // The back's two cross tubes and the pocket with the checklist binder in it, seen from aft.
-  for (const v of [-0.22, 0.2]) rod(h.hard, backAt(-0.26, v, -0.085), backAt(0.26, v, -0.085), 0.013, 6);
+  for (const v of [-0.22, 0.2]) tube(h.hard, [backAt(-0.26, v, -0.085), backAt(0.26, v, -0.085)], 0.013);
   tint(h.hard, SEATING.frame);
   pad(h.hard, backAt(0, -0.05, -0.08), [[1, 0, 0], BACK, BACK_N], [0.16, 0.11, 0.008], 0.004);
   tint(h.hard, '#4A4F57');
@@ -1523,8 +1634,8 @@ function helmSeat(zone, b) {
   tint(h.hard, COLOURS.white);
   controllers(h);
   // The footrest: two struts down from the pan's front to a bar and its ribbed tread.
-  for (const s of [-1, 1]) rod(h.hard, [s * 0.2, -0.795, 0.2], [s * 0.2, -1.0, 0.58], 0.012, 5);
-  rod(h.hard, [-0.24, -1.0, 0.6], [0.24, -1.0, 0.6], 0.016, 6);
+  for (const s of [-1, 1]) tube(h.hard, [[s * 0.2, -0.795, 0.2], [s * 0.2, -1.0, 0.58]], 0.012);
+  tube(h.hard, [[-0.24, -1.0, 0.6], [0.24, -1.0, 0.6]], 0.016);
   tint(h.hard, SEATING.frame);
   const tread = [[1, 0, 0], unit([0, 1, 0.4]), unit([0, -0.4, 1])];
   pad(h.hard, [0, -1.03, 0.55], tread, [0.22, 0.006, 0.06], 0.003);
@@ -1552,9 +1663,8 @@ function jumpSeat(zone, b) {
   for (const s of [-1, 1]) {
     const px = x + s * 0.285;
     const back = z - 0.4;
-    rod(b.rail, [px, F, back], [px, F + 1.42, back], 0.02, 6);
-    rod(b.rail, [px, F + 1.42, back], [px, TOP - 0.02, back - 0.14], 0.016, 6);
-    cast(b.dark, new THREE.CylinderGeometry(0.03, 0.03, 0.04, 10), place([px, F + 0.39, back + 0.02], PI / 2));
+    pipe(b.rail, [[px, F, back], [px, F + 1.36, back], [px, F + 1.48, back - 0.012], [px, TOP - 0.02, back - 0.14]], 0.019, 14);
+    cast(b.dark, turned(0.03, 0.03, 0.04), place([px, F + 0.39, back + 0.02], PI / 2));
     // The pan's hinge arm and the strut that holds it level.
     rod(b.steel, [px, F + 0.39, back + 0.03], [px, F + 0.39, z + 0.2], 0.013, 5);
     rod(b.steel, [px, F + 0.39, z + 0.15], [px, F + 0.08, back + 0.03], 0.01, 5);
@@ -1569,6 +1679,17 @@ function jumpSeat(zone, b) {
   hitBox(zone, 'hn-jump-seat', 0.6, 0.9, 0.6, x, F + 0.5, z);
 }
 
+// A row of lockers on a rack's face, `w` by `h` with its middle `up` from the floor: each door moulded
+// and standing out of the rack where drawLockers draws it, its pull modelled over the drawn one.
+const DOOR = 0.012;                                 // how far a locker's door stands out of its rack
+function lockers(zone, b, f, up, w, h, ppm, words, name) {
+  const wide = (w * ppm - 16) / words.length;
+  const at = (i) => (8 + (i + 0.5) * wide - 4) / ppm - w / 2;
+  const [dw, dh] = [(wide - 8) / ppm, h - 20 / ppm];
+  face(zone, f, 0, up, w, h, (pen, pw, ph) => drawLockers(pen, pw, ph, words), { ppm, glow: 0, name, lift: DOOR, cells: words.map((_, i) => [at(i), 0, dw, dh]) });
+  words.forEach((_, i) => pad(b.steel, on(f, at(i), up + dh / 2 - dh * 0.46 - 4 / ppm, DOOR + 0.007), [f.r, f.u, f.n], [0.052, 0.013, 0.008], 0.006));
+}
+
 // The equipment racks on the side walls: on the port side the cabin air panel with its repress valve
 // and flow indicator over the lockers, the extinguisher on its end; on the starboard side the comms
 // panel with the landing radar scope hooded at its forward end, over lockers, and the helmet on top.
@@ -1578,24 +1699,27 @@ function racks(zone, b, own) {
   const [px0, px1] = RP.x;
   const [pz0, pz1] = RP.z;
   block(b.rib, [(px0 + px1) / 2, (F + top) / 2, (pz0 + pz1) / 2], SQUARE, [(px1 - px0) / 2, (top - F) / 2, (pz1 - pz0) / 2], ['-u', '-v']);
-  face(zone, PORT, 0, 1.2, 1.0, 0.5, drawAir, { ppm: 500, glow: 0.4, name: 'hn-flight-air-panel' });
-  face(zone, PORT, 0, 0.5, 1.0, 0.86, (pen, w, h) => drawLockers(pen, w, h, ['FOOD', 'MEDICAL', 'LIOH']), { ppm: 300, glow: 0.3, name: 'hn-flight-port-lockers' });
+  face(zone, PORT, 0, 1.2, 1.0, 0.5, drawAir, { ppm: 500, glow: 0.45, name: 'hn-flight-air-panel', lift: 0.009, cells: [[0, 0, 1.0, 0.5]] });
+  lockers(zone, b, PORT, 0.5, 1.0, 0.86, 300, ['FOOD', 'MEDICAL', 'LIOH'], 'hn-flight-port-lockers');
   // The repress valve: a hand wheel on a hub, turned by the control; where it is on the air panel.
   const valve = [AIR.valve[0] - 0.5, 1.45 - AIR.valve[1]];
   own.wheel = put(new THREE.Group(), PORT, valve[0], valve[1], 0.004);
   const ring = bin();
-  for (let i = 0; i < 8; i += 1) {
-    const [t0, t1] = [(i / 8) * TAU, ((i + 1) / 8) * TAU];
-    rod(ring, [Math.cos(t0) * 0.07, Math.sin(t0) * 0.07, 0.035], [Math.cos(t1) * 0.07, Math.sin(t1) * 0.07, 0.035], 0.009, 5);
-  }
+  cast(ring, new THREE.TorusGeometry(0.07, 0.009, 12, 48), place([0, 0, 0.035]));
   for (let i = 0; i < 3; i += 1) {
     const t = (i / 3) * TAU;
-    rod(ring, [0, 0, 0.035], [Math.cos(t) * 0.07, Math.sin(t) * 0.07, 0.035], 0.006, 4);
+    rod(ring, [0, 0, 0.035], [Math.cos(t) * 0.07, Math.sin(t) * 0.07, 0.035], 0.006, 10);
   }
-  rod(ring, [0, 0, 0], [0, 0, 0.045], 0.018, 8);
+  cast(ring, turned(0.018, 0.021, 0.045), place([0, 0, 0.0225], PI / 2));
   mesh(own.wheel, ring, surfaces().steel, 'hn-cabin-air-wheel');
   zone.add(own.wheel);
   hitBox(zone, 'hn-cabin-air', 0.12, 0.2, 0.2, ...on(PORT, valve[0], valve[1], 0.05));
+  // The gauges' raised bezels, and the three switches under them, thrown up.
+  for (const u of [0.12, 0.3, 0.48]) {
+    const g = frame(on(PORT, u - 0.5, 1.25, 0.011), PORT.r, PORT.u);
+    cast(b.steel, new THREE.TorusGeometry(0.063, 0.006, 8, 36), new THREE.Matrix4().makeBasis(V3(g.r), V3(g.u), V3(g.n)).setPosition(V3(g.at)));
+    bat(b, PORT, u - 0.5, 1.45 - 0.445, 0.009);
+  }
   // The flow indicator: a barber pole that runs while the air moves.
   own.flow = canvasTex(64, 128, (pen, w, h) => {
     pen.fillStyle = '#E9E6DC';
@@ -1611,13 +1735,13 @@ function racks(zone, b, own) {
     }
   });
   own.flow.wrapT = THREE.RepeatWrapping;
-  const flow = put(new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.1), new THREE.MeshBasicMaterial({ map: own.flow, toneMapped: false })), PORT, AIR.flow[0] - 0.5, 1.45 - AIR.flow[1], 0.004);
+  const flow = put(new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.1), new THREE.MeshBasicMaterial({ map: own.flow, toneMapped: false })), PORT, AIR.flow[0] - 0.5, 1.45 - AIR.flow[1], 0.0105);
   flow.name = 'hn-flight-air-flow';
   zone.add(flow);
   // The extinguisher, strapped to the rack's aft end.
   const ext = bin();
-  rod(ext, [-1.82, F + 0.55, pz0 - 0.07], [-1.82, F + 0.95, pz0 - 0.07], 0.06, 10);
-  rod(ext, [-1.82, F + 0.95, pz0 - 0.07], [-1.82, F + 1.0, pz0 - 0.07], 0.035, 8);
+  const bottle = [[0, 0], [0.048, 0], [0.057, 0.004], [0.06, 0.013], [0.06, 0.365], [0.056, 0.385], [0.046, 0.4], [0.035, 0.41], [0.035, 0.446], [0.031, 0.45], [0, 0.45]];
+  cast(ext, new THREE.LatheGeometry(bottle.map(([r, y]) => new THREE.Vector2(r, y)), 32), place([-1.82, F + 0.55, pz0 - 0.07]));
   mesh(zone, ext, OWN.extinguisher, 'hn-flight-extinguisher');
   rod(b.dark, [-1.82, F + 1.0, pz0 - 0.07], [-1.82, F + 1.04, pz0 - 0.1], 0.012, 5);
   for (const y of [F + 0.65, F + 0.88]) block(b.steel, [-1.82, y, pz0 - 0.01], SQUARE, [0.065, 0.012, 0.01]);
@@ -1626,14 +1750,15 @@ function racks(zone, b, own) {
   const [sx0, sx1] = RS.x;
   const [sz0, sz1] = RS.z;
   block(b.rib, [(sx0 + sx1) / 2, (F + top) / 2, (sz0 + sz1) / 2], SQUARE, [(sx1 - sx0) / 2, (top - F) / 2, (sz1 - sz0) / 2], ['+u', '-v']);
-  face(zone, STBD, COMMS.at[0], COMMS.at[1], COMMS.w, COMMS.h, drawComms, { ppm: 420, glow: 0.4, name: 'hn-flight-comms-panel' });
-  face(zone, STBD, 0, 0.45, sz1 - sz0 - 0.04, 0.8, (pen, w, h) => drawLockers(pen, w, h, ['SPARES', 'CAMERA', 'FILM', 'TOOLS']), { ppm: 280, glow: 0.3, name: 'hn-flight-stbd-lockers' });
+  face(zone, STBD, COMMS.at[0], COMMS.at[1], COMMS.w, COMMS.h, drawComms, { ppm: 420, glow: 0.45, name: 'hn-flight-comms-panel', lift: 0.009, cells: [[0, 0, COMMS.w, COMMS.h]] });
+  lockers(zone, b, STBD, 0.45, sz1 - sz0 - 0.04, 0.8, 280, ['SPARES', 'CAMERA', 'FILM', 'TOOLS'], 'hn-flight-stbd-lockers');
   COMMS.knobs.forEach((_, i) => {
     const [u, v] = COMMS.knob(i);
-    const kf = frame(on(STBD, COMMS.at[0] - COMMS.w / 2 + u, COMMS.at[1] + COMMS.h / 2 - v, 0.003), STBD.r, STBD.u);
+    const kf = frame(on(STBD, COMMS.at[0] - COMMS.w / 2 + u, COMMS.at[1] + COMMS.h / 2 - v, 0.009), STBD.r, STBD.u);
     rod(b.dark, kf.at, on(kf, 0, 0, 0.024), 0.02, 8);
     slab(b.white, kf, 0, 0.011, 0.0245, 0.003, 0.012, 0.001);
   });
+  for (let i = 0; i < 12; i += 1) bat(b, STBD, COMMS.at[0] - COMMS.w / 2 + 0.089 + i * 0.1, COMMS.at[1] + COMMS.h / 2 - 0.455, 0.009);
   // The landing radar scope, hooded, at the rack's forward end, turned to face the seat.
   const at = [sx0 - 0.04, F + 1.27, sz1 - 0.16];
   const look = unit([HELM.eye[0] - at[0], 0, HELM.eye[2] - at[2]]);
@@ -1649,9 +1774,9 @@ function racks(zone, b, own) {
   hitBox(zone, 'hn-radar', 0.28, 0.28, 0.24, ...on(sf, 0, 0, -0.04));
   // The helmet on the rack's top, aft; its visor gold foil, its neck ring.
   const helmet = [1.82, top + 0.17, sz0 + 0.18];
-  lay(b.white, new THREE.SphereGeometry(0.15, 14, 10), helmet);
-  lay(b.foil, new THREE.SphereGeometry(0.153, 10, 6, -0.9, 1.8, 0.95, 0.8), helmet);
-  rod(b.dark, [helmet[0], top, helmet[2]], [helmet[0], top + 0.05, helmet[2]], 0.12, 12);
+  lay(b.white, new THREE.SphereGeometry(0.15, 32, 20), helmet);
+  lay(b.foil, new THREE.SphereGeometry(0.153, 24, 12, -0.9, 1.8, 0.95, 0.8), helmet);
+  cast(b.dark, turned(0.12, 0.12, 0.05), place([helmet[0], top + 0.025, helmet[2]]));
 }
 
 // The suit on its hook aft on the +x wall (LAYOUT.hook), empty and hung: a garment on a hanger, never a
@@ -1668,7 +1793,7 @@ function suit(zone, b) {
   rod(b.steel, [sx, hy + 0.05, hz], [sx, hy - 0.03, hz], 0.012, 5);
   pipe(b.steel, [[sx, top - 0.04, hz - 0.2], [sx, top + 0.02, hz - 0.08], [sx, top + 0.04, hz], [sx, top + 0.02, hz + 0.08], [sx, top - 0.04, hz + 0.2]], 0.011, 5);
   // The torso, open at the neck, flat and pinched in a little at the waist, a crease round it.
-  const torso = new THREE.CylinderGeometry(0.19, 0.15, 0.56, 14, 4, true);
+  const torso = new THREE.CylinderGeometry(0.19, 0.15, 0.56, 32, 8, true);
   const p = torso.attributes.position;
   for (let i = 0; i < p.count; i += 1) {
     const y = p.getY(i);
@@ -1678,23 +1803,23 @@ function suit(zone, b) {
   }
   torso.computeVertexNormals();
   cast(b.suit, torso, place([sx, top - 0.3, hz], 0, 0, 0, [0.5, 1, 1]));
-  cast(b.white, new THREE.TorusGeometry(0.168, 0.012, 5, 18), place([sx, top - 0.4, hz], PI / 2, 0, 0, [0.52, 1, 1]));
+  cast(b.white, new THREE.TorusGeometry(0.168, 0.012, 8, 36), place([sx, top - 0.4, hz], PI / 2, 0, 0, [0.52, 1, 1]));
   // The neck ring, and the dark inside of the empty suit under it.
-  cast(b.steel, new THREE.TorusGeometry(0.075, 0.015, 6, 16), place([sx, top + 0.005, hz], PI / 2));
-  cast(b.dark, new THREE.CircleGeometry(0.17, 16), place([sx, top - 0.03, hz], -PI / 2, 0, 0, [0.5, 1, 1]));
+  cast(b.steel, new THREE.TorusGeometry(0.075, 0.015, 10, 32), place([sx, top + 0.005, hz], PI / 2));
+  cast(b.dark, new THREE.CircleGeometry(0.17, 32), place([sx, top - 0.03, hz], -PI / 2, 0, 0, [0.5, 1, 1]));
   // The shoulders, fallen; the sleeves hanging limp and in a little, their cuff rings empty.
   for (const s of [-1, 1]) {
-    cast(b.suit, new THREE.SphereGeometry(0.075, 10, 8), place([sx, top - 0.065, hz + s * 0.175], 0, 0, 0, [0.6, 0.75, 1]));
+    cast(b.suit, new THREE.SphereGeometry(0.075, 20, 14), place([sx, top - 0.065, hz + s * 0.175], 0, 0, 0, [0.6, 0.75, 1]));
     pipe(b.suit, [[sx, top - 0.07, hz + s * 0.205], [sx - 0.015, top - 0.3, hz + s * 0.222], [sx - 0.03, top - 0.34, hz + s * 0.218], [sx - 0.012, top - 0.56, hz + s * 0.2]], 0.047, 8);
-    cast(b.suit, new THREE.SphereGeometry(0.05, 8, 6), place([sx - 0.025, top - 0.32, hz + s * 0.22]));
-    cast(b.steel, new THREE.CylinderGeometry(0.05, 0.05, 0.035, 12, 1, true), place([sx - 0.012, top - 0.575, hz + s * 0.2]));
-    cast(b.dark, new THREE.CircleGeometry(0.046, 12), place([sx - 0.012, top - 0.59, hz + s * 0.2], PI / 2));
+    cast(b.suit, new THREE.SphereGeometry(0.05, 18, 12), place([sx - 0.025, top - 0.32, hz + s * 0.22]));
+    cast(b.steel, new THREE.CylinderGeometry(0.05, 0.05, 0.035, 24, 1, true), place([sx - 0.012, top - 0.575, hz + s * 0.2]));
+    cast(b.dark, new THREE.CircleGeometry(0.046, 24), place([sx - 0.012, top - 0.59, hz + s * 0.2], PI / 2));
     // The leg: the thigh down to the knee, the shin folded up behind it, its ankle ring empty.
     pipe(b.suit, [[sx, top - 0.54, hz + s * 0.085], [sx - 0.02, top - 0.9, hz + s * 0.097]], 0.068, 8);
-    cast(b.suit, new THREE.SphereGeometry(0.07, 10, 8), place([sx + 0.005, top - 0.925, hz + s * 0.097]));
+    cast(b.suit, new THREE.SphereGeometry(0.07, 18, 12), place([sx + 0.005, top - 0.925, hz + s * 0.097]));
     pipe(b.suit, [[sx + 0.03, top - 0.935, hz + s * 0.097], [sx + 0.072, top - 0.63, hz + s * 0.1]], 0.058, 8);
-    cast(b.steel, new THREE.CylinderGeometry(0.058, 0.058, 0.035, 12, 1, true), place([sx + 0.074, top - 0.615, hz + s * 0.1], 0, 0, -0.13));
-    cast(b.dark, new THREE.CircleGeometry(0.054, 12), place([sx + 0.076, top - 0.598, hz + s * 0.1], -PI / 2, 0, 0));
+    cast(b.steel, new THREE.CylinderGeometry(0.058, 0.058, 0.035, 24, 1, true), place([sx + 0.074, top - 0.615, hz + s * 0.1], 0, 0, -0.13));
+    cast(b.dark, new THREE.CircleGeometry(0.054, 24), place([sx + 0.076, top - 0.598, hz + s * 0.1], -PI / 2, 0, 0));
   }
   // The strap that holds the folded legs up.
   pad(b.dark, [sx + 0.025, top - 0.78, hz], SQUARE, [0.105, 0.022, 0.2], 0.008);
@@ -1704,7 +1829,7 @@ function suit(zone, b) {
   const loop = (dz, colour) => {
     const from = [sx - 0.13, top - 0.33, hz + dz];
     pipe(b.dark, [from, [sx - 0.165, top - 0.56, hz + dz * 1.4], [sx - 0.11, top - 0.74, hz - 0.12], [sx + 0.02, top - 0.7, hz - 0.22], [H - 0.03, top - 0.5, hz - 0.255]], 0.016, 6);
-    cast(tips, new THREE.CylinderGeometry(0.024, 0.024, 0.04, 10), place([sx - 0.125, top - 0.33, hz + dz], 0, 0, PI / 2));
+    cast(tips, turned(0.024, 0.024, 0.04), place([sx - 0.125, top - 0.33, hz + dz], 0, 0, PI / 2));
     tint(tips, colour);
   };
   loop(-0.05, '#2F6FD0');
@@ -1740,19 +1865,19 @@ function sight(b) {
   pad(b.steel, [x, TOP - 0.012, oz - 0.06], SQUARE, [0.12, 0.012, 0.06], 0.006);
   for (const s of [-1, 1]) pipe(b.steel, [[x + s * 0.08, TOP - 0.02, oz - 0.06], [x + s * 0.08, y + 0.16, z - 0.12], [x + s * 0.075, y + 0.05, z]], 0.014, 6);
   // The drum at its top, the barrel and its collar, the knobs either side, grey as the LM's (26).
-  cast(b.rib, new THREE.CylinderGeometry(0.075, 0.075, 0.05, 16), place([x, y + 0.15, z]));
-  cast(b.rib, new THREE.CylinderGeometry(0.05, 0.055, 0.2, 14), place([x, y + 0.03, z]));
-  cast(b.steel, new THREE.CylinderGeometry(0.062, 0.062, 0.025, 14), place([x, y + 0.06, z]));
+  cast(b.rib, turned(0.075, 0.075, 0.05), place([x, y + 0.15, z]));
+  cast(b.rib, turned(0.05, 0.055, 0.2), place([x, y + 0.03, z]));
+  cast(b.steel, turned(0.062, 0.062, 0.025), place([x, y + 0.06, z]));
   for (const s of [-1, 1]) {
-    cast(b.dark, new THREE.CylinderGeometry(0.02, 0.02, 0.045, 10), place([x + s * 0.07, y + 0.05, z], 0, 0, PI / 2));
-    cast(b.steel, new THREE.CylinderGeometry(0.024, 0.024, 0.012, 10), place([x + s * 0.098, y + 0.05, z], 0, 0, PI / 2));
+    cast(b.dark, turned(0.02, 0.02, 0.045), place([x + s * 0.07, y + 0.05, z], 0, 0, PI / 2));
+    cast(b.steel, turned(0.024, 0.024, 0.012), place([x + s * 0.098, y + 0.05, z], 0, 0, PI / 2));
   }
   // The elbow, and the eyepiece turned down toward the seated pilot with its rubber cup.
   const to = unit([HELM.eye[0] - x, HELM.eye[1] - (y - 0.07), HELM.eye[2] - z]);
   const tip = Math.atan2(to[2], to[1]);
-  cast(b.rib, new THREE.SphereGeometry(0.05, 12, 8), place([x, y - 0.07, z]));
-  cast(b.steel, new THREE.CylinderGeometry(0.03, 0.034, 0.08, 12), place(add([x, y - 0.07, z], to.map((v) => v * 0.06)), tip));
-  cast(b.dark, new THREE.CylinderGeometry(0.038, 0.031, 0.03, 12), place(add([x, y - 0.07, z], to.map((v) => v * 0.11)), tip));
+  cast(b.rib, new THREE.SphereGeometry(0.05, 20, 14), place([x, y - 0.07, z]));
+  cast(b.steel, turned(0.03, 0.034, 0.08), place(add([x, y - 0.07, z], to.map((v) => v * 0.06)), tip));
+  cast(b.dark, turned(0.038, 0.031, 0.03), place(add([x, y - 0.07, z], to.map((v) => v * 0.11)), tip));
 }
 
 // The finds: the mission patch on the port lockers, the pencil hung on a string from the hood over
@@ -1760,7 +1885,7 @@ function sight(b) {
 // the face under the shelf (frame 27).
 const PATCH = [0.3, 0.78];
 function finds(zone, b, own) {
-  own.patch = face(zone, PORT, PATCH[0], PATCH[1], 0.11, 0.11, drawPatch, { ppm: 1400, glow: 0.35, name: 'hn-patch', lift: 0.005 });
+  own.patch = face(zone, PORT, PATCH[0], PATCH[1], 0.11, 0.11, drawPatch, { ppm: 1400, glow: 0, name: 'hn-patch', lift: DOOR + 0.002, how: WOVEN });
   hitBox(zone, 'hn-patch-hit', 0.06, 0.14, 0.14, ...on(PORT, PATCH[0], PATCH[1], 0.03));
   // The pencil: hung from the hood's corner on the pilot's left.
   own.pencil = new THREE.Group();
@@ -1778,12 +1903,12 @@ function finds(zone, b, own) {
   own.card = new THREE.Group();
   own.card.position.set(-G.canopy.x - 0.02, G.canopy.y[0] - 0.02, H - 0.03);
   own.card.rotation.set(0, PI, -0.12);
-  face(own.card, frame([0.05, 0.075, 0], [1, 0, 0], [0, 1, 0]), 0, 0, 0.1, 0.14, drawCard('FLIGHT PLAN HN-7', PLAN_CARD, 21), { ppm: 1500, glow: 0.35, name: 'hn-flight-plan-card' });
+  face(own.card, frame([0.05, 0.075, 0], [1, 0, 0], [0, 1, 0]), 0, 0, 0.1, 0.14, drawCard('FLIGHT PLAN HN-7', PLAN_CARD, 21), { ppm: 1500, glow: 0, name: 'hn-flight-plan-card' });
   zone.add(own.card);
   hitBox(zone, 'hn-flight-plan', 0.14, 0.18, 0.06, -G.canopy.x - 0.07, G.canopy.y[0] + 0.05, H - 0.05);
   // The checklist on the face under the shelf, and the clip that holds it.
   const list = frame([(CARD.x[0] + CARD.x[1]) / 2, (CARD.y[0] + CARD.y[1]) / 2, C.z[0] - 0.014], [-1, 0, 0], [0.06, 1, 0]);
-  face(zone, list, 0, 0, CARD.x[1] - CARD.x[0], CARD.y[1] - CARD.y[0], drawCard('LANDING CHECKLIST', CHECKLIST, 5), { ppm: 1200, glow: 0.35, name: 'hn-flight-checklist' });
+  face(zone, list, 0, 0, CARD.x[1] - CARD.x[0], CARD.y[1] - CARD.y[0], drawCard('LANDING CHECKLIST', CHECKLIST, 5), { ppm: 1200, glow: 0, name: 'hn-flight-checklist' });
   slab(b.steel, list, 0, (CARD.y[1] - CARD.y[0]) / 2 + 0.006, 0.006, 0.05, 0.016, 0.008);   // the clip, above the card's title
 }
 
@@ -1820,7 +1945,7 @@ export function build({ zones }) {
     lamp(zone, aft, LAMPS.white, { power: LIGHTING.over, distance: 6.5, lens: false }),
     lamp(zone, low, LAMPS.warm, { power: LIGHTING.low, distance: 3.2, lens: false }),
   ];
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.12, 12), own.glow);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.12, 32), own.glow);
   lens.rotation.x = PI / 2;
   lens.position.set(aft[0], aft[1] + 0.07, aft[2]);
   lens.name = 'hn-flight-lens';

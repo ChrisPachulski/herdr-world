@@ -420,7 +420,7 @@ export const AREAS = {
       id: 'flight',
       name: 'The flight deck',
       zone: 'flight',
-      budget: 30000,
+      budget: 88000,
       lights: 3,
       spawn: { at: [-0.75, DECKS.flight, -0.75], facing: PI },
       shapes: [{ kind: 'poly', points: floorOf('flight'), y: DECKS.flight, holes: [WELL] }],
@@ -629,9 +629,9 @@ export function flightState(drive = {}, t = 0, jump = null) {
 // 12,000.
 export const BUDGET = {
   lift: 15000,     // the cage and its column's window planes, the gangway, the airlock
-  cockpit: 28500,  // the flight deck
+  cockpit: 85000,  // the flight deck
   deck: 33000,     // the mid deck, the equipment bay and the ladder column, its head in the flight deck too
   entry: 1500,     // the lamp over the gate, outside, while boarding
-  seen: 69000,
+  seen: 126000,
 };
 export const HULL = { hull: 6400, engine: 2700, lift: 2700 };
