@@ -246,7 +246,7 @@ export const SEAT = {
   id: 'seat',
   name: 'Cockpit',
   zone: 'cockpit',
-  budget: 18500,
+  budget: 50500,
   lights: 2,
   spawn: { at: LANDING.seat, facing: Math.PI },
   shapes: [{ kind: 'rect', at: [0, 0.35], half: [0.10, 0.10], y: LANDING.seat[1] }],
@@ -323,10 +323,10 @@ export const PORCH = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  cockpit: 18000,                                   // the platform's sill and the cockpit: tub, consoles, seat, canopy, HUD, screens, the window
+  cockpit: 50000,                                   // the platform's sill and the cockpit: tub, consoles, seat, canopy, HUD, screens, the window
   combat: 2000,                                     // shared cockpit zone, for target and impact effects
   entry: 800,                                       // what is built round the hull outside while boarding
-  seen: 20000,
+  seen: 52000,
 };
 export const AREAS = {
   cockpit: [SILL, SEAT],

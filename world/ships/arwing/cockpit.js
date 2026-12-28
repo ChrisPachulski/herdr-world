@@ -1,6 +1,7 @@
 // Star Fox Zero's single-seat tub. Frame 25 sets the shell and lighting, frames 29–30
 // supply the controls, and the ship's plan keeps the canopy and the boarding fittings aligned.
 import { THREE, std, basic, glow, canvasTex, sign, text, fitFont } from '../../../storyboard/rig.js';
+import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { PAL, BOLTS, FACE, hash, lit, surfaces, batch, loftShape, motion, fire, shoot, rollAt, leave, opened, canopyTurn, canopyRings, canopyFrame, smooth, CANOPY, LASERS } from './kit.js';
 import { SILL, SEAT, HELM, FLIGHT_HELM, LANDING, GRAB, HANDLE, DECK, STAND, BUBBLE, HINGE, GUN, WALKER_RISE, atBerth } from './plan.js';
 import * as hud from './hud.js';
@@ -67,86 +68,120 @@ function group(parent, name) {
   return child;
 }
 
+let far = false;                                    // while building what is seen only from outside the hull
+
+// A box laid in `kit`, which eases the edges of any over a centimetre thick; the thinner strips and
+// treads that take the room's light are eased here. What is seen only from the hangar, through the
+// hull's canopy, stays in as few faces as it takes (cockpit, at the end).
 function box(kit, material, w, h, d, x, y, z, ry, rx, rz) {
-  return kit.add(new THREE.BoxGeometry(w, h, d), material, x, y, z, ry, rx, rz);
+  const thin = Math.min(w, h, d);
+  const slip = !far && material.isMeshStandardMaterial && thin >= 0.005 && thin < 0.01;
+  return kit.add(slip ? roundedBox(w, h, d, thin * 0.35) : new THREE.BoxGeometry(w, h, d), material, x, y, z, ry, rx, rz);
 }
 
-// A clipped rectangle extruded through the plate, with a bevel at the front and back.
-function beveled(w, h, depth, corner, bevel = 0.007) {
-  const x = w / 2 - bevel;
-  const y = h / 2 - bevel;
-  const c = Math.min(corner, x, y);
+// The outline through `points`, each of its corners turned over the last `ease` metres of its sides.
+function outline(points, ease) {
   const shape = new THREE.Shape();
-  shape.moveTo(-x + c, -y);
-  shape.lineTo(x - c, -y);
-  shape.lineTo(x, -y + c);
-  shape.lineTo(x, y - c);
-  shape.lineTo(x - c, y);
-  shape.lineTo(-x + c, y);
-  shape.lineTo(-x, y - c);
-  shape.lineTo(-x, -y + c);
-  shape.closePath();
-  return new THREE.ExtrudeGeometry(shape, {
-    depth: depth - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1,
-  }).translate(0, 0, bevel - depth / 2);
-}
-
-function cutPanel(points, depth) {
-  const shape = new THREE.Shape();
-  points.forEach(([x, y], i) => i ? shape.lineTo(x, y) : shape.moveTo(x, y));
-  shape.closePath();
-  return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
-}
-
-const upholstery = () => {
-  const material = std('#6B7789', { rough: 0.97 });
-  material.map = canvasTex(96, 96, (pen, w, h) => {
-    pen.fillStyle = '#94999F';
-    pen.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 2) {
-      for (let x = y % 4; x < w; x += 4) {
-        pen.fillStyle = hash(x * 11 + y * 29) > 0.52 ? '#BBC0C6' : '#70767D';
-        pen.fillRect(x, y, 2, 1);
-      }
-    }
+  const toward = ([x, y], [u, v]) => {
+    const k = Math.min(0.45, ease / Math.hypot(u - x, v - y));
+    return [x + (u - x) * k, y + (v - y) * k];
+  };
+  points.forEach((point, i) => {
+    const from = toward(point, points.at(i - 1));
+    if (i) shape.lineTo(...from);
+    else shape.moveTo(...from);
+    shape.quadraticCurveTo(...point, ...toward(point, points[(i + 1) % points.length]));
   });
-  material.map.wrapS = material.map.wrapT = THREE.RepeatWrapping;
-  material.map.repeat.set(6, 6);
-  return material;
-};
+  shape.closePath();
+  return shape;
+}
+
+// A clipped rectangle extruded through the plate, its corners turned and its front and back edges
+// rolled over `bevel` metres or a fifth of its depth, whichever is more. The small ones, under
+// 12 cm, are drawn in fewer faces.
+function beveled(w, h, depth, corner, bevel = 0.007) {
+  const roll = Math.min(Math.max(bevel, Math.min(0.012, depth * 0.2)), depth * 0.45, Math.min(w, h) * 0.3);
+  const large = !far && Math.min(w, h) >= 0.12;
+  const x = w / 2 - roll;
+  const y = h / 2 - roll;
+  const c = Math.min(corner, x * 0.9, y * 0.9);
+  const points = [[-x + c, -y], [x - c, -y], [x, -y + c], [x, y - c], [x - c, y], [-x + c, y], [-x, y - c], [-x, -y + c]];
+  const shape = large ? outline(points, c * 0.6) : new THREE.Shape(points.map((point) => new THREE.Vector2(...point)));
+  return smoothed(new THREE.ExtrudeGeometry(shape, {
+    depth: depth - 2 * roll, curveSegments: 2, bevelEnabled: true, bevelThickness: roll, bevelSize: roll, bevelSegments: far ? 1 : roll > 0.015 ? 4 : 2,
+  }).translate(0, 0, roll - depth / 2), 0.9);
+}
+
+// A flat plate cut to `points`, its edges rolled inside the outline and the depth it is given.
+function cutPanel(points, depth, roll = 0.006) {
+  if (far) return new THREE.ExtrudeGeometry(new THREE.Shape(points.map((point) => new THREE.Vector2(...point))), { depth, bevelEnabled: false });
+  return smoothed(new THREE.ExtrudeGeometry(outline(points, 0.02), {
+    depth: depth - 2 * roll, curveSegments: 2, bevelEnabled: true, bevelThickness: roll, bevelSize: roll, bevelOffset: -roll, bevelSegments: 2,
+  }).translate(0, 0, roll), 0.9);
+}
+
+// A turned part standing on y, `top` and `foot` its radii: a knob, a cap or a bezel, with both of
+// its rims rolled over `ease` metres.
+function turned(top, foot, high, ease = 0.004, sides = 20) {
+  const e = Math.min(ease, high * 0.45, top * 0.6);
+  const y = high / 2;
+  const arc = [0, 1, 2].map((k) => k * (Math.PI / 4));
+  return smoothed(new THREE.LatheGeometry([
+    [0, -y],
+    ...arc.map((a) => [foot - e + e * Math.sin(a), -y + e - e * Math.cos(a)]),
+    ...arc.map((a) => [top - e + e * Math.cos(a), y - e + e * Math.sin(a)]),
+    [0, y],
+  ].map((point) => new THREE.Vector2(...point)), sides), 0.9);
+}
+
+// How the photographed sets are laid on the pilot's fittings (kit.js has the shell's): a fighter kept
+// in good order, so little grime and hardly a chip. Each surface keeps the colour it is given.
+const KEPT = { ship: 'arwing', ahead: 0, dirt: '#1B1F26', scale: 1.4, grime: 0.1, chips: 0.002, relief: 0.12, spread: 0.12 };
+const ENAMEL = { ...KEPT, set: 'plastic', setScale: 0.3, setStrength: [1, 3, 1.6], mirror: 0.3 };
+const BRUSHED = { ...KEPT, set: 'metal', setScale: 0.2, setStrength: [1.1, 1.8, 1.5], mirror: 0.6 };
+const MATTING = { ...KEPT, set: 'rubber', setScale: 0.6, setStrength: [0.8, 1.4, 0.8], chips: 0 };
+const GRIP = { ...MATTING, setScale: 0.2 };
+const CLOTH = { ...KEPT, set: 'canvas', setScale: 0.16, setStrength: [1.4, 1.8, 0.8], chips: 0 };
+const WEBBING = { ...KEPT, set: 'canvas', setScale: 0.1, setStrength: [0.9, 2, 0.8], chips: 0 };
+const fitted = (color, look, how) => wear(std(color, { flat: false, ...look }), how);
 
 function materials() {
   return {
     ...surfaces(),
-    graphite: std('#29313A', { rough: 0.82 }),
-    charcoal: std('#404954', { rough: 0.77 }),
-    plate: std('#505B67', { rough: 0.65, metal: 0.14 }),
-    gray: std('#697581', { rough: 0.53, metal: 0.15 }),
-    edge: std('#CFDFE9', { rough: 0.32, metal: 0.15 }),
-    rubber: std('#333D46', { rough: 0.92, flat: false }),
-    fabric: upholstery(),
-    webbing: std('#373F4D', { rough: 0.95 }),
-    pink: std(PAL.pink, { rough: 0.38, flat: false }),
-    redSwitch: std('#C84630', { rough: 0.45 }),
-    hose: std('#162924', { rough: 0.8, flat: false }),
-    hoseRib: std('#739C89', { rough: 0.46, flat: false }),
+    graphite: fitted('#29313A', { rough: 0.72 }, ENAMEL),
+    charcoal: fitted('#404954', { rough: 0.7 }, ENAMEL),
+    plate: fitted('#505B67', { rough: 0.6, metal: 0.14 }, ENAMEL),
+    gray: fitted('#697581', { rough: 0.5, metal: 0.35 }, BRUSHED),
+    edge: fitted('#CFDFE9', { rough: 0.32, metal: 0.35 }, BRUSHED),
+    matting: fitted('#29313A', { rough: 0.85 }, MATTING),
+    rubber: fitted('#333D46', { rough: 0.92 }, GRIP),
+    fabric: fitted('#3D4757', { rough: 0.97 }, CLOTH),
+    webbing: fitted('#373F4D', { rough: 0.95 }, WEBBING),
+    pink: fitted(PAL.pink, { rough: 0.38 }, ENAMEL),
+    pinkCap: fitted('#FFB8D6', { rough: 0.34 }, ENAMEL),
+    redSwitch: fitted('#C84630', { rough: 0.45 }, ENAMEL),
+    hose: fitted('#162924', { rough: 0.8 }, GRIP),
+    hoseRib: fitted('#739C89', { rough: 0.46 }, ENAMEL),
   };
 }
+
+// One rib of a hose, from below it over its crown: the radius as a share of the hose's, and y.
+const RIB = [[0.93, -0.008], [1.16, -0.0035], [1.16, 0.0035], [0.93, 0.008]];
 
 // Corrugated tubing with ferrules. The two knuckles beside the systems screen are short
 // and deep enough to read as tubes from both the seat and the boarding lip.
 function hose(kit, points, r, m, spacing = 0.039) {
   const path = new THREE.CatmullRomCurve3(points.map(v3));
   const rings = Math.ceil(path.getLength() / spacing);
-  kit.add(new THREE.TubeGeometry(path, rings + 2, r, 8, false), m.hose);
+  kit.add(new THREE.TubeGeometry(path, rings + 2, r, 14, false), m.hose);
   const from = new THREE.Vector3(0, 1, 0);
   for (let k = 0; k <= rings; k += 1) {
     const p = k / rings;
     const ferrule = k === 0 || k === rings;
-    const radius = r * (ferrule ? 1.29 : 1.17);
     const turn = new THREE.Quaternion().setFromUnitVectors(from, path.getTangentAt(p));
     const matrix = new THREE.Matrix4().makeRotationFromQuaternion(turn).setPosition(path.getPointAt(p));
-    kit.put(new THREE.CylinderGeometry(radius, ferrule ? radius : r * 0.98, ferrule ? 0.025 : 0.012, 8, 1, !ferrule), ferrule ? m.gray : m.hoseRib, matrix);
+    if (ferrule) kit.put(turned(r * 1.29, r * 1.29, 0.025, 0.005, 18), m.gray, matrix);
+    else kit.put(new THREE.LatheGeometry(RIB.map(([wide, y]) => new THREE.Vector2(r * wide, y)), 14), m.hoseRib, matrix);
   }
 }
 
@@ -391,12 +426,12 @@ function seat(kit, m, detail) {
   const lean = -CHAIR.lean;
   box(kit, m.graphite, 0.37, 0.076, 0.43, 0, TUB.floor + 0.038, CHAIR.z);
   kit.add(beveled(CHAIR.wide + 0.045, CHAIR.deep + 0.06, 0.072, 0.034).rotateX(-Math.PI / 2), m.plate, 0, CHAIR.pan - 0.059, CHAIR.z);
-  kit.add(beveled(CHAIR.wide, CHAIR.deep, 0.080, 0.047, 0.014).rotateX(-Math.PI / 2), m.fabric, 0, CHAIR.pan - 0.04, CHAIR.z);
+  kit.add(beveled(CHAIR.wide, CHAIR.deep, 0.080, 0.032, 0.026).rotateX(-Math.PI / 2), m.fabric, 0, CHAIR.pan - 0.04, CHAIR.z);
   kit.add(beveled(0.54, 0.54, 0.065, 0.047), m.plate, ...onBack(0, 0.26, -0.038), 0, lean);
-  kit.add(beveled(0.335, 0.193, 0.083, 0.034, 0.013), m.fabric, ...onBack(0, 0.60, 0.038), 0, lean);
+  kit.add(beveled(0.335, 0.193, 0.083, 0.022, 0.024), m.fabric, ...onBack(0, 0.60, 0.038), 0, lean);
   if (detail) {
     for (const [middle, high] of [[0.077, 0.145], [0.233, 0.154], [0.406, 0.177]]) {
-      kit.add(beveled(0.369, high, 0.083, 0.021, 0.011), m.fabric, ...onBack(0, middle, 0.027), 0, lean);
+      kit.add(beveled(0.369, high, 0.083, 0.014, 0.022), m.fabric, ...onBack(0, middle, 0.027), 0, lean);
       box(kit, m.webbing, 0.32, 0.003, 0.002, ...onBack(0, middle - high * 0.39, 0.069), 0, lean);
     }
     kit.add(beveled(0.373, 0.215, 0.065, 0.033), m.gray, ...onBack(0, 0.60, -0.01), 0, lean);
@@ -405,11 +440,11 @@ function seat(kit, m, detail) {
     box(kit, m.fabric, 0.38, 0.49, 0.086, ...onBack(0, 0.25, 0.038), 0, lean);
   }
   for (const side of [-1, 1]) {
-    kit.bar(onBack(side * 0.235, 0.056, 0.046), onBack(side * 0.241, 0.355, 0.046), 0.059, 0.096, m.gray);
-    kit.bar(onBack(side * 0.241, 0.355, 0.046), onBack(side * 0.188, 0.525, 0.001), 0.059, 0.094, m.gray, 0.021);
+    kit.bar(onBack(side * 0.235, 0.056, 0.046), onBack(side * 0.241, 0.355, 0.046), 0.059, 0.096, m.gray, 0.024);
+    kit.bar(onBack(side * 0.241, 0.355, 0.046), onBack(side * 0.188, 0.525, 0.001), 0.059, 0.094, m.gray, 0.024);
     kit.bar([side * 0.245, 2.42, 0.345], [side * 0.24, 2.516, 0.09], 0.045, 0.062, m.plate, 0.016);
     if (!detail) continue;
-    kit.add(beveled(0.057, 0.343, 0.073, 0.015), m.fabric, ...onBack(side * 0.192, 0.21, 0.054), 0, lean);
+    kit.add(beveled(0.057, 0.343, 0.073, 0.015, 0.016), m.fabric, ...onBack(side * 0.192, 0.21, 0.054), 0, lean);
     kit.bar(onBack(side * 0.244, 0.064, 0.095), onBack(side * 0.244, 0.354, 0.095), 0.011, 0.008, m.edge);
     kit.bar(onBack(side * 0.244, 0.354, 0.095), onBack(side * 0.191, 0.516, 0.044), 0.011, 0.008, m.edge);
     kit.bar(onBack(side * 0.095, 0.49, 0.084), onBack(side * 0.067, 0.08, 0.083), 0.031, 0.008, m.webbing);
@@ -445,8 +480,8 @@ function tub(parent, m) {
   const len = TUB.fore - TUB.aft;
   const mid = (TUB.fore + TUB.aft) / 2;
   const high = TUB.top - TUB.floor;
-  box(kit, m.graphite, 2 * TUB.wall, 0.027, len, 0, TUB.floor - 0.0135, mid);
-  box(kit, m.graphite, 0.34, 0.02, 0.50, 0, LANDING.seat[1] - WALKER_RISE - 0.01, LANDING.seat[2]);
+  box(kit, m.matting, 2 * TUB.wall, 0.027, len, 0, TUB.floor - 0.0135, mid);
+  box(kit, m.matting, 0.34, 0.02, 0.50, 0, LANDING.seat[1] - WALKER_RISE - 0.01, LANDING.seat[2]);
   box(kit, m.charcoal, 2 * TUB.wall, high, 0.03, 0, TUB.floor + high / 2, TUB.fore);
   for (const side of [-1, 1]) {
     box(kit, m.charcoal, 0.025, high, len, side * TUB.wall, TUB.floor + high / 2, mid);
@@ -492,7 +527,7 @@ function wallInstruments(parent, m) {
     }
     for (const [fore, y, value] of [[-0.068, 0.117, 0.61], [0.19, -0.042, 0.46]]) {
       const r = 0.043;
-      add(new THREE.CylinderGeometry(r, r + 0.004, 0.027, 16).rotateX(Math.PI / 2), m.gray, fore, y, 0.072);
+      add(turned(r, r + 0.004, 0.027, 0.003).rotateX(Math.PI / 2), m.gray, fore, y, 0.072);
       sign(outer, 0.079, 0.079, (pen, w, h) => dial(pen, w, h, '#AEBCC8', value), {
         x: z(fore), y, z: 0.086, ppm: 1550, fog: false, transparent: true,
       });
@@ -502,9 +537,9 @@ function wallInstruments(parent, m) {
       const fore = -0.047 - (i % 2) * 0.033;
       const y = 0.035 - Math.floor(i / 2) * 0.034;
       add(beveled(0.030, 0.029, 0.014, 0.004, 0.002), m.graphite, fore, y, 0.073);
-      add(new THREE.BoxGeometry(0.020, 0.019, 0.008), lit(color), fore, y, 0.083);
+      add(roundedBox(0.020, 0.019, 0.008, 0.003), lit(color), fore, y, 0.083);
     }
-    add(new THREE.CylinderGeometry(0.024, 0.026, 0.018, 12).rotateX(Math.PI / 2), m.edge, -0.055, -0.084, 0.077);
+    add(turned(0.024, 0.026, 0.018).rotateX(Math.PI / 2), m.edge, -0.055, -0.084, 0.077);
     add(new THREE.BoxGeometry(0.026, 0.004, 0.004), m.graphite, -0.055, -0.084, 0.088);
     add(beveled(0.116, 0.056, 0.019, 0.009, 0.004), m.gray, 0.207, -0.160, 0.056);
     sign(outer, 0.101, 0.045, hazard, { x: z(0.207), y: -0.160, z: 0.067, ppm: 950, fog: false });
@@ -522,11 +557,12 @@ function wallInstruments(parent, m) {
 }
 
 function coaming() {
+  const side = (w, y) => [[w, y - 0.050], [w, y - 0.018], [w * 0.988, y - 0.009], [w * 0.957, y - 0.003], [w * 0.91, y]];
   const rings = COAMING.map(([z, w, y]) => ({
     z,
-    pts: [[w, y - 0.050], [w, y - 0.018], [w * 0.91, y], [-w * 0.91, y], [-w, y - 0.018], [-w, y - 0.050]],
+    pts: [...side(w, y), ...side(-w, y).reverse()],
   }));
-  return loftShape(rings);
+  return smoothed(loftShape(rings), 0.9);
 }
 
 function fascia(parent, m) {
@@ -546,14 +582,14 @@ function fascia(parent, m) {
     const [w, h] = screen.size;
     const mount = eyeMatrix(screen.at);
     const base = name === 'radar'
-      ? new THREE.CylinderGeometry(w / 2 + 0.017, w / 2 + 0.024, 0.039, 24).rotateX(Math.PI / 2)
+      ? turned(w / 2 + 0.017, w / 2 + 0.024, 0.039, 0.005, 40).rotateX(Math.PI / 2)
       : beveled(w + 0.033, h + 0.031, 0.039, 0.009, 0.004);
     kit.put(base.translate(0, 0, -0.024), name === 'radar' ? m.edge : m.graphite, mount);
     const gap = 0.007;
     if (name !== 'radar') {
       for (const side of [-1, 1]) {
-        kit.put(new THREE.BoxGeometry(w + 0.014, gap, 0.008).translate(0, side * (h + gap) / 2, 0), m.edge, mount);
-        kit.put(new THREE.BoxGeometry(gap, h, 0.008).translate(side * (w + gap) / 2, 0, 0), m.edge, mount);
+        kit.put(roundedBox(w + 0.014, gap, 0.008, 0.0022).translate(0, side * (h + gap) / 2, 0), m.edge, mount);
+        kit.put(roundedBox(gap, h, 0.008, 0.0022).translate(side * (w + gap) / 2, 0, 0), m.edge, mount);
       }
     }
   }
@@ -563,8 +599,8 @@ function fascia(parent, m) {
       const at = onPanel(x, y, 0.060).toArray();
       const size = 0.054;
       const mount = eyeMatrix(at);
-      kit.put(new THREE.CylinderGeometry(0.030, 0.034, 0.022, 16).rotateX(Math.PI / 2).translate(0, 0, -0.015), m.gray, mount);
-      kit.put(new THREE.TorusGeometry(0.027, 0.0018, 4, 16).translate(0, 0, 0.001), m.edge, mount);
+      kit.put(turned(0.030, 0.034, 0.022, 0.003).rotateX(Math.PI / 2).translate(0, 0, -0.015), m.gray, mount);
+      kit.put(new THREE.TorusGeometry(0.027, 0.0018, 6, 28).translate(0, 0, 0.001), m.edge, mount);
       const face = sign(parent, size, size, (pen, w, h) => dial(pen, w, h, '#81F6A1', value), {
         ppm: 1500, fog: false, transparent: true,
       });
@@ -592,10 +628,10 @@ function fascia(parent, m) {
 
 function sideGrip(kit, m, side) {
   box(kit, m.plate, 0.030, 0.099, 0.033, 0, 0.054, 0);
-  kit.add(new THREE.CylinderGeometry(0.021, 0.021, 0.128, 12).rotateZ(Math.PI / 2), m.edge, -side * 0.036, 0.112, 0);
-  kit.add(new THREE.CylinderGeometry(0.024, 0.024, 0.076, 12).rotateZ(Math.PI / 2), m.rubber, -side * 0.036, 0.112, 0);
+  kit.add(turned(0.021, 0.021, 0.128, 0.003).rotateZ(Math.PI / 2), m.edge, -side * 0.036, 0.112, 0);
+  kit.add(turned(0.024, 0.024, 0.076, 0.005).rotateZ(Math.PI / 2), m.rubber, -side * 0.036, 0.112, 0);
   for (const [x, tip] of [[-side * 0.104, true], [side * 0.032, false]]) {
-    kit.add(new THREE.CylinderGeometry(0.021, 0.025, 0.018, 12).rotateZ((tip ? side : -side) * Math.PI / 2), m.pink, x, 0.112, 0);
+    kit.add(turned(0.021, 0.025, 0.018, 0.007).rotateZ((tip ? side : -side) * Math.PI / 2), m.pink, x, 0.112, 0);
   }
 }
 
@@ -615,7 +651,7 @@ function flightControls(parent, m) {
       box(kit, m.edge, 0.077, 0.008, 0.008, x, 2.352 + k * 0.023, 1.183 + k * 0.011, 0, 0.45);
     }
   }
-  kit.add(new THREE.CylinderGeometry(0.019, 0.019, 0.49, 8).rotateZ(Math.PI / 2), m.gray, 0, 2.343, 1.13);
+  kit.add(turned(0.019, 0.019, 0.49, 0.004, 20).rotateZ(Math.PI / 2), m.gray, 0, 2.343, 1.13);
   kit.add(beveled(0.169, 0.155, 0.061, 0.015, 0.006).rotateX(-Math.PI / 2), m.plate, -0.491, 2.547, 1.10);
   kit.add(beveled(0.071, 0.078, 0.020, 0.01, 0.004).rotateX(-Math.PI / 2), m.graphite, ...NAV.at);
   kit.add(beveled(0.13, 0.070, 0.016, 0.008, 0.004).rotateX(-Math.PI / 2), m.gray, NAV.readout[0], NAV.readout[1] - 0.007, NAV.readout[2]);
@@ -624,7 +660,7 @@ function flightControls(parent, m) {
 
   const weaponFittings = group(parent, 'arwing-weapon-fittings');
   const fallback = batch();
-  fallback.add(new THREE.CylinderGeometry(0.021, 0.027, 0.027, 12), m.edge, ...SELECT);
+  fallback.add(turned(0.021, 0.027, 0.027), m.edge, ...SELECT);
   box(fallback, m.graphite, 0.005, 0.004, 0.026, SELECT[0], SELECT[1] + 0.015, SELECT[2]);
   box(fallback, m.graphite, 0.051, 0.014, 0.056, ...BOMB);
   box(fallback, m.redSwitch, 0.041, 0.028, 0.041, BOMB[0], BOMB[1] + 0.019, BOMB[2] - 0.008, 0, -0.3);
@@ -636,20 +672,20 @@ function flightControls(parent, m) {
   const folds = 7;
   for (let k = 0; k < folds; k += 1) {
     const r = 0.076 - 0.0057 * k;
-    boot.add(new THREE.CylinderGeometry(r * 0.74, r, 0.023, 12, 1, true), m.rubber, 0, 0.028 + k * 0.027, 0);
-    boot.add(new THREE.CylinderGeometry(r, r * 0.80, 0.006, 12, 1, true), m.plate, 0, 0.015 + k * 0.027, 0);
+    boot.add(new THREE.CylinderGeometry(r * 0.74, r, 0.023, 28, 1, true), m.rubber, 0, 0.028 + k * 0.027, 0);
+    boot.add(new THREE.CylinderGeometry(r, r * 0.80, 0.006, 28, 1, true), m.plate, 0, 0.015 + k * 0.027, 0);
   }
-  boot.add(new THREE.CylinderGeometry(0.015, 0.019, 0.182, 10), m.edge, 0, 0.242, 0);
+  boot.add(new THREE.CylinderGeometry(0.015, 0.019, 0.182, 20), m.edge, 0, 0.242, 0);
   boot.add(beveled(0.067, 0.157, 0.069, 0.019, 0.009), m.graphite, 0, STICK.tall - 0.076, -0.017, 0, -0.12);
   for (let k = 0; k < 4; k += 1) box(boot, m.gray, 0.045, 0.005, 0.005, 0, STICK.tall - 0.129 + k * 0.016, -0.054 - k * 0.002);
-  boot.add(new THREE.CylinderGeometry(0.032, 0.030, 0.021, 16), m.pink, 0, STICK.tall + 0.002, -0.025, 0, -0.17);
-  boot.add(new THREE.CylinderGeometry(0.021, 0.023, 0.004, 16), lit('#FFB8D6'), 0, STICK.tall + 0.014, -0.027, 0, -0.17);
+  boot.add(turned(0.032, 0.030, 0.021, 0.006, 28), m.pink, 0, STICK.tall + 0.002, -0.025, 0, -0.17);
+  boot.add(turned(0.021, 0.023, 0.004, 0.0018, 28), m.pinkCap, 0, STICK.tall + 0.014, -0.027, 0, -0.17);
   boot.done(stick, false);
   const trigger = new THREE.Mesh(beveled(0.032, 0.029, 0.018, 0.005, 0.003), m.redSwitch);
   trigger.position.set(0, STICK.tall - 0.091, 0.030);
   trigger.userData.rest = trigger.position.z;
   stick.add(trigger);
-  const triggerTab = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.020, 0.013), m.redSwitch);
+  const triggerTab = new THREE.Mesh(roundedBox(0.016, 0.020, 0.013, 0.004, 2), m.redSwitch);
   triggerTab.position.set(0, 0.005, -0.089);
   trigger.add(triggerTab);
 
@@ -659,7 +695,7 @@ function flightControls(parent, m) {
   const left = batch();
   sideGrip(left, m, 1);
   left.done(lever, false);
-  const button = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.013, 0.010, 12), basic(PAL.blue, { fog: false }));
+  const button = new THREE.Mesh(turned(0.012, 0.013, 0.010, 0.003), basic(PAL.blue, { fog: false }));
   button.position.set(-0.026, 0.138, -0.003);
   button.userData.rest = button.position.y;
   lever.add(button);
@@ -674,7 +710,7 @@ function flightControls(parent, m) {
   toggle.position.set(...NAV.at);
   toggle.rotation.x = -0.5;
   const leverKit = batch();
-  leverKit.add(new THREE.CylinderGeometry(0.007, 0.009, 0.048, 8), m.edge, 0, 0.026, 0);
+  leverKit.add(new THREE.CylinderGeometry(0.007, 0.009, 0.048, 16), m.edge, 0, 0.026, 0);
   leverKit.add(beveled(0.018, 0.016, 0.018, 0.003, 0.003), m.hazard, 0, 0.055, 0);
   leverKit.done(toggle, false);
   const navLamp = new THREE.Mesh(new THREE.BoxGeometry(0.019, 0.009, 0.019), basic('#2A3A2E', { fog: false }));
@@ -1231,8 +1267,10 @@ export function cockpit(g, m, parts = {}) {
     box(kit, lit('#58B874'), 0.006, 0.084, 0.12, side * 0.594, 2.848, 0.45, 0, 0, side * -0.16);
     box(kit, lit('#408CAA'), 0.006, 0.084, 0.12, side * 0.608, 2.752, 0.45, 0, 0, side * -0.16);
   }
+  far = true;
   seat(kit, mats, false);
   rearWall(kit, mats, false);
+  far = false;
   const [x, y, lz] = LAMP.at;
   box(kit, mats.gray, LAMP.wide + 0.027, LAMP.high + 0.025, 0.039, x, y, lz);
   box(kit, lit('#FFBD65'), LAMP.wide, LAMP.high + 0.025, 0.017, x, y, lz + 0.023);
