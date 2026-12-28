@@ -298,7 +298,7 @@ export const AREAS = {
       id: 'cockpit',
       name: 'The cockpit',
       zone: 'cockpit',
-      budget: 24000,
+      budget: 72000,
       lights: 2,
       spawn: { at: [0.25, CF, 10.9], facing: PI },
       // The three treads up from the vestibule, and the flight deck over them.
@@ -423,7 +423,7 @@ export const MONITOR = [0, round(CF + 0.95), 12.6];
 export const BUDGET = {
   lift: 6000,       // the pad, its threads and post, the window planes, the shaft
   vestibule: 16000, // the hatch, the reading stations, the catalogue
-  cockpit: 24000,   // the stair, the seats, the panel, the canopy from inside
+  cockpit: 72000,   // the stair, the seats, the panel, the canopy from inside
   archive: 127000,  // the five bays
   core: 42000,      // the core room and the aft hatch
   entry: 1500,      // what is hung round the hull outside while boarding
