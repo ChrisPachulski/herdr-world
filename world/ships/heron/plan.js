@@ -383,7 +383,7 @@ export const AREAS = {
       id: 'lift',
       name: 'The lift',
       zone: 'lift',
-      budget: 9000,
+      budget: 17500,
       lights: 2,
       spawn: { at: [C.mid, DECKS.cage, 0], facing: -PI / 2 },
       // The cage's floor on the deck and the same at the hatch: the cage carries the owner between
@@ -405,7 +405,7 @@ export const AREAS = {
       id: 'airlock',
       name: 'The airlock',
       zone: 'airlock',
-      budget: 8000,
+      budget: 24000,
       lights: 1,
       spawn: { at: [-1.45, DECKS.mid, 0], facing: -PI / 2 },
       // Inside the hatch, to the wall with the inner hatch; the strip through the crew hatch; the
@@ -628,7 +628,7 @@ export function flightState(drive = {}, t = 0, jump = null) {
 // its doorways may hold (seen). HULL holds the hull's parts to theirs (body.js), within the hull's
 // 12,000.
 export const BUDGET = {
-  lift: 15000,     // the cage and its column's window planes, the gangway, the airlock
+  lift: 41500,     // the cage and its column's window planes, the gangway, the airlock
   cockpit: 85000,  // the flight deck
   deck: 99000,     // the mid deck, the equipment bay and the ladder column, its head in the flight deck too
   entry: 1500,     // the lamp over the gate, outside, while boarding
