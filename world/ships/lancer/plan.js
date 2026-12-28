@@ -443,7 +443,7 @@ export const HULL_BUDGET = {
   bays: 3100,                                      // the gear and its wells and doors, the intake ducts, the nozzle's inside, the spine panels, the belly
   boarding: 1600,                                  // the door, the well, the ladder, the canopy and windscreen
   flight: 500,                                     // the nozzle's petals and the plume
-  berth: 900,                                      // chocks, the power cart and cable, intake blanks, the pitot cover, the deck lines, the drum
+  berth: 2700,                                     // chocks, the power cart and cable, intake blanks, the pitot cover, the deck lines, the drum
   underGlass: 550,                                 // what is seen of the cockpit through the shut glass from outside (cockpit.js 400, seat.js 150)
 };
 
