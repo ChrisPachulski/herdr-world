@@ -2,7 +2,8 @@
 // a red-ringed service hatch under the numbered tally (44). The two cameras hold their pictures
 // between frames. OCTAGON looks outside. CAM. 1 looks down into this room from its ceiling.
 import { THREE, std, basic, sign, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
-import { surfaces, bin, mesh, meshes, quad, block, cube, rod, pipe, plate, wall, room, annulus, band, hatchTube, ladder, floorRing, hitBox, lamp, circle, twinScreen, holdScreen, overlay, hash, tiled, LAMPS, MONO } from './kit.js';
+import { relief, roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
+import { surfaces, bin, mesh, meshes, quad, block, cube, rod, pipe, plate, wall, room, annulus, hatchTube, ladder, floorRing, hitBox, lamp, circle, twinScreen, holdScreen, overlay, hash, tiled, LAMPS, MONO } from './kit.js';
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, DECKS, CEILING, BOXES, HATCH, LADDER, REFERENCE_OPENINGS } from './plan.js';
 
 export const DOORWAYS = PLAN_DOORWAYS.observation;
@@ -41,12 +42,24 @@ const MULLION = { half: 0.032, front: OZ + 0.025 };
 const POSTS = [OX - 1.08, OX + 1.06];
 const FITTINGS = [[OX - 0.74, TOP - 0.16], [OX - 0.55, TOP - 0.16]];
 
+// The turn from a to c round b, in `steps` lengths.
+const bend = (a, b, c, steps) => Array.from({ length: steps + 1 }, (_, i) => {
+  const t = i / steps;
+  return a.map((v, d) => v * (1 - t) * (1 - t) + b[d] * 2 * t * (1 - t) + c[d] * t * t);
+});
+
 // The octagon's corner i, `r` from its middle at depth z: a flat side at its top and at its foot.
 const corner = (i, r, z = OZ) => {
   const a = ((i + 0.5) / 8) * TAU;
   return [OX + r * Math.cos(a), OY + r * Math.sin(a), z];
 };
-const octagon = (r) => Array.from({ length: 8 }, (_, i) => corner(i, r).slice(0, 2));
+// The same octagon with its corners turned round, as a pressed frame has them: its points in order.
+const octagon = (r, z = OZ) => Array.from({ length: 8 }, (_, i) => {
+  const [a, b, c] = [corner(i + 7, r, z), corner(i, r, z), corner(i + 1, r, z)];
+  const side = Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const near = (p) => b.map((v, d) => v + ((p[d] - v) * 0.055) / side);
+  return bend(near(a), b, near(c), 4);
+}).flat();
 
 ///////////////
 // The panels' pictures, all on one canvas (44)
@@ -78,7 +91,7 @@ function scrawl(pen, points, seed, wobble = 1.6) {
 // The wall tally (44): a whiteboard of two panels in a grey frame, each with four rows of boxes in
 // black marker, the days numbered back and forth from 1 at the top right to 57, an arrow round each
 // row's end to the next, 28 boxed in red, and "Holiday" in red under it.
-function tally(pen, [x0, y0, w, h]) {
+function tally(pen, [x0, y0, w, h], blank = false) {
   pen.fillStyle = '#8B9096';
   pen.fillRect(x0, y0, w, h);
   const panels = [[y0 + 12, y0 + h / 2 - 5], [y0 + h / 2 + 5, y0 + h - 12]];
@@ -90,6 +103,7 @@ function tally(pen, [x0, y0, w, h]) {
       pen.fillRect(x0 + 30 + hash(k + 40) * (w - 160), p0 + hash(k + 50) * (p1 - p0 - 40), 60 + hash(k + 60) * 120, 14 + hash(k + 70) * 20);
     }
   }
+  if (blank) return;
   const rows = [];
   let n = 1;
   for (let r = 0; r < 8; r += 1) {
@@ -172,7 +186,7 @@ function grid(pen, [x0, y0, w, h]) {
 
 // The teal panel of pictures stuck on a cabinet (44): bright cards of simple drawings, a sun, a
 // house, a rainbow, a clover, a night sky, a flower, a ringed planet, waves.
-function stickers(pen, [x0, y0, w, h]) {
+function stickers(pen, [x0, y0, w, h], blank = false) {
   pen.fillStyle = '#3B7C84';
   pen.fillRect(x0, y0, w, h);
   pen.strokeStyle = '#2A5A60';
@@ -193,7 +207,7 @@ function stickers(pen, [x0, y0, w, h]) {
       pen.fillStyle = cards[k];
       pen.fillRect(-pw / 2, -ph / 2, pw, ph);
       pen.lineWidth = 3;
-      drawing(pen, k, pw, ph);
+      if (!blank) drawing(pen, k, pw, ph);
       pen.restore();
     }
   }
@@ -307,18 +321,19 @@ function fan(pen, [x0, y0, w, h]) {
   pen.fill();
 }
 
-// The rack (44): grey switch units in a frame, rows of toggles and round sockets, white labels, a
-// few lit lamps, the rails down its sides.
+// The rack (44): grey switch units in a frame, the slots of its toggles and the wells of its round
+// sockets (rackWall stands the toggles and collars in them), white labels, a few lit lamps, the
+// rails down its sides. UNITS is each unit's share of its height, from the top.
+const UNITS = [0.16, 0.22, 0.12, 0.2, 0.18];
 function rack(pen, [x0, y0, w, h]) {
   pen.fillStyle = '#3F4449';
   pen.fillRect(x0, y0, w, h);
   pen.fillStyle = '#9AA0A5';
   pen.fillRect(x0, y0, w * 0.05, h);
   pen.fillRect(x0 + w * 0.95, y0, w * 0.05, h);
-  const units = [0.16, 0.22, 0.12, 0.2, 0.18];
   const legends = ['VIDEO SELECT', 'CAMERA INPUT', 'ENCODER STATUS', 'MONITOR ROUTING', 'SERVICE INPUT'];
   let y = y0 + h * 0.03;
-  units.forEach((part, u) => {
+  UNITS.forEach((part, u) => {
     const uh = h * part - 6;
     pen.fillStyle = u % 2 ? '#6B7176' : '#757B80';
     pen.fillRect(x0 + w * 0.07, y, w * 0.86, uh);
@@ -334,16 +349,14 @@ function rack(pen, [x0, y0, w, h]) {
       if (kind === 0) {
         pen.fillStyle = '#1F2226';
         pen.fillRect(sx, y + uh * 0.4, w * 0.035, uh * 0.35);
-        pen.fillStyle = '#C9CCCE';
-        pen.fillRect(sx + w * 0.008, y + uh * 0.36, w * 0.02, uh * 0.12);
       } else if (kind === 1) {
         pen.fillStyle = '#25282C';
         pen.beginPath();
-        pen.arc(sx + w * 0.02, y + uh * 0.55, Math.min(w * 0.03, uh * 0.16), 0, TAU);
+        pen.ellipse(sx + w * 0.02, y + uh * 0.55, w * 0.024, h * 0.015, 0, 0, TAU);
         pen.fill();
         pen.fillStyle = '#B7BBBE';
         pen.beginPath();
-        pen.arc(sx + w * 0.02, y + uh * 0.55, Math.min(w * 0.012, uh * 0.07), 0, TAU);
+        pen.ellipse(sx + w * 0.02, y + uh * 0.55, w * 0.009, h * 0.0056, 0, 0, TAU);
         pen.fill();
       } else {
         pen.fillStyle = hash(u * 13 + i) > 0.5 ? '#7FE08A' : '#F2B33D';
@@ -489,17 +502,93 @@ function roundDecal(into, c, right, n, r, at, sides = 20) {
   }
 }
 
-// A round wall standing round [x, z], radius r, from y0 down to y1, facing in: the throat of the
-// sealed hatch.
-function hatchCourse(into, [x, z], r0, y0, r1, y1, sides = 56) {
-  for (let i = 0; i < sides; i += 1) {
-    const [a, b] = [(i / sides) * TAU, ((i + 1) / sides) * TAU];
-    const mid = (a + b) / 2;
-    const p = (t, r, y) => [x + r * Math.sin(t), y, z + r * Math.cos(t)];
-    const facing = [(y1 - y0) * Math.sin(mid), r0 - r1, (y1 - y0) * Math.cos(mid)];
-    quad(into, [p(a, r0, y0), p(b, r0, y0), p(b, r1, y1), p(a, r1, y1)], facing, [[i / sides, 0], [(i + 1) / sides, 0], [(i + 1) / sides, 1], [i / sides, 1]]);
+// A box `w` by `h` by `d` about [x, y, z] with its edges rolled to `r`, the light turning round them;
+// `axes` its own three directions, when it does not stand square to the room; `bare` the side against a
+// wall, left open ('+y' for the ceiling's).
+function eased(into, w, h, d, x, y, z, { r = 0.012, steps = 1, axes = null, bare = null } = {}) {
+  const shape = roundedBox(w, h, d, r, steps);
+  const turn = (p, k) => (axes ? [0, 1, 2].map((e) => p[k] * axes[0][e] + p[k + 1] * axes[1][e] + p[k + 2] * axes[2][e]) : [p[k], p[k + 1], p[k + 2]]);
+  const [at, normal] = [shape.attributes.position.array, shape.attributes.normal.array];
+  const side = at.length / 6;  // each of its six sides lies in turn: -x, +x, -y, +y, -z, +z
+  const open = bare === null ? -1 : 'xyz'.indexOf(bare[1]) * 2 + (bare[0] === '+' ? 1 : 0);
+  for (let k = 0; k < at.length; k += 3) {
+    if (Math.floor(k / side) === open) continue;
+    const p = turn(at, k);
+    into.position.push(p[0] + x, p[1] + y, p[2] + z);
+    into.normal.push(...turn(normal, k));
+    into.uv.push(0, 0);
   }
+  shape.dispose();
 }
+
+// A moulding: `profile`, a run of [r, h, heap] (the heap that takes the length after it), carried
+// along `ring(r, h)`, the points of its path. Each bend of the profile is eased by `ease` in
+// `turns` lengths and the light rolls over the whole. Its first half faces `facing`.
+function moulding(profile, ring, facing, { ease = 0.006, turns = 1 } = {}) {
+  const run = [];
+  profile.forEach(([r, h, heap], k) => {
+    const [before, after] = [profile[k - 1], profile[k + 1]];
+    if (!before || !after) {
+      run.push([r, h, heap]);
+      return;
+    }
+    const near = ([a, b]) => {
+      const d = Math.min(ease / Math.hypot(a - r, b - h), 0.45);
+      return [r + (a - r) * d, h + (b - h) * d];
+    };
+    bend(near(before), [r, h], near(after), turns).forEach((p, i) => run.push([...p, i === turns || (turns > 1 && i >= turns / 2) ? heap : before[2]]));
+  });
+  // How far along its own heap's stretch of the profile each length starts and ends, 0 to 1.
+  const spans = run.slice(1).map(([r, h], k) => Math.hypot(r - run[k][0], h - run[k][1]));
+  const share = [];
+  for (let k = 0; k < spans.length;) {
+    let end = k;
+    while (end < spans.length && run[end][2] === run[k][2]) end += 1;
+    const whole = spans.slice(k, end).reduce((sum, v) => sum + v, 0) || 1;
+    for (let along = 0; k < end; k += 1) {
+      share.push([along / whole, (along + spans[k]) / whole]);
+      along += spans[k];
+    }
+  }
+  const rings = run.map(([r, h]) => ring(r, h));
+  const [corners, uvs, heaps] = [[], [], []];
+  const sum = [0, 0, 0];
+  for (let k = 0; k < spans.length; k += 1) {
+    const [near, far] = [rings[k], rings[k + 1]];
+    for (let i = 0; i < near.length - 1; i += 1) {
+      const face = [near[i], near[i + 1], far[i + 1], far[i]];
+      const [u0, u1] = [i / (near.length - 1), (i + 1) / (near.length - 1)];
+      corners.push(face);
+      uvs.push([[u0, share[k][0]], [u1, share[k][0]], [u1, share[k][1]], [u0, share[k][1]]]);
+      heaps.push(run[k][2]);
+      if (k >= spans.length / 2) continue;
+      const [p, q] = [[0, 2], [1, 3]].map(([a, b]) => face[b].map((v, d) => v - face[a][d]));  // its diagonals
+      for (let d = 0; d < 3; d += 1) sum[d] += p[(d + 1) % 3] * q[(d + 2) % 3] - p[(d + 2) % 3] * q[(d + 1) % 3];
+    }
+  }
+  const order = sum[0] * facing[0] + sum[1] * facing[1] + sum[2] * facing[2] >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+  const loose = new THREE.BufferGeometry();
+  loose.setAttribute('position', new THREE.Float32BufferAttribute(corners.flatMap((face) => order.flatMap((k) => face[k])), 3));
+  const normal = smoothed(loose, 1).attributes.normal.array;
+  heaps.forEach((into, f) => order.forEach((k, i) => {
+    into.position.push(...corners[f][k]);
+    into.normal.push(...normal.subarray((f * 6 + i) * 3, (f * 6 + i) * 3 + 3));
+    into.uv.push(...uvs[f][k]);
+  }));
+  loose.dispose();
+}
+
+// The paths a moulding is carried along: a circle round the way x, y or z through a middle.
+const round = (axis, [cx, cy, cz], sides) => (r, h) => Array.from({ length: sides + 1 }, (_, i) => {
+  const a = ((i % sides) / sides) * TAU;
+  const [s, c] = [r * Math.sin(a), r * Math.cos(a)];
+  if (axis === 'x') return [cx + h, cy + s, cz + c];
+  if (axis === 'y') return [cx + s, cy + h, cz + c];
+  return [cx + c, cy + s, cz + h];
+});
+
+// A slack run through the points, as a cable hangs.
+const slack = (points, lengths = 18) => new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal').getPoints(lengths).map((p) => p.toArray());
 
 // A convex outline [x, y] pulled in by d along every side (its corners going round
 // counterclockwise).
@@ -527,46 +616,31 @@ function circularThreshold(into) {
   const back = z + 0.095;
   const outer = r + 0.09;
   const toe = Y - 0.09;
-  const sides = 48;
+  const sides = 60;
   const sweep = Array.from({ length: sides + 1 }, (_, i) => (1.75 + (1.5 * i) / sides) * PI);
-  const spot = (radius, a, at) => [x + radius * Math.cos(a), y + radius * Math.sin(a), at];
-  const foot = ([px, , pz]) => [px, toe, pz];
-  const throat = sweep.map((a) => spot(outer, a, front));
-  const outline = [foot(throat[0]), ...throat, foot(throat.at(-1))];
-  const hole = outline.map(([px, py]) => [px - B.x[0], py]);
-  for (const [at, toward] of [[front, -1], [back, 1]]) {
-    wall(into.bulkhead, [B.x[0], at], [B.x[1], at], Y - 0.1, TOP, [x, at + toward], [hole], 3);
-    for (const [heap, lo, hi] of [[into.edge, r + 0.065, outer], [into.bulkhead, r + 0.018, r + 0.065], [into.edge, r, r + 0.018]]) {
-      const f = [0, 0, toward];
-      for (let i = 0; i < sides; i += 1) {
-        const [a, b] = [sweep[i], sweep[i + 1]];
-        quad(heap, [spot(lo, a, at), spot(hi, a, at), spot(hi, b, at), spot(lo, b, at)], f);
-      }
-      for (const a of [sweep[0], sweep.at(-1)]) {
-        const [low, high] = [spot(lo, a, at), spot(hi, a, at)];
-        quad(heap, [low, high, foot(high), foot(low)], f);
-      }
-    }
-  }
-  for (let i = 0; i < sides; i += 1) {
-    const [a, b] = [sweep[i], sweep[i + 1]];
-    const mid = (a + b) / 2;
-    quad(into.gasket, [spot(r, a, front), spot(r, b, front), spot(r, b, back), spot(r, a, back)], [-Math.cos(mid), -Math.sin(mid), 0]);
-  }
-  for (const a of [sweep[0], sweep.at(-1)]) {
-    const [low, high] = [spot(r, a, front), spot(r, a, back)];
-    quad(into.gasket, [low, high, foot(high), foot(low)], [-Math.cos(a), 0, 0]);
-  }
+  const path = (radius, at) => {
+    const arc = sweep.map((a) => [x + radius * Math.cos(a), y + radius * Math.sin(a), at]);
+    return [[arc[0][0], toe, at], ...arc, [arc.at(-1)[0], toe, at]];
+  };
+  const hole = path(outer, front).map(([px, py]) => [px - B.x[0], py]);
+  for (const [at, toward] of [[front, -1], [back, 1]]) wall(into.bulkhead, [B.x[0], at], [B.x[1], at], Y - 0.1, TOP, [x, at + toward], [hole], 3);
+  // Its section: flush with the wall, a groove run round it, through the sleeve and back out.
+  const face = (at, toward) => [
+    [outer, at, into.edge], [r + 0.069, at, into.edge], [r + 0.065, at - toward * 0.01, into.bulkhead],
+    [r + 0.018, at - toward * 0.01, into.edge], [r + 0.014, at, into.edge],
+  ];
+  const far = face(back, 1).reverse().map(([radius, at], i) => [radius, at, i === 1 ? into.bulkhead : into.edge]);
+  moulding([...face(front, -1), [r, front, into.gasket], [r, back, into.edge], ...far], path, [0, 0, -1], { ease: 0.009 });
   for (let i = 0; i < 84; i += 1) {
     const a = (1.75 + (1.5 * (i + 0.5)) / 84) * PI;
     const radial = [Math.cos(a), Math.sin(a), 0];
     const along = [-radial[1], radial[0], 0];
-    block(into.teeth, [x + radial[0] * (r + 0.001), y + radial[1] * (r + 0.001), front + 0.045], [radial, along, [0, 0, 1]], [0.011, 0.009, 0.025], ['+u', '+w', '-w']);
+    block(into.teeth, [x + radial[0] * (r + 0.001), y + radial[1] * (r + 0.001), front + 0.045], [radial, along, [0, 0, 1]], [0.011, 0.009, 0.025], ['+u']);
   }
   // A shallow perforated panel over the right-hand cheek, with raised fastenings at its corners.
   const [gx, gy] = [-1.33, Y + 0.83];
-  cube(into.edge, 0.44, 0.95, 0.045, gx, gy, front - 0.022, ['+w']);
-  cube(into.gasket, 0.4, 0.87, 0.013, gx, gy, front - 0.048, ['+w']);
+  eased(into.edge, 0.44, 0.95, 0.045, gx, gy, front - 0.022, { r: 0.016, steps: 2, bare: '+z' });
+  eased(into.gasket, 0.4, 0.87, 0.013, gx, gy, front - 0.048, { r: 0.005, bare: '+z' });
   for (let i = 0; i < 25; i += 1) cube(into.teeth, 0.388, 0.009, 0.012, gx, gy + (i - 12) * 0.033, front - 0.055, ['+w']);
 }
 
@@ -581,33 +655,28 @@ function octagonWindow(zone, into) {
     [0.914, OZ - 0.052, into.silver],
     [R, PANE, null],
   ];
-  for (let k = 0; k < profile.length - 1; k += 1) {
-    const [[r0, z0, heap], [r1, z1]] = [profile[k], profile[k + 1]];
-    for (let i = 0; i < 8; i += 1) {
-      const m = ((i + 1) / 8) * TAU;
-      const f = [(z0 - z1) * Math.cos(m), (z0 - z1) * Math.sin(m), r1 - r0];
-      quad(heap, [corner(i, r0, z0), corner(i + 1, r0, z0), corner(i + 1, r1, z1), corner(i, r1, z1)], f);
-    }
-  }
+  moulding(profile, (r, z) => {
+    const points = octagon(r, z);
+    return [...points, points[0]];
+  }, [0, 0, -1], { ease: 0.013, turns: 2 });
   for (const x of POSTS) {
-    cube(into.warmMetal, 0.082, 2.03, 0.061, x, Y + 1.19, OZ - 0.042, ['+w']);
-    cube(into.windowLight, 0.023, 1.78, 0.009, x, Y + 1.22, OZ - 0.076, ['+w']);
+    eased(into.warmMetal, 0.082, 2.03, 0.061, x, Y + 1.19, OZ - 0.042, { r: 0.022, steps: 2, bare: '+z' });
+    rod(into.windowLight, [x, Y + 0.33, OZ - 0.0705], [x, Y + 2.11, OZ - 0.0705], 0.0115, 12);
   }
   for (let i = 0; i < 8; i += 1) {
     const a = ((i + 0.5) / 8) * TAU;
     const [u, v] = [[Math.cos(a), Math.sin(a), 0], [-Math.sin(a), Math.cos(a), 0]];
     const mid = (HUB[1] + R) / 2 - 0.01;
     const length = (R - HUB[1]) / 2 + 0.02;
-    block(into.silver, [OX + u[0] * mid, OY + u[1] * mid, (MULLION.front + PANE) / 2], [u, v, [0, 0, 1]], [length, MULLION.half, (PANE - MULLION.front) / 2], ['+w']);
+    eased(into.silver, 2 * length, 2 * MULLION.half, PANE - MULLION.front, OX + u[0] * mid, OY + u[1] * mid, (MULLION.front + PANE) / 2, { r: 0.02, steps: 2, axes: [u, v, [0, 0, 1]], bare: '+z' });
     for (const r of [0.42, 0.74, 0.81]) {
       const [x, y] = corner(i, r);
-      annulus(into.teeth, [x, y], 0.003, 0.011, MULLION.front - 0.001, -1, 6);
+      annulus(into.teeth, [x, y], 0.003, 0.011, MULLION.front - 0.001, -1, 10);
     }
   }
-  annulus(into.silver, [OX, OY], HUB[0], HUB[1], MULLION.front, -1, 40);
-  band(into.warmMetal, [OX, OY], HUB[1], MULLION.front, PANE, { inward: false, sides: 40 });
-  band(into.gasket, [OX, OY], HUB[0], MULLION.front, PANE, { sides: 40 });
-  annulus(into.windowLight, [OX, OY], HUB[0] - 0.01, HUB[0], PANE - 0.015, -1, 40);
+  moulding([[HUB[1], PANE, into.warmMetal], [HUB[1], MULLION.front, into.silver], [HUB[0], MULLION.front, into.gasket], [HUB[0], PANE, into.gasket]],
+    round('z', [OX, OY, 0], 64), [0, 0, -1], { ease: 0.016, turns: 4 });
+  annulus(into.windowLight, [OX, OY], HUB[0] - 0.01, HUB[0], PANE - 0.015, -1, 64);
   for (let i = 0; i < 8; i += 1) {
     const pane = [corner(i, HUB[1]), corner(i, R), corner(i + 1, R), corner(i + 1, HUB[1])];
     for (const [heap, d0, d1, z] of [
@@ -620,8 +689,8 @@ function octagonWindow(zone, into) {
     }
   }
   for (const [x, y] of FITTINGS) {
-    cube(into.edge, 0.129, 0.119, 0.05, x, y, OZ - 0.025, ['+w']);
-    cube(into.warmMetal, 0.088, 0.08, 0.01, x, y, OZ - 0.054, ['+w']);
+    eased(into.edge, 0.129, 0.119, 0.05, x, y, OZ - 0.025, { r: 0.017, steps: 2, bare: '+z' });
+    eased(into.warmMetal, 0.088, 0.08, 0.014, x, y, OZ - 0.052, { r: 0.006, bare: '+z' });
     cube(into.silver, 0.05, 0.008, 0.002, x, y + 0.02, OZ - 0.06, ['+w']);
   }
   const shape = new THREE.CircleGeometry(R, 8, PI / 8);
@@ -660,9 +729,9 @@ function lyingLadder(into) {
   const [low, high] = [Y + 0.055, Y + 0.345];
   const [z0, z1] = [OZ - 0.145, OZ - 0.08];
   for (const [y, z] of [[low, z0], [high, z1]]) {
-    cube(into.silver, x1 - x0, 0.045, 0.053, (x0 + x1) / 2, y, z);
+    eased(into.silver, x1 - x0, 0.045, 0.053, (x0 + x1) / 2, y, z, { r: 0.016, steps: 2 });
     cube(into.warmMetal, x1 - x0 - 0.04, 0.008, 0.008, (x0 + x1) / 2, y + 0.015, z - 0.028, ['+w']);
-    for (const x of [x0, x1]) cube(into.edge, 0.065, 0.054, 0.064, x, y, z);
+    for (const x of [x0, x1]) eased(into.edge, 0.065, 0.054, 0.064, x, y, z, { r: 0.018 });
   }
   for (let i = 0; i < 8; i += 1) {
     const x = x0 + 0.13 + i * 0.29;
@@ -670,10 +739,10 @@ function lyingLadder(into) {
     rod(into.warmMetal, [x, low, z0], [x, low + 0.035, z0 + 0.009], 0.022, 8);
   }
   for (const x of [x0 + 0.21, x1 - 0.23]) {
-    cube(into.edge, 0.08, 0.041, 0.16, x, Y + 0.023, z0 + 0.016);
+    eased(into.edge, 0.08, 0.041, 0.16, x, Y + 0.023, z0 + 0.016, { r: 0.016 });
     cube(into.warmMetal, 0.036, 0.101, 0.052, x, Y + 0.078, z0 - 0.028);
   }
-  cube(into.red, 0.08, 0.084, 0.023, x1 - 0.46, Y + 0.11, z0 + 0.04);
+  eased(into.red, 0.08, 0.084, 0.023, x1 - 0.46, Y + 0.11, z0 + 0.04);
 }
 
 // The sealed service throat (44), from the segmented red paint down through nested silver steps.
@@ -699,23 +768,19 @@ function sealedHatch(zone, into, mats) {
     [0.446, Y - 0.22, into.edge],
     [0.446, Y - 0.72, null],
   ];
-  for (let i = 0; i < profile.length - 1; i += 1) {
-    const [r0, y0, heap] = profile[i];
-    const [r1, y1] = profile[i + 1];
-    hatchCourse(heap, at, r0, y0, r1, y1);
-  }
+  moulding(profile, round('y', [hx, 0, hz], 64), [0, 1, 0], { ease: 0.005 });
   for (let i = 0; i < 18; i += 1) {
     const a = (i / 18) * TAU;
     const [s, c] = [Math.sin(a), Math.cos(a)];
     const [rx, rz] = [hx + s * 0.552, hz + c * 0.552];
-    plate(into.edge, circle(0.011, 8, [rx, rz]), Y + 0.023);
-    plate(into.teeth, circle(0.005, 6, [rx, rz]), Y + 0.024);
+    plate(into.edge, circle(0.011, 12, [rx, rz]), Y + 0.023);
+    plate(into.teeth, circle(0.005, 8, [rx, rz]), Y + 0.024);
     if (i % 3 !== 0) continue;
     block(into.edge, [hx + s * 0.577, Y + 0.03, hz + c * 0.577], [[c, 0, -s], [0, 1, 0], [s, 0, c]], [0.038, 0.006, 0.014], ['-v']);
     block(into.silver, [hx + s * 0.56, Y + 0.035, hz + c * 0.56], [[c, 0, -s], [0, 1, 0], [s, 0, c]], [0.018, 0.009, 0.014], ['-v']);
   }
-  plate(into.gasket, circle(0.446, 56, at), Y - 0.72);
-  hatchCourse(into.edge, at, 0.41, Y - 0.711, 0.38, Y - 0.711, 36);
+  plate(into.gasket, circle(0.446, 64, at), Y - 0.72);
+  floorRing(into.edge, at, Y - 0.711, 0.38, 0.41, 1, { sides: 56 });
   for (const a of [PI / 4, -PI / 4]) {
     block(into.edge, [hx, Y - 0.7, hz], [[Math.cos(a), 0, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]], [0.35, 0.012, 0.025], ['-v']);
   }
@@ -729,34 +794,47 @@ function aftWall(into, panels) {
   const n = [0, 0, 1];
   const right = [1, 0, 0];
   for (const x of [-1.03, -0.03, 1.01]) {
-    cube(into.edge, 0.96, 0.49, 0.12, x, TOP - 0.29, z + 0.06, ['-w']);
-    cube(into.white, 0.924, 0.46, 0.027, x, TOP - 0.29, z + 0.115, ['-w']);
-    decal(panels, [x, TOP - 0.29, z + 0.13], right, n, 0.912, 0.448, AT.grid);
+    eased(into.edge, 0.96, 0.49, 0.12, x, TOP - 0.29, z + 0.06, { r: 0.018, steps: 2, bare: '-z' });
+    eased(into.white, 0.924, 0.46, 0.027, x, TOP - 0.29, z + 0.115, { r: 0.012, steps: 2, bare: '-z' });
+    decal(panels, [x, TOP - 0.29, z + 0.13], right, n, 0.898, 0.434, AT.grid);
     for (const offset of [-0.12, 0.12]) cube(into.teeth, 0.048, 0.012, 0.026, x + offset, TOP - 0.48, z + 0.143, ['-w']);
   }
   const [ex, ey, ez] = [0.22, TOP - 0.41, z + 0.233];
-  rod(into.red, [ex - 0.3, ey, ez], [ex + 0.23, ey, ez], 0.082, 14);
-  rod(into.silver, [ex + 0.22, ey, ez], [ex + 0.277, ey, ez], 0.077, 14);
-  rod(into.edge, [ex + 0.274, ey, ez], [ex + 0.33, ey, ez], 0.039, 10);
-  pipe(into.gasket, [[ex + 0.326, ey, ez], [ex + 0.366, ey - 0.025, ez + 0.012], [ex + 0.366, ey - 0.087, ez + 0.024], [ex + 0.313, ey - 0.125, ez + 0.023]], 0.012, 6);
-  rod(into.edge, [ex - 0.315, ey, ez], [ex - 0.28, ey, ez], 0.084, 14);
+  moulding([
+    [0.004, -0.318, into.edge], [0.074, -0.318, into.edge], [0.084, -0.306, into.edge], [0.084, -0.28, into.red], [0.082, -0.278, into.red],
+    [0.082, 0.2, into.red], [0.066, 0.24, into.silver], [0.042, 0.262, into.edge], [0.037, 0.33, into.edge], [0.004, 0.332, into.edge],
+  ], round('x', [ex, ey, ez], 28), [-1, 0, 0], { ease: 0.012 });
+  pipe(into.gasket, slack([[ex + 0.326, ey, ez], [ex + 0.366, ey - 0.025, ez + 0.012], [ex + 0.366, ey - 0.087, ez + 0.024], [ex + 0.313, ey - 0.125, ez + 0.023]], 10), 0.012, 8);
   for (const x of [ex - 0.21, ex + 0.13]) {
     cube(into.steel, 0.03, 0.17, 0.17, x, ey, ez - 0.1, ['-w']);
-    rod(into.gasket, [x - 0.015, ey, ez], [x + 0.015, ey, ez], 0.084, 14);
+    rod(into.gasket, [x - 0.015, ey, ez], [x + 0.015, ey, ez], 0.086, 32);
   }
-  decal(panels, [ex - 0.035, ey + 0.004, ez + 0.083], right, n, 0.226, 0.072, AT.extinguisher);
+  // Its label, bent round the bottle.
+  const [lx, ly, lw, lh] = AT.extinguisher;
+  const strips = 6;
+  for (let i = 0; i < strips; i += 1) {
+    const [a, b] = [i, i + 1].map((k) => 0.48 - (k / strips) * 0.9);
+    const p = (side, t) => [ex - 0.035 + side * 0.113, ey + 0.0832 * Math.sin(t), ez + 0.0832 * Math.cos(t)];
+    const [u0, u1, v0, v1] = [(lx + 2) / ATLAS, (lx + lw - 2) / ATLAS, 1 - (ly + (lh * i) / strips) / ATLAS, 1 - (ly + (lh * (i + 1)) / strips) / ATLAS];
+    const from = panels.normal.length;
+    quad(panels, [p(-1, a), p(-1, b), p(1, b), p(1, a)], n, [[u0, v0], [u0, v1], [u1, v1], [u1, v0]]);
+    for (let k = from; k < panels.normal.length; k += 3) {
+      const at = [panels.position[k + 1] - ey, panels.position[k + 2] - ez];
+      panels.normal.splice(k, 3, 0, at[0] / 0.0832, at[1] / 0.0832);
+    }
+  }
 
-  cube(into.edge, 1.8, 0.67, 0.047, 0.08, Y + 1.43, z + 0.025);
+  eased(into.edge, 1.8, 0.67, 0.047, 0.08, Y + 1.43, z + 0.025, { r: 0.014, steps: 2, bare: '-z' });
   decal(panels, [0.08, Y + 1.43, z + 0.05], right, n, 1.77, 0.64, AT.stickers);
-  cube(into.white, 0.59, 0.68, 0.042, 1.25, Y + 1.43, z + 0.024);
+  eased(into.white, 0.59, 0.68, 0.042, 1.25, Y + 1.43, z + 0.024, { r: 0.014, steps: 2, bare: '-z' });
   decal(panels, [1.25, Y + 1.43, z + 0.046], right, n, 0.56, 0.65, AT.grid);
   const [fanX, fanY] = [1.27, TOP - 0.64];
-  rod(into.edge, [fanX, fanY, z + 0.045], [fanX, fanY, z + 0.077], 0.155, 18);
-  rod(into.silver, [fanX, fanY, z + 0.074], [fanX, fanY, z + 0.09], 0.146, 18);
-  roundDecal(panels, [fanX, fanY, z + 0.091], right, n, 0.147, AT.fan, 18);
+  moulding([[0.157, 0.04, into.edge], [0.157, 0.076, into.silver], [0.151, 0.098, into.silver], [0.138, 0.098, into.silver], [0.134, 0.089, into.silver], [0.1, 0.089, into.silver]],
+    round('z', [fanX, fanY, z], 40), n);
+  roundDecal(panels, [fanX, fanY, z + 0.091], right, n, 0.136, AT.fan, 40);
   for (let i = 0; i < 4; i += 1) {
     const x = -1.2 + i * 0.8;
-    cube(into.white, 0.772, 0.67, 0.132, x, Y + 0.335, z + 0.066, ['-w', '-v']);
+    eased(into.white, 0.772, 0.67, 0.132, x, Y + 0.335, z + 0.066, { r: 0.014, steps: 2, bare: '-z' });
     decal(panels, [x, Y + 0.335, z + 0.133], right, n, 0.744, 0.64, AT.locker);
     cube(into.edge, 0.13, 0.022, 0.013, x, Y + 0.54, z + 0.138, ['-w']);
   }
@@ -771,12 +849,12 @@ function tallyWall(into, panels) {
   const [cz, cy] = [(z0 + z1) / 2, (y0 + y1) / 2];
   cube(into.white, 0.02, y1 - y0, z1 - z0, x + 0.01, cy, cz);
   decal(panels, [x + 0.021, cy, cz], [0, 0, -1], [1, 0, 0], z1 - z0, y1 - y0, AT.tally);
-  for (const y of [y0, y1]) cube(into.rib, 0.04, 0.035, z1 - z0 + 0.04, x + 0.02, y, cz);
-  for (const z of [z0, z1]) cube(into.rib, 0.04, y1 - y0, 0.035, x + 0.02, cy, z);
-  cube(into.rib, 0.05, 0.02, z1 - z0, x + 0.045, y0 - 0.02, cz);
+  for (const y of [y0, y1]) eased(into.rib, 0.04, 0.035, z1 - z0 + 0.035, x + 0.02, y, cz, { r: 0.012, bare: '-x' });
+  for (const z of [z0, z1]) eased(into.rib, 0.038, y1 - y0, 0.035, x + 0.02, cy, z, { r: 0.012, bare: '-x' });
+  eased(into.rib, 0.05, 0.02, z1 - z0, x + 0.045, y0 - 0.02, cz, { r: 0.008 });
   rod(into.dark, [x + 0.05, y0, cz + 0.25], [x + 0.05, y0, cz + 0.38], 0.011, 6);
-  cube(into.white, 0.12, 0.5, 1.2, x + 0.06, TOP - 0.3, 1.6, ['-u']);
-  decal(panels, [x + 0.121, TOP - 0.3, 1.6], [0, 0, -1], [1, 0, 0], 1.18, 0.48, AT.grid);
+  eased(into.white, 0.12, 0.5, 1.2, x + 0.06, TOP - 0.3, 1.6, { r: 0.014, steps: 2, bare: '-x' });
+  decal(panels, [x + 0.121, TOP - 0.3, 1.6], [0, 0, -1], [1, 0, 0], 1.172, 0.472, AT.grid);
 }
 
 // The +x wall (44): the rack of switch units with its cables, the monitor and
@@ -796,15 +874,31 @@ function rackWall(scene, zone, into, panels) {
     const y = y1 - (y1 - y0) * k;
     cube(into.edge, 0.035, 0.016, z1 - z0 - 0.12, x - 0.093, y, (z0 + z1) / 2, ['+u']);
   }
+  // Its toggles in their slots and the collars round its sockets, where rack() draws them.
+  const [ry, rz, tall, wide] = [(y0 + y1) / 2, (z0 + z1) / 2, y1 - y0 - 0.04, z1 - z0 - 0.04];
+  let top = 0.03;
+  UNITS.forEach((part, u) => {
+    const at = (k) => ry + (0.5 - top - (part - 0.012) * k) * tall;
+    for (let i = 0; i < 8; i += 1) {
+      const z = rz + (0.1 * i - 0.36) * wide;
+      if (u % 3 === 0) {
+        rod(into.silver, [x - 0.08, at(0.58), z - 0.003], [x - 0.114, at(0.5) + 0.012, z - 0.003], 0.0085, 10);
+        rod(into.teeth, [x - 0.106, at(0.5) + 0.004, z - 0.003], [x - 0.12, at(0.5) + 0.018, z - 0.003], 0.012, 12);
+      } else if (u % 3 === 1) {
+        moulding([[0.043, 0, into.edge], [0.04, -0.013, into.silver], [0.031, -0.013, into.gasket], [0.026, -0.001, into.gasket]], round('x', [x - 0.081, at(0.55), z], 18), n, { ease: 0.004 });
+      }
+    }
+    top += part;
+  });
   // Cables looped down its face to the floor, and one along under the ceiling.
   const cx = x - 0.139;
-  pipe(into.dark, [[cx, y1 - 0.05, z0 + 0.2], [cx, Y + 1.4, z0 + 0.15], [cx, Y + 0.6, z0 + 0.3], [cx, Y + 0.08, z0 + 0.25]], 0.014, 5);
-  pipe(into.blue, [[cx, y1 - 0.05, z0 + 0.35], [cx, Y + 1.2, z0 + 0.45], [cx, Y + 0.5, z0 + 0.4], [cx, Y + 0.08, z0 + 0.5]], 0.012, 5);
-  pipe(into.red, [[cx, y1 - 0.05, z1 - 0.25], [cx, Y + 1.6, z1 - 0.15], [cx, Y + 0.9, z1 - 0.3]], 0.01, 5);
+  pipe(into.dark, slack([[cx, y1 - 0.05, z0 + 0.2], [cx, Y + 1.4, z0 + 0.15], [cx, Y + 0.6, z0 + 0.3], [cx, Y + 0.08, z0 + 0.25]]), 0.014, 10);
+  pipe(into.blue, slack([[cx, y1 - 0.05, z0 + 0.35], [cx, Y + 1.2, z0 + 0.45], [cx, Y + 0.5, z0 + 0.4], [cx, Y + 0.08, z0 + 0.5]]), 0.012, 10);
+  pipe(into.red, slack([[cx, y1 - 0.05, z1 - 0.25], [cx, Y + 1.6, z1 - 0.15], [cx, Y + 0.9, z1 - 0.3]]), 0.01, 10);
   pipe(into.dark, [[cx, y1 - 0.03, z0 + 0.2], [cx, TOP - 0.06, z1 + 0.2], [cx, TOP - 0.06, 1.2]], 0.014, 5);
   // The monitor, on a short arm.
   const [mz, my, mw, mh] = [0.88, Y + 1.45, 0.61, 0.38125];
-  cube(into.edge, 0.055, mh + 0.092, mw + 0.16, x - 0.103, my, mz + 0.039);
+  eased(into.edge, 0.055, mh + 0.092, mw + 0.16, x - 0.103, my, mz + 0.039, { r: 0.02, steps: 2, bare: '+x' });
   cube(into.steel, 0.082, 0.11, 0.095, x - 0.041, my, mz);
   for (let i = 0; i < 5; i += 1) {
     cube(into.gasket, 0.011, 0.039, 0.058, x - 0.135, my + (i - 2) * 0.067, mz + mw / 2 + 0.065, ['+u']);
@@ -812,11 +906,11 @@ function rackWall(scene, zone, into, panels) {
   }
   // The blue padded bag, with a raised seam, strap and clasp on its visible face.
   const [px, py, pz] = [x - 0.15, Y + 0.227, -0.545];
-  cube(into.blue, 0.13, 0.37, 0.58, px, py, pz, ['+u', '-v']);
-  cube(into.blue, 0.088, 0.414, 0.63, px + 0.017, py, pz, ['+u', '-v']);
+  eased(into.bag, 0.13, 0.38, 0.59, px, py, pz, { r: 0.055, steps: 3, bare: '+x' });
+  eased(into.bag, 0.088, 0.414, 0.63, px + 0.017, py, pz, { r: 0.042, steps: 3, bare: '+x' });
   for (const z of [pz - 0.23, pz + 0.23]) rod(into.steel, [px - 0.066, py - 0.168, z], [px - 0.066, py + 0.168, z], 0.0045, 5);
   cube(into.warmMetal, 0.014, 0.39, 0.036, px - 0.065, py, pz, ['+u']);
-  cube(into.edge, 0.022, 0.065, 0.068, px - 0.068, py + 0.062, pz, ['+u']);
+  eased(into.edge, 0.022, 0.065, 0.068, px - 0.068, py + 0.062, pz, { r: 0.008, bare: '+x' });
   return surveillance(scene, zone, x - 0.132, my, mz, mw, mh);
 }
 
@@ -866,18 +960,36 @@ function windowLining(pen, w, h) {
   }
 }
 
+// What the room's own surfaces are made of: a photographed set over the colour each has and a little
+// use, lit by the lamps and the ship's fill, none of them by itself. `deep` presses the drawing on a
+// material's map into it, from `drawn` when that is drawn at another size.
+const USED = { ship: 'hailmary', ahead: 0, room: 'room', grime: 0.18, spread: 0.06, chips: 0, relief: 0.12, dirt: '#2C2824', fill: 1.5 };
+function worn(material, how, { map = null, drawn = map?.image, deep = 0 } = {}) {
+  material.flatShading = false;
+  if (map) material.map = map;
+  const bump = deep ? relief(drawn, { strength: deep, wrap: true }) : null;
+  if (bump) {
+    bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+    bump.repeat.copy(map.repeat);
+    material.normalMap = bump;
+  }
+  return wear(material, { ...USED, ...how });
+}
+
 function observationSurfaces() {
+  const brushed = { set: 'metal', setScale: 0.35, setStrength: [1.5, 2, 1.3], mirror: 0.6 };
   return {
     ...surfaces(),
-    bulkhead: std('#393A36', { rough: 0.72, metal: 0.18, emissive: '#191A18', ei: 0.45 }),
-    gasket: std('#2E3432', { rough: 0.88, emissive: '#232723', ei: 0.39 }),
-    edge: std('#5C6564', { rough: 0.52, metal: 0.32, emissive: '#202724', ei: 0.48 }),
-    teeth: std('#9C9D8D', { rough: 0.48, metal: 0.2, emissive: '#5C5443', ei: 0.38 }),
-    silver: std('#BEC1B9', { rough: 0.43, metal: 0.24, emissive: '#464940', ei: 0.45 }),
-    warmMetal: std('#ACA08A', { rough: 0.48, metal: 0.22, emissive: '#564732', ei: 0.5 }),
+    bulkhead: worn(std('#393A36', { rough: 0.72, metal: 0.18 }), { set: 'panels', setScale: 1.5, setStrength: [0.16, 1.1, 0.7], mirror: 0.3, fill: 2.6 }),
+    gasket: worn(std('#2E3432', { rough: 0.88 }), { set: 'leather', setScale: 0.2, setStrength: [0.4, 0.8, 0.8], fill: 2 }),
+    edge: worn(std('#5C6564', { rough: 0.52, metal: 0.32 }), { set: 'steel', setScale: 0.7, setStrength: [0.5, 1, 0.8], mirror: 0.4, fill: 1.8 }),
+    teeth: worn(std('#9C9D8D', { rough: 0.48, metal: 0.2 }), brushed),
+    silver: worn(std('#BEC1B9', { rough: 0.43, metal: 0.24 }), brushed),
+    warmMetal: worn(std('#ACA08A', { rough: 0.48, metal: 0.22 }), brushed),
+    bag: worn(std('#2F6FA8', { rough: 0.85 }), { set: 'canvas', setScale: 0.2, setStrength: [0.9, 2.4, 0.8] }),
     windowLight: basic('#FFECD3', { fog: false }),
-    surround: Object.assign(std('#EFDEC4', { rough: 0.95, emissive: '#41331D', ei: 0.36 }), { map: tiled(256, 256, windowLining, [0.82, 0.42]) }),
-    redRim: Object.assign(std('#FFFFFF', { rough: 0.72, metal: 0.04, emissive: '#4F1A13', ei: 0.38 }), { map: canvasTex(768, 128, redPaint) }),
+    surround: worn(std('#EFDEC4', { rough: 0.95 }), { set: 'leather', setScale: 0.45, setStrength: [0.6, 3, 1.4], mirror: 0.15 }, { map: tiled(256, 256, windowLining, [0.82, 0.42]), deep: 2 }),
+    redRim: worn(std('#FFFFFF', { rough: 0.6, metal: 0.04 }), { set: 'painted', setScale: 0.6, setStrength: [0.15, 0.9, 0.8], mirror: 0.2 }, { map: canvasTex(768, 128, redPaint) }),
   };
 }
 
@@ -888,28 +1000,28 @@ export function build({ scene, zones }) {
     floor: bin(), ceiling: bin(), red: bin(), dark: bin(), rib: bin(), steel: bin(), blue: bin(),
     white: bin(), bezel: bin(), rackFrame: bin(), lamp: bin(), bulkhead: bin(), gasket: bin(),
     edge: bin(), teeth: bin(), silver: bin(), warmMetal: bin(), windowLight: bin(), redRim: bin(),
-    surround: bin(),
+    surround: bin(), bag: bin(),
   };
   const [tube, panels, lining] = [bin(), bin(), bin()];
   const box = [[B.x[0], B.z[0]], [B.x[1], B.z[0]], [B.x[1], B.z[1]], [B.x[0], B.z[1]]];
   const { at, outer } = REFERENCE_OPENINGS.observationRed;
 
-  plate(into.floor, box, Y, 1, [circle(outer, 56, at)]);
+  plate(into.floor, box, Y, 1, [circle(outer, 64, at)]);
   sealedHatch(zone, into, mats);
   plate(into.ceiling, box, TOP, -1, [circle(HATCH.r, 28, [HATCH.x, HATCH.z])]);
   floorRing(into.rib, [HATCH.x, HATCH.z], TOP - 0.004, HATCH.r, HATCH.r + 0.1, -1);
   for (const x of [-1.15, 1.15]) cube(into.steel, 0.058, 0.024, B.z[1] - B.z[0] - 0.2, x, TOP - 0.012, (B.z[0] + B.z[1]) / 2, ['+v']);
   const lights = [[0.01, -0.99, 7.2, '#E3E8DA', 3.9], [OX, OZ - 0.53, 6.2, '#FFCF91', 3.4]];
   for (const [x, z, power, colour, distance] of lights) {
-    cube(into.edge, 0.27, 0.037, 0.61, x, TOP - 0.019, z, ['+v']);
-    cube(into.lamp, 0.194, 0.008, 0.526, x, TOP - 0.039, z, ['+v']);
+    eased(into.edge, 0.27, 0.037, 0.61, x, TOP - 0.019, z, { r: 0.014, steps: 2, bare: '+y' });
+    eased(into.lamp, 0.194, 0.016, 0.526, x, TOP - 0.036, z, { r: 0.007, steps: 2, bare: '+y' });
     lamp(zone, [x, TOP - 0.17, z], colour, { power, distance, decay: 1.6, lens: false });
   }
   const camera = new THREE.Vector3(...OBSERVATION_CAMERA.eye);
   const toward = new THREE.Vector3(...OBSERVATION_CAMERA.look).sub(camera).normalize();
   const [cx, , cz] = OBSERVATION_CAMERA.eye;
-  cube(into.edge, 0.158, 0.07, 0.127, cx, TOP - 0.037, cz + 0.022, ['+v']);
-  rod(into.gasket, camera.clone().addScaledVector(toward, -0.066).toArray(), camera.clone().addScaledVector(toward, -0.023).toArray(), 0.035, 12);
+  eased(into.edge, 0.158, 0.07, 0.127, cx, TOP - 0.037, cz + 0.022, { r: 0.018, steps: 2, bare: '+y' });
+  rod(into.gasket, camera.clone().addScaledVector(toward, -0.066).toArray(), camera.clone().addScaledVector(toward, -0.023).toArray(), 0.035, 24);
 
   // The room's original walls and the warmer stitched panel facing the viewing threshold.
   room(lining, B, Y, TOP, { '+z': [octagon(1.105)] });
@@ -934,18 +1046,23 @@ export function build({ scene, zones }) {
 
   meshes(zone, into, mats, 'observation');
   mesh(zone, tube, mats.ceiling, 'hm-observation-tube');
-  const map = canvasTex(ATLAS, ATLAS, (pen) => {
+  const pictures = (pen, w, h, blank = false) => {
+    pen.scale(w / ATLAS, w / ATLAS);
     pen.fillStyle = '#D8D8D2';
     pen.fillRect(0, 0, ATLAS, ATLAS);
-    tally(pen, AT.tally);
+    tally(pen, AT.tally, blank);
     grid(pen, AT.grid);
-    stickers(pen, AT.stickers);
+    stickers(pen, AT.stickers, blank);
     fan(pen, AT.fan);
     rack(pen, AT.rack);
     locker(pen, AT.locker);
     extinguisherLabel(pen, AT.extinguisher);
-  });
-  mesh(zone, panels, Object.assign(std('#FFFFFF', { rough: 0.75 }), { map }), 'hm-observation-panels');
+  };
+  // Read for the relief alone, never drawn with: ink and crayon left off, as they lie flat on the board.
+  const small = canvasTex(ATLAS, ATLAS, (pen, w, h) => pictures(pen, w, h, true));
+  const board = worn(std('#FFFFFF', { rough: 0.62 }), { set: 'plastic', setScale: 0.6, setStrength: [0.7, 1.6, 1.3], mirror: 0.15, fill: 1 },
+    { map: canvasTex(2 * ATLAS, 2 * ATLAS, pictures), drawn: small.image, deep: 1.4 });
+  mesh(zone, panels, board, 'hm-observation-panels');
   hitBox(zone, 'hm-ladder-observation-up', 0.8, 1.2, 0.4, HATCH.x, Y + 1.4, LAYOUT.ladder.rungs);
 
   return { ...own, feed };
