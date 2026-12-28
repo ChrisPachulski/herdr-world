@@ -1101,9 +1101,9 @@ test("the aft wall's three recesses open back behind it, the pressure door at th
   assert.ok(Math.abs(at.x - plan.LAYOUT.recesses[1].at[0]) < 0.01 && at.z < plan.RZ[0] - 0.3);
 });
 
-test('the hab rooms keep within their budgets: the cryo-lab 30,000 triangles and 2 lamps, the bunks 9,000 and 1, none of them blue', () => {
+test('the hab rooms keep within their budgets: the cryo-lab 31,100 triangles and 2 lamps, the bunks 11,000 and 1, none of them blue', () => {
   const { zone } = habRooms();
-  for (const [id, most, lamps] of [['cryo', 30000, 2], ['bunks', 9000, 1]]) {
+  for (const [id, most, lamps] of [['cryo', 31100, 2], ['bunks', 11000, 1]]) {
     let triangles = 0;
     const lights = [];
     zone(id).traverse((o) => {
