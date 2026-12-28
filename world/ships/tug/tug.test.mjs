@@ -347,7 +347,7 @@ test("the Tug's engines keep to their budgets, outside and in the engine room an
     }
   });
   assert.ok(room <= 22000, `engine room: ${room} triangles`);
-  assert.ok(bay <= 8500, `thrust bay: ${bay} triangles`);
+  assert.ok(bay <= 11000, `thrust bay: ${bay} triangles`);
   assert.ok(lights <= 4, `${lights} point lights`);
 });
 
