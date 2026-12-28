@@ -632,6 +632,6 @@ export const BUDGET = {
   cockpit: 85000,  // the flight deck
   deck: 99000,     // the mid deck, the equipment bay and the ladder column, its head in the flight deck too
   entry: 1500,     // the lamp over the gate, outside, while boarding
-  seen: 190500,
+  seen: 207000,
 };
 export const HULL = { hull: 6400, engine: 2700, lift: 2700 };
