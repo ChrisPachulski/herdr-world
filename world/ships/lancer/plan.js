@@ -311,8 +311,9 @@ export const GRAB = [0.55, 2.96, 3.28];
 export const HANDLE = [0.52, 2.86, 2.02];
 export const STATUS = [-0.24, 2.52, 2.86];
 export const MIRRORS = [[0.24, 3.36, 3.31], [-0.24, 3.36, 3.31]];
-// The one cockpit lamp: a warm flood over the pilot's shoulder.
-export const LAMP = { at: [0.05, 3.30, 1.85], color: '#FFE2C4', power: 2.2, reach: 2.6, decay: 1.6 };
+// The cockpit's warm lamp, high under the canopy's crown and forward of the seat, so that it lights the
+// headbox, the seat and the panel alike.
+export const LAMP = { at: [0.05, 3.50, 2.25], color: '#FFE2C4', power: 2.2, reach: 2.6, decay: 1.6 };
 
 ///////////////
 // The doorway: the open side of the raised canopy, on the ladder's step plate
