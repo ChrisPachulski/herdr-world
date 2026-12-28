@@ -5,6 +5,7 @@
 // room or the hull is drawn in a few calls. Every file in this folder may use these; none changes
 // them. A fitting only one file uses is written in that file.
 import { THREE, std, basic, box, cyl, sign, glow, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
+import { palette, roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 
 ///////////////
 // Colours
@@ -84,7 +85,7 @@ export function hash(i) {
 
 // The hull's materials, made from the paint kit the engine hands build(). One set per build.
 export function hullMats(m) {
-  return {
+  const made = {
     paint: m.hull,
     panel: m.plate,
     dark: m.dark,
@@ -101,12 +102,51 @@ export function hullMats(m) {
     lamp: lit(PAL.lamp),
     pods: Object.fromEntries(Object.entries(POD_PAINT).map(([key, color]) => [key, std(color, { rough: 0.8, metal: 0.1 })])),
   };
+  made.dark.userData.hull = true;                   // marks a group of the hull's for bake()
+  return made;
+}
+
+// What each kind of surface inside is made of close to: a photographed set (storyboard/wear/sets)
+// laid over the colour it has, under the grime and knocks of a hauler that is worked hard; and the
+// warm dim light the cream walls throw back, which stands in for any glow of their own.
+palette('mule', {
+  sky: new THREE.Color('#E2D6BE').multiplyScalar(0.1),
+  ground: new THREE.Color('#8F8674').multiplyScalar(0.05),
+  ahead: new THREE.Color('#000000'),
+});
+const WORN = { ship: 'mule', room: 'room', ahead: 0, dirt: '#33291E', bare: '#8C8F90', scale: 1.1, grime: 0.4, chips: 0, relief: 0.25, spread: 0.2 };
+const FINISH = {
+  enamel: { set: 'plastic', setScale: 0.6, setStrength: [1.5, 2.2, 1.8], grime: 0.32, chips: 0.004, mirror: 0.2 },    // painted panels and fittings
+  metal: { set: 'metal', setScale: 0.4, setStrength: [1.5, 2, 1.3], grime: 0.3, mirror: 0.5 },         // bare steel, brushed
+  deck: { set: 'plate', setScale: 0.5, setStrength: [0.8, 1.6, 1], grime: 0.5, chips: 0.004, mirror: 0.3 },  // tread plate
+  cloth: { set: 'canvas', setScale: 0.25, setStrength: [0.8, 1.8, 0.8], grime: 0.35 },                 // seats, bags, straps, blankets
+  sheet: { set: 'leather', setScale: 0.5, setStrength: [0.3, 3, 1.5], grime: 0.3 },                    // coated load sheeting
+  wood: { set: 'veneer', setScale: 0.8, setStrength: [3, 1.5, 1.5], grime: 0.45 },
+  rubber: { set: 'rubber', setScale: 1.2, setStrength: [0.6, 1, 0.8], grime: 0.3 },
+};
+// The finish of a plain material: the one it was given here, or for one a room made itself, what
+// its metal and its roughness say it is.
+function finishOf(material) {
+  const { finish } = material.userData;
+  if (finish) return finish;
+  if (material.roughness < 0.2) return 'glass';     // left clear
+  if (material.metalness >= 0.35) return material.roughness >= 0.65 ? 'deck' : 'metal';
+  return material.roughness >= 0.9 ? 'cloth' : 'enamel';
+}
+// A material finished so, and drawn by its parts' own normals, so a curve is round, not cut in flats.
+function finished(material, finish = finishOf(material)) {
+  if (material.userData.finish) return material;
+  material.userData.finish = finish;
+  if (!FINISH[finish]) return material;
+  if (material.flatShading) material.userData.faceted = true;
+  material.flatShading = false;
+  return wear(material, { ...WORN, ...FINISH[finish] });
 }
 
 // The inside's materials, made fresh for each room so each is thrown away with it. All are
 // plain colours, so bake() can join them.
 export function mats() {
-  const s = (color, rough = 0.85, metal = 0) => std(color, { rough, metal });
+  const s = (color, rough = 0.85, metal = 0, finish) => finished(std(color, { rough, metal }), finish);
   return {
     floor: s(PAL.floor, 0.7, 0.4),
     wall: s(PAL.wall, 0.8),
@@ -120,13 +160,13 @@ export function mats() {
     webbing: s(PAL.webbing, 1),
     strap: s(PAL.strap, 1),
     bag: s(PAL.bag, 1),
-    pallet: s(PAL.pallet, 1),
-    wrap: s(PAL.wrap, 0.6),
-    wood: s(PAL.wood, 0.8),
+    pallet: s(PAL.pallet, 1, 0, 'wood'),
+    wrap: s(PAL.wrap, 0.6, 0, 'sheet'),
+    wood: s(PAL.wood, 0.8, 0, 'wood'),
     hazard: s(PAL.hazard, 0.6),
     ink: s(PAL.hazardInk, 0.6),
     danger: s(PAL.danger, 0.6),
-    rubber: s(PAL.rubber, 0.95),
+    rubber: s(PAL.rubber, 0.95, 0, 'rubber'),
     band: s(PAL.band, 0.55),
     lamp: lit(PAL.lamp),
     amber: lit(PAL.amber),
@@ -165,8 +205,132 @@ export function slabAt(parent, w, h, d, material, [x, y, z], yaw = 0, shadow = f
 }
 
 ///////////////
+// Eased edges
+///////////////
+
+// A box with its edges cut back by r, each cut one face whose light runs from one side's to the
+// next, so it reads as rolled over: 44 triangles, for the small parts there are hundreds of.
+function bevelled(w, h, d, r) {
+  const half = [w / 2, h / 2, d / 2];
+  const position = [];
+  const normal = [];
+  const corner = (axis, signs) => ({ p: signs.map((s, i) => s * (half[i] - (i === axis ? 0 : r))), n: signs.map((s, i) => (i === axis ? s : 0)) });
+  const face = (...ends) => {
+    const [a, b, c] = ends.map(({ p }) => new THREE.Vector3(...p));
+    const out = b.sub(a).cross(c.sub(a)).dot(a) > 0;
+    for (const { p, n } of out ? ends : ends.reverse()) {
+      position.push(...p);
+      normal.push(...n);
+    }
+  };
+  const quad = (a, b, c, e) => {
+    face(a, b, c);
+    face(a, c, e);
+  };
+  const both = [-1, 1];
+  for (let axis = 0; axis < 3; axis += 1) {
+    const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
+    const signs = (a, b, c) => {
+      const s = [0, 0, 0];
+      [s[axis], s[u], s[v]] = [a, b, c];
+      return s;
+    };
+    for (const s of both) {
+      quad(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([b, c]) => corner(axis, signs(s, b, c))));
+      for (const t of both) quad(corner(axis, signs(s, t, -1)), corner(u, signs(s, t, -1)), corner(u, signs(s, t, 1)), corner(axis, signs(s, t, 1)));
+    }
+  }
+  for (const x of both) for (const y of both) for (const z of both) face(...[0, 1, 2].map((axis) => corner(axis, [x, y, z])));
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+}
+
+// The same box with its edges rolled over by a share of its thinnest side. The smallest parts and
+// thin sheets keep their cut edge, and so do the big sheets walls, decks and ceilings are laid in,
+// which meet edge to edge and would let the dark show between them.
+function easedBox(w, h, d) {
+  const [thin, mid, long] = [w, h, d].sort((a, b) => a - b);
+  if (thin < 0.012 || long < 0.12) return null;
+  if (mid >= 0.9 || (thin <= 0.12 && mid >= 0.25 && long >= 1.5)) return null;
+  return bevelled(w, h, d, Math.min(thin * 0.28, 0.016));
+}
+
+// The matrix that carries the points of `from` onto those of `to` (the same shape since moved,
+// turned or scaled), or null when no matrix does.
+function movedBy(from, to) {
+  const [a, b] = [from.attributes.position, to.attributes.position];
+  if (a.count !== b.count) return null;
+  const points = (at, i) => new THREE.Vector3().fromBufferAttribute(at, i);
+  // Four corners as far out of one plane as the shape has them.
+  const far = (score) => {
+    let [best, most] = [0, score(points(a, 0))];
+    for (let i = 1; i < a.count; i += 1) {
+      const got = score(points(a, i));
+      if (got > most + 1e-9) [best, most] = [i, got];
+    }
+    return best;
+  };
+  const p = points(a, 0);
+  const one = far((v) => v.distanceTo(p));
+  const along = points(a, one).sub(p);
+  const two = far((v) => v.sub(p).cross(along).length());
+  const out = points(a, two).sub(p).cross(along);
+  const three = far((v) => Math.abs(v.sub(p).dot(out)));
+  const frame = (at) => {
+    const [o, x, y, z] = [0, one, two, three].map((i) => points(at, i));
+    return new THREE.Matrix4().makeBasis(x.sub(o), y.sub(o), z.sub(o)).setPosition(o);
+  };
+  const was = frame(a);
+  if (Math.abs(was.determinant()) < 1e-12) return null;
+  const move = frame(b).multiply(was.invert());
+  if (!(move.determinant() > 0)) return null;
+  for (let i = 0; i < a.count; i += 1) if (points(a, i).applyMatrix4(move).distanceTo(points(b, i)) > 1e-4) return null;
+  return move;
+}
+
+// How many sides a round part of radius r is drawn with, given n; three and four are a shape of
+// their own and stay.
+const sides = (n, r) => (n < 5 || r < 0.008 ? n : Math.max(n, r < 0.03 ? 8 : r < 0.06 ? 12 : 20));
+
+const loose = (geometry) => (geometry.index ? geometry.toNonIndexed() : geometry.clone());
+
+// A part as bake() joins it: loose triangles that carry their own normals, a box rolled over at
+// its edges, a round part with more sides, all in the place it was given. What a lamp does not light
+// has no edge to catch it, and stays as it was made.
+function eased(geometry, material) {
+  if (!material.isMeshStandardMaterial) return loose(geometry);
+  const { type, parameters } = geometry;
+  const round = type === 'CylinderGeometry' && parameters.radialSegments >= 5;
+  if (round || type === 'BoxGeometry') {
+    const given = Object.values(parameters);
+    const plain = new THREE[type](...given);
+    const move = movedBy(plain, geometry);
+    plain.dispose();
+    let part = null;
+    if (move && round) {
+      const [top, foot, high, n, ...rest] = given;
+      const now = sides(n, Math.max(top, foot));
+      if (now > n) part = new THREE.CylinderGeometry(top, foot, high, now, ...rest).toNonIndexed();
+    } else if (move && given.slice(3).every((n) => n === 1)) part = easedBox(...given);
+    if (part) return part.applyMatrix4(move);
+    if (move) return loose(geometry);
+  }
+  return material.userData.faceted ? smoothed(geometry, 0.6) : loose(geometry);
+}
+
+///////////////
 // Paint, stencils and weathering
 ///////////////
+
+// A sign's picture as paint: lit by the room's lamps and worn like the panel it lies on, where
+// sign() alone would have it shine by itself.
+function painted(mesh, rough = 0.7) {
+  const { map, transparent, opacity, side, fog, depthWrite } = mesh.material;
+  mesh.material.dispose();
+  mesh.material = new THREE.MeshStandardMaterial({ map, transparent, opacity, side, fog, depthWrite, roughness: rough, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -16 });
+  return mesh;
+}
 
 // A decal: a flat transparent panel w by h metres laid on a hull face, drawn with that face's
 // working wear. `wear` says what: seams (panel lines every so many metres across and along),
@@ -174,7 +338,7 @@ export function slabAt(parent, w, h, d, material, [x, y, z], yaw = 0, shadow = f
 // edges, scuffs at the bottom. Deterministic for its `seed`. `o` places it as sign() does.
 export function decal(parent, w, h, wear = {}, o = {}) {
   const seed = wear.seed ?? 1;
-  return sign(parent, w, h, (pen, pw, ph) => {
+  return painted(sign(parent, w, h, (pen, pw, ph) => {
     const ppm = pw / w;
     pen.clearRect(0, 0, pw, ph);
     pen.lineCap = 'round';
@@ -241,7 +405,7 @@ export function decal(parent, w, h, wear = {}, o = {}) {
       pen.fillStyle = dirt;
       pen.fillRect(0, ph * 0.7, pw, ph * 0.3);
     }
-  }, { ppm: wear.ppm ?? 48, transparent: true, ...o });
+  }, { ppm: wear.ppm ?? 48, transparent: true, ...o }), 0.85);
 }
 
 // Words stencilled on: block capitals in `color` on nothing, or on a ground when `ground` is
@@ -251,7 +415,7 @@ export function stencil(parent, words, size, o = {}) {
   const long = Math.max(...lines.map((line) => line.length));
   const w = o.w ?? size * 0.62 * long + size * 0.6;
   const h = o.h ?? size * 1.35 * lines.length + size * 0.3;
-  return sign(parent, w, h, (pen, pw, ph) => {
+  return painted(sign(parent, w, h, (pen, pw, ph) => {
     pen.clearRect(0, 0, pw, ph);
     if (o.ground) {
       pen.fillStyle = o.ground;
@@ -267,7 +431,7 @@ export function stencil(parent, words, size, o = {}) {
       const font = fitFont(pen, line, pw * 0.92, Math.round(px), o.family ?? STENCIL, o.weight ?? 700, o.track ?? 1);
       text(pen, line, pw / 2, ph * ((i + 0.5) / lines.length) + px * 0.05, { font, color: o.color ?? PAL.stencil, align: 'center', base: 'middle', track: `${o.track ?? 1}px` });
     });
-  }, { ppm: o.ppm ?? Math.max(60, Math.round(220 * (0.12 / Math.max(0.05, size)))), transparent: !o.ground, ...o.at });
+  }, { ppm: o.ppm ?? Math.max(60, Math.round(220 * (0.12 / Math.max(0.05, size)))), transparent: !o.ground, ...o.at }));
 }
 
 // A DANGER arrow, as on a working airframe: red outline, the word, an arrow pointing `point`
@@ -298,7 +462,7 @@ export function danger(parent, w, words, point, o = {}) {
 
 // Black and yellow stripes at 45 degrees on a panel w by h, for sills, steps and edges.
 export function hazard(parent, w, h, o = {}) {
-  return sign(parent, w, h, (pen, pw, ph) => {
+  const stripes = painted(sign(parent, w, h, (pen, pw, ph) => {
     pen.fillStyle = PAL.hazard;
     pen.fillRect(0, 0, pw, ph);
     pen.fillStyle = PAL.hazardInk;
@@ -312,7 +476,9 @@ export function hazard(parent, w, h, o = {}) {
       pen.closePath();
       pen.fill();
     }
-  }, { ppm: 120, ...o });
+  }, { ppm: 120, ...o }), 0.6);
+  wear(stripes.material, { ...WORN, ...FINISH.enamel, chips: 0.02, grime: 0.6 });
+  return stripes;
 }
 
 ///////////////
@@ -326,13 +492,21 @@ export function lamp(parent, [x, y, z], o = {}) {
   const face = o.face ?? 'down';
   const color = o.color ?? PAL.lamp;
   const along = { down: [0, -1, 0], up: [0, 1, 0], '+z': [0, 0, 1], '-z': [0, 0, -1], '+x': [1, 0, 0], '-x': [-1, 0, 0] }[face];
-  const housing = cyl(parent, size * 0.62, size * 0.5, size * 0.5, o.body ?? std(PAL.dark, { rough: 0.6 }), x, y, z, 10, false);
+  const body = o.body ?? finished(std(PAL.dark, { rough: 0.6 }));
+  // A turned shell: a domed back, a flange at its shoulder and a lip rolled round the lens. On the
+  // hull, which has few triangles to spare, a plain drum.
+  const plain = onHull(parent);
+  const rings = [[0, 0.25], [0.3, 0.25], [0.42, 0.21], [0.47, 0.12], [0.5, -0.1], [0.58, -0.13], [0.62, -0.18], [0.62, -0.22], [0.58, -0.25], [0.5, -0.25]];
+  const turned = new THREE.LatheGeometry(rings.map(([r, up]) => new THREE.Vector2(r * size, up * size)).reverse(), 16);
+  const housing = new THREE.Mesh(plain ? new THREE.CylinderGeometry(size * 0.62, size * 0.5, size * 0.5, 10) : smoothed(turned, 0.7), body);
+  housing.position.set(x, y, z);
+  parent.add(housing);
   housing.quaternion.setFromUnitVectors(UP, new THREE.Vector3(...along).negate());
-  const lens = cyl(parent, size * 0.5, size * 0.5, 0.012, lit(color), x + along[0] * size * 0.26, y + along[1] * size * 0.26, z + along[2] * size * 0.26, 12, false);
+  const lens = cyl(parent, size * 0.5, size * 0.5, 0.012, lit(color), x + along[0] * size * 0.26, y + along[1] * size * 0.26, z + along[2] * size * 0.26, plain ? 12 : 20, false);
   lens.quaternion.copy(housing.quaternion);
   if (o.guard) {
     for (let i = -1; i <= 1; i += 1) {
-      const bar = box(parent, size * 1.1, 0.012, 0.012, o.body ?? std(PAL.dark, { rough: 0.6 }), x + along[0] * size * 0.34, y + along[1] * size * 0.34, z + along[2] * size * 0.34, false);
+      const bar = box(parent, size * 1.1, 0.012, 0.012, body, x + along[0] * size * 0.34, y + along[1] * size * 0.34, z + along[2] * size * 0.34, false);
       bar.quaternion.copy(housing.quaternion);
       bar.translateZ(i * size * 0.3);
     }
@@ -344,7 +518,7 @@ export function lamp(parent, [x, y, z], o = {}) {
 // A strip lamp in a wire guard, `len` long, along x or z ('x' or 'z'), lit face down.
 export function stripLamp(parent, [x, y, z], len, along = 'z', material = null) {
   const lens = box(parent, along === 'x' ? len : 0.07, 0.02, along === 'x' ? 0.07 : len, material ?? lit(PAL.lamp), x, y, z, false);
-  const body = std(PAL.trim, { rough: 0.6 });
+  const body = finished(std(PAL.trim, { rough: 0.6 }));
   box(parent, along === 'x' ? len + 0.04 : 0.11, 0.05, along === 'x' ? 0.11 : len + 0.04, body, x, y + 0.035, z, false);
   for (let i = 0; i <= Math.round(len / 0.15); i += 1) {
     const t = -len / 2 + (i * len) / Math.round(len / 0.15);
@@ -359,13 +533,13 @@ export function ladder(parent, foot, head, material, o = {}) {
   const half = o.half ?? 0.22;
   const across = o.across ?? 'x';
   const off = (p, s) => (across === 'x' ? [p[0] + s * half, p[1], p[2]] : [p[0], p[1], p[2] + s * half]);
-  for (const s of [-1, 1]) tube(parent, off(foot, s), off(head, s), o.rail ?? 0.025, material, 8);
+  for (const s of [-1, 1]) tube(parent, off(foot, s), off(head, s), o.rail ?? 0.025, material, 14);
   const rise = head[1] - foot[1];
   const count = Math.max(2, Math.round(rise / (o.pitch ?? 0.28)));
   for (let i = 1; i < count; i += 1) {
     const k = i / count;
     const at = foot.map((v, j) => v + (head[j] - v) * k);
-    tube(parent, off(at, -1), off(at, 1), o.rung ?? 0.018, material, 6);
+    tube(parent, off(at, -1), off(at, 1), o.rung ?? 0.018, material, 12);
   }
 }
 
@@ -374,16 +548,25 @@ export function ladder(parent, foot, head, material, o = {}) {
 export function hatchFrame(parent, [x, z], [hx, hz], y, o = {}) {
   const lip = o.lip ?? 0.06;
   const depth = o.depth ?? 0.08;
-  const body = o.material ?? std(PAL.dark, { rough: 0.6 });
+  const body = o.material ?? finished(std(PAL.dark, { rough: 0.6 }));
   box(parent, hx * 2 + lip * 2, depth, lip, body, x, y - depth / 2, z + hz + lip / 2, false);
   box(parent, hx * 2 + lip * 2, depth, lip, body, x, y - depth / 2, z - hz - lip / 2, false);
   box(parent, lip, depth, hz * 2, body, x + hx + lip / 2, y - depth / 2, z, false);
   box(parent, lip, depth, hz * 2, body, x - hx - lip / 2, y - depth / 2, z, false);
-  const strip = (w, d, sx, sz) => hazard(parent, w, d, { x: sx, y: y + 0.002, z: sz, rx: -Math.PI / 2 });
+  const inset = Math.min(0.02, lip * 0.3);          // the stripes stop short of the coaming's rolled edges
+  const strip = (w, d, sx, sz) => hazard(parent, w - inset, d - inset, { x: sx, y: y + 0.002, z: sz, rx: -Math.PI / 2 });
   strip(hx * 2 + lip * 2, lip, x, z + hz + lip / 2);
   strip(hx * 2 + lip * 2, lip, x, z - hz - lip / 2);
   strip(lip, hz * 2, x + hx + lip / 2, z);
   strip(lip, hz * 2, x - hx - lip / 2, z);
+}
+
+// A stuffed block, a bag or a cushion: a box's size with its edges and corners rolled well over.
+function stuffed(parent, w, h, d, material, x, y, z, radius, steps = 2) {
+  const mesh = new THREE.Mesh(roundedBox(w, h, d, Math.min(radius, w * 0.45, h * 0.45, d * 0.45), steps), material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
 }
 
 // A rack of stowage bags strapped in, as on a cargo craft's walls: `w` wide, `h` tall, standing
@@ -405,7 +588,7 @@ export function rack(parent, m, [x, y, z], w, h, facing = 0, seed = 1) {
     while (at < w / 2 - 0.12) {
       const bw = Math.min(w / 2 - 0.03 - at, 0.25 + 0.3 * hash(seed * 19 + r * 7 + i));
       const bh = rowH * (0.7 + 0.22 * hash(seed * 23 + r * 5 + i));
-      box(group, bw - 0.02, bh, deep * 0.9, m.bag, at + bw / 2, r * rowH + 0.03 + bh / 2, 0.01, false);
+      stuffed(group, bw - 0.02, bh, deep * 0.9, m.bag, at + bw / 2, r * rowH + 0.03 + bh / 2, 0.01, 0.07, 1);
       at += bw;
       i += 1;
     }
@@ -452,20 +635,20 @@ export function seat(parent, m, at, facing = Math.PI, name = '') {
   if (name) group.name = name;
   parent.add(group);
   for (const sx of [-0.18, 0.18]) box(group, 0.05, 0.03, 0.75, m.steel, sx, 0.015, 0, false);
-  cyl(group, 0.07, 0.09, 0.32, m.trim, 0, 0.19, 0, 10, false);
-  box(group, 0.5, 0.1, 0.5, m.trim, 0, 0.38, 0, false);
-  box(group, 0.48, 0.1, 0.48, m.cushion, 0, 0.47, 0.02, false);
+  cyl(group, 0.07, 0.09, 0.32, m.trim, 0, 0.19, 0, 20, false);
+  stuffed(group, 0.5, 0.1, 0.5, m.trim, 0, 0.38, 0, 0.03);
+  stuffed(group, 0.48, 0.1, 0.48, m.cushion, 0, 0.47, 0.02, 0.045, 3);
   const back = new THREE.Group();
   back.position.set(0, 0.45, -0.24);
   back.rotation.x = -0.14;
   group.add(back);
-  box(back, 0.5, 0.72, 0.1, m.trim, 0, 0.38, -0.02, false);
-  box(back, 0.46, 0.66, 0.08, m.cushion, 0, 0.38, 0.05, false);
-  box(back, 0.3, 0.2, 0.09, m.cushion, 0, 0.86, 0.03, false);
+  stuffed(back, 0.5, 0.72, 0.1, m.trim, 0, 0.38, -0.02, 0.045);
+  stuffed(back, 0.46, 0.66, 0.08, m.cushion, 0, 0.38, 0.05, 0.038, 3);
+  stuffed(back, 0.3, 0.2, 0.09, m.cushion, 0, 0.86, 0.03, 0.043, 3);
   for (const sx of [-0.12, 0.12]) box(back, 0.05, 0.7, 0.012, m.strap, sx, 0.4, 0.1, false);
   box(back, 0.3, 0.05, 0.012, m.strap, 0, 0.18, 0.1, false);
   for (const sx of [-0.28, 0.28]) {
-    box(group, 0.06, 0.05, 0.38, m.trim, sx, 0.68, -0.02, false);
+    stuffed(group, 0.06, 0.05, 0.38, m.trim, sx, 0.68, -0.02, 0.022);
     box(group, 0.04, 0.2, 0.04, m.steel, sx, 0.56, -0.18, false);
   }
   return group;
@@ -619,30 +802,53 @@ export function nozzle(parent, hm, at, r, len, o = {}) {
 // Fewer draw calls
 ///////////////
 
+// Whether a group is built on the hull, told by the hull's dark paint among its parts (hullMats).
+const onHull = (group) => group.children.some((child) => child.material?.userData?.hull);
+
 // Join a group's fixed meshes into one mesh for each finish: the same kind of material, roughness,
 // metalness, shading and side, each mesh's colour carried on its corners. Only direct children
 // are joined, and only plain ones: a mesh with a name (a control points at it), a picture, a see-
 // through or glowing material, a window or screen (`userData.outside`), or `userData.keep` is left
-// as it is, as is anything in a subgroup (what moves). The triangles are the same; only the calls
-// are fewer.
+// as it is, as is anything in a subgroup (what moves). On the way in each box's edges are
+// rolled over and each round part gets more sides (eased), and what is joined takes its materials'
+// finish (finished). What is built on the hull is joined as it was made: the hull keeps to its own
+// triangles and its own paint.
 export function bake(group) {
+  // A mesh that stays one of its own is eased where it stands.
+  const easeInPlace = (mesh) => {
+    const own = eased(mesh.geometry, mesh.material);
+    mesh.geometry.dispose();
+    mesh.geometry = own;
+  };
   const lots = new Map();
+  const outside = onHull(group);
   for (const mesh of [...group.children]) {
-    if (!mesh.isMesh || mesh.isInstancedMesh || mesh.name || mesh.userData.keep || mesh.userData.outside || mesh.children.length) continue;
+    if (!mesh.isMesh || mesh.isInstancedMesh || mesh.userData.keep || mesh.userData.outside) continue;
     const m = mesh.material;
     if (Array.isArray(m) || m.map || m.transparent || m.alphaTest || m.vertexColors || mesh.geometry.morphAttributes?.position) continue;
     if (!(m.isMeshStandardMaterial || m.isMeshBasicMaterial)) continue;
     if (m.isMeshStandardMaterial && m.emissive.getHex() !== 0) continue;
+    if (m.isMeshStandardMaterial && !outside) finished(m);
+    if (outside && (mesh.name || mesh.children.length)) continue;
+    if (mesh.name || mesh.children.length) {
+      easeInPlace(mesh);
+      continue;
+    }
     const round = (v) => Math.round(v * 20) / 20;
-    const key = m.isMeshBasicMaterial ? `lamp|${m.side}|${m.fog}` : `std|${round(m.roughness)}|${round(m.metalness)}|${m.flatShading}|${m.side}`;
+    const key = m.isMeshBasicMaterial ? `lamp|${m.side}|${m.fog}` : `${m.userData.finish}|${round(m.roughness)}|${round(m.metalness)}|${m.flatShading}|${m.side}`;
     if (!lots.has(key)) lots.set(key, { material: m, meshes: [] });
     lots.get(key).meshes.push(mesh);
   }
+  let turn = 0;
   for (const [key, { material, meshes }] of lots) {
-    if (meshes.length < 2) continue;
+    turn += 1;
+    if (meshes.length < 2) {
+      if (!outside) easeInPlace(meshes[0]);
+      continue;
+    }
     const pieces = meshes.map((mesh) => {
       mesh.updateMatrix();
-      const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+      const g = outside ? loose(mesh.geometry) : eased(mesh.geometry, mesh.material);
       g.applyMatrix4(mesh.matrix);
       return { g, color: mesh.material.color };
     });
@@ -666,7 +872,11 @@ export function bake(group) {
     geometry.computeBoundingSphere();
     const joined = material.isMeshBasicMaterial
       ? new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: material.fog, side: material.side })
-      : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: material.roughness, metalness: material.metalness, flatShading: material.flatShading, side: material.side });
+      : finished(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: material.roughness, metalness: material.metalness, flatShading: material.flatShading, side: material.side }), outside ? 'hull' : material.userData.finish);
+    // Where two finishes lie in one plane the later wins, whatever triangles each is cut in.
+    // The deck gives way to all: walls stand on it, and its ends run in under them.
+    joined.polygonOffset = true;
+    joined.polygonOffsetUnits = material.userData.finish === 'deck' ? 4 : -turn;
     const mesh = new THREE.Mesh(geometry, joined);
     mesh.castShadow = meshes.some((one) => one.castShadow);
     mesh.receiveShadow = meshes.some((one) => one.receiveShadow);
