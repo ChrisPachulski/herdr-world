@@ -414,7 +414,7 @@ export const AREAS = {
       id: 'lab',
       name: 'The lab',
       zone: 'lab',
-      budget: 46200,
+      budget: 97000,
       lights: 4,
       spawn: { at: [0.3, DECKS.lab, 0.1], facing: 0 },
       // The ladder bay, through the hatchway and down the lab proper to the xenonite wall; Rocky's
@@ -564,7 +564,7 @@ export const STACK = { x: [round(lo[0]), round(hi[0])], y: [round(lo[1]), round(
 export const BUDGET = {
   lift: 42000,        // the car, the shaft and its windows, the crystalline landing and the airlock
   control: 61000,     // the control room
-  lab: 46200,         // the lab, Rocky's side and the ladder through it
+  lab: 97000,         // the lab, Rocky's side and the ladder through it
   dorm: 62000,        // the Medical Bay and the ladder through it
   observation: 13500,  // the observation room and the foot of the ladder
   entry: 1500,        // what is hung round the hull outside while boarding
