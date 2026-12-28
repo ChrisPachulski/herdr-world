@@ -191,7 +191,8 @@ function throttle(zone) {
   const pivot = groupAt(top, THROTTLE.at);
   pivot.name = 'pe-throttle';
   pivot.rotation.x = THROTTLE.rest;
-  const lamps = [PAL.green, PAL.red].map((color, k) => lamp(top, [0.016, 0.01, 0.016], color, [0.089 + k * 0.024, 0.04, -0.124]));
+  // the lamps sit on the foot of the buttons' strip, clear of the red button's ring
+  const lamps = [PAL.green, PAL.red].map((color, k) => lamp(top, [0.016, 0.01, 0.016], color, [0.095 + k * 0.02, 0.0345, -0.1335]));
   return { top, throttle: pivot, needle, lamps };
 }
 
