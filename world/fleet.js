@@ -8,12 +8,14 @@
 // taken back in. The fleet is laid out afresh when the ships docked change: one change at a
 // time, ships taken in first, then the ships that stay glide to their new berths, then the new
 // ones are brought out. sorties.js flies the ships.
-import { THREE, std, basic, box, cyl, ball, sign, glow, text, fitFont, wrap, canvasTex } from '../storyboard/rig.js';
+import { THREE, std, basic, box, place, cyl, ball, sign, glow, text, fitFont, wrap, canvasTex } from '../storyboard/rig.js';
 import { SHIPS, buildShip } from './ships/index.js';
 import { T, FACE } from './deck.js';
 import { HIGH, RISE, HOLO, BANNER, MAST, CZ, ORDER, planBowl, foreOf, bannerOf, mastOf, holoOf, visitOf, frontOf, lookout, walkPlan, towWay, rectOf, at, carryOf, topsOf } from './bowl.js';
 import { RANK, STALE, LONG, known, nameOf, topicLine, waitedLine, clock, darkLine } from './words.js';
 import { createBanner, bannerRod } from './upright.js';
+import { wear } from '../storyboard/wear/wear.js';
+import { smoothed } from '../storyboard/wear/round.js';
 
 const SLIDE = 2.4;                                  // seconds the ships take to glide to new berths
 const SHIFT = 3.6;                                  // seconds, for one that changes tier and is lifted over the rest
@@ -80,6 +82,7 @@ function release(group) {
     } else if (child.isMesh || child.isLineSegments) {
       child.geometry.dispose();
       for (const material of [].concat(child.material)) {
+        if (material.userData.keep) continue;
         material.map?.dispose();
         material.dispose();
       }
@@ -96,7 +99,41 @@ const spin = (from, to) => {
   return d;
 };
 
-function hazardStrip(parent, width, x, y, z, turn) {
+// The gear on the floor at a berth, worn as the ramps are (deck.js) under the hangar's own name:
+// a waiting berth's emitter and beacon post in scuffed steel, a dark wedge's hazard strip in paint
+// that feet and wheels have dulled. Made once and kept however often the berths are drawn again
+// (release), so no session that starts to wait compiles them anew.
+const BERTH_WEAR = { ship: 'hangar', ahead: 0, chips: 0, mirror: 0, dirt: '#15181D', bare: '#22272F' };
+const kept = {};
+function keep(name, make, how) {
+  if (kept[name]) return kept[name];
+  const material = wear(make(), { ...BERTH_WEAR, ...how });
+  material.name = `berth-${name}`;
+  material.userData.keep = true;
+  kept[name] = material;
+  return material;
+}
+const gearSteel = () => keep('gear', () => std('#465160', { rough: 0.5, metal: 0.4, flat: false }),
+  { scale: 0.8, grime: 0.35, relief: 0.1, spread: 0.3, fill: 1.6, set: 'metal', setScale: 0.5, setStrength: [1.1, 1, 1.2] });
+
+// A part turned about an upright axis at (x, z), its outline [radius, height] from the floor up.
+const turned = (outline, sides, x, z) => smoothed(new THREE.LatheGeometry(outline.map(([r, y]) => new THREE.Vector2(r, y)), sides)).translate(x, 0, z);
+
+// Parts of loose triangles as one geometry, so that one draw shows them all.
+function joined(parts) {
+  const out = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal']) {
+    const arrays = parts.map((part) => part.attributes[name].array);
+    const all = new Float32Array(arrays.reduce((sum, array) => sum + array.length, 0));
+    let k = 0;
+    for (const array of arrays) { all.set(array, k); k += array.length; }
+    out.setAttribute(name, new THREE.BufferAttribute(all, 3));
+  }
+  for (const part of parts) part.dispose();
+  return out;
+}
+
+const hazardPaint = () => keep('hazard', () => {
   const map = canvasTex(256, 64, (g) => {
     g.fillStyle = '#C9A21B';
     g.fillRect(0, 0, 256, 64);
@@ -112,8 +149,14 @@ function hazardStrip(parent, width, x, y, z, turn) {
     }
   });
   map.wrapS = THREE.RepeatWrapping;
-  map.repeat.set(Math.max(1, Math.round(width / 4)), 1);
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(width, 1.6), new THREE.MeshStandardMaterial({ map, roughness: 0.7, color: '#8A8A8A' }));
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.7, color: '#8A8A8A' });
+}, { scale: 0.5, grime: 0.55, chips: 0.012, relief: 0.1, spread: 0.3, set: 'grit', setScale: 1.2, setStrength: [0.6, 1, 0.8] });
+
+function hazardStrip(parent, width, x, y, z, turn) {
+  const plane = new THREE.PlaneGeometry(width, 1.6);
+  const uv = plane.attributes.uv;                   // a pattern every 4 m or so, a whole number of them
+  for (let i = 0; i < uv.count; i += 1) uv.setX(i, uv.getX(i) * Math.max(1, Math.round(width / 4)));
+  const strip = new THREE.Mesh(plane, hazardPaint());
   strip.rotation.set(-Math.PI / 2, 0, turn);
   strip.position.set(x, y + 0.03, z);
   parent.add(strip);
@@ -199,8 +242,12 @@ function hologram(parent, info, x, y, z, foot, beacon, roof, pulses) {
   parent.add(light, beam);
   sign(light, HOLO.w, HOLO.h, questionPanel(info), { x, y, z, ppm: 130, transparent: true, fog: false, double: true });
   glow(light, T.holo, 12, x, y, z - 0.4, 0.25);
-  cyl(parent, 0.45, 0.55, 0.22, std(T.dark), foot[0], 0.11, foot[1], 12);
-  cyl(parent, 0.3, 0.3, 0.06, basic(T.holo, { fog: false }), foot[0], 0.25, foot[1], 12, false);
+  const [bx, bz] = beacon;
+  place(parent, new THREE.Mesh(joined([
+    turned([[0.55, 0], [0.464, 0.189], [0.455, 0.208], [0.436, 0.22], [0.28, 0.22]], 40, ...foot),
+    turned([[0.1, 0], [0.08, 4.2]], 16, bx, bz),
+  ]), gearSteel()));
+  cyl(parent, 0.3, 0.3, 0.06, basic(T.holo, { fog: false }), foot[0], 0.25, foot[1], 40, false);
   glow(light, T.holo, 2.2, foot[0], 0.4, foot[1], 0.9);
   const from = new THREE.Vector3(foot[0], 0.3, foot[1]);
   const low = y - HOLO.h / 2;
@@ -208,8 +255,6 @@ function hologram(parent, info, x, y, z, foot, beacon, roof, pulses) {
     new THREE.BufferGeometry().setFromPoints([from, new THREE.Vector3(x - HOLO.w / 2, low, z), from, new THREE.Vector3(x + HOLO.w / 2, low, z)]),
     new THREE.LineBasicMaterial({ color: T.holo, transparent: true, opacity: 0.4, fog: false }),
   ));
-  const [bx, bz] = beacon;
-  cyl(parent, 0.08, 0.1, 4.2, std(T.dark), bx, 2.1, bz, 8);
   ball(parent, 0.28, basic(T.alert, { fog: false }), bx, 4.4, bz, 12, 8, false);
   cyl(beam, 0.1, 0.1, roof - 4.6, basic(T.alert, { additive: true, opacity: 0.3, fog: false }), bx, 4.6 + (roof - 4.6) / 2, bz, 8, false);
   cyl(beam, 0.5, 0.5, roof - 4.6, basic(T.alert, { additive: true, opacity: 0.06, fog: false }), bx, 4.6 + (roof - 4.6) / 2, bz, 8, false);
