@@ -449,7 +449,7 @@ export const AREAS = {
       id: 'bay',
       name: 'The troop bay',
       zone: 'bay',
-      budget: 34000,
+      budget: 96000,
       lights: 3,
       spawn: { at: [0, FLOOR, -1.0], facing: PI },
       shapes: [
@@ -477,7 +477,7 @@ export const AREAS = {
       id: 'crewdoor',
       name: 'The crew door',
       zone: 'bay',
-      budget: 2000,
+      budget: 6000,
       lights: 0,
       spawn: { at: [-1.38, FLOOR, 0.95], facing: PI / 2 },
       shapes: [{ ...box(-HALF + 0.12, -HALF + OFF + 0.02, DOORS.crew.z[0] + 0.15, DOORS.crew.z[1] - 0.15), y: FLOOR }],
@@ -487,7 +487,7 @@ export const AREAS = {
       id: 'jumpdoor',
       name: 'The jump door',
       zone: 'bay',
-      budget: 2000,
+      budget: 6000,
       lights: 0,
       spawn: { at: [1.38, FLOOR, -4.15], facing: -PI / 2 },
       shapes: [{ ...box(HALF - OFF - 0.02, HALF - 0.12, DOORS.jump.z[0] + 0.15, DOORS.jump.z[1] - 0.15), y: FLOOR }],
@@ -497,7 +497,7 @@ export const AREAS = {
       id: 'stair',
       name: 'The stair',
       zone: 'bay',
-      budget: 4000,
+      budget: 8000,
       lights: 0,
       spawn: { at: [0, FLOOR, S.foot - 0.15], facing: PI },
       shapes: [{
@@ -556,10 +556,10 @@ export const DOORWAYS = {
 // hold.
 export const BUDGET = {
   ramp: 9000,  // the sill, the doorway's frame, the shut ramp, the crew chief's station
-  bay: 42000,  // the bay, its doors, the stair and the bulkhead
+  bay: 114000,  // the bay, its doors, the stair and the bulkhead
   deck: 36000,
   entry: 3000,
-  seen: 90000,
+  seen: 145000,
 };
 
 // The hull's 12,000 triangles, by the file that builds them.
