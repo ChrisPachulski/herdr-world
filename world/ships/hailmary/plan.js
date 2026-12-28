@@ -449,7 +449,7 @@ export const AREAS = {
       id: 'observation',
       name: 'The observation room',
       zone: 'observation',
-      budget: 13500,
+      budget: 39000,
       lights: 2,
       spawn: { at: [0.45, DECKS.observation, 0.3], facing: PI },
       shapes: [{ ...rect(-1.35, 1.35, -1.25, 2.05), y: DECKS.observation, holes: [{ kind: 'circle', at: LAYOUT.redHatch.at, r: LAYOUT.redHatch.r + 0.04 }] }],
@@ -566,7 +566,7 @@ export const BUDGET = {
   control: 30000,     // the control room
   lab: 46200,         // the lab, Rocky's side and the ladder through it
   dorm: 62000,        // the Medical Bay and the ladder through it
-  observation: 13500,  // the observation room and the foot of the ladder
+  observation: 39000,  // the observation room and the foot of the ladder
   entry: 1500,        // what is hung round the hull outside while boarding
-  seen: 133000,
+  seen: 144000,
 };
