@@ -861,7 +861,8 @@ function insideMats() {
     wood: std('#8A6A44', { rough: 0.8 }),
     steel: std('#6E757D', { rough: 0.45, metal: 0.6 }),
     foil: worn(std('#BCA982', { rough: 0.5, metal: 0.5 }), { set: 'metal', setScale: 0.9, setStrength: [0.45, 0.3, 0.5], grime: 0.35, relief: 0.1, mirror: 0.4 }),
-    hoseBlue: std('#1E2D4A', { rough: 0.5 }),
+    // The photographed rubber is laid in tiles: on a hose its joints would read as cracks, so only a trace of it shows.
+    hoseBlue: worn(std('#1E2D4A', { rough: 0.5 }), { set: 'rubber', setScale: 1.8, setStrength: [0.12, 0.04, 0.2], grime: 0.3, relief: 0.03 }),
     channel: std('#D8DADB', { rough: 0.5, metal: 0.3 }),
     dome,
     tileWall,
@@ -1426,7 +1427,7 @@ function thrustBay(into, mats) {
       [[[0.92, 0.34], [0.7, 0.36], [0.7, 0.44]], 36, 2, [7, 8, 9]],
       [[[0.7, 0.44], [0.49, 0.44], [0.45, 0.41], [0.41, 0.1]], 30, 1.5, [10, 11, 11.3, 13]],
     ]) turned(into, profile, sides, mats.dome, foot, 'z', 0.7, { around, rows: rows.map((row) => row / ROWS), arc: over(profile[profile.length - 1][0]) });
-    for (const [r, d, sides] of [[1.3, 0.1, 92], [1.12, 0.22, 80], [0.92, 0.34, 68], [0.7, 0.44, 56]]) turned(into, [[r + 0.012, d - 0.03], [r + 0.004, d + 0.012], [r - 0.045, d + 0.016]], sides, mats.rim, foot, 'z', 1.6, { arc: over(r - 0.045) });
+    for (const [r, d, sides] of [[1.3, 0.1, 144], [1.12, 0.22, 128], [0.92, 0.34, 112], [0.7, 0.44, 96]]) turned(into, [[r + 0.012, d - 0.03], [r + 0.004, d + 0.012], [r - 0.045, d + 0.016]], sides, mats.rim, foot, 'z', 1.6, { arc: over(r - 0.045) });
     const heart = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), mats.heart);
     heart.position.set(x, y, AFT + 0.02 + 0.105);
     into.add(heart);
@@ -1475,7 +1476,9 @@ function thrustBay(into, mats) {
 function lamps(zone) {
   zone.add(new THREE.HemisphereLight('#9AA2AA', '#2A2018', 0.14));
   for (const at of [[-0.5, TOP - 0.35, -4.5], [-0.5, TOP - 0.35, -6.9], [-2.9, TOP - 0.35, -6.0]]) lamp(zone, '#EAF1FF', 4.6, 7, at, 1.7);
-  lamp(zone, '#FFD6A8', 4.2, 6, [-0.6, TOP - 0.4, (PART + AFT) / 2], 1.8);
+  // The bay's hangs on the centre line, so both quilted walls are lit alike, low enough under the
+  // middle feed line and falling off slowly enough to reach the walls without burning it white.
+  lamp(zone, '#FFD6A8', 2.9, 7, [0, TOP - 0.72, (PART + AFT) / 2], 1);
 }
 
 export function build({ zones }) {
