@@ -377,7 +377,7 @@ export const AREAS = {
     id: 'passage',
     name: 'Aft passage',
     zone: 'passage',
-    budget: 6000,
+    budget: 7200,
     lights: 1,
     spawn: { at: [0, 0, -7.9], facing: Math.PI },
     shapes: [
@@ -403,7 +403,7 @@ export const AREAS = {
     id: 'cargo',
     name: 'Cargo hold',
     zone: 'cargo',
-    budget: 8000,
+    budget: 24000,
     lights: 1,
     spawn: { at: [4.6, 0, -27.0], facing: Math.PI / 2 },
     shapes: [{ kind: 'rect', at: CARGO.at, half: CARGO.half, y: 0 }],
@@ -483,7 +483,7 @@ export const CONTROL = { helm: 'helm', screen: 'viewscreen', depart: 'take-off',
 export const BUDGET = {
   bridge: 71000,                                    // cockpit.js: the bridge's shell, window, ceiling, door, cones, chair, stands, viewscreen
   console: 18000,                                   // panel.js: the console ring and everything on it, and the wings in the bays
-  decks: 23000,                                     // decks.js: the aft passage, the port bay passage, the cargo hold
+  decks: 38400,                                     // decks.js: the aft passage, the port bay passage, the cargo hold
   chambers: 92000,                                  // chambers.js: the transporter room, the energy core, the briefing room
   entry: 2000,                                      // what is built round the hull outside while boarding: the beam at the deck pad
   seen: 143000,
