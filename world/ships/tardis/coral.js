@@ -44,7 +44,10 @@ function fluted() {
       const fibre = Math.sin(12 * t + Math.sin(7 * a - v)) * Math.cos(5 * a + 3 * v);
       const grain = hash(i) - 0.5;
       const relief = 1.7 * Math.sin(t) * deep + 1.1 * Math.sin(companion) * fine;
-      wear.set([128 + 49 * grain + 11 * fibre + 46 * lip, 255 - (75 + 96 * flow) * deep - 33 * fine, 80 * flow, 255], i * 4);
+      // Rust collects along one bank of a flute and trails off into fine strands.
+      const stain = (0.3 + 0.7 * flow) * (0.5 + 0.5 * Math.cos(t + 0.43)) ** 6;
+      const burnish = (42 + 48 * flow) * lip;
+      wear.set([128 + 36 * grain + 14 * fibre + burnish, 255 - (85 + 105 * flow) * deep - 46 * fine, 48 * flow + (158 + 35 * fibre) * stain, 255], i * 4);
       slope.set([128 - 128 * relief + 17 * grain + 5 * fibre, 128 + 17 * (hash(i + w * h) - 0.5), 255, 255], i * 4);
     }
   }
@@ -68,11 +71,11 @@ function fluted() {
   return finish;
 }
 
-const ash = new THREE.Color('#847775');
-const rose = new THREE.Color('#F7D7E1');
-const rust = new THREE.Color('#8E5C42');
-const moss = new THREE.Color('#59766A');
-const clay = { ink: ash.toArray(), metal: 0, gloss: 0.23, glass: 0 };
+const ochre = new THREE.Color('#8E785C');
+const honey = new THREE.Color('#A18360');
+const rust = new THREE.Color('#693D29');
+const moss = new THREE.Color('#7D9082');
+const clay = { ink: ochre.toArray(), metal: 0, gloss: 0.23, glass: 0 };
 // Broad streaks in the direction of growth, with an occasional patch of green on the ridges.
 function pigment(p, t, blush) {
   // The two sides of a fork share the same stains, even where their grain parts.
@@ -80,10 +83,12 @@ function pigment(p, t, blush) {
   const across = 8 * p.z - 4 * p.x + Math.cos(4 * p.y);
   const red = Math.sin(along) + 0.6 * Math.cos(across + 0.6 * along) + 0.3 * Math.cos(3 * t);
   const green = Math.cos(1.7 * across) + 0.7 * Math.sin(8 * p.y + along) + 0.35 * Math.cos(2.8 * along + across);
-  const c = ash.clone().lerp(rose, blush);
-  c.lerp(rust, (0.61 - 0.27 * blush) * Math.max(0, red - 0.54));
-  c.lerp(moss, 0.6 * Math.max(0, green - 1.1));
-  c.multiplyScalar(0.94 + 0.065 * Math.sin(across + p.y) + 0.045 * Math.cos(2 * along - across));
+  const c = ochre.clone().lerp(honey, blush);
+  c.lerp(rust, 0.59 * Math.max(0, red - 0.49));
+  c.lerp(moss, 0.58 * Math.max(0, green - 0.98));
+  // Lighter at hand height, darkening under the canopy where the tips are backlit.
+  const rise = Math.max(0, Math.min(1, (p.y - 1.4) / (CANOPY.y - 1.4)));
+  c.multiplyScalar((1.26 - 0.63 * rise) * (1 + 0.1 * Math.sin(across + p.y) + 0.075 * Math.cos(2 * along - across)));
   return { ...clay, ink: c.toArray() };
 }
 

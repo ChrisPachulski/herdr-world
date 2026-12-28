@@ -125,14 +125,15 @@ void main() {
     vec3 milk = mix(vec3(1.0, 0.22, 0.14), vec3(1.0, 0.82, 0.29), front);
     got = mix(milk, vec3(0.32, 0.95, 0.8), wash) * heat * (1.58 * amber * beat + rung);
   } else if (glass > 5.5) {
-    // Diffuse light through white opal. The supporting ribs cast soft shadows into the edges.
-    float across = 1.0 - vLaid.x * vLaid.x;
+    // Warm opal at the eave, thinning to cream where the backlight is strongest.
+    // The stays shade the whole curve of each leaf, with a deeper shadow at contact.
+    float across = max(0.0, 1.0 - vLaid.x * vLaid.x);
     float up = vLaid.y;
-    float light = 0.18 + smoothstep(0.02, 0.66, up) * 1.82 + 0.28 * up;
-    light *= (0.32 + 0.68 * smoothstep(0.0, 0.72, across)) * (0.83 + 0.32 * vPan.w);
-    light *= 1.0 - 0.3 * exp(-across * 22.0);
-    vec3 white = mix(vec3(1.0, 0.72, 0.56), vec3(1.0, 0.90, 0.77), smoothstep(0.08, 0.65, up));
-    got = mix(white, vec3(0.3, 0.78, 0.88), wash) * light * (amber * beat * (1.0 - 0.52 * wash) + rung);
+    float light = 0.17 + 2.35 * smoothstep(0.04, 0.82, up) + 0.14 * up;
+    light *= (0.23 + 0.77 * across) * (0.76 + 0.48 * vPan.w);
+    light *= 1.0 - 0.38 * exp(-across * 18.0);
+    vec3 cream = vInk.rgb * mix(vec3(1.0, 0.76, 0.72), vec3(1.0), smoothstep(0.0, 0.62, up));
+    got = mix(cream, vec3(0.3, 0.78, 0.88), wash) * light * (amber * beat * (1.0 - 0.52 * wash) + rung);
   } else if (glass > 4.5) {
     // The smoky shoulder transmits the dark socket and a little of the disc's light.
     float d = length(vLaid);
@@ -374,16 +375,12 @@ void main() {
       float roll = pow(max(0.0, dot(G, normalize(V + vec3(-0.34, 0.32, 0.12)))), 8.0);
       lit = lit * 0.87 + base * lamp * open * (0.16 + 0.4 * roll) + lamp * 0.016 * roll;
     } else if (sheet) {
-      // Dull shadows between the folds, rubbed gold along their crests.
-      vec3 fill = mix(vec3(0.93, 0.85, 0.81), vec3(0.16, 0.66, 0.9), wash);
+      // Green bronze in the sheltered folds, rubbed gold where the light grazes a crest.
+      vec3 fill = mix(vec3(0.36, 0.87, 0.9), vec3(0.16, 0.66, 0.9), wash);
       float crest = max(0.0, 0.5 - skin.g);
-      // Cool fill in the pits, amber across the broader planes.
-      lit = lit * 0.68 + base * fill * (0.18 + 0.42 * crest) * open * burnt;
-      lit += base * glow * 0.14 * open;
-      float rough = smoothstep(0.03, 0.26, length(skin.rg - 0.5));
-      float grey = dot(lit, vec3(0.3, 0.59, 0.11));
-      lit = mix(lit, vec3(grey), 0.46 * (1.0 - wash) * rough * (1.0 - skin.a));
-      lit += glow * 0.32 * crest * skin.a * open;
+      lit = lit * 0.58 + base * fill * (0.1 + 0.18 * crest) * open * burnt;
+      // Pick up the amber close to a lit socket, especially on the hammered peaks.
+      lit += glow * (0.28 * skin.a + 0.95 * laid.g + 0.85 * laid.r) * crest * open;
       lit *= 1.0 - 0.36 * laid.b;
     }
     got = lit;
