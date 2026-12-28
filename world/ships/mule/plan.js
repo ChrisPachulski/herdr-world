@@ -541,5 +541,5 @@ export const BUDGET = {
   crew: 24000,                                      // crew.js: the crew room (10,000) and the lower bay (14,000)
   hold: 56200,                                      // hold.js: the spine passage (34,400), P1 (13,200), the engine bay (8,700)
   entry: 2500,                                      // what is built round the hull outside while boarding
-  seen: 81100,
+  seen: 84500,
 };
