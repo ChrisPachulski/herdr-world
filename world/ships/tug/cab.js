@@ -31,6 +31,7 @@
 // whole cab draws in a few dozen calls. Everything is in the hull's coordinates (plan.js).
 import { THREE, std, basic, box, cyl, ball, glow, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
 import { between } from '../stock.js';
+import { relief, roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { PAL, FACE, ACCENT, chequer, stencil, bar, tube, plate, lamp, pane, gather, compact } from './kit.js';
 import { CAB_AREA, CAB, HELM, STATUS, WINDOWS, LEVEL, ARM, DOOR, BULKHEAD, DOORWAYS as PLANNED, cabCeiling } from './plan.js';
 
@@ -134,50 +135,221 @@ const PHASE = { docked: 'ON BERTH', lift: 'LIFTING', jump: 'BURN', vortex: 'BURN
 // Shapes
 ///////////////
 
-// A rounded rectangle round the origin onto a shape or a path.
-function roundRect(path, hw, hh, r) {
-  const k = Math.max(0.001, Math.min(r, hw - 0.001, hh - 0.001));
-  path.moveTo(-hw + k, -hh);
-  path.lineTo(hw - k, -hh);
-  path.absarc(hw - k, -hh + k, k, -Math.PI / 2, 0, false);
-  path.lineTo(hw, hh - k);
-  path.absarc(hw - k, hh - k, k, 0, Math.PI / 2, false);
-  path.lineTo(-hw + k, hh);
-  path.absarc(-hw + k, hh - k, k, Math.PI / 2, Math.PI, false);
-  path.lineTo(-hw, -hh + k);
-  path.absarc(-hw + k, -hh + k, k, Math.PI, Math.PI * 1.5, false);
-  return path;
+// The outline round convex corners [x, y], each turned to a radius of r: points with the way each
+// looks out, so the outline can be drawn in from its size and lit smoothly round its corners.
+function outlineOf(corners, r, curve = 3) {
+  const area = corners.reduce((sum, [x, y], i) => {
+    const [nx, ny] = corners[(i + 1) % corners.length];
+    return sum + x * ny - nx * y;
+  }, 0);
+  const round = area < 0 ? corners.slice().reverse() : corners;
+  const line = [];
+  round.forEach((c, i) => {
+    const [a, b] = [round[(i + round.length - 1) % round.length], round[(i + 1) % round.length]];
+    const [n0, n1] = [[a, c], [c, b]].map(([p, q]) => {
+      const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      return [(q[1] - p[1]) / long, (p[0] - q[0]) / long];
+    });
+    const dot = n0[0] * n1[0] + n0[1] * n1[1];
+    const from = Math.atan2(n0[1], n0[0]);
+    const turn = Math.acos(Math.max(-1, Math.min(1, dot)));
+    const steps = Math.max(1, Math.ceil((curve * turn) / (Math.PI / 2)));
+    const middle = c.map((v, k) => v - ((n0[k] + n1[k]) / (1 + dot)) * r);
+    for (let k = 0; k <= steps; k += 1) {
+      const n = [Math.cos(from + (turn * k) / steps), Math.sin(from + (turn * k) / steps)];
+      line.push({ n, p: [middle[0] + n[0] * r, middle[1] + n[1] * r] });
+    }
+  });
+  return line;
 }
 
-// A rounded slab w by h, `deep` thick, round its middle; its faces look along z. `bevel` softens
-// its edges as a cushion's.
-function slab(w, h, deep, r, bevel = 0, curve = 3) {
-  const shape = roundRect(new THREE.Shape(), w / 2 - bevel, h / 2 - bevel, Math.max(0.002, r - bevel));
-  const depth = Math.max(0.002, deep - bevel * 2);
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: curve });
-  geometry.translate(0, 0, -depth / 2);
+// Triangles from rows of { p, n } points, one row joined to the next and each closed on itself;
+// faces of no size are left out.
+function skin(rows) {
+  const position = [];
+  const normal = [];
+  const add = (...ends) => {
+    const [a, b, c] = ends.map(({ p }) => new THREE.Vector3(...p));
+    if (b.sub(a).cross(c.sub(a)).lengthSq() < 1e-14) return;
+    for (const { p, n } of ends) {
+      position.push(...p);
+      normal.push(...n);
+    }
+  };
+  for (let j = 0; j < rows.length - 1; j += 1) {
+    const [low, high] = [rows[j], rows[j + 1]];
+    for (let i = 0; i < low.length; i += 1) {
+      const k = (i + 1) % low.length;
+      add(low[i], low[k], high[k]);
+      add(low[i], high[k], high[i]);
+    }
+  }
+  return { position, normal, add };
+}
+function shaped({ position, normal }, uv) {
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
+    .setAttribute('uv', new THREE.Float32BufferAttribute(uv(position), 2));
+}
+
+// A moulded part: an outline standing from z0 to z1, its corners turned to `r` and the edges of its
+// face to `ease` (of its back too, where that shows), all inside its size. Its uv runs 0 to 1
+// across the outline, so a painted face lies on it as on a flat card.
+function moulded(corners, z0, z1, { r = 0.012, ease = 0.005, curve = 3, turns = 2, back = false } = {}) {
+  const line = outlineOf(corners, Math.max(r, ease), curve);
+  const row = (inset, z, a) => line.map(({ p, n }) => ({ p: [p[0] - n[0] * inset, p[1] - n[1] * inset, z], n: [n[0] * Math.cos(a), n[1] * Math.cos(a), Math.sin(a)] }));
+  const edge = Array.from({ length: turns + 1 }, (_, i) => (Math.PI / 2) * (i / turns));
+  const front = edge.map((a) => row(ease * (1 - Math.cos(a)), z1 - ease + ease * Math.sin(a), a));
+  const rear = back ? edge.slice().reverse().map((a) => row(ease * (1 - Math.cos(a)), z0 + ease - ease * Math.sin(a), -a)) : [row(0, z0, 0)];
+  const made = skin([...rear, ...front]);
+  for (const [end, on] of [[front[front.length - 1], true], [rear[0], back]]) {
+    if (on) for (let i = 1; i < end.length - 1; i += 1) made.add(...(end[0].n[2] > 0 ? [end[0], end[i], end[i + 1]] : [end[0], end[i + 1], end[i]]));
+  }
+  const [xs, ys] = [0, 1].map((k) => corners.map((c) => c[k]));
+  const [x, y, w, h] = [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+  return shaped(made, (at) => Array.from({ length: at.length / 3 }, (_, i) => [(at[i * 3] - x) / w, (at[i * 3 + 1] - y) / h]).flat());
+}
+const oblong = (w, h) => [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]];
+
+// A round knob or button from z 0 out to h, its rim turned to `ease`.
+const knob = (r, h, ease = Math.min(r, h) * 0.35, curve = 4) => moulded(oblong(r * 2, r * 2), 0, h, { r, ease, curve });
+
+// A frame: a rounded ring round a w by h opening, `rim` wide, `deep` thick, from z 0 out, its
+// edges turned inside and out.
+function ringGeometry(w, h, rim, r, deep, curve = 3) {
+  const ease = Math.min(rim * 0.32, deep * 0.6);
+  const turn = [0, 1, 2].map((i) => (Math.PI / 4) * i);
+  const section = [
+    [rim, 0, 0],
+    ...turn.map((a) => [rim - ease + ease * Math.cos(a), deep - ease + ease * Math.sin(a), a]),
+    ...turn.map((a) => [ease - ease * Math.sin(a), deep - ease + ease * Math.cos(a), Math.PI / 2 + a]),
+    [0, 0, Math.PI],
+  ];
+  const line = outlineOf(oblong(w, h), r, curve);
+  const rows = section.map(([out, z, a]) => line.map(({ p, n }) => ({ p: [p[0] + n[0] * out, p[1] + n[1] * out, z], n: [n[0] * Math.cos(a), n[1] * Math.cos(a), Math.sin(a)] })));
+  return shaped(skin(rows), (at) => Array.from({ length: at.length / 3 }, () => [0, 0]).flat());
+}
+
+// An upholstered pad w by h, `deep` thick at its middle, round its middle: stuffed full, its edges
+// drawn round to a seam, and drawn in along `seams` (places across it, -1 to 1).
+function stuffed(w, h, deep, seams = [], fine = 10) {
+  const spread = Array.from({ length: fine + 1 }, (_, i) => Math.sin(((i / fine) * 2 - 1) * (Math.PI / 2)));
+  const across = [...new Set([...spread.filter((u) => !seams.some((s) => Math.abs(u - s) < 0.09)), ...seams.flatMap((s) => [s - 0.09, s - 0.03, s, s + 0.03, s + 0.09])])].sort((a, b) => a - b);
+  const full = (u) => Math.sqrt(Math.max(0, 1 - Math.abs(u) ** 5));
+  const position = [];
+  const index = [];
+  const row = across.length;
+  for (const side of [1, -1]) {
+    for (const v of spread) {
+      for (const u of across) {
+        const sewn = seams.reduce((sum, s) => sum * (1 - 0.3 * Math.exp(-(((u - s) / 0.035) ** 2))), 1);
+        position.push((w / 2) * u * (1 - 0.07 * v ** 4), (h / 2) * v * (1 - 0.07 * u ** 4), (side * deep * full(u) * full(v) * sewn) / 2);
+      }
+    }
+    const base = side > 0 ? 0 : row * spread.length;
+    for (let j = 0; j < spread.length - 1; j += 1) {
+      for (let i = 0; i < row - 1; i += 1) {
+        const [a, b, c, d] = [base + j * row + i, base + j * row + i + 1, base + (j + 1) * row + i + 1, base + (j + 1) * row + i];
+        index.push(...(side > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]));
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((position.length / 3) * 2), 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  // The front and the back meet at the seam round the pad: one normal for both there.
+  const normal = geometry.attributes.normal;
+  const half = row * spread.length;
+  for (let j = 0; j < spread.length; j += 1) {
+    for (let i = 0; i < row; i += 1) {
+      if (i > 0 && i < row - 1 && j > 0 && j < spread.length - 1) continue;
+      const k = j * row + i;
+      const n = new THREE.Vector3().fromBufferAttribute(normal, k).add(new THREE.Vector3().fromBufferAttribute(normal, k + half)).normalize();
+      if (n.lengthSq() < 0.5) n.set(across[i], spread[j], 0).normalize();
+      normal.setXYZ(k, ...n.toArray());
+      normal.setXYZ(k + half, ...n.toArray());
+    }
+  }
   return geometry;
 }
 
-// A frame: a rounded ring round a w by h opening, `rim` wide, `deep` thick, from z 0 out.
-function ringGeometry(w, h, rim, r, deep, curve = 3) {
-  const shape = roundRect(new THREE.Shape(), w / 2 + rim, h / 2 + rim, r + rim);
-  shape.holes.push(roundRect(new THREE.Path(), w / 2, h / 2, r));
-  return new THREE.ExtrudeGeometry(shape, { depth: deep, bevelEnabled: false, curveSegments: curve });
+// A mesh of a geometry at a place in its parent.
+function put(parent, geometry, material, x = 0, y = 0, z = 0) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
 }
 
 // A group at `at` whose x runs along `right` and y along `up`, so what is built in it lies on a
 // face: x across it, y up it, z out of it.
-function mount(parent, right, up, at) {
+function mount(parent, right, up, at, lift = 0) {
   const r = new THREE.Vector3(...right).normalize();
   const u = new THREE.Vector3(...up);
   u.sub(r.clone().multiplyScalar(u.dot(r))).normalize();
   const n = r.clone().cross(u);
   const group = new THREE.Group();
   group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(r, u, n));
-  group.position.set(...at);
+  group.position.set(...at).addScaledVector(n, lift);
   parent.add(group);
   return group;
+}
+
+// A painted face as a moulded board: quad's own place and picture, its front `lift` out of the
+// quad's plane and its body `deep` behind that.
+function board(parent, material, at, right, up, w, h, { part = [0, 1, 0, 1], lift = 0, deep = 0.012, r = 0.014, ease = Math.min(0.005, deep * 0.6), curve = 3 } = {}) {
+  const mesh = put(mount(parent, right, up, at, lift), moulded(oblong(w, h), -deep, 0, { r, ease, curve }), material);
+  const uv = mesh.geometry.attributes.uv;
+  const [s0, s1, t0, t1] = part;
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, s0 + uv.getX(i) * (s1 - s0), t0 + uv.getY(i) * (t1 - t0));
+  return mesh;
+}
+
+// The plates [u0, v0, u1, v1] painted on a face (subPlate), stood up off it: each a board carrying
+// its own part of the face's picture. `face` is a mount at the face's top left corner, `item` the
+// face's booking on its sheet.
+const RAISED = 0.005;
+function raise(face, material, paints, item, plates, { lift = RAISED, r = 0.01 } = {}) {
+  for (const [u0, v0, u1, v1] of plates) {
+    const part = [u0 / item.w, u1 / item.w, 1 - v1 / item.h, 1 - v0 / item.h];
+    paints.lay(item, board(face, material, [(u0 + u1) / 2, -(v0 + v1) / 2, 0], [1, 0, 0], [0, 1, 0], u1 - u0, v1 - v0, { part, lift, deep: lift + 0.002, r, ease: lift * 0.7 }));
+  }
+}
+
+// A moulded bezel round a glowing readout w by h at (x, y) on a face.
+const bezel = (face, material, x, y, w, h, z = 0, deep = 0.009) => put(face, ringGeometry(w - 0.004, h - 0.004, 0.008, 0.004, deep, 2), material, x, y, z);
+
+// An indicator lamp on a face: a domed lens in a turned collar.
+function indicator(face, mats, material, x, y) {
+  put(face, knob(0.015, 0.006, 0.003, 3), mats.dark, x, y);
+  ball(face, 0.011, material, x, y, 0.005, 12, 8, false).scale.z = 0.7;
+}
+
+// Pressed louvres down a face from v: `n` slats w wide, `step` apart, each tipped out at its foot.
+function louvres(face, material, u, v, w, n, step, high = 0.02) {
+  for (let i = 0; i < n; i += 1) box(face, w, high, 0.013, material, u, -(v + i * step), 0.004, false).rotation.x = -0.35;
+}
+
+// The domed glass over a dial of radius r.
+function lens(parent, material, x, y, z, r) {
+  const open = Math.PI / 7;
+  const mesh = put(parent, new THREE.SphereGeometry(r / Math.sin(open), 20, 4, 0, TAU, 0, open), material, x, y, z - r / Math.tan(open));
+  mesh.rotation.x = Math.PI / 2;
+  return mesh;
+}
+
+// A round grip from a to b on a stand-off at each end, its ends domed.
+function grip(parent, a, b, r, material, away, stand = material) {
+  const [from, to] = [new THREE.Vector3(...a), new THREE.Vector3(...b)];
+  const run = put(parent, new THREE.CapsuleGeometry(r, from.distanceTo(to), 3, 12), material, ...from.clone().lerp(to, 0.5).toArray());
+  run.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.sub(from).normalize());
+  for (const [end, other] of [[a, b], [b, a]]) {
+    const foot = end.map((v, i) => v + (other[i] - v) * 0.06);
+    tube(parent, foot, foot.map((v, i) => v + away[i]), r * 0.8, stand, 10);
+  }
 }
 
 // A flat w by h face at `at`, across `right` and up `up`, looking out along right x up; its uv
@@ -252,7 +424,7 @@ function sheet(width, height) {
       item.users.push(mesh);
       return mesh;
     },
-    finish(material, emissive = false) {
+    finish(material) {
       let scale = 1;
       for (let tries = 0; tries < 12; tries += 1) {
         let x = 0;
@@ -297,7 +469,6 @@ function sheet(width, height) {
         }
       }
       material.map = map;
-      if (emissive) material.emissiveMap = map;
       material.needsUpdate = true;
       return map;
     },
@@ -397,6 +568,19 @@ function stripes(pen, x, y, w, h, n = 6) {
   pen.restore();
 }
 
+// The plates stood up off the panel's face, as [u0, v0, u1, v1]: round the comms screen, the TG-16
+// plate, the arm camera's foot, then the ones the dials, the readouts and the switches sit on.
+const DESK_PLATES = [
+  [LAY.screen.u - LAY.screen.w / 2 - 0.02, LAY.screen.v - LAY.screen.h / 2 - 0.02, LAY.screen.u + LAY.screen.w / 2 + 0.02, LAY.screen.v + LAY.screen.h / 2 + 0.02],
+  LAY.plate,
+  LAY.dock,
+  [0.41, 0.03, 0.88, 0.42],
+  [LAY.rows[0] - 0.015, LAY.rows[1] - 0.01, LAY.rows[2] + 0.015, LAY.rows[3] + 0.01],
+  [0.02, 0.36, 0.34, 0.65],
+  [0.38, 0.46, 1.12, 0.655],
+  [LAY.under.from - 0.04, 0.525, LAY.under.to + 0.04, 0.655],
+];
+
 // The panel under the windscreen.
 function paintDesk(pen, w, h, k) {
   pen.fillStyle = C.face;
@@ -406,12 +590,8 @@ function paintDesk(pen, w, h, k) {
   sheen.addColorStop(1, 'rgba(0,0,0,0.12)');
   pen.fillStyle = sheen;
   pen.fillRect(0, 0, w, h);
-  // The plates the fittings sit on.
-  subPlate(pen, k, 0.41, 0.03, 0.88, 0.42);
-  subPlate(pen, k, LAY.rows[0] - 0.015, LAY.rows[1] - 0.01, LAY.rows[2] + 0.015, LAY.rows[3] + 0.01);
-  subPlate(pen, k, 0.02, 0.36, 0.34, 0.65);
-  subPlate(pen, k, 0.38, 0.46, 1.12, 0.655);
-  subPlate(pen, k, LAY.under.from - 0.04, 0.525, LAY.under.to + 0.04, 0.655);
+  // The plates the fittings sit on; the comms screen's surround and the ship's plate are painted below.
+  for (const spot of DESK_PLATES.slice(3)) subPlate(pen, k, ...spot);
   // The docking display's foot.
   pen.fillStyle = '#3B424A';
   pen.fillRect(LAY.dock[0] * k, LAY.dock[1] * k, (LAY.dock[2] - LAY.dock[0]) * k, (LAY.dock[3] - LAY.dock[1]) * k);
@@ -497,14 +677,16 @@ function paintQuadrant(pen, w, h, k) {
   label(pen, k, 'MAINS', w / k / 2, 0.03, 0.016, C.ink);
 }
 
+// The raised plates of the grapple station's top, and the one its readouts sit on in front.
+const BENCH_PLATES = [[0.03, 0.03, 0.36, BENCH.long - 0.03], [0.38, 0.03, 0.64, BENCH.long - 0.03], [0.66, 0.03, 0.92, BENCH.long - 0.03]];
+const BENCH_READOUTS = [0.05, 0.04, 0.9, 0.3];
+
 // The grapple station's top: the translation controller's gate, the lever's gate with its three
 // stops and lamps, the hand controller's boot, and their names.
 function paintBench(pen, w, h, k) {
   pen.fillStyle = C.face;
   pen.fillRect(0, 0, w, h);
-  subPlate(pen, k, 0.03, 0.03, 0.36, 0.5);
-  subPlate(pen, k, 0.38, 0.03, 0.64, 0.5);
-  subPlate(pen, k, 0.66, 0.03, 0.92, 0.5);
+  for (const spot of BENCH_PLATES) subPlate(pen, k, ...spot);
   // The translation controller's square gate (31).
   pen.fillStyle = '#1C1F23';
   pen.fillRect(0.1 * k, 0.17 * k, 0.18 * k, 0.18 * k);
@@ -539,7 +721,7 @@ function paintBench(pen, w, h, k) {
 function paintBenchFront(pen, w, h, k) {
   pen.fillStyle = '#5E6874';
   pen.fillRect(0, 0, w, h);
-  subPlate(pen, k, 0.05, 0.04, 0.9, 0.3);
+  subPlate(pen, k, ...BENCH_READOUTS);
   ['ARM YAW', 'BOOM', 'TONGS'].forEach((word, i) => {
     const u = 0.12 + i * 0.27;
     label(pen, k, word, u + 0.08, 0.085, 0.022, C.ink);
@@ -844,10 +1026,32 @@ function panelling(base, seam) {
   };
 }
 
+// The same panels as heights, for their relief: the seams cut in, the rivets domed.
+function panelHeights(pen, w, h) {
+  pen.fillStyle = '#707070';
+  pen.fillRect(0, 0, w, h);
+  pen.fillStyle = '#101010';
+  pen.fillRect(0, 0, w, 6);
+  pen.fillRect(0, 0, 6, h);
+  for (let i = 20; i < w; i += 48) {
+    for (const [x, y] of [[i, 18], [18, i]]) {
+      const dome = pen.createRadialGradient(x, y, 0, x, y, 6);
+      dome.addColorStop(0, '#FFFFFF');
+      dome.addColorStop(0.55, '#D8D8D8');
+      dome.addColorStop(1, '#707070');
+      pen.fillStyle = dome;
+      circle(pen, x, y, 6);
+    }
+  }
+}
+
 ///////////////
 // Materials
 ///////////////
 
+// What this file wears itself, where the kit's own finish does not suit it: the ship's wear, as the
+// kit lays it (kit.js), with a set chosen for the part.
+const WORN = { ship: 'tug', room: 'room', ahead: 0, dirt: '#3A2E22', bare: '#8E9296', scale: 1.6, contrast: 1.3 };
 function materials(m) {
   const repeat = (texture) => {
     texture.wrapS = THREE.RepeatWrapping;
@@ -858,11 +1062,24 @@ function materials(m) {
   wall.map = repeat(canvasTex(256, 256, panelling(C.lining, C.seam)));
   const ceiling = std('#FFFFFF', { rough: 0.85, side: THREE.DoubleSide });
   ceiling.map = repeat(canvasTex(256, 256, panelling(C.ceiling, '#9EA5AD')));
+  const raised = relief(canvasTex(512, 512, panelHeights).image, { strength: 1.6, wrap: true });
+  if (raised) for (const material of [wall, ceiling]) material.normalMap = repeat(raised);
   const floor = std(C.floor, { rough: 0.55, metal: 0.35, side: THREE.DoubleSide });
   floor.map = chequer(1, 1);
   const paint = std('#FFFFFF', { rough: 0.62, metal: 0.05 });
-  paint.emissive = new THREE.Color('#FFFFFF');
-  paint.emissiveIntensity = 0.14;
+  const accent = m?.accent ?? std(ACCENT, { rough: 0.45 });
+  // The harness is woven strap in the trim colour.
+  const strap = std('#FFFFFF', { rough: 0.85, flat: false });
+  strap.color.copy(accent.color);
+  wear(strap, { ...WORN, set: 'canvas', setScale: 0.12, setStrength: [1, 2, 0.8], grime: 0.3, chips: 0, relief: 0 });
+  // The rubber round the windows is one plain moulding, not laid in tiles.
+  const seal = std(C.seal, { rough: 0.9, side: THREE.DoubleSide, flat: false });
+  wear(seal, { ...WORN, set: 'plastic', setScale: 0.5, setStrength: [0.8, 3, 1.2], grime: 0.35, chips: 0, relief: 0.15 });
+  // Polished brass, its grain kept fine: brushed as hard as the steel it reads as wood.
+  const brass = std('#B08A3E', { rough: 0.3, metal: 0.75, flat: false });
+  wear(brass, { ...WORN, set: 'metal', setScale: 0.25, setStrength: [0.3, 0.7, 0.8], grime: 0.25, chips: 0, relief: 0.1, mirror: 1.2 });
+  const glass = std('#C8DCE6', { rough: 0.08, opacity: 0.1, flat: false });
+  glass.depthWrite = false;
   return {
     wall,
     ceiling,
@@ -871,17 +1088,19 @@ function materials(m) {
     shine: basic('#FFFFFF', { fog: false }),
     mat: std(C.mat, { rough: 0.95 }),
     frame: std(C.frame, { rough: 0.38, metal: 0.55 }),
-    seal: std(C.seal, { rough: 0.9, side: THREE.DoubleSide }),
+    seal,
     body: std(PAL.console, { rough: 0.6, metal: 0.1, side: THREE.DoubleSide }),
     dark: std('#2B3036', { rough: 0.6, metal: 0.2, side: THREE.DoubleSide }),
     black: std('#141618', { rough: 0.45 }),
     steel: std(C.steel, { rough: 0.3, metal: 0.75 }),
     leather: std(C.leather, { rough: 0.55 }),
-    accent: m?.accent ?? std(ACCENT, { rough: 0.45 }),
+    accent,
+    strap,
+    glass,
     red: std(PAL.red, { rough: 0.45 }),
     yellow: std(PAL.yellow, { rough: 0.55 }),
     locker: std(C.locker, { rough: 0.6, metal: 0.15 }),
-    brass: std('#B08A3E', { rough: 0.35, metal: 0.7 }),
+    brass,
     green: std(C.green, { rough: 0.6 }),
     tube: basic(PAL.warm, { fog: false }),
     amber: basic(PAL.amber, { fog: false }),
@@ -977,18 +1196,24 @@ function shell(g, mats) {
       plate(g, [c[i].toArray(), c[j].toArray(), inner[j].toArray(), inner[i].toArray()], mats.seal);
     }
     pane(g, win.corners);
-    const ring = new THREE.Mesh(ringGeometry(o.w, o.h, RIM.wide, RIM.round, RIM.deep), mats.frame);
+    const ring = new THREE.Mesh(ringGeometry(o.w, o.h, RIM.wide, RIM.round, RIM.deep, 4), mats.frame);
     ring.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(o.right, o.up, o.normal));
     ring.position.copy(o.centre).addScaledVector(o.normal, o.deep - 0.012);
     g.add(ring);
+    // The frame's bolts: domed heads round it, two to a side.
+    const [bw, bh] = [(o.w + RIM.wide) / 2, (o.h + RIM.wide) / 2];
+    for (const s of [-1, 1]) for (const q of [-0.62, 0.62]) for (const [x, y] of [[s * bw, q * bh], [q * bw, s * bh]]) {
+      put(ring, new THREE.SphereGeometry(0.0085, 8, 2, 0, TAU, 0, Math.PI / 2), mats.steel, x, y, RIM.deep - 0.001).rotation.x = Math.PI / 2;
+    }
   }
   // The mullions' posts down the windscreen, behind the frames, and the sill's ledge along it.
   const panes = screen.map(([x0, x1]) => [x0, x1]).sort((p, q) => p[0] - q[0]);
   for (let i = 1; i < panes.length; i += 1) {
     const x = (panes[i - 1][1] + panes[i][0]) / 2;
-    bar(g, [x, CAB.sill, frontAt(CAB.sill) - 0.03], [x, CAB.head, frontAt(CAB.head) - 0.03], 0.09, mats.frame, 0.05);
+    const lean = bar(g, [x, CAB.sill, frontAt(CAB.sill) - 0.03], [x, CAB.head, frontAt(CAB.head) - 0.03], 0.09, mats.frame, 0.05);
+    lean.geometry = roundedBox(0.09, 0.05, lean.geometry.parameters.depth, 0.02, 2);
   }
-  box(g, IN.x1 - IN.x0, 0.03, 0.12, mats.frame, (IN.x0 + IN.x1) / 2, CAB.sill + 0.015, frontAt(CAB.sill) - 0.05, false);
+  put(g, roundedBox(IN.x1 - IN.x0, 0.03, 0.12, 0.013, 2), mats.frame, (IN.x0 + IN.x1) / 2, CAB.sill + 0.015, frontAt(CAB.sill) - 0.05);
 
   // The doorway to the mess, from the cab's side: its jambs' lining through the bulkhead, a
   // frame proud of the wall and the raised sill (24).
@@ -996,13 +1221,12 @@ function shell(g, mats) {
   const [jx0, jx1, jy1] = [dx0 + 0.003, dx1 - 0.003, dy1 - 0.003];  // the lining 3 mm into the opening, off the mess's own
   for (const x of [jx0, jx1]) plate(g, [[x, FLOOR, BULKHEAD.cab], [x, FLOOR, IN.back], [x, jy1, IN.back], [x, jy1, BULKHEAD.cab]], mats.seal);
   plate(g, [[jx0, jy1, BULKHEAD.cab], [jx1, jy1, BULKHEAD.cab], [jx1, jy1, IN.back], [jx0, jy1, IN.back]], mats.seal);
-  for (const x of [dx0 - 0.035, dx1 + 0.035]) box(g, 0.07, dy1 - FLOOR + 0.07, 0.04, mats.frame, x, (FLOOR + dy1 + 0.07) / 2, IN.back + 0.02, false);
-  box(g, dx1 - dx0 + 0.14, 0.07, 0.04, mats.frame, (dx0 + dx1) / 2, dy1 + 0.035, IN.back + 0.02, false);
+  for (const x of [dx0 - 0.035, dx1 + 0.035]) put(g, roundedBox(0.07, dy1 - FLOOR + 0.07, 0.04, 0.016, 2), mats.frame, x, (FLOOR + dy1 + 0.07) / 2, IN.back + 0.02);
+  put(g, roundedBox(dx1 - dx0 + 0.14, 0.07, 0.04, 0.016, 2), mats.frame, (dx0 + dx1) / 2, dy1 + 0.035, IN.back + 0.02);
   box(g, dx1 - dx0, 0.04, 0.1, mats.dark, (dx0 + dx1) / 2, FLOOR + 0.02, IN.back, false);
   box(g, dx1 - dx0, 0.008, 0.1, mats.yellow, (dx0 + dx1) / 2, FLOOR + 0.044, IN.back, false);
   // A grab handle over the door in the inboard wall.
-  bar(g, [IN.x1 - 0.06, DOOR.head + 0.18, DOOR.z0 + 0.1], [IN.x1 - 0.06, DOOR.head + 0.18, DOOR.z1 - 0.1], 0.03, mats.yellow);
-  for (const z of [DOOR.z0 + 0.12, DOOR.z1 - 0.12]) box(g, 0.06, 0.03, 0.03, mats.yellow, IN.x1 - 0.03, DOOR.head + 0.18, z, false);
+  grip(g, [IN.x1 - 0.06, DOOR.head + 0.18, DOOR.z0 + 0.1], [IN.x1 - 0.06, DOOR.head + 0.18, DOOR.z1 - 0.1], 0.016, mats.yellow, [0.06, 0, 0]);
 }
 
 ///////////////
@@ -1013,21 +1237,23 @@ function shell(g, mats) {
 // parts go into `live`; their handles are returned.
 function panel(g, live, mats, paints, glows) {
   // The body: its outboard end, the front round the kneehole, closed against the chin.
-  plate(g, [[DESK.x0, FLOOR, DESK.z0], [DESK.x0, FLOOR, frontAt(FLOOR) - 0.01], [DESK.x0, CAB.sill - 0.005, frontAt(CAB.sill) - 0.01], [DESK.x0, DESK.top, DESK.z1], [DESK.x0, DESK.low, DESK.z0]], mats.body);
+  // Its two ends are solid, each a profile (z, y) run across the cab with its edges turned.
+  const along = mount(g, [0, 0, 1], [0, 1, 0], [0, 0, 0]);  // x is z, z is -x
+  const under = 0.008;                              // the face's board lies this far into the body
+  const profile = [[DESK.z0, FLOOR], [frontAt(FLOOR) - 0.01, FLOOR], [DESK.z1 + 0.01, DESK.top - under], [DESK.z0, DESK.low - under]];
+  for (const [x0, x1] of [[DESK.x0, KNEE.x0], [KNEE.x1, DESK.x1]]) put(along, moulded(profile, -x1, -x0, { r: 0.016, ease: 0.012, back: true }), mats.body);
   bar(g, [DESK.x0 - 0.01, DESK.low + 0.01, DESK.z0], [DESK.x0 - 0.01, DESK.top + 0.01, DESK.z1], 0.03, mats.dark, 0.035);
-  const front = (x0, x1, y0, y1) => plate(g, [[x0, y0, DESK.z0], [x1, y0, DESK.z0], [x1, y1, DESK.z0], [x0, y1, DESK.z0]], mats.body);
-  front(DESK.x0, KNEE.x0, FLOOR, DESK.low);
-  front(KNEE.x1, DESK.x1, FLOOR, DESK.low);
-  front(KNEE.x0, KNEE.x1, KNEE.top, DESK.low);
-  // Its painted front, round the kneehole.
+  plate(g, [[KNEE.x0 - 0.02, KNEE.top, DESK.z0 + 0.002], [KNEE.x1 + 0.02, KNEE.top, DESK.z0 + 0.002], [KNEE.x1 + 0.02, DESK.low, DESK.z0 + 0.002], [KNEE.x0 - 0.02, DESK.low, DESK.z0 + 0.002]], mats.body);
+  // Its painted front, round the kneehole: a board on each end and one across the top.
   const tall = DESK.low - FLOOR;
   const s = (x) => (DESK.x1 - x) / DESK.wide;
   const t = (y) => (y - FLOOR) / tall;
   const painted = paints.take(DESK.wide, tall, 400, paintDeskFront);
-  const facing = (x0, x1, y0, y1) => paints.lay(painted, quad(g, mats.paint, [(x0 + x1) / 2, (y0 + y1) / 2, DESK.z0 - 0.004], DESK_RIGHT, [0, 1, 0], x1 - x0, y1 - y0, [s(x1), s(x0), t(y0), t(y1)]));
-  facing(KNEE.x1, DESK.x1, FLOOR, DESK.low);
-  facing(DESK.x0, KNEE.x0, FLOOR, DESK.low);
-  facing(KNEE.x0, KNEE.x1, KNEE.top, DESK.low);
+  const facing = (x0, x1, y0, y1) => paints.lay(painted, board(g, mats.paint, [(x0 + x1) / 2, (y0 + y1) / 2, DESK.z0 - 0.004], DESK_RIGHT, [0, 1, 0], x1 - x0, y1 - y0, { part: [s(x1), s(x0), t(y0), t(y1)], lift: 0.004 }));
+  facing(KNEE.x1 + 0.014, DESK.x1 - 0.004, FLOOR + 0.012, DESK.low - 0.012);
+  facing(DESK.x0 + 0.014, KNEE.x0 - 0.014, FLOOR + 0.012, DESK.low - 0.012);
+  facing(KNEE.x0 - 0.008, KNEE.x1 + 0.008, KNEE.top, DESK.low - 0.012);
+  louvres(mount(g, DESK_RIGHT, [0, 1, 0], [DESK.x1, DESK.low, DESK.z0 - 0.008]), mats.body, 0.24, 0.126, 0.36, 9, 0.03);
   // The kneehole: its back, sides and roof, dark; the footrest bar across it.
   for (const x of [KNEE.x0, KNEE.x1]) plate(g, [[x, FLOOR, DESK.z0], [x, FLOOR, KNEE.back], [x, KNEE.top, KNEE.back], [x, KNEE.top, DESK.z0]], mats.dark);
   plate(g, [[KNEE.x0, FLOOR, KNEE.back], [KNEE.x1, FLOOR, KNEE.back], [KNEE.x1, KNEE.top, KNEE.back], [KNEE.x0, KNEE.top, KNEE.back]], mats.dark);
@@ -1036,13 +1262,19 @@ function panel(g, live, mats, paints, glows) {
   box(g, DESK.wide, 0.06, 0.02, mats.black, (DESK.x0 + DESK.x1) / 2, FLOOR + 0.03, DESK.z0 - 0.012, false);
 
   // The face, painted, with a raised lip along its front edge and a coaming at its top.
-  paints.lay(paints.take(DESK.wide, DESK.long, 900, paintDesk), quad(g, mats.paint, onDesk(DESK.wide / 2, DESK.long / 2), DESK_RIGHT, DESK_UP, DESK.wide, DESK.long));
+  const face = paints.take(DESK.wide, DESK.long, 900, paintDesk);
+  paints.lay(face, board(g, mats.paint, onDesk(DESK.wide / 2, DESK.long / 2), DESK_RIGHT, DESK_UP, DESK.wide, DESK.long, { deep: 0.014 }));
+  raise(mount(g, DESK_RIGHT, DESK_UP, onDesk(0, 0)), mats.paint, paints, face, DESK_PLATES);
+  // The rotary switch and the stop button each have a plate of their own on that.
+  const own = ([u, v], half) => [u - half, v - half, u + half, v + half];
+  raise(mount(g, DESK_RIGHT, DESK_UP, onDesk(0, 0), RAISED), mats.paint, paints, face, [own(LAY.rotary, 0.066), own(LAY.stop, 0.048)], { lift: 0.004, r: 0.008 });
   bar(g, [DESK.x0, DESK.low + 0.01, DESK.z0 - 0.015], [DESK.x1, DESK.low + 0.01, DESK.z0 - 0.015], 0.04, mats.dark, 0.035);
   bar(g, [DESK.x0, DESK.top + 0.012, DESK.z1 + 0.02], [DESK.x1, DESK.top + 0.012, DESK.z1 + 0.02], 0.05, mats.dark, 0.025);
 
   // Fittings on the face, built in its own terms (x across from the inboard end, y up the face).
-  const at = mount(g, DESK_RIGHT, DESK_UP, onDesk(0, 0));
-  const moving = mount(live, DESK_RIGHT, DESK_UP, onDesk(0, 0));
+  // They stand on its raised plates.
+  const at = mount(g, DESK_RIGHT, DESK_UP, onDesk(0, 0), RAISED);
+  const moving = mount(live, DESK_RIGHT, DESK_UP, onDesk(0, 0), RAISED);
   const on = (u, v) => [u, -v];
   const cylZ = (parent, r, h, material, u, v, lift, segments = 12) => {
     const mesh = cyl(parent, r, r, h, material, ...on(u, v), lift + h / 2, segments, false);
@@ -1055,6 +1287,7 @@ function panel(g, live, mats, paints, glows) {
     const ring = new THREE.Mesh(ringGeometry(dial.r * 2.2, dial.r * 2.2, 0.012, dial.r * 1.1, 0.018, 6), mats.steel);
     ring.position.set(...on(...dial.at), 0);
     at.add(ring);
+    lens(at, mats.glass, ...on(...dial.at), 0.008, dial.r * 1.08);
     const pivot = new THREE.Group();
     pivot.position.set(...on(...dial.at), 0.008);
     moving.add(pivot);
@@ -1063,7 +1296,7 @@ function panel(g, live, mats, paints, glows) {
     needles[name] = pivot;
   }
   // The GRAPPLE readout and the labelled readouts, glowing.
-  const glowOn = ([u0, v0, u1, v1], draw) => glows.lay(glows.take(u1 - u0, v1 - v0, 900, draw), quad(at, mats.shine, [(u0 + u1) / 2, -(v0 + v1) / 2, 0.003], [1, 0, 0], [0, 1, 0], u1 - u0, v1 - v0));
+  const glowOn = ([u0, v0, u1, v1], draw) => bezel(at, mats.black, (u0 + u1) / 2, -(v0 + v1) / 2, u1 - u0, v1 - v0) && glows.lay(glows.take(u1 - u0, v1 - v0, 900, draw), quad(at, mats.shine, [(u0 + u1) / 2, -(v0 + v1) / 2, 0.003], [1, 0, 0], [0, 1, 0], u1 - u0, v1 - v0));
   glowOn(LAY.clamp, readout('CLAMP SAFE'));
   ['062', '000', '41'].forEach((figure, i) => {
     const v = LAY.rows[1] + 0.03 + i * 0.13 + 0.008;
@@ -1071,18 +1304,21 @@ function panel(g, live, mats, paints, glows) {
   });
   // Toggles: a nut and a bat leaning up.
   const toggle = (u, v) => {
-    cylZ(at, 0.009, 0.008, mats.steel, u, v, 0, 8);
-    box(at, 0.007, 0.007, 0.032, mats.steel, ...on(u, v - 0.006), 0.022, false).rotation.x = -0.45;
+    put(at, knob(0.0095, 0.008, 0.003, 2), mats.steel, ...on(u, v));
+    const bat = cyl(at, 0.0052, 0.0034, 0.03, mats.steel, ...on(u, v - 0.006), 0.02, 8, false);
+    bat.rotation.x = Math.PI / 2 - 0.45;
+    ball(at, 0.0056, mats.steel, ...on(u, v - 0.0125), 0.0335, 8, 5, false);
   };
   for (let j = 0; j < LAY.toggles.n[1]; j += 1) for (let i = 0; i < LAY.toggles.n[0]; i += 1) toggle(LAY.toggles.at[0] + i * LAY.toggles.step[0], LAY.toggles.at[1] + j * LAY.toggles.step[1]);
   for (let i = 0; i < LAY.under.n; i += 1) toggle(LAY.under.from + ((LAY.under.to - LAY.under.from) * i) / (LAY.under.n - 1), LAY.under.v);
   // The rotary switch: a fluted knob with a pointer (25).
-  cylZ(at, 0.034, 0.03, mats.black, ...LAY.rotary, 0, 14);
-  cylZ(at, 0.024, 0.014, mats.steel, ...LAY.rotary, 0.03, 14);
+  put(at, knob(0.034, 0.03, 0.007, 5), mats.black, ...on(...LAY.rotary));
+  put(at, knob(0.024, 0.014, 0.004), mats.steel, ...on(...LAY.rotary), 0.03);
+  for (let i = 0; i < 12; i += 1) ball(at, 0.0045, mats.black, LAY.rotary[0] + Math.cos((i * TAU) / 12) * 0.033, -LAY.rotary[1] + Math.sin((i * TAU) / 12) * 0.033, 0.013, 6, 4, false).scale.z = 2.4;
   box(at, 0.008, 0.03, 0.006, mats.shine, ...on(LAY.rotary[0], LAY.rotary[1] - 0.012), 0.046, false);
   // The stop button: a red mushroom.
-  cylZ(at, 0.026, 0.012, mats.dark, ...LAY.stop, 0, 14);
-  cylZ(at, 0.032, 0.02, mats.red, ...LAY.stop, 0.012, 14);
+  put(at, knob(0.026, 0.012, 0.003), mats.dark, ...on(...LAY.stop));
+  put(at, moulded(oblong(0.064, 0.064), 0, 0.022, { r: 0.032, ease: 0.0105, curve: 5, turns: 3, back: true }), mats.red, ...on(...LAY.stop), 0.01);
   // The recall: a green button in a guard ring; the button moves (live) and is the control.
   const guard = new THREE.Mesh(ringGeometry(0.086, 0.086, 0.01, 0.043, 0.03, 6), mats.yellow);
   guard.position.set(...on(...LAY.recall), 0);
@@ -1091,9 +1327,7 @@ function panel(g, live, mats, paints, glows) {
   recall.name = 'tug-recall';
   // The comms screen's bezel and the screen itself (the control), painted with the sessions.
   const { u: su, v: sv, w: sw, h: sh } = LAY.screen;
-  const bezel = new THREE.Mesh(ringGeometry(sw, sh, 0.018, 0.012, 0.022), mats.dark);
-  bezel.position.set(...on(su, sv), 0);
-  at.add(bezel);
+  put(at, ringGeometry(sw, sh, 0.018, 0.012, 0.022), mats.dark, ...on(su, sv));
   const texture = canvasTex(560, 374, () => {});
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, fog: false }));
   screen.position.set(...on(su, sv), 0.006);
@@ -1105,17 +1339,15 @@ function panel(g, live, mats, paints, glows) {
   const qx = DESK.x1 - (LAY.quadrant + DESK.wide) / 2;
   const qw = DESK.wide - LAY.quadrant - 0.02;
   const q = { z0: DESK.z0 + 0.01, z1: DESK.z1 - 0.2, top: 6.22 };
-  for (const x of [qx - qw / 2, qx + qw / 2]) plate(g, [[x, DESK.low - 0.01, q.z0], [x, deskY(q.z1) - 0.01, q.z1], [x, q.top, q.z1], [x, q.top, q.z0]], mats.dark);
-  plate(g, [[qx - qw / 2, DESK.low - 0.01, q.z0], [qx + qw / 2, DESK.low - 0.01, q.z0], [qx + qw / 2, q.top, q.z0], [qx - qw / 2, q.top, q.z0]], mats.dark);
-  plate(g, [[qx - qw / 2, deskY(q.z1) - 0.01, q.z1], [qx + qw / 2, deskY(q.z1) - 0.01, q.z1], [qx + qw / 2, q.top, q.z1], [qx - qw / 2, q.top, q.z1]], mats.dark);
-  paints.lay(paints.take(qw, q.z1 - q.z0, 900, paintQuadrant), quad(g, mats.paint, [qx, q.top + 0.001, (q.z0 + q.z1) / 2], DESK_RIGHT, [0, 0, 1], qw, q.z1 - q.z0));
+  put(along, moulded([[q.z0, DESK.low - 0.03], [q.z1, deskY(q.z1) - 0.03], [q.z1, q.top], [q.z0, q.top]], -(qx + qw / 2), -(qx - qw / 2), { r: 0.018, ease: 0.014, curve: 4, turns: 3, back: true }), mats.dark);
+  paints.lay(paints.take(qw, q.z1 - q.z0, 900, paintQuadrant), board(g, mats.paint, [qx, q.top + 0.001, (q.z0 + q.z1) / 2], DESK_RIGHT, [0, 0, 1], qw - 0.022, q.z1 - q.z0 - 0.022, { lift: 0.003, deep: 0.008 }));
   const throttle = new THREE.Group();
   throttle.name = 'tug-throttle';
   throttle.position.set(qx, q.top - 0.02, (q.z0 + q.z1) / 2);
   live.add(throttle);
   [0.06, 0.115, 0.17].map((u) => qx + qw / 2 - u).forEach((x, i) => {
-    box(throttle, 0.014, 0.17, 0.014, mats.steel, x - qx, 0.1, 0, false);
-    ball(throttle, 0.024, i === 1 ? mats.red : mats.black, x - qx, 0.19, 0, 12, 8, false).scale.set(1, 0.8, 1.15);
+    put(throttle, roundedBox(0.014, 0.17, 0.018, 0.006), mats.steel, x - qx, 0.1, 0);
+    ball(throttle, 0.024, i === 1 ? mats.red : mats.black, x - qx, 0.19, 0, 18, 12, false).scale.set(1, 0.8, 1.15);
     box(throttle, 0.03, 0.008, 0.012, mats.yellow, x - qx, 0.172, 0.02, false);
   });
   box(throttle, qw - 0.02, 0.024, 0.024, mats.dark, 0, 0.02, 0, false);
@@ -1133,23 +1365,24 @@ function panel(g, live, mats, paints, glows) {
     cyl(dock, 0.03, 0.03, 0.03, mats.yellow, side * 0.09, -0.06, -0.05, 10, false);
   }
   const housing = { w: 0.36, h: 0.27, d: 0.12 };
-  box(dock, housing.w, housing.h, housing.d, mats.yellow, 0, housing.h / 2, -housing.d / 2, false);
-  paints.lay(paints.take(housing.w, housing.h, 900, paintDock), quad(dock, mats.paint, [0, housing.h / 2, 0.002], [1, 0, 0], [0, 1, 0], housing.w, housing.h));
+  put(dock, roundedBox(housing.w, housing.h, housing.d, 0.024, 2), mats.yellow, 0, housing.h / 2, -housing.d / 2);
+  paints.lay(paints.take(housing.w, housing.h, 900, paintDock), board(dock, mats.paint, [0, housing.h / 2, 0.002], [1, 0, 0], [0, 1, 0], housing.w - 0.016, housing.h - 0.016, { r: 0.018, deep: 0.026, ease: 0.004, part: [0.022, 0.978, 0.03, 0.97] }));
+  put(dock, ringGeometry(0.3, 0.168, 0.012, 0.008, 0.01), mats.black, 0, housing.h - 0.13, 0.002);
   const picture = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.168), basic('#05100C', { fog: false }));
   picture.position.set(0, housing.h - 0.13, 0.006);
   picture.userData.outside = 'screen';
   dock.add(picture);
-  box(dock, 0.34, 0.03, 0.06, mats.yellow, 0, housing.h + 0.015, 0.0, false);
-  for (let i = 0; i < 3; i += 1) cyl(dock, 0.013, 0.013, 0.02, mats.black, -0.1 + i * 0.1, 0.03, 0.012, 10, false).rotation.x = Math.PI / 2;
+  put(dock, roundedBox(0.34, 0.03, 0.06, 0.012), mats.yellow, 0, housing.h + 0.015, 0);
+  for (let i = 0; i < 3; i += 1) put(dock, knob(0.013, 0.02, 0.004), mats.black, -0.1 + i * 0.1, 0.03, 0.002);
 
   // The coaming: the compass in its brass housing (29) and the warning lamp.
   const compass = [-3.86, DESK.top + 0.03, DESK.z1 + 0.005];
   cyl(g, 0.055, 0.065, 0.05, mats.brass, compass[0], compass[1], compass[2], 14, false);
-  ball(g, 0.05, basic('#2A4A5A', { opacity: 0.55, fog: false }), compass[0], compass[1] + 0.03, compass[2], 12, 6, false).scale.y = 0.7;
+  ball(g, 0.05, basic('#2A4A5A', { opacity: 0.55, fog: false }), compass[0], compass[1] + 0.03, compass[2], 24, 12, false).scale.y = 0.7;
   const warnAt = [-3.16, DESK.top + 0.04, DESK.z1 + 0.005];
   cyl(g, 0.03, 0.035, 0.03, mats.dark, warnAt[0], warnAt[1] - 0.015, warnAt[2], 12, false);
   const warn = basic('#5A3A08', { fog: false });
-  ball(g, 0.026, warn, warnAt[0], warnAt[1] + 0.01, warnAt[2], 12, 6, false);
+  ball(g, 0.026, warn, warnAt[0], warnAt[1] + 0.01, warnAt[2], 18, 10, false);
   const halo = glow(g, PAL.lampRed, 0.22, warnAt[0], warnAt[1] + 0.02, warnAt[2], 0);
 
   return { needles, recall, screen: { mesh: screen, texture, shown: '' }, throttle, warn: { material: warn, halo } };
@@ -1164,23 +1397,25 @@ function panel(g, live, mats, paints, glows) {
 function overhead(g, mats, paints) {
   // The breaker panel: a box hung from the ceiling, its face tilted down and aft.
   const ceil = (z) => cabCeiling(z) - 0.005;
-  for (const x of [OVER.x0, OVER.x1]) plate(g, [[x, OVER.aft, OVER.z0], [x, OVER.fore, OVER.z1], [x, ceil(OVER.z1), OVER.z1], [x, ceil(OVER.z0), OVER.z0]], mats.body);
-  plate(g, [[OVER.x0, OVER.aft, OVER.z0], [OVER.x1, OVER.aft, OVER.z0], [OVER.x1, ceil(OVER.z0), OVER.z0], [OVER.x0, ceil(OVER.z0), OVER.z0]], mats.body);
+  const along = mount(g, [0, 0, 1], [0, 1, 0], [0, 0, 0]);  // x is z, z is -x
+  put(along, moulded([[OVER.z0, OVER.aft], [OVER.z1, OVER.fore], [OVER.z1, ceil(OVER.z1)], [OVER.z0, ceil(OVER.z0)]], -OVER.x1, -OVER.x0, { r: 0.02, ease: 0.016, curve: 4, turns: 3, back: true }), mats.body);
   const across = OVER.x1 - OVER.x0;
-  const along = Math.hypot(OVER.z1 - OVER.z0, OVER.aft - OVER.fore);
+  const long = Math.hypot(OVER.z1 - OVER.z0, OVER.aft - OVER.fore);
   const aftward = [0, OVER.aft - OVER.fore, OVER.z0 - OVER.z1];
   const mid = [(OVER.x0 + OVER.x1) / 2, (OVER.aft + OVER.fore) / 2 - 0.002, (OVER.z0 + OVER.z1) / 2];
-  paints.lay(paints.take(across, along, 650, paintOverhead), quad(g, mats.paint, mid, [-1, 0, 0], aftward, across, along));
+  const breakers = paints.take(across, long, 650, paintOverhead);
+  paints.lay(breakers, board(g, mats.paint, mid, [-1, 0, 0], aftward, across - 0.03, long - 0.03, { part: [0.015 / across, 1 - 0.015 / across, 0.015 / long, 1 - 0.015 / long], lift: 0.002 }));
+  raise(mount(g, [-1, 0, 0], aftward, [OVER.x1, OVER.aft, OVER.z0], 0.004), mats.paint, paints, breakers, [[0.03, 0.04, across - 0.03, 0.4], [0.03, 0.43, across - 0.03, 0.72]]);
   // The four main breakers: heavy toggles between guards, a lamp over each; the small breakers.
-  const face = mount(g, [-1, 0, 0], aftward, [OVER.x1, OVER.aft, OVER.z0]);
+  const face = mount(g, [-1, 0, 0], aftward, [OVER.x1, OVER.aft, OVER.z0], 0.004 + RAISED);
   const on = (u, v) => [u, -v];
   for (let i = 0; i < 4; i += 1) {
     const u = 0.11 + i * 0.16;
     for (const side of [-1, 1]) box(face, 0.008, 0.11, 0.035, mats.dark, ...on(u + side * 0.03, 0.21), 0.0175, false);
     box(face, 0.022, 0.06, 0.022, i === 0 ? mats.yellow : mats.black, ...on(u, 0.2), 0.03, false).rotation.x = 0.5;
-    box(face, 0.02, 0.02, 0.01, i === 3 ? mats.lampGreen : mats.amber, ...on(u, 0.125), 0.005, false);
+    indicator(face, mats, i === 3 ? mats.lampGreen : mats.amber, ...on(u, 0.125));
   }
-  for (let i = 0; i < 6; i += 1) cyl(face, 0.014, 0.014, 0.022, mats.black, ...on(0.075 + i * 0.11, 0.56), 0.011, 10, false).rotation.x = Math.PI / 2;
+  for (let i = 0; i < 6; i += 1) put(face, knob(0.014, 0.022, 0.004), mats.black, ...on(0.075 + i * 0.11, 0.56));
 
   // The hood of repeater dials hung over the windscreen: a box from the ceiling, its face to the
   // pilot, a glass ring round each dial.
@@ -1188,15 +1423,16 @@ function overhead(g, mats, paints) {
   const hw = HOOD.x1 - HOOD.x0;
   const hh = top - HOOD.low - 0.03;
   const z = HOOD.z;
-  plate(g, [[HOOD.x0, HOOD.low, z], [HOOD.x1, HOOD.low, z], [HOOD.x1, HOOD.low, z + HOOD.deep], [HOOD.x0, HOOD.low, z + HOOD.deep]], mats.body);
-  for (const x of [HOOD.x0, HOOD.x1]) plate(g, [[x, HOOD.low, z], [x, HOOD.low, z + HOOD.deep], [x, top, z + HOOD.deep], [x, top, z]], mats.body);
-  plate(g, [[HOOD.x0, HOOD.low, z], [HOOD.x1, HOOD.low, z], [HOOD.x1, top, z], [HOOD.x0, top, z]], mats.body);
-  paints.lay(paints.take(hw, hh, 700, paintHood), quad(g, mats.paint, [(HOOD.x0 + HOOD.x1) / 2, HOOD.low + 0.015 + hh / 2, z - 0.003], [-1, 0, 0], [0, 1, 0], hw, hh));
-  const front = mount(g, [-1, 0, 0], [0, 1, 0], [HOOD.x1, HOOD.low + 0.015 + hh, z - 0.003]);
+  put(g, roundedBox(hw, top - HOOD.low, HOOD.deep, 0.02, 2), mats.body, (HOOD.x0 + HOOD.x1) / 2, (HOOD.low + top) / 2, z + HOOD.deep / 2);
+  const dials = paints.take(hw, hh, 700, paintHood);
+  paints.lay(dials, board(g, mats.paint, [(HOOD.x0 + HOOD.x1) / 2, HOOD.low + 0.015 + hh / 2, z - 0.003], [-1, 0, 0], [0, 1, 0], hw - 0.02, hh, { part: [0.01 / hw, 1 - 0.01 / hw, 0, 1] }));
+  raise(mount(g, [-1, 0, 0], [0, 1, 0], [HOOD.x1, HOOD.low + 0.015 + hh, z - 0.003]), mats.paint, paints, dials, REPEATERS.map((_, i) => [DIAL.first + i * DIAL.step - 0.15, 0.02, DIAL.first + i * DIAL.step + 0.17, hh - 0.02]));
+  const front = mount(g, [-1, 0, 0], [0, 1, 0], [HOOD.x1, HOOD.low + 0.015 + hh, z - 0.003], RAISED);
   REPEATERS.forEach((dial, i) => {
     const ring = new THREE.Mesh(ringGeometry(DIAL.r * 2.2, DIAL.r * 2.2, 0.014, DIAL.r * 1.1, 0.022, 6), mats.steel);
     ring.position.set(DIAL.first + i * DIAL.step, -hh / 2, 0);
     front.add(ring);
+    lens(front, mats.glass, DIAL.first + i * DIAL.step, -hh / 2, 0.008, DIAL.r * 1.08);
   });
   box(g, hw + 0.04, 0.03, HOOD.deep + 0.02, mats.dark, (HOOD.x0 + HOOD.x1) / 2, HOOD.low - 0.015, z + HOOD.deep / 2, false);
   // Its downlight on the underside, over the panel.
@@ -1210,7 +1446,7 @@ function overhead(g, mats, paints) {
   for (const sz of [strip.z0 + 0.02, strip.z1 - 0.02]) box(g, 0.22, 0.08, 0.04, mats.frame, strip.x, cabCeiling(sz) - 0.04, sz, false);
   const cage = [-3.75, 7.72, IN.back + 0.1];
   box(g, 0.16, 0.12, 0.06, mats.dark, cage[0], cage[1], IN.back + 0.03, false);
-  ball(g, 0.05, mats.tube, cage[0], cage[1] - 0.02, cage[2], 10, 6, false);
+  ball(g, 0.05, mats.tube, cage[0], cage[1] - 0.02, cage[2], 18, 12, false);
   for (let a = 0; a < 4; a += 1) {
     const dx = Math.cos((a * Math.PI) / 2) * 0.065;
     const dz = Math.sin((a * Math.PI) / 2) * 0.04;
@@ -1243,37 +1479,39 @@ function seat(zone, mats, paints) {
   }
   cyl(body, 0.07, 0.08, 0.2, mats.black, x, FLOOR + 0.13, z, 14, false);
   cyl(body, 0.045, 0.045, 0.22, mats.steel, x, FLOOR + 0.32, z, 14, false);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.012, 6, 18), mats.steel);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.012, 8, 32), mats.steel);
   ring.rotation.x = Math.PI / 2;
   ring.position.set(x, FLOOR + 0.24, z);
   body.add(ring);
   for (const a of [0, TAU / 3, (2 * TAU) / 3]) bar(body, [x, FLOOR + 0.24, z], [x + Math.sin(a) * 0.17, FLOOR + 0.24, z + Math.cos(a) * 0.17], 0.012, mats.steel);
   box(body, 0.4, 0.05, 0.4, mats.dark, x, SEAT.pan, z, false);
   // The cushion, its edges rolled, a roll along each side and a kick at the front (28, 34).
-  const cushion = new THREE.Mesh(slab(0.5, 0.5, 0.1, 0.07, 0.03, 4), mats.leather);
+  const cushion = new THREE.Mesh(stuffed(0.5, 0.52, 0.12, [-0.36, 0.36]), mats.leather);
   cushion.rotation.x = -Math.PI / 2;
   cushion.position.set(x, SEAT.cushion - 0.05, z + 0.01);
   body.add(cushion);
   for (const side of [-1, 1]) {
-    const roll = cyl(body, 0.042, 0.042, 0.46, mats.leather, x + side * 0.255, SEAT.cushion - 0.005, z + 0.01, 10, false);
-    roll.rotation.x = Math.PI / 2;
+    put(body, new THREE.CapsuleGeometry(0.042, 0.39, 5, 16), mats.leather, x + side * 0.255, SEAT.cushion - 0.005, z + 0.01).rotation.x = Math.PI / 2;
   }
   // The back, leaning back a little: a pad, a bolster each side wrapped forward, its shell behind.
   const lean = 0.12;
-  const back = new THREE.Mesh(slab(0.34, 0.66, 0.1, 0.07, 0.03, 4), mats.leather);
+  const back = new THREE.Mesh(stuffed(0.36, 0.66, 0.12, [-0.33, 0.33]), mats.leather);
   back.rotation.x = -lean;
   back.position.set(x, SEAT.cushion + 0.34, z - 0.26);
   body.add(back);
   for (const side of [-1, 1]) {
-    const bolster = new THREE.Mesh(slab(0.1, 0.62, 0.16, 0.05, 0.04, 4), mats.leather);
+    const bolster = new THREE.Mesh(stuffed(0.11, 0.63, 0.17), mats.leather);
     bolster.rotation.set(-lean, side * 0.5, 0);
     bolster.position.set(x + side * 0.215, SEAT.cushion + 0.33, z - 0.235);
     body.add(bolster);
   }
-  box(body, 0.46, 0.58, 0.03, mats.dark, x, SEAT.cushion + 0.32, z - 0.33, false).rotation.x = -lean;
+  // Its shell is one pressing: round corners, turned edges, two ribs down it.
+  const shellBack = put(body, moulded(oblong(0.46, 0.58), -0.017, 0.017, { r: 0.075, ease: 0.013, curve: 5, turns: 3, back: true }), mats.dark, x, SEAT.cushion + 0.32, z - 0.33);
+  shellBack.rotation.x = -lean;
+  for (const side of [-1, 1]) put(shellBack, new THREE.CapsuleGeometry(0.014, 0.36, 4, 12), mats.dark, side * 0.12, 0, -0.014);
   // The headrest on two short posts, small and low (its top under the standing eye's line to the panel).
   for (const side of [-1, 1]) bar(body, [x + side * 0.06, SEAT.cushion + 0.58, z - 0.31], [x + side * 0.06, SEAT.cushion + 0.64, z - 0.318], 0.012, mats.steel);
-  const head = new THREE.Mesh(slab(0.17, 0.085, 0.07, 0.035, 0.02, 4), mats.accent);
+  const head = new THREE.Mesh(moulded(oblong(0.18, 0.09), -0.0375, 0.0375, { r: 0.044, ease: 0.032, curve: 5, turns: 4, back: true }), mats.accent);
   head.rotation.x = -lean;
   head.position.set(x, SEAT.cushion + 0.66, z - 0.325);
   body.add(head);
@@ -1281,8 +1519,8 @@ function seat(zone, mats, paints) {
   // buckle and the adjusters (28, 34).
   const buckle = [x, SEAT.cushion + 0.012, z + 0.02];
   for (const side of [-1, 1]) {
-    bar(body, [x + side * 0.11, SEAT.cushion + 0.6, z - 0.27], [x + side * 0.03, buckle[1] + 0.02, buckle[2] - 0.05], 0.045, mats.accent, 0.012);
-    bar(body, [x + side * 0.26, SEAT.cushion + 0.015, z - 0.06], [x + side * 0.04, buckle[1], buckle[2]], 0.045, mats.accent, 0.012);
+    bar(body, [x + side * 0.11, SEAT.cushion + 0.6, z - 0.27], [x + side * 0.03, buckle[1] + 0.02, buckle[2] - 0.05], 0.045, mats.strap, 0.012);
+    bar(body, [x + side * 0.26, SEAT.cushion + 0.015, z - 0.06], [x + side * 0.04, buckle[1], buckle[2]], 0.045, mats.strap, 0.012);
     box(body, 0.06, 0.022, 0.03, mats.steel, x + side * 0.11, SEAT.cushion + 0.57, z - 0.275, false).rotation.x = -lean;
     box(body, 0.05, 0.02, 0.04, mats.steel, x + side * 0.26, SEAT.cushion + 0.02, z - 0.06, false);
   }
@@ -1293,17 +1531,17 @@ function seat(zone, mats, paints) {
     const ax = x + side * 0.3;
     bar(body, [ax, SEAT.pan, z - 0.14], [ax, SEAT.cushion + 0.2, z - 0.14], 0.03, mats.dark, 0.05);
     box(body, 0.07, 0.03, 0.08, mats.dark, x + side * 0.235, SEAT.pan + 0.01, z - 0.14, false);
-    const pad = new THREE.Mesh(slab(0.075, 0.36, 0.05, 0.03, 0.012, 3), mats.leather);
+    const pad = new THREE.Mesh(stuffed(0.08, 0.37, 0.052, [], 8), mats.leather);
     pad.rotation.x = -Math.PI / 2;
     pad.position.set(ax, SEAT.cushion + 0.225, z + 0.01);
     body.add(pad);
-    paints.lay(paints.take(0.056, 0.2, 900, paintArm(-side)), quad(body, mats.paint, [ax, SEAT.cushion + 0.2505, z + 0.06], [-1, 0, 0], [0, 0, 1], 0.056, 0.2));
+    paints.lay(paints.take(0.056, 0.2, 900, paintArm(-side)), board(body, mats.paint, [ax, SEAT.cushion + 0.2505, z + 0.06], [-1, 0, 0], [0, 0, 1], 0.056, 0.2, { lift: 0.004, deep: 0.02 }));
   }
   // The pilot's right armrest carries a small joystick at its end (28).
   const jx = x - 0.3;
   cyl(body, 0.018, 0.022, 0.02, mats.black, jx, SEAT.cushion + 0.262, z + 0.17, 10, false);
-  bar(body, [jx, SEAT.cushion + 0.27, z + 0.17], [jx, SEAT.cushion + 0.33, z + 0.18], 0.016, mats.black);
-  ball(body, 0.016, mats.red, jx, SEAT.cushion + 0.335, z + 0.182, 8, 6, false);
+  tube(body, [jx, SEAT.cushion + 0.27, z + 0.17], [jx, SEAT.cushion + 0.33, z + 0.18], 0.009, mats.black, 12);
+  ball(body, 0.016, mats.red, jx, SEAT.cushion + 0.335, z + 0.182, 14, 10, false);
   return group;
 }
 
@@ -1313,42 +1551,54 @@ function seat(zone, mats, paints) {
 
 // A waist-high bench along the inboard wall whose top slopes up to the wall: its body, the painted
 // top and front. Returns the mount on its top (x forward along it, y up the slope).
-function bench(g, mats, paints, b, paintTop, paintFront) {
+function bench(g, mats, paints, b, paintTop, paintFront, { topPlates, frontPlates = [], slats }) {
   const top = [[b.x0, b.low, b.z0], [b.x1, b.high, b.z0], [b.x1, b.high, b.z1], [b.x0, b.low, b.z1]];
-  for (const z of [b.z0, b.z1]) plate(g, [[b.x0, FLOOR, z], [b.x1, FLOOR, z], [b.x1, b.high, z], [b.x0, b.low, z]], mats.body);
-  plate(g, [[b.x0, FLOOR, b.z0], [b.x0, FLOOR, b.z1], [b.x0, b.low, b.z1], [b.x0, b.low, b.z0]], mats.body);
+  const under = 0.006;
+  put(g, moulded([[b.x0, FLOOR], [b.x1, FLOOR], [b.x1, b.high - under], [b.x0, b.low - under]], b.z0, b.z1, { r: 0.018, ease: 0.014, turns: 3, back: true }), mats.body);
   const along = b.z1 - b.z0;
   const centre = top.reduce((sum, p) => sum.map((v, i) => v + p[i] / 4), [0, 0, 0]);
-  paints.lay(paints.take(along, b.long, 800, paintTop), quad(g, mats.paint, [centre[0] - Math.sin(b.tilt) * 0.002, centre[1] + Math.cos(b.tilt) * 0.002, centre[2]], [0, 0, 1], benchUp(b), along, b.long));
-  paints.lay(paints.take(along, b.low - FLOOR, 500, paintFront), quad(g, mats.paint, [b.x0 - 0.003, (FLOOR + b.low) / 2, (b.z0 + b.z1) / 2], [0, 0, 1], [0, 1, 0], along, b.low - FLOOR));
+  const inset = 0.01;
+  const within = (w, h) => [inset / w, 1 - inset / w, inset / h, 1 - inset / h];
+  const above = paints.take(along, b.long, 800, paintTop);
+  paints.lay(above, board(g, mats.paint, centre, [0, 0, 1], benchUp(b), along - inset * 2, b.long - inset * 2, { part: within(along, b.long), lift: 0.002 }));
+  raise(mount(g, [0, 0, 1], benchUp(b), [b.x1, b.high, b.z0], 0.002), mats.paint, paints, above, topPlates);
+  const tall = b.low - FLOOR;
+  const before = paints.take(along, tall, 500, paintFront);
+  paints.lay(before, board(g, mats.paint, [b.x0 - 0.003, (FLOOR + b.low) / 2, (b.z0 + b.z1) / 2], [0, 0, 1], [0, 1, 0], along - inset * 2, tall - inset * 2, { part: within(along, tall), lift: 0.003 }));
+  const front = mount(g, [0, 0, 1], [0, 1, 0], [b.x0 - 0.006, b.low, b.z0]);
+  raise(front, mats.paint, paints, before, frontPlates);
+  louvres(front, mats.body, along / 2, slats.v, along - slats.in * 2, slats.n, slats.step, 0.018);
   bar(g, [b.x0 - 0.012, b.low, b.z0], [b.x0 - 0.012, b.low, b.z1], 0.03, mats.dark, 0.03);
-  return mount(g, [0, 0, 1], benchUp(b), [b.x1, b.high, b.z0]);
+  return mount(g, [0, 0, 1], benchUp(b), [b.x1, b.high, b.z0], 0.002 + RAISED);
 }
 
 // The grapple station: the translation controller, the grapple lever and its lamps, the
 // rotational hand controller, the arm's readouts. The lever is the control; the lamps say which
 // pose it asks for.
 function station(g, live, mats, paints, glows) {
-  const at = bench(g, mats, paints, BENCH, paintBench, paintBenchFront);
+  const at = bench(g, mats, paints, BENCH, paintBench, paintBenchFront, { topPlates: BENCH_PLATES, frontPlates: [BENCH_READOUTS], slats: { v: 0.465, n: 4, step: 0.025, in: 0.1 } });
   const on = (u, v) => [u, -v];
   // The translation controller: a square boot and a knob on a short stem (31).
-  box(at, 0.13, 0.13, 0.025, mats.black, ...on(0.19, 0.26), 0.012, false);
+  put(at, roundedBox(0.13, 0.13, 0.03, 0.012, 2), mats.black, ...on(0.19, 0.26), 0.01);
   cyl(at, 0.012, 0.016, 0.06, mats.dark, ...on(0.19, 0.26), 0.05, 8, false).rotation.x = Math.PI / 2;
-  box(at, 0.05, 0.05, 0.035, mats.black, ...on(0.19, 0.26), 0.095, false);
+  put(at, roundedBox(0.052, 0.052, 0.036, 0.013, 2), mats.black, ...on(0.19, 0.26), 0.095);
   // The rotational hand controller: a pistol grip leaning forward on its boot, a red trigger
   // and a thumb hat on top (30, 31).
   const hand = new THREE.Group();
   hand.position.set(...on(0.79, 0.26), 0);
   at.add(hand);
-  cyl(hand, 0.05, 0.06, 0.03, mats.black, 0, 0, 0.015, 14, false).rotation.x = Math.PI / 2;
-  const grip = new THREE.Group();
-  grip.position.set(0, 0, 0.03);
-  grip.rotation.set(0.25, 0, 0);
-  hand.add(grip);
-  box(grip, 0.04, 0.055, 0.13, mats.black, 0, 0, 0.065, false);
-  box(grip, 0.05, 0.075, 0.035, mats.black, 0, 0.012, 0.14, false);
-  box(grip, 0.012, 0.02, 0.03, mats.red, 0, 0.04, 0.1, false);
-  cyl(grip, 0.008, 0.008, 0.012, mats.red, 0, 0.012, 0.162, 8, false).rotation.x = Math.PI / 2;
+  put(hand, knob(0.06, 0.018, 0.007, 6), mats.black);
+  put(hand, knob(0.048, 0.034, 0.012, 6), mats.black);
+  const pistol = new THREE.Group();
+  pistol.position.set(0, 0, 0.03);
+  pistol.rotation.set(0.25, 0, 0);
+  hand.add(pistol);
+  const palm = put(pistol, new THREE.CapsuleGeometry(0.021, 0.1, 5, 16), mats.black, 0, 0, 0.065);
+  palm.rotation.x = Math.PI / 2;
+  palm.scale.z = 1.35;
+  put(pistol, roundedBox(0.05, 0.075, 0.037, 0.016, 2), mats.black, 0, 0.012, 0.14);
+  put(pistol, roundedBox(0.012, 0.02, 0.03, 0.005), mats.red, 0, 0.034, 0.1);
+  put(pistol, knob(0.009, 0.012, 0.004, 3), mats.red, 0, 0.012, 0.157);
 
   // The grapple lever in its gate (the control): a shaft from a boot, a red knob.
   const leverAt = on(0.51, 0.27);
@@ -1360,7 +1610,7 @@ function station(g, live, mats, paints, glows) {
   lever.rotation.x = DETENT.stow;
   frame.add(lever);
   cyl(lever, 0.011, 0.013, 0.2, mats.steel, 0, 0, 0.1, 10, false).rotation.x = Math.PI / 2;
-  ball(lever, 0.03, mats.red, 0, 0, 0.215, 12, 8, false);
+  ball(lever, 0.03, mats.red, 0, 0, 0.215, 20, 14, false);
   // Its three lamps, one beside each stop: lit for the pose asked for.
   const lamps = POSES.map((pose, i) => {
     const material = basic('#203026', { fog: false });
@@ -1370,9 +1620,10 @@ function station(g, live, mats, paints, glows) {
     return { pose, material };
   });
   // The readouts on its front, glowing.
-  const front = mount(g, [0, 0, 1], [0, 1, 0], [BENCH.x0 - 0.006, BENCH.low, BENCH.z0]);
+  const front = mount(g, [0, 0, 1], [0, 1, 0], [BENCH.x0 - 0.006 - RAISED - 0.002, BENCH.low, BENCH.z0]);
   ['034°', '41°', 'SHUT'].forEach((words, i) => {
     glows.lay(glows.take(0.15, 0.06, 700, readout(words, i === 2 ? PAL.amber : PHOSPHOR)), quad(front, mats.shine, [0.2 + i * 0.27, -0.145, 0], [1, 0, 0], [0, 1, 0], 0.15, 0.06));
+    bezel(front, mats.black, 0.2 + i * 0.27, -0.145, 0.15, 0.06, -0.001, 0.003);  // shallow: it is read from above
   });
   return { lever, lamps };
 }
@@ -1391,80 +1642,91 @@ function aft(g, mats, paints, glows) {
   box(g, lw, lockers.top - FLOOR, lockers.deep, mats.locker, (lockers.x0 + lockers.x1) / 2, (FLOOR + lockers.top) / 2, wall + lockers.deep / 2, false);
   ['SUITS', 'STORES'].forEach((name, i) => {
     const x = lockers.x0 + (lw * (i + 0.5)) / 2;
-    paints.lay(paints.take(lw / 2 - 0.01, lockers.top - FLOOR - 0.08, 260, paintLocker(name)), quad(g, mats.paint, [x, (FLOOR + lockers.top) / 2 + 0.02, wall + lockers.deep + 0.002], [1, 0, 0], [0, 1, 0], lw / 2 - 0.01, lockers.top - FLOOR - 0.08));
-    box(g, 0.03, 0.14, 0.03, mats.dark, x + (i ? -1 : 1) * (lw / 4 - 0.05), 6.45, wall + lockers.deep + 0.02, false);
+    paints.lay(paints.take(lw / 2 - 0.01, lockers.top - FLOOR - 0.08, 260, paintLocker(name)), board(g, mats.paint, [x, (FLOOR + lockers.top) / 2 + 0.02, wall + lockers.deep], [1, 0, 0], [0, 1, 0], lw / 2 - 0.01, lockers.top - FLOOR - 0.08, { lift: 0.014, deep: 0.018, r: 0.018, ease: 0.008 }));
+    const doorTall = lockers.top - FLOOR - 0.08;
+    const door = mount(g, [1, 0, 0], [0, 1, 0], [x, (FLOOR + lockers.top) / 2 + 0.02 + doorTall / 2, wall + lockers.deep], 0.014);
+    for (const v of [0.106, doorTall - 0.334]) louvres(door, mats.locker, 0, v, lw / 2 - 0.13, 7, 0.033)
+    const hx = x + (i ? -1 : 1) * (lw / 4 - 0.032);
+    grip(g, [hx, 6.37, wall + lockers.deep + 0.045], [hx, 6.51, wall + lockers.deep + 0.045], 0.008, mats.steel, [0, 0, -0.032]);
   });
   box(g, lw + 0.02, 0.04, lockers.deep + 0.02, mats.dark, (lockers.x0 + lockers.x1) / 2, lockers.top + 0.02, wall + lockers.deep / 2, false);
   box(g, lw, 0.08, 0.02, mats.black, (lockers.x0 + lockers.x1) / 2, FLOOR + 0.04, wall + lockers.deep + 0.01, false);
   const aid = [(lockers.x0 + lockers.x1) / 2, lockers.top + 0.17, wall + 0.11];
-  box(g, 0.3, 0.26, 0.12, mats.green, aid[0], aid[1], aid[2], false);
-  paints.lay(paints.take(0.28, 0.24, 500, paintFirstAid), quad(g, mats.paint, [aid[0], aid[1], aid[2] + 0.062], [1, 0, 0], [0, 1, 0], 0.28, 0.24));
+  put(g, roundedBox(0.3, 0.26, 0.12, 0.022, 2), mats.green, ...aid);
+  paints.lay(paints.take(0.28, 0.24, 500, paintFirstAid), board(g, mats.paint, [aid[0], aid[1], aid[2] + 0.062], [1, 0, 0], [0, 1, 0], 0.27, 0.23, { lift: 0.002, r: 0.02 }));
   box(g, 0.08, 0.025, 0.03, mats.dark, aid[0], aid[1] + 0.14, aid[2], false);
 
   // The switchboard between the lockers and the doorway (41).
-  const board = { x0: -4.06, x1: -3.36, y0: 5.95, y1: 7.55 };
-  const bw = board.x1 - board.x0;
-  const bh = board.y1 - board.y0;
-  box(g, bw + 0.04, bh + 0.04, 0.08, mats.dark, (board.x0 + board.x1) / 2, (board.y0 + board.y1) / 2, wall + 0.04, false);
-  paints.lay(paints.take(bw, bh, 500, paintSwitchboard), quad(g, mats.paint, [(board.x0 + board.x1) / 2, (board.y0 + board.y1) / 2, wall + 0.082], [1, 0, 0], [0, 1, 0], bw, bh));
-  const sb = mount(g, [1, 0, 0], [0, 1, 0], [board.x0, board.y1, wall + 0.082]);
+  const place = { x0: -4.06, x1: -3.36, y0: 5.95, y1: 7.55 };
+  const bw = place.x1 - place.x0;
+  const bh = place.y1 - place.y0;
+  put(g, roundedBox(bw + 0.04, bh + 0.04, 0.08, 0.018, 2), mats.dark, (place.x0 + place.x1) / 2, (place.y0 + place.y1) / 2, wall + 0.04);
+  const switches = paints.take(bw, bh, 500, paintSwitchboard);
+  paints.lay(switches, board(g, mats.paint, [(place.x0 + place.x1) / 2, (place.y0 + place.y1) / 2, wall + 0.082], [1, 0, 0], [0, 1, 0], bw - 0.012, bh - 0.012, { lift: 0.004, r: 0.02 }));
+  raise(mount(g, [1, 0, 0], [0, 1, 0], [place.x0, place.y1, wall + 0.082], 0.004), mats.paint, paints, switches, [[0.03, 0.03, bw - 0.03, 0.12], [0.03, 0.45, bw - 0.03, 1.1], [0.03, 1.14, bw - 0.03, 1.45]]);
+  const sb = mount(g, [1, 0, 0], [0, 1, 0], [place.x0, place.y1, wall + 0.082], 0.004 + RAISED);
   for (const [u, v] of [[0.18, 0.28], [0.48, 0.28]]) {
     const ring = new THREE.Mesh(ringGeometry(0.24, 0.24, 0.014, 0.12, 0.022, 6), mats.steel);
     ring.position.set(u, -v, 0);
     sb.add(ring);
+    lens(sb, mats.glass, u, -v, 0.008, 0.118);
     box(sb, 0.006, 0.08, 0.003, mats.black, u + 0.02, -v + 0.03, 0.006, false).rotation.z = -0.5;
   }
   for (let j = 0; j < 4; j += 1) {
     for (let i = 0; i < 5; i += 1) box(sb, 0.03, 0.05, 0.03, j === 0 && i === 0 ? mats.red : mats.black, 0.11 + i * 0.12, -(0.545 + j * 0.15), 0.018, false).rotation.x = -0.35;
   }
-  box(sb, 0.08, 0.16, 0.06, mats.red, 0.58, -1.29, 0.03, false);
+  put(sb, roundedBox(0.08, 0.16, 0.06, 0.016, 2), mats.red, 0.58, -1.29, 0.03);
+  bezel(sb, mats.black, 0.33, -0.43, 0.2, 0.07);
   glows.lay(glows.take(0.2, 0.07, 700, readout('27.6 V')), quad(sb, mats.shine, [0.33, -0.43, 0.004], [1, 0, 0], [0, 1, 0], 0.2, 0.07));
 
   // The clock over the doorway (29).
   const clock = [MESS.at[0], FLOOR + MESS.span[1] + 0.25, wall];
-  cyl(g, 0.12, 0.12, 0.04, mats.brass, clock[0], clock[1], clock[2] + 0.02, 18, false).rotation.x = Math.PI / 2;
-  paints.lay(paints.take(0.22, 0.22, 700, paintClock), quad(g, mats.paint, [clock[0], clock[1], clock[2] + 0.042], [1, 0, 0], [0, 1, 0], 0.22, 0.22));
+  put(g, moulded(oblong(0.25, 0.25), 0, 0.04, { r: 0.125, ease: 0.014, curve: 8, turns: 3 }), mats.brass, ...clock);
+  put(g, ringGeometry(0.2, 0.2, 0.016, 0.1, 0.014, 8), mats.brass, clock[0], clock[1], clock[2] + 0.04);
+  lens(g, mats.glass, clock[0], clock[1], clock[2] + 0.044, 0.1);
+  paints.lay(paints.take(0.22, 0.22, 700, paintClock), board(g, mats.paint, [clock[0], clock[1], clock[2] + 0.042], [1, 0, 0], [0, 1, 0], 0.22, 0.22, { r: 0.11, curve: 8, deep: 0.006 }));
 
   // The fire bottle in its bracket on the inboard wall aft of the door: a red cylinder with its
   // valve head, its horn and hose, its sign over it (29).
   const bottle = [IN.x1 - 0.1, FLOOR, (IN.back + DOOR.z0 - 0.05) / 2];
   cyl(g, 0.075, 0.075, 0.46, mats.red, bottle[0], bottle[1] + 0.33, bottle[2], 14, false);
-  ball(g, 0.075, mats.red, bottle[0], bottle[1] + 0.56, bottle[2], 14, 6, false).scale.y = 0.5;
+  ball(g, 0.075, mats.red, bottle[0], bottle[1] + 0.56, bottle[2], 20, 10, false).scale.y = 0.5;
   cyl(g, 0.025, 0.03, 0.07, mats.black, bottle[0], bottle[1] + 0.62, bottle[2], 10, false);
   bar(g, [bottle[0], bottle[1] + 0.64, bottle[2]], [bottle[0] - 0.06, bottle[1] + 0.66, bottle[2] + 0.02], 0.018, mats.black);
-  tube(g, [bottle[0] - 0.02, bottle[1] + 0.6, bottle[2]], [bottle[0] - 0.08, bottle[1] + 0.3, bottle[2] + 0.04], 0.012, mats.black, 6);
+  tube(g, [bottle[0] - 0.02, bottle[1] + 0.6, bottle[2]], [bottle[0] - 0.08, bottle[1] + 0.3, bottle[2] + 0.04], 0.012, mats.black, 12);
   for (const y of [0.25, 0.48]) box(g, 0.17, 0.03, 0.17, mats.dark, bottle[0], bottle[1] + y, bottle[2], false);
   box(g, 0.02, 0.34, 0.06, mats.dark, IN.x1 - 0.01, bottle[1] + 0.37, bottle[2], false);
   paints.lay(paints.take(0.12, 0.12, 500, (pen, w, h) => {
     pen.fillStyle = PAL.red;
     pen.fillRect(0, 0, w, h);
     stencil(pen, 'FIRE', w / 2, h * 0.5, h * 0.36, '#FFFFFF', 'center', w * 0.86);
-  }), quad(g, mats.paint, [IN.x1 - 0.003, bottle[1] + 0.92, bottle[2]], [0, 0, 1], [0, 1, 0], 0.12, 0.12));
+  }), board(g, mats.paint, [IN.x1 - 0.003, bottle[1] + 0.92, bottle[2]], [0, 0, 1], [0, 1, 0], 0.12, 0.12, { lift: 0.004 }));
 
   // The winch brake console forward of the door: the drum gauge, the brake handwheel lying flat
   // in red (25, 40), the brake lever, its lamps and the line-out readout.
-  const top = bench(g, mats, paints, BRAKE, paintBrake, paintBrakeFront);
+  const top = bench(g, mats, paints, BRAKE, paintBrake, paintBrakeFront, { topPlates: [[0.014, 0.014, BRAKE.z1 - BRAKE.z0 - 0.014, BRAKE.long - 0.014]], slats: { v: 0.207, n: 6, step: 0.035, in: 0.06 } });
   const on = (u, v) => [u, -v];
   const wheel = new THREE.Group();
   wheel.position.set(...on(...BRAKE_LAY.wheel), 0.05);
   top.add(wheel);
-  wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.01, 6, 20), mats.red));
+  wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.01, 8, 32), mats.red));
   for (let i = 0; i < 5; i += 1) {
     const a = (i / 5) * TAU;
-    bar(wheel, [0, 0, 0], [Math.cos(a) * 0.085, Math.sin(a) * 0.085, 0], 0.012, mats.red);
+    tube(wheel, [0, 0, 0], [Math.cos(a) * 0.085, Math.sin(a) * 0.085, 0], 0.007, mats.red, 10);
   }
   cyl(wheel, 0.022, 0.022, 0.03, mats.red, 0, 0, 0, 12, false).rotation.x = Math.PI / 2;
   cyl(top, 0.012, 0.012, 0.05, mats.dark, ...on(...BRAKE_LAY.wheel), 0.025, 8, false).rotation.x = Math.PI / 2;
   box(top, 0.02, 0.02, 0.14, mats.red, ...on(BRAKE_LAY.handle, 0.22), 0.065, false).rotation.x = -0.4;
-  ball(top, 0.022, mats.black, ...on(BRAKE_LAY.handle, 0.17), 0.125, 8, 6, false);
-  box(top, 0.02, 0.02, 0.008, mats.lampGreen, ...on(BRAKE_LAY.lamps, BRAKE_LAY.on), 0.004, false);
-  box(top, 0.02, 0.02, 0.008, basic('#3A1210', { fog: false }), ...on(BRAKE_LAY.lamps, BRAKE_LAY.off), 0.004, false);
+  ball(top, 0.022, mats.black, ...on(BRAKE_LAY.handle, 0.17), 0.125, 16, 12, false);
+  indicator(top, mats, mats.lampGreen, ...on(BRAKE_LAY.lamps, BRAKE_LAY.on));
+  indicator(top, mats, basic('#3A1210', { fog: false }), ...on(BRAKE_LAY.lamps, BRAKE_LAY.off));
+  bezel(top, mats.black, BRAKE_LAY.line[0], -BRAKE_LAY.line[1], 0.13, 0.045);
   glows.lay(glows.take(0.13, 0.045, 700, readout('042 m', PAL.amber)), quad(top, mats.shine, [BRAKE_LAY.line[0], -BRAKE_LAY.line[1], 0.003], [1, 0, 0], [0, 1, 0], 0.13, 0.045));
 
   // The checklist card on a clip on the outboard wall at the helm (32).
   const card = [IN.x0 + 0.012, 6.06, 10.3];
   box(g, 0.012, 0.32, 0.24, mats.dark, card[0] - 0.004, card[1], card[2], false);
-  paints.lay(paints.take(0.22, 0.3, 900, paintChecklist), quad(g, mats.paint, [card[0] + 0.004, card[1], card[2]], [0, 0, -1], [0, 1, 0], 0.22, 0.3));
+  paints.lay(paints.take(0.22, 0.3, 900, paintChecklist), board(g, mats.paint, [card[0] + 0.004, card[1], card[2]], [0, 0, -1], [0, 1, 0], 0.22, 0.3, { lift: 0.002, deep: 0.006, r: 0.008 }));
   box(g, 0.02, 0.02, 0.09, mats.steel, card[0] + 0.012, card[1] + 0.145, card[2], false);
 }
 
@@ -1549,18 +1811,18 @@ function helm(g, live, mats, paints) {
   const wheel = new THREE.Group();
   wheel.name = 'tug-wheel';
   pivot.add(wheel);
-  wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.012, 8, 28), mats.black));
+  wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.0125, 10, 40), mats.black));
   for (let i = 0; i < 6; i += 1) {
     const a = (i / 6) * TAU;
-    bar(wheel, [0, 0, 0], [Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0], 0.014, mats.steel);
-    ball(wheel, 0.016, mats.black, Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0, 8, 6, false);
+    tube(wheel, [0, 0, 0], [Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0], 0.0075, mats.steel, 10);
+    ball(wheel, 0.017, mats.black, Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0, 12, 8, false);
   }
-  cyl(wheel, 0.032, 0.032, 0.03, mats.accent, 0, 0, 0, 14, false).rotation.x = Math.PI / 2;
+  put(wheel, moulded(oblong(0.068, 0.068), -0.016, 0.018, { r: 0.034, ease: 0.01, curve: 6, turns: 3, back: true }), mats.accent);
 
   // The pedals: a ribbed pad on an arm from the floor, one each side of the column's line.
   for (const px of [x - 0.15, x + 0.15]) {
     bar(g, [px, FLOOR + 0.03, 10.3], [px, FLOOR + 0.12, 10.12], 0.02, mats.steel, 0.02);
-    box(g, 0.1, 0.014, 0.15, mats.black, px, FLOOR + 0.13, 10.1, false).rotation.x = 0.5;
+    put(g, roundedBox(0.1, 0.016, 0.15, 0.007), mats.black, px, FLOOR + 0.13, 10.1).rotation.x = 0.5;
     for (let r = 0; r < 4; r += 1) box(g, 0.09, 0.006, 0.008, mats.steel, px, FLOOR + 0.142 - r * 0.018, 10.15 - r * 0.036, false).rotation.x = 0.5;
   }
 
@@ -1571,18 +1833,19 @@ function helm(g, live, mats, paints) {
   cyl(g, 0.075, 0.1, 0.04, mats.dark, tx, FLOOR + 0.02, tz, 14, false);
   cyl(g, 0.055, 0.075, 0.66, mats.dark, tx, FLOOR + 0.37, tz, 14, false);
   cyl(g, 0.07, 0.07, 0.02, mats.brass, tx, FLOOR + 0.68, tz, 14, false);
-  const drum = cyl(g, 0.19, 0.19, 0.1, mats.brass, tx, 6.1, tz, 24, false);
-  drum.rotation.z = Math.PI / 2;
+  const drum = mount(g, [0, 0, -1], [0, 1, 0], [tx, 6.1, tz]);
+  put(drum, moulded(oblong(0.38, 0.38), -0.05, 0.05, { r: 0.19, ease: 0.018, curve: 9, turns: 3, back: true }), mats.brass);
+  put(drum, ringGeometry(0.254, 0.254, 0.018, 0.127, 0.018, 8), mats.brass, 0, 0, 0.049);
   const dial = paints.take(0.26, 0.26, 900, paintTelegraph);
-  paints.lay(dial, quad(g, mats.paint, [tx + 0.052, 6.1, tz], [0, 0, -1], [0, 1, 0], 0.26, 0.26));
+  paints.lay(dial, board(g, mats.paint, [tx + 0.052, 6.1, tz], [0, 0, -1], [0, 1, 0], 0.26, 0.26, { r: 0.13, curve: 8, lift: 0.002, deep: 0.006 }));
   const arm = new THREE.Group();
   arm.name = 'tug-telegraph';
   arm.position.set(tx + 0.075, 6.1, tz);
   live.add(arm);
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, 0.15, 8), mats.steel);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, 0.15, 14), mats.steel);
   stem.position.y = 0.075;
   arm.add(stem);
-  arm.add(new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), mats.black)).position.y = 0.16;
+  arm.add(new THREE.Mesh(new THREE.SphereGeometry(0.024, 18, 12), mats.black)).position.y = 0.16;
   cyl(arm, 0.028, 0.028, 0.02, mats.steel, 0, 0, 0, 12, false).rotation.z = Math.PI / 2;
   return { wheel, telegraph: arm };
 }
@@ -1598,31 +1861,41 @@ function outboard(g, mats, paints, glows) {
   box(g, depth, top - FLOOR, z1 - z0, mats.locker, x0 + depth / 2, (FLOOR + top) / 2, (z0 + z1) / 2, false);
   box(g, depth + 0.03, 0.03, z1 - z0 + 0.03, mats.dark, x0 + depth / 2 + 0.01, top + 0.015, (z0 + z1) / 2, false);
   box(g, 0.02, 0.07, z1 - z0, mats.black, x0 + depth + 0.005, FLOOR + 0.035, (z0 + z1) / 2, false);
-  paints.lay(paints.take(z1 - z0, top - FLOOR - 0.08, 420, paintChest), quad(g, mats.paint, [x0 + depth + 0.003, (FLOOR + 0.07 + top) / 2, (z0 + z1) / 2], [0, 0, -1], [0, 1, 0], z1 - z0, top - FLOOR - 0.08));
+  // Six drawer fronts, each a board of its own with a bar handle.
+  const [cw, ch] = [z1 - z0, top - FLOOR - 0.08];
+  const drawers = paints.take(cw, ch, 420, paintChest);
+  const chest = mount(g, [0, 0, -1], [0, 1, 0], [x0 + depth, (FLOOR + 0.07 + top) / 2 + ch / 2, z1]);
+  const fronts = Array.from({ length: 6 }, (_, i) => [(i % 3) * (cw / 3), Math.floor(i / 3) * (ch / 2)]);
+  raise(chest, mats.paint, paints, drawers, fronts.map(([u, v]) => [u + 0.012, v + 0.012, u + cw / 3 - 0.012, v + ch / 2 - 0.012]), { lift: 0.014, r: 0.016 });
+  for (const [u, v] of fronts) grip(chest, [u + cw / 6 - 0.055, -(v + 0.079), 0.034], [u + cw / 6 + 0.055, -(v + 0.079), 0.034], 0.007, mats.steel, [0, 0, -0.022]);
   // The radio set and its handset on a cradle.
   const rz = 7.95;
   const ry = top + 0.03;
-  box(g, 0.24, 0.17, 0.36, mats.dark, x0 + 0.17, ry + 0.085, rz, false);
-  paints.lay(paints.take(0.34, 0.15, 800, paintRadio), quad(g, mats.paint, [x0 + 0.29, ry + 0.085, rz], [0, 0, -1], [0, 1, 0], 0.34, 0.15));
+  put(g, roundedBox(0.24, 0.17, 0.36, 0.02, 2), mats.dark, x0 + 0.17, ry + 0.085, rz);
+  paints.lay(paints.take(0.34, 0.15, 800, paintRadio), board(g, mats.paint, [x0 + 0.29, ry + 0.085, rz], [0, 0, -1], [0, 1, 0], 0.34, 0.15, { lift: 0.001, r: 0.012 }));
   glows.lay(glows.take(0.1, 0.04, 700, readout('CH 16')), quad(g, mats.shine, [x0 + 0.292, ry + 0.12, rz + 0.1], [0, 0, -1], [0, 1, 0], 0.1, 0.04));
-  for (const dz of [-0.09, -0.15]) cyl(g, 0.017, 0.017, 0.025, mats.black, x0 + 0.302, ry + 0.045, rz + dz, 10, false).rotation.z = Math.PI / 2;
-  box(g, 0.06, 0.09, 0.05, mats.dark, x0 + 0.2, ry + 0.215, rz + 0.12, false);
-  box(g, 0.035, 0.15, 0.05, mats.black, x0 + 0.2, ry + 0.27, rz + 0.12, false).rotation.z = 0.15;
-  tube(g, [x0 + 0.2, ry + 0.2, rz + 0.1], [x0 + 0.25, ry + 0.01, rz + 0.19], 0.008, mats.black, 6);
+  for (const dz of [-0.09, -0.15]) put(mount(g, [0, 0, -1], [0, 1, 0], [x0 + 0.291, ry + 0.045, rz + dz]), knob(0.017, 0.024, 0.005), mats.black);
+  put(g, roundedBox(0.06, 0.09, 0.05, 0.014), mats.dark, x0 + 0.2, ry + 0.215, rz + 0.12);
+  put(g, roundedBox(0.035, 0.15, 0.05, 0.015, 2), mats.black, x0 + 0.2, ry + 0.27, rz + 0.12).rotation.z = 0.15;
+  tube(g, [x0 + 0.2, ry + 0.2, rz + 0.1], [x0 + 0.25, ry + 0.01, rz + 0.19], 0.008, mats.black, 12);
   // Two hard hats on the chest, a pair of gloves between them.
   const hat = (hz, material) => {
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 6, 0, TAU, 0, Math.PI / 2), material);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.11, 28, 10, 0, TAU, 0, Math.PI / 2), material);
     dome.scale.set(1, 0.85, 1.1);
     dome.position.set(x0 + 0.2, top + 0.03, hz);
     g.add(dome);
-    cyl(g, 0.12, 0.12, 0.012, material, x0 + 0.2, top + 0.036, hz, 16, false);
-    box(g, 0.012, 0.02, 0.2, material, x0 + 0.2, top + 0.14, hz, false);
+    const brim = put(g, new THREE.TorusGeometry(0.114, 0.007, 8, 32), material, x0 + 0.2, top + 0.037, hz);
+    brim.rotation.x = Math.PI / 2;
+    brim.scale.set(1, 1.1, 1);
+    // The ridge over its crown: an arch from front to back, just proud of the dome.
+    const ridge = put(g, new THREE.TorusGeometry(0.11, 0.009, 8, 20, Math.PI), material, x0 + 0.2, top + 0.03, hz);
+    ridge.rotation.y = Math.PI / 2;
+    ridge.scale.set(1.1, 0.86, 1);
   };
   hat(8.5, mats.yellow);
   hat(8.72, mats.accent);
   // A grab rail along the wall over the chest, on two stand-offs.
-  bar(g, [x0 + 0.05, 6.22, z0 + 0.05], [x0 + 0.05, 6.22, z1 - 0.05], 0.03, mats.yellow);
-  for (const z of [z0 + 0.1, z1 - 0.1]) box(g, 0.06, 0.03, 0.03, mats.dark, x0 + 0.03, 6.22, z, false);
+  grip(g, [x0 + 0.05, 6.22, z0 + 0.05], [x0 + 0.05, 6.22, z1 - 0.05], 0.016, mats.yellow, [-0.05, 0, 0], mats.dark);
 }
 
 ///////////////
@@ -1669,7 +1942,8 @@ export function build({ zones, mats: given }) {
 
   // Paint the sheets, then merge: the parts that move each by material within themselves, the
   // rest of the cab by material into a few meshes.
-  paints.finish(mats.paint, true);
+  const painted = paints.finish(mats.paint);
+  mats.paint.normalMap = relief(painted.image, { strength: 1.1 });  // screws, engraving and slots stand off the paint
   glows.finish(mats.shine);
   for (const part of [chair, desk.throttle, arm.lever, steer.wheel, steer.telegraph]) compact(part);
   gather(fixed, zone);
