@@ -72,14 +72,14 @@ const doorways = {
 
 const areas = {
   airlock: {
-    id: 'airlock', name: 'Rear airlock', zone: 'airlock', budget: 7400, lights: 2, headroom: 2.12,
+    id: 'airlock', name: 'Rear airlock', zone: 'airlock', budget: 22000, lights: 2, headroom: 2.12,
     spawn: foot(0, stern + 0.85),
     shapes: [rectangle(1.15, stern + 0.42, joins.dock), { ...rectangle(0.72, stern - 0.12, stern + 0.42), door: true }],
     blocks: [block(-1.05, -8.1, 0.16, 0.8), block(1.05, -8.1, 0.16, 0.8)],
     anchors: { hatch: foot(-0.72, -10.13, 0), locker: foot(0.95, -8.1), floorHatch: foot(0, -7.82) },
   },
   dock: {
-    id: 'dock', name: 'Docking trunk', zone: 'dock', budget: 11600, lights: 2, headroom: 2.15,
+    id: 'dock', name: 'Docking trunk', zone: 'dock', budget: 22500, lights: 2, headroom: 2.15,
     spawn: foot(0, -5.6),
     shapes: [rectangle(1.15, joins.dock - 0.01, joins.cabin)],
     blocks: [block(-0.93, joins.cabin - 0.05, 0.20, 0.14), block(0.93, joins.cabin - 0.05, 0.20, 0.14)],
@@ -164,5 +164,5 @@ export const LAYOUT = {
     at: [3.85, 2.65, -2.0], look: [1.3, 1.9, 27], fov: 55,
     orbit: { at: [3.85, 2.65, -2.0], look: [5.8, -28, 27], fov: 60 },
   },
-  budget: { airlock: 18900, cabin: 19500, cockpit: 27000, entry: 2500, seen: 58000 },
+  budget: { airlock: 44500, cabin: 19500, cockpit: 27000, entry: 2500, seen: 69500 },
 };
