@@ -57,10 +57,10 @@ function common(shine) {
       dark: finish('#0C0D10', shine, { rough: 0.78, plain: true }),
       lens: finish('#040506', shine, { rough: 0.05, mirror: 1.6, plain: true }),
       lamp: lamp(LAMP),
-      hose: finish('#B8792A', shine, { rough: 0.66, glow: 0.05 }),
+      hose: finish('#B8792A', shine, { rough: 0.66 }),
       joint: finish('#2C2E33', shine, { rough: 0.48, metal: 0.85, mirror: 1.1 }),
-      wire_a: finish('#8E2A22', shine, { rough: 0.6, glow: 0.08, plain: true }),
-      wire_b: finish('#D8D2C4', shine, { rough: 0.6, glow: 0.05, plain: true }),
+      wire_a: finish('#8E2A22', shine, { rough: 0.6, plain: true }),
+      wire_b: finish('#D8D2C4', shine, { rough: 0.6, plain: true }),
     });
   }
   return COMMON.get(shine);
@@ -94,11 +94,11 @@ function blend(a, b, share) {
 export function astromech(hull, accent, shine = HALL) {
   const source = model('astromech');
   const dark = new THREE.Color(hull).getHSL({}).l < 0.4;
-  const shell = finish(hull, shine, { rough: 0.55, mirror: 0.7, glow: 0.035 });
+  const shell = finish(hull, shine, { rough: 0.55, mirror: 0.7 });
   const paints = {
     ...common(shine),
     hull: shell,
-    accent: finish(accent, shine, { rough: 0.36, metal: 0.4, mirror: 1, glow: 0.05 }),
+    accent: finish(accent, shine, { rough: 0.36, metal: 0.4, mirror: 1 }),
     dome: finish(dark ? blend('#C6CACF', hull, 0.6) : '#C6CACF', shine, { rough: 0.34, metal: 1, mirror: 1.35 }),
   };
   const frame = dressed(source, paints, shell);
@@ -143,9 +143,9 @@ export function stance(droid, lean) {
 export function protocol(plate, accent, painted = false, shine = HALL) {
   const source = model('protocol');
   const shell = painted
-    ? finish(plate, shine, { rough: 0.45, mirror: 0.8, glow: 0.035 })
-    : finish(plate, shine, { rough: 0.26, metal: 1, mirror: 1.45, glow: 0.05 });
-  const paints = { ...common(shine), plate: shell, accent: finish(accent, shine, { rough: 0.3, metal: 1, mirror: 1.35, glow: 0.04 }) };
+    ? finish(plate, shine, { rough: 0.45, mirror: 0.8 })
+    : finish(plate, shine, { rough: 0.26, metal: 1, mirror: 1.45 });
+  const paints = { ...common(shine), plate: shell, accent: finish(accent, shine, { rough: 0.3, metal: 1, mirror: 1.35 }) };
   const frame = dressed(source, paints, shell);
   const root = new THREE.Group();
   root.add(frame);
