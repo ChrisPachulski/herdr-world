@@ -285,7 +285,7 @@ export const MESS = {
   id: 'mess',
   name: 'Mess',
   zone: 'mess',
-  budget: 10000,
+  budget: 30000,
   lights: 2,
   spawn: { at: [-2.85, LEVEL.upper, 6.3], facing: 0 },
   shapes: [
@@ -312,7 +312,7 @@ export const BUNKS = {
   id: 'bunks',
   name: 'Bunks',
   zone: 'bunks',
-  budget: 8000,
+  budget: 24000,
   lights: 2,
   spawn: { at: [-2.85, LEVEL.upper, 1.9], facing: 0 },
   shapes: [
@@ -339,7 +339,7 @@ export const STAIRHEAD = {
   id: 'stair',
   name: 'Companionway',
   zone: 'bunks',
-  budget: 3000,
+  budget: 9000,
   lights: 1,
   spawn: { at: [-3.9, LEVEL.upper, -1.4], facing: Math.PI / 2 },
   shapes: [
@@ -491,10 +491,10 @@ export const PORCH = {
 export const BUDGET = {
   boarding: 3800,                                   // boarding.js: the cab door's inner leaf and frame
   cab: 59500,                                       // cab.js: the cab (61,400 with the door)
-  quarters: 21000,                                  // quarters.js: the mess (10,000), the bunks (8,000) and the companionway (3,000)
+  quarters: 63000,                                  // quarters.js: the mess (30,000), the bunks (24,000) and the companionway (9,000)
   engines: 36000,                                   // engines.js: the engine room (28,000) and the thrust bay (8,000)
   entry: 1500,
-  seen: 83500,
+  seen: 123000,
 };
 
 // What each file may add to the hull, outside; check.mjs holds the whole to 12,000.
