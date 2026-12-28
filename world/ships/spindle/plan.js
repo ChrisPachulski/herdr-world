@@ -270,7 +270,7 @@ export const AREAS = {
       id: 'vestibule',
       name: 'The vestibule',
       zone: 'vestibule',
-      budget: 16000,
+      budget: 47000,
       lights: 2,
       spawn: { at: [0.2, F, 7.6], facing: 0 },
       shapes: [
@@ -422,7 +422,7 @@ export const MONITOR = [0, round(CF + 0.95), 12.6];
 // zones through its doorways may hold.
 export const BUDGET = {
   lift: 18000,      // the pad, its threads and post, the window planes, the shaft
-  vestibule: 16000, // the hatch, the reading stations, the catalogue
+  vestibule: 47000, // the hatch, the reading stations, the catalogue
   cockpit: 72000,   // the stair, the seats, the panel, the canopy from inside
   archive: 127000,  // the five bays
   core: 42000,      // the core room and the aft hatch
