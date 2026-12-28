@@ -7,6 +7,7 @@
 //
 // Everything is in the room's coordinates (plan.js).
 import { THREE, std, basic, sign, text, canvasTex } from '../../../storyboard/rig.js';
+import { wear, palette } from '../../../storyboard/shipkit.js';
 import { AXIS, LINING, LAYOUT, F, halfAt } from './plan.js';
 
 const TAU = Math.PI * 2;
@@ -90,42 +91,93 @@ export function quad(into, corners, facing, uvs = [[0, 0], [1, 0], [1, 1], [0, 1
   }
 }
 
+// One piece through three or four corners, each with the normal it is lit by there.
+function curved(into, corners, normals, uvs) {
+  const n = cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]));
+  const out = dot(n, normals[0]) + dot(n, normals[1]) + dot(n, normals[2]) >= 0;
+  const order = corners.length === 3 ? (out ? [0, 1, 2] : [0, 2, 1]) : (out ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]);
+  for (const k of order) {
+    into.position.push(...corners[k]);
+    into.normal.push(...normals[k]);
+    into.uv.push(...uvs[k]);
+  }
+}
+
+// How far a box's edges are eased: a quarter of its thinnest side, and never more than EASE. One
+// thinner than CARD is a card or an inlay, whose edge no one sees, and stays square.
+const EASE = 0.014;
+const CARD = 0.012;
+
 // A box about `c` with its three axes, half sizes along them, and which faces to leave off ('+u',
-// '-u', '+v', '-v', '+w', '-w').
+// '-u', '+v', '-v', '+w', '-w'). Its edges and corners are eased, the normals turning across them, so
+// a lamp rolls round an edge; at a face left off it runs square to the end, against what it meets.
 export function block(into, c, axes, half, skip = []) {
-  const [u, v, w] = axes.map(unit);
-  const corner = (i, j, k) => [0, 1, 2].map((d) => c[d] + i * half[0] * u[d] + j * half[1] * v[d] + k * half[2] * w[d]);
-  const faces = [
-    ['+u', u, [corner(1, -1, -1), corner(1, 1, -1), corner(1, 1, 1), corner(1, -1, 1)]],
-    ['-u', u.map((x) => -x), [corner(-1, -1, -1), corner(-1, -1, 1), corner(-1, 1, 1), corner(-1, 1, -1)]],
-    ['+v', v, [corner(-1, 1, -1), corner(-1, 1, 1), corner(1, 1, 1), corner(1, 1, -1)]],
-    ['-v', v.map((x) => -x), [corner(-1, -1, -1), corner(1, -1, -1), corner(1, -1, 1), corner(-1, -1, 1)]],
-    ['+w', w, [corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)]],
-    ['-w', w.map((x) => -x), [corner(-1, -1, -1), corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1)]],
-  ];
-  for (const [name, facing, corners] of faces) if (!skip.includes(name)) quad(into, corners, facing);
+  const frame = axes.map(unit);
+  const thin = 2 * Math.min(...half);
+  const r = thin < CARD ? 0 : Math.min(EASE, thin / 4);
+  const off = (axis, side) => skip.includes((side > 0 ? '+' : '-') + 'uvw'[axis]);
+  const inset = [0, 1, 2].map((axis) => ({ [-1]: off(axis, -1) ? 0 : r, 1: off(axis, 1) ? 0 : r }));
+  const normal = [0, 1, 2].map((axis) => ({ [-1]: frame[axis].map((x) => -x), 1: frame[axis] }));
+  // The corner of the face across `axis` that lies toward `sides` (-1 or 1 along each axis).
+  const corner = (axis, sides) => {
+    const at = sides.map((side, k) => side * (half[k] - (k === axis ? 0 : inset[k][side])));
+    return [0, 1, 2].map((d) => c[d] + at[0] * frame[0][d] + at[1] * frame[1][d] + at[2] * frame[2][d]);
+  };
+  const place = (axis, sides) => {
+    const at = [(sides[(axis + 1) % 3] + 1) / 2, (sides[(axis + 2) % 3] + 1) / 2];
+    return sides[axis] > 0 ? at : at.reverse();
+  };
+  const toward = (a, sa, b, sb, sc) => {
+    const sides = [sc, sc, sc];
+    sides[a] = sa;
+    sides[b] = sb;
+    return sides;
+  };
+  for (let a = 0; a < 3; a += 1) {
+    const [b, d] = [(a + 1) % 3, (a + 2) % 3];
+    for (const sa of [-1, 1]) {
+      if (off(a, sa)) continue;
+      const round = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sb, sd]) => {
+        const sides = [0, 0, 0];
+        [sides[a], sides[b], sides[d]] = [sa, sb, sd];
+        return sides;
+      });
+      quad(into, round.map((sides) => corner(a, sides)), normal[a][sa], round.map((sides) => place(a, sides)));
+      if (!r) continue;
+      // The eased edge between this face and each one across the next axis.
+      for (const sb of [-1, 1]) {
+        if (off(b, sb)) continue;
+        const [near, far] = [toward(a, sa, b, sb, -1), toward(a, sa, b, sb, 1)];
+        const [na, nb] = [normal[a][sa], normal[b][sb]];
+        curved(into, [corner(a, near), corner(a, far), corner(b, far), corner(b, near)], [na, na, nb, nb], [near, far, far, near].map((sides) => place(a, sides)));
+      }
+    }
+  }
+  if (!r) return;
+  for (const su of [-1, 1]) for (const sv of [-1, 1]) for (const sw of [-1, 1]) {
+    const sides = [su, sv, sw];
+    if (sides.some((side, axis) => off(axis, side))) continue;
+    curved(into, [0, 1, 2].map((axis) => corner(axis, sides)), sides.map((side, axis) => normal[axis][side]), [0, 1, 2].map((axis) => place(axis, sides)));
+  }
 }
 
 // The same, square to the room: a box `w` by `h` by `d` about [x, y, z].
 export const cube = (into, w, h, d, x, y, z, skip = []) => block(into, [x, y, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [w / 2, h / 2, d / 2], skip);
 
-// A round rod from a to b, with `sides` faces: a pipe, a rail, a thread.
+// A round rod from a to b, with at least `sides` faces: a pipe, a rail, a thread. One thick enough for
+// its outline to be seen takes ten; all are lit as round.
 export function rod(into, a, b, radius, sides = 6) {
   const axis = unit(sub(b, a));
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
   const up = cross(side, axis);
-  for (let k = 0; k < sides; k += 1) {
+  const faces = radius >= 0.012 ? Math.max(sides, 10) : sides;
+  for (let k = 0; k < faces; k += 1) {
     const ring = [k, k + 1].map((i) => {
-      const t = (i / sides) * TAU;
+      const t = (i / faces) * TAU;
       return [0, 1, 2].map((d) => Math.cos(t) * side[d] + Math.sin(t) * up[d]);
     });
-    const corners = [
-      [0, 1, 2].map((d) => a[d] + ring[0][d] * radius),
-      [0, 1, 2].map((d) => b[d] + ring[0][d] * radius),
-      [0, 1, 2].map((d) => b[d] + ring[1][d] * radius),
-      [0, 1, 2].map((d) => a[d] + ring[1][d] * radius),
-    ];
-    quad(into, corners, unit([0, 1, 2].map((d) => ring[0][d] + ring[1][d])));
+    const corners = [[a, 0], [b, 0], [b, 1], [a, 1]].map(([end, i]) => [0, 1, 2].map((d) => end[d] + ring[i][d] * radius));
+    curved(into, corners, [ring[0], ring[0], ring[1], ring[1]], [[0, 0], [1, 0], [1, 1], [0, 1]]);
   }
 }
 
@@ -169,7 +221,7 @@ export function mesh(parent, into, material, name = '') {
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(into.normal, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(into.uv, 2));
   geometry.computeBoundingSphere();
-  const made = new THREE.Mesh(geometry, material);
+  const made = new THREE.Mesh(geometry, dressed(material));
   made.name = name;
   parent.add(made);
   return made;
@@ -199,6 +251,41 @@ export function hitBox(parent, name, w, h, d, x, y, z, turn = 0) {
 ///////////////
 // Materials
 ///////////////
+
+// The light that fills the rooms between their lamps.
+palette('spindle', {
+  sky: new THREE.Color('#C3CCDA').multiplyScalar(0.24),
+  ground: new THREE.Color('#6E665A').multiplyScalar(0.25),
+  ahead: new THREE.Color('#000000'),
+});
+
+// What each kind of surface is made of: a photographed grain (storyboard/wear) over the colour it
+// has. An archive ship is lived in and looked after: a little grime in the corners, no chips.
+const KEPT = { ship: 'spindle', room: 'room', ahead: 0, scale: 1.4, grime: 0.2, chips: 0, relief: 0.12, spread: 0.12, dirt: '#2E2A26' };
+const FINISH = {
+  enamel: { set: 'plastic', setScale: 0.6, setStrength: [1.2, 1.8, 1.2], mirror: 0.15, fill: 0.7 },
+  lining: { set: 'plastic', setScale: 0.5, setStrength: [1.2, 2, 1.4], mirror: 0.08, fill: 0.7 },
+  metal: { set: 'metal', setScale: 0.35, setStrength: [0.9, 1.6, 1.2], mirror: 0.5 },
+  polished: { set: 'metal', setScale: 0.25, setStrength: [1, 1.4, 1.2], mirror: 0.8 },
+  deck: { set: 'grit', setScale: 0.7, setStrength: [1, 2, 1], grime: 0.35, mirror: 0.1 },
+  carpet: { set: 'carpet', setScale: 0.6, setStrength: [1.2, 2.5, 1], grime: 0.3, relief: 0 },
+  leather: { set: 'leather', setScale: 0.45, setStrength: [1.1, 7, 3], mirror: 0.2 },
+  cloth: { set: 'canvas', setScale: 0.2, setStrength: [0.6, 0.6, 0.8], relief: 0 },
+};
+// A finish is kept by name, so parts joined into one mesh (merge, below) are joined with their like.
+function finish(material, name) {
+  material.userData.finish = name;
+  return wear(material, { ...KEPT, ...FINISH[name] });
+}
+const finishOf = (material) => material.userData.finish ?? (material.metalness >= 0.4 ? (material.roughness < 0.45 ? 'polished' : 'metal') : 'enamel');
+
+// Any solid material a file makes for itself takes the finish it is nearest to; its parts come with
+// the normals they are lit by.
+function dressed(material) {
+  if (!material.isMeshStandardMaterial || material.transparent || material.userData.finish || material.userData.wearWith) return material;
+  material.flatShading = false;
+  return finish(material, finishOf(material));
+}
 
 // The lining: a run of four cream panels, each 0.9 m wide and 1.2 m high, a seam round each, a
 // row of fasteners down both edges, a few blue Velcro squares, and on some a small black stencil.
@@ -260,6 +347,18 @@ const repeat = (texture, u, v) => {
   return texture;
 };
 
+// Which finish each shared material takes.
+const MADE_OF = {
+  enamel: ['white', 'panel', 'surround', 'rail', 'dark', 'tape'],
+  lining: ['lining'],
+  metal: ['rib'],
+  polished: ['steel', 'gold'],
+  deck: ['floor'],
+  carpet: ['carpet'],
+  leather: ['cushion', 'book'],
+  cloth: ['velcro', 'seat', 'harness'],
+};
+
 // Made once and shared by every file. Those that never change are joined, zone by zone, into a few
 // meshes (merge, below), so a file builds in them freely; one that a file changes as it runs (a lamp
 // that blinks, a screen that is redrawn) is made by that file for itself, or taken from lamps().
@@ -267,7 +366,7 @@ let shared = null;
 export function surfaces() {
   if (shared) return shared;
   shared = {
-    lining: Object.assign(std(COLOURS.lining, { rough: 0.85, flat: false }), { map: repeat(canvasTex(1024, 342, panels), 1 / 3.6, 1 / 1.2) }),
+    lining: Object.assign(std(COLOURS.lining, { rough: 0.85 }), { map: repeat(canvasTex(1024, 342, panels), 1 / 3.6, 1 / 1.2) }),
     floor: Object.assign(std(COLOURS.floor, { rough: 0.8, metal: 0.2 }), { map: repeat(canvasTex(128, 128, deckPlate), 1, 1) }),
     carpet: Object.assign(std(COLOURS.carpet, { rough: 0.95 }), { map: repeat(canvasTex(128, 128, carpet), 2, 2) }),
     white: std(COLOURS.white, { rough: 0.6 }),
@@ -288,6 +387,8 @@ export function surfaces() {
     screen: basic(INK.glass, { fog: false }),
     lamp: basic(LAMPS.white, { fog: false }),
   };
+  for (const material of Object.values(shared)) if (material.isMeshStandardMaterial && !material.transparent) material.flatShading = false;
+  for (const [name, list] of Object.entries(MADE_OF)) for (const each of list) finish(shared[each], name);
   return shared;
 }
 
@@ -324,8 +425,11 @@ function kindOf(material) {
   else if (metal >= 0.4) [name, r, k] = ['metal', 0.55, 0.45];
   else if (metal < 0.15 && rough >= 0.85) [name, r, k] = ['cloth', 0.9, 0];
   else if (metal < 0.15) [name, r, k] = ['soft', 0.65, 0.05];
-  const key = `${name}|${material.flatShading}|${material.side}`;
-  return { key, make: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: k, flatShading: material.flatShading, side: material.side }) };
+  // One finish is drawn as one surface; only bare metal keeps its two shines apart.
+  const worn = finishOf(material);
+  if (worn === 'enamel') [r, k] = [0.6, 0.12];
+  const key = `${worn}|${name === 'chrome'}|${material.side}`;
+  return { key, make: () => finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: k, side: material.side }), worn) };
 }
 export function merge(zone, statics) {
   const groups = new Map();
@@ -391,8 +495,9 @@ export function lining(into, z0, z1, { from, up = null, sides = 20, gaps = [] } 
       const p = (a) => [s * r * Math.sin(a), AXIS + r * Math.cos(a)];
       const [x0, y0] = p(a0);
       const [x1, y1] = p(a1);
-      const inward = unit([-(x0 + x1) / 2, AXIS - (y0 + y1) / 2, 0]);
-      quad(into, [[x0, y0, z0], [x0, y0, z1], [x1, y1, z1], [x1, y1, z0]], inward, [[s * z0, -r * a0], [s * z1, -r * a0], [s * z1, -r * a1], [s * z0, -r * a1]]);
+      // Lit as the round wall it stands for, no facet showing.
+      const [n0, n1] = [unit([-x0, AXIS - y0, 0]), unit([-x1, AXIS - y1, 0])];
+      curved(into, [[x0, y0, z0], [x0, y0, z1], [x1, y1, z1], [x1, y1, z0]], [n0, n0, n1, n1], [[s * z0, -r * a0], [s * z1, -r * a0], [s * z1, -r * a1], [s * z0, -r * a1]]);
     }
   }
 }
@@ -414,7 +519,8 @@ export function ringFrame(into, z, { from, half = 0.6, high = 2.1, deep = 0.12, 
     const [ix0, iy0] = pt(a0, inner);
     const [ix1, iy1] = pt(a1, inner);
     for (const [dz, facing] of [[deep / 2, [0, 0, 1]], [-deep / 2, [0, 0, -1]]]) quad(into, [[ox0, oy0, z + dz], [ox1, oy1, z + dz], [ix1, iy1, z + dz], [ix0, iy0, z + dz]], facing);
-    quad(into, [[ix0, iy0, z - deep / 2], [ix1, iy1, z - deep / 2], [ix1, iy1, z + deep / 2], [ix0, iy0, z + deep / 2]], unit([-(ix0 + ix1), 2 * AXIS - iy0 - iy1, 0]));
+    const [n0, n1] = [unit([-ix0, AXIS - iy0, 0]), unit([-ix1, AXIS - iy1, 0])];
+    curved(into, [[ix0, iy0, z - deep / 2], [ix1, iy1, z - deep / 2], [ix1, iy1, z + deep / 2], [ix0, iy0, z + deep / 2]], [n0, n1, n1, n0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
   }
   // The bulkhead filling the band's inside round the opening: a wall from the floor to the crown
   // with the opening cut out, both faces.
@@ -474,10 +580,15 @@ export function lamp(zone, at, colour, { power = 5, distance = 6, decay = 1.6, l
   light.position.set(...at);
   zone.add(light);
   if (lens) {
-    const made = new THREE.Mesh(new THREE.CircleGeometry(0.09, 16), basic(colour, { fog: false }));
+    const made = new THREE.Mesh(new THREE.CircleGeometry(0.09, 32), basic(colour, { fog: false }));
     made.rotation.x = Math.PI / 2;
     made.position.set(at[0], at[1] + 0.04, at[2]);
     zone.add(made);
+    // The turned rim the lens sits in.
+    const rim = new THREE.TorusGeometry(0.094, 0.011, 5, 20).toNonIndexed().rotateX(Math.PI / 2).translate(at[0], at[1] + 0.04, at[2]);
+    const seat = new THREE.Mesh(rim, surfaces().steel);
+    seat.name = 'sp-lamp-rim';
+    zone.add(seat);
   }
   return light;
 }

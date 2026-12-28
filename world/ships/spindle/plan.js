@@ -325,7 +325,7 @@ export const AREAS = {
       id: 'archive',
       name: 'The archive',
       zone: 'archive',
-      budget: 34000,
+      budget: 46000,
       lights: 5,
       spawn: { at: [0, F, 3.7], facing: 0 },
       shapes: [{ ...rect(-AISLE, AISLE, round(LAYOUT.aftHatch.z + CLEAR), LAYOUT.frames[0] + LAP), y: F }],
@@ -424,7 +424,7 @@ export const BUDGET = {
   lift: 6000,       // the pad, its threads and post, the window planes, the shaft
   vestibule: 16000, // the hatch, the reading stations, the catalogue
   cockpit: 24000,   // the stair, the seats, the panel, the canopy from inside
-  archive: 34000,   // the five bays
+  archive: 46000,   // the five bays
   core: 14000,      // the core room and the aft hatch
   entry: 1500,      // what is hung round the hull outside while boarding
   seen: 82000,
