@@ -70,10 +70,11 @@ test("the four core acts stay on the deck: the pilot's seat at the helm, lift of
   assert.equal(control('deck-copilot').act, 'sit');
 });
 
-// 36,000 until the deck's boxes, straps, seats and frames got rounded edges; the plan's budget for the deck is the limit now.
-test('the deck keeps to its 104,000 triangles and its three lamps', () => {
+// The deck as built, to the next thousand: rounded edges and all, with one step on what is small or far from the eye and nothing on
+// faces that lie against another part. The plan's budget for the deck is the same number.
+test('the deck keeps to its 54,000 triangles and its three lamps', () => {
   const { zone, scene } = room();
-  assert.ok(triangles(zone) <= 104000, `the deck has ${triangles(zone)} triangles`);
+  assert.ok(triangles(zone) <= 54000, `the deck has ${triangles(zone)} triangles`);
   assert.ok(scene.userData.spent.deck <= plan.AREAS.deck.reduce((sum, area) => sum + area.budget, 0));
   let lamps = 0;
   zone.traverse((child) => {
@@ -204,6 +205,7 @@ test("the view ahead from the pilot's seat is open: nothing solid but glass on t
   for (const [dx, dy] of [[0, 0], [0.25, 0], [-0.25, 0], [0, -0.08], [0, 0.12]]) {
     const ahead = new THREE.Vector3(...plan.HELM.look).sub(eye).normalize().add(new THREE.Vector3(dx, dy, 0)).normalize();
     const hit = new THREE.Raycaster(eye, ahead, 0, 3).intersectObjects(solid, false)[0];
-    assert.equal(hit, undefined, `looking ${dx}, ${dy} meets ${hit?.object.name} at ${hit?.distance.toFixed(2)} m`);
+    // The mesh's name and not the hit, which holds the whole scene: node would print all of it.
+    assert.equal(hit?.object.name, undefined, `looking ${dx}, ${dy} meets ${hit?.object.name} at [${hit?.point.toArray().map((v) => v.toFixed(2)).join(', ')}], ${hit?.distance.toFixed(2)} m ahead`);
   }
 });
