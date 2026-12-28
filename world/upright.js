@@ -9,7 +9,8 @@
 // (renderBanners) so hulls, ramps and mullions never occlude it while banners still depth-sort
 // cleanly against each other and behind the fleet board ring without flickering. It is drawn
 // in that overlay in the main view. The gallery glass reflects it at its place in the hall.
-import { THREE, text, fitFont, std, box, cyl } from '../storyboard/rig.js';
+import { THREE, text, fitFont, std, cyl, place } from '../storyboard/rig.js';
+import { roundedBox } from '../storyboard/wear/round.js';
 import { CZ, RISE, NEAR, STREET } from './bowl.js';
 import { T, FACE } from './deck.js';
 import { displayTexture, LABELS } from './displays.js';
@@ -168,14 +169,20 @@ function faceEye(unit) {
   mesh.matrixWorld.multiplyMatrices(holder.matrixWorld, mesh.matrix);
 }
 
+// What banners stand on and hang by: one satin steel for all of them, round and smooth. It is left
+// plain, not worn: a rod is a hand's width of metal seen from across the hall, too thin for a
+// photographed grain to show, and plain it still draws together with the others (gather.js).
+let post = null;
+const postSteel = () => (post ??= std('#3A424D', { rough: 0.45, metal: 0.4, flat: false }));
+
 // A short dark stand under a banner standing on a floor, `foot` metres high.
 export function bannerStand(holder, foot) {
-  box(holder, 0.5, foot, 0.5, std(T.dark, { rough: 0.5, metal: 0.4 }), 0, -foot / 2, 0, false);
+  place(holder, new THREE.Mesh(roundedBox(0.5, foot, 0.5, 0.05, 2), postSteel()), 0, -foot / 2, 0, false);
 }
 
 // A rod a hung banner hangs by, from `from` to `to` metres over its foot: from its top to the roof.
 export function bannerRod(holder, from, to) {
-  if (to > from) cyl(holder, 0.05, 0.05, to - from, std(T.dark, { rough: 0.5, metal: 0.4 }), 0, (from + to) / 2, 0, 6, false);
+  if (to > from) cyl(holder, 0.05, 0.05, to - from, postSteel(), 0, (from + to) / 2, 0, 10, false);
 }
 
 // Whether the eye is in the open hall: on the plaza, the floor tier, the ramps, the terrace or over

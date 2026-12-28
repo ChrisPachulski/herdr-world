@@ -3,9 +3,11 @@
 // the left and the most urgent agents on the right. One canvas, redrawn when the fleet changes,
 // laid three times round the ring. It grows with the owner's distance from the podium, so it
 // reads about as large from the far terrace as from the plaza, its foot held where it hangs.
-import { THREE, std, basic, box, cyl, text, fitFont } from '../storyboard/rig.js';
+import { THREE, std, basic, cyl, text, fitFont } from '../storyboard/rig.js';
 import { displayTexture } from './displays.js';
 import { T, FACE, HIGH } from './deck.js';
+import { wear } from '../storyboard/wear/wear.js';
+import { roundedBox } from '../storyboard/wear/round.js';
 
 const TAU = Math.PI * 2;
 import { STATE_LABEL, known, nameOf, sinceShort, clock, roster, darkLine, dayParts } from './words.js';
@@ -178,10 +180,75 @@ function drawBoard(g, cw, ch, state, now, live) {
   drawList(g, state, now, lx, 128 + rowH * 0.8, cw - lx - 50, rowH);
 }
 
+// The steel the hall's hung boards are framed in, worn (storyboard/wear/wear.js) under the hangar's
+// own name as its ramps are (deck.js): one material, made once, for the fleet board and the system
+// chart (chart.js), each part's shade carried by its corners.
+let steel = null;
+function boardSteel() {
+  steel ??= wear(new THREE.MeshStandardMaterial({ color: '#56616F', vertexColors: true, roughness: 0.55, metalness: 0.35, fog: false }), {
+    ship: 'hangar', ahead: 0, chips: 0, mirror: 0, dirt: '#15181D', bare: '#8A929C',
+    scale: 0.5, grime: 0.35, relief: 0.15, spread: 0.3, fill: 2, set: 'steel', setScale: 2.4, setStrength: [1.2, 1.1, 1.3],
+  });
+  return steel;
+}
+
+// Parts of a board's steelwork laid into one mesh, so a whole frame is one draw: each part is
+// { geometry (loose triangles with their normals), matrix (where it stands, if not where it was
+// made), shade (how light its steel is, one number or one a corner) }.
+export function steelwork(parts) {
+  const laid = { position: [], normal: [], color: [] };
+  for (const { geometry, matrix, shade = 1 } of parts) {
+    if (matrix) geometry.applyMatrix4(matrix);
+    const { position, normal } = geometry.attributes;
+    for (const value of position.array) laid.position.push(value);
+    for (const value of normal.array) laid.normal.push(value);
+    for (let i = 0; i < position.count; i += 1) {
+      const light = shade[i] ?? shade;
+      laid.color.push(light, light, light);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  for (const [name, values] of Object.entries(laid)) geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, 3));
+  return new THREE.Mesh(geometry, boardSteel());
+}
+
+// The board's back, seen from inside the ring: plates in two rows round the band, dark joints
+// `seam` metres wide between them, facing in.
+function backing({ rTop, rFoot, tall }, { plates = 16, seam = 0.05, steps = 12 } = {}) {
+  const shade = [];
+  const position = [];
+  const normal = [];
+  const gap = seam / rTop;
+  const each = TAU / plates;
+  const round = [];                                 // [from, to, whether a joint], the bearings round the band
+  for (let k = 0; k < plates; k += 1) {
+    round.push([k * each, k * each + gap, true]);
+    for (let i = 0; i < steps; i += 1) round.push([0, 1].map((e) => k * each + gap + ((each - gap) * (i + e)) / steps));
+  }
+  const up = [[-tall / 2, -seam / 2], [-seam / 2, seam / 2, true], [seam / 2, tall / 2]];
+  const slope = (rTop - rFoot) / tall;
+  const long = Math.hypot(1, slope);
+  round.forEach(([a, b, jointed]) => {
+    for (const [low, high, across] of up) {
+      for (const [bearing, y] of [[a, low], [b, high], [b, low], [a, low], [a, high], [b, high]]) {
+        const r = rFoot + (rTop - rFoot) * (y / tall + 0.5);
+        position.push(Math.sin(bearing) * r, y, Math.cos(bearing) * r);
+        normal.push(-Math.sin(bearing) / long, slope / long, -Math.cos(bearing) / long);
+        shade.push(jointed || across ? 0.08 : 0.34);
+      }
+    }
+  });
+  const geometry = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  return { geometry, shade };
+}
+
 // The ring, centred at (x, y, z): `faces` faces round a band `h` metres high, each face as wide
 // round as the canvas is to its height, so the board is never stretched. The band leans out at
-// the top by `lean` radians, its faces turned a little down to the floor; a dark lining inside,
-// a lit rim round the top and the foot, a rib at each seam, and three rods to the roof.
+// the top by `lean` radians, its faces turned a little down to the floor; dark steel plates inside,
+// a lit rim round the top and the foot, a rounded steel rib at each seam, and a rod to the roof
+// between each two.
 export function createRing(scene, x, y, z, { faces = 3, h = 7.2, lean = 0.24, width = 2304, height = 720, least = 0.75, most = 1.8, seen = 40 } = {}) {
   const texture = displayTexture(width, height);
   const g = texture.image.getContext('2d');
@@ -194,23 +261,15 @@ export function createRing(scene, x, y, z, { faces = 3, h = 7.2, lean = 0.24, wi
   const ring = new THREE.Group();                  // the band, hoops and ribs, scaled from the band's foot
   holder.add(ring);
   const steps = faces * 48;
-  const band = (inset) => {
-    const rTop = r + Math.sin(lean) * h / 2 - inset;
-    const rFoot = r - Math.sin(lean) * h / 2 - inset;
-    const tall = Math.cos(lean) * h;
-    const geometry = new THREE.CylinderGeometry(rTop, rFoot, tall, steps, 1, true);
-    // A cylinder's u grows with the bearing (sin a, cos a), so an eye outside reads it left to
-    // right; the board repeated once a face.
-    const uv = geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i += 1) uv.setX(i, uv.getX(i) * faces);
-    return { geometry, rTop, rFoot, tall };
-  };
-  const outer = band(0);
-  const face = new THREE.Mesh(outer.geometry, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, fog: false, side: THREE.FrontSide }));
+  const outer = { rTop: r + Math.sin(lean) * h / 2, rFoot: r - Math.sin(lean) * h / 2, tall: Math.cos(lean) * h };
+  const screen = new THREE.CylinderGeometry(outer.rTop, outer.rFoot, outer.tall, steps, 1, true);
+  // A cylinder's u grows with the bearing (sin a, cos a), so an eye outside reads it left to
+  // right; the board repeated once a face.
+  const uv = screen.attributes.uv;
+  for (let i = 0; i < uv.count; i += 1) uv.setX(i, uv.getX(i) * faces);
+  const face = new THREE.Mesh(screen, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, fog: false, side: THREE.FrontSide }));
   ring.add(face);
-  const lining = new THREE.Mesh(band(0.08).geometry, basic('#06080C', { fog: false }));  // the screen's back, near black so it recedes
-  lining.material.side = THREE.BackSide;
-  ring.add(lining);
+  const frame = [backing({ rTop: outer.rTop - 0.08, rFoot: outer.rFoot - 0.08, tall: outer.tall })];
   const rim = basic(T.trim, { fog: false });
   for (const [radius, at] of [[outer.rTop, outer.tall / 2], [outer.rFoot, -outer.tall / 2]]) {
     const hoop = new THREE.Mesh(new THREE.TorusGeometry(radius + 0.02, 0.07, 6, steps), rim);
@@ -218,18 +277,18 @@ export function createRing(scene, x, y, z, { faces = 3, h = 7.2, lean = 0.24, wi
     hoop.position.y = at;
     ring.add(hoop);
   }
-  const frame = std(T.dark, { rough: 0.5, metal: 0.4 });
+  const rodSteel = std('#3A424D', { rough: 0.45, metal: 0.4, flat: false });
   const rods = [];
   for (let k = 0; k < faces; k += 1) {
     const a = (k / faces) * TAU;
-    const rib = new THREE.Group();
-    rib.rotation.y = a;
-    ring.add(rib);
-    const bar = box(rib, 0.34, outer.tall + 0.3, 0.3, frame, 0, 0, r + 0.12);
-    bar.rotation.x = -lean;
+    const rib = new THREE.Matrix4().makeRotationY(a)
+      .multiply(new THREE.Matrix4().makeTranslation(0, 0, r + 0.12))
+      .multiply(new THREE.Matrix4().makeRotationX(-lean));
+    frame.push({ geometry: roundedBox(0.34, outer.tall + 0.3, 0.3, 0.06, 2), matrix: rib });
     const rodAt = a + Math.PI / faces;
-    rods.push({ rod: cyl(holder, 0.06, 0.06, 1, frame, 0, 0, 0, 6, false), sin: Math.sin(rodAt), cos: Math.cos(rodAt) });
+    rods.push({ rod: cyl(holder, 0.06, 0.06, 1, rodSteel, 0, 0, 0, 10, false), sin: Math.sin(rodAt), cos: Math.cos(rodAt) });
   }
+  ring.add(steelwork(frame));
   ring.traverse((part) => { part.castShadow = false; });   // it changes size, so it keeps out of the baked shadows
 
   const foot = -outer.tall / 2;

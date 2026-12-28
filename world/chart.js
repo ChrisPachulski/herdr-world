@@ -7,6 +7,8 @@
 import { THREE, text, fitFont } from '../storyboard/rig.js';
 import { displayTexture } from './displays.js';
 import { T, FACE } from './deck.js';
+import { steelwork } from './wall.js';
+import { roundedBox } from '../storyboard/wear/round.js';
 import { WORLDS, BELT, COMPANION, SUN_NAME, helio, homeAt } from './sky.js';
 import { TAU, seeded } from './heavens.js';
 
@@ -170,6 +172,21 @@ function draw(g, seconds, sunAtOf, year) {
   return where(home);
 }
 
+// The chart's frame, middle at its own origin: lengths of rounded steel butted end to end round the
+// screen, 0.4 metres of each showing past its edge and the rest behind it.
+function bezel() {
+  const [wide, high, bar] = [CHART.w + 0.8, CHART.h + 0.8, 0.7];
+  const parts = [];
+  const length = (w, h, x, y) => parts.push({ geometry: roundedBox(w, h, 0.4, 0.06, 2), matrix: new THREE.Matrix4().makeTranslation(x, y, 0), shade: 0.8 });
+  const [across, up] = [8, 3];
+  const tall = high - bar * 2;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < across; i += 1) length(wide / across, bar, ((i + 0.5) / across - 0.5) * wide, side * (high - bar) / 2);
+    for (let i = 0; i < up; i += 1) length(bar, tall / up, side * (wide - bar) / 2, ((i + 0.5) / up - 0.5) * tall);
+  }
+  return steelwork(parts);
+}
+
 // Hang the chart at (x, y, z) facing -z; `sunAt(seconds)` is the sun's longitude from space.js.
 export function buildChart(parent, { x, y, z, sunAt, year }) {
   let shownAt = Date.now() / 1000;
@@ -198,9 +215,9 @@ export function buildChart(parent, { x, y, z, sunAt, year }) {
   screen.rotation.y = Math.PI;
   screen.name = 'system chart';
   panel.add(screen);
-  const bezel = new THREE.Mesh(new THREE.BoxGeometry(CHART.w + 0.8, CHART.h + 0.8, 0.4), new THREE.MeshStandardMaterial({ color: '#1A1F26', roughness: 0.5, metalness: 0.6, fog: false }));
-  bezel.position.set(x, y, z + 0.25);
-  panel.add(bezel);
+  const frame = bezel();
+  frame.position.set(x, y, z + 0.25);
+  panel.add(frame);
   const lip = new THREE.Mesh(new THREE.BoxGeometry(CHART.w + 0.8, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: T.holo, fog: false, toneMapped: false }));
   lip.position.set(x, y + CHART.h / 2 + 0.46, z);
   panel.add(lip);
