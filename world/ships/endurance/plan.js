@@ -465,7 +465,7 @@ export const AREAS = {
     {
       id: 'cryo',
       name: ROOMS.cryo.name,
-      budget: 30000,
+      budget: 31100,
       lights: 2,
       spawn: { at: spawnOf('cryo', 0, -1.6), facing: PI / 2 },
       shapes: deck('cryo', THROUGH),
@@ -475,7 +475,7 @@ export const AREAS = {
     {
       id: 'bunks',
       name: ROOMS.bunks.name,
-      budget: 9000,
+      budget: 11000,
       lights: 1,
       spawn: { at: spawnOf('bunks', -0.3, -1.0), facing: -PI / 2 },
       shapes: deck('bunks', [['-x', HATCH_Z, HATCHWAY.pass]]),
@@ -598,7 +598,7 @@ export const PORCH = {
 export const BUDGET = {
   command: 31000,  // the airlock and the cockpit
   dock: 84500,     // the docking tube, the supply module, the tunnel and the corridor
-  hab: 39000,      // the cryo-lab and the crew quarters
+  hab: 42100,      // the cryo-lab and the crew quarters
   lab: 31000,      // the command module's flight deck and comms room
   entry: 3000,     // what is hung round the hull outside while boarding
   seen: 90000,

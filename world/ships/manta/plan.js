@@ -549,7 +549,7 @@ export const AREAS = {
     id: 'hold',
     name: 'Hold',
     zone: 'hold',
-    budget: 35500,
+    budget: 36000,
     lights: 3,
     spawn: { at: [0, DECK, -2.6], facing: 0 },
     shapes: [rect([-0.27, 0.27], [HOLD.z[0] + 0.4, -2.0], DECK), rect([-0.18, 0.18], [-2.05, HOLD.z[1] + 0.15], DECK)],   // the aisle, clear of the cargo's straps and the ramp's net
@@ -578,7 +578,7 @@ export const BUDGET = {
   boarding: 7000,                                   // the canopy as seen from inside: frame, glass, latches, handle
   cockpit: 42000,                                   // the well, seat, panel, consoles, overhead, the hatch and the bay
   quarters: 63500,                                  // the companion, the quarters and the airlock with both hatches
-  hold: 35500,                                      // the hold, its cargo, the ramp's inner face and the net
+  hold: 36000,                                      // the hold, its cargo, the ramp's inner face and the net
   entry: 800,                                       // what is built round the hull outside while boarding
   seen: 111500,
 };

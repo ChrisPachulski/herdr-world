@@ -68,24 +68,21 @@ export const DOORWAYS = OWN.bridge.doorways;
 
 const v = (x, y) => new THREE.Vector2(x, y);
 const shapeOf = (points) => new THREE.Shape(points.map(([x, y]) => v(x, y)));
-// A rectangle 2x by 2y round the origin, its corners turned to `c` in `steps`, the two at its foot in `low`.
-const turned = (x, y, c, steps, low = steps) => shapeOf([[x, y, 0], [-x, y, 1], [-x, -y, 2], [x, -y, 3]].flatMap(([cx, cy, quarter]) => {
-  const count = quarter < 2 ? steps : low;
-  return Array.from({ length: count + 1 }, (_, i) => {
-    const a = (Math.PI / 2) * (quarter + i / count);
-    return [cx - Math.sign(cx) * c + c * Math.cos(a), cy - Math.sign(cy) * c + c * Math.sin(a)];
-  });
-}));
+// A rectangle 2x by 2y round the origin, its corners turned to `c` in `steps`.
+const turned = (x, y, c, steps) => shapeOf([[x, y, 0], [-x, y, 1], [-x, -y, 2], [x, -y, 3]].flatMap(([cx, cy, quarter]) => Array.from({ length: steps + 1 }, (_, i) => {
+  const a = (Math.PI / 2) * (quarter + i / steps);
+  return [cx - Math.sign(cx) * c + c * Math.cos(a), cy - Math.sign(cy) * c + c * Math.sin(a)];
+})));
 
 // A fitting made from rounded rectangular stock, w by h and d deep: its corners turned to `r` and its
-// edges rolled over by `pad`, in more steps the larger they are. `top` and `low` give the steps of the
-// corners at its head and its foot, for one whose outline is seen close to.
-function cushion(w, h, d, r, pad, top = 0, low = top) {
+// edges rolled over by `pad`, in more steps the larger they are. `turns` gives the steps of the
+// corners, for one whose outline is seen close to.
+function cushion(w, h, d, r, pad, turns = 0) {
   const x = w / 2 - pad;
   const y = h / 2 - pad;
   const c = Math.min(r, x, y);
   const steps = c + pad > 0.03 ? 4 : 2;
-  const profile = turned(x, y, c, top || steps, low || steps);
+  const profile = turned(x, y, c, turns || steps);
   const depth = Math.max(0.001, d - 2 * pad);
   const rolls = pad > 0.02 ? 3 : pad > 0.007 ? 2 : 1;
   return smoothed(new THREE.ExtrudeGeometry(profile, { depth, bevelEnabled: true, bevelThickness: pad, bevelSize: pad, bevelSegments: rolls }).translate(0, 0, -depth / 2), 0.9);
@@ -182,11 +179,14 @@ export function drawn(shape, w, h) {
   return shape;
 }
 
-// A sign's flat card, its corners turned to `corner`.
+// A flat card w by h, its corners turned to `corner`.
+const cardOf = (w, h, corner) => drawn(new THREE.ShapeGeometry(turned(w / 2, h / 2, corner, 6)), w, h);
+
+// A sign on such a card.
 function roundSign(parent, w, h, corner, draw, o) {
   const card = sign(parent, w, h, draw, o);
   card.geometry.dispose();
-  card.geometry = drawn(new THREE.ShapeGeometry(turned(w / 2, h / 2, corner, 6)), w, h);
+  card.geometry = cardOf(w, h, corner);
   return card;
 }
 
@@ -380,20 +380,21 @@ function drawEye(pen, w, h) {
   pen.beginPath();
   pen.roundRect(w * 0.04, w * 0.04, w * 0.92, h - w * 0.08, w * (EYE.corner / EYE.wide - 0.04));
   pen.stroke();
-  pen.fillStyle = '#9A9DAE';
-  pen.fillRect(w * 0.2, h * 0.06, w * 0.6, h * 0.1);
-  pen.fillStyle = '#3A3C4A';
-  pen.fillRect(w * 0.3, h * 0.09, w * 0.4, h * 0.04);
+  const slab = (color, x, y, wide, high, corner) => {
+    pen.fillStyle = color;
+    pen.beginPath();
+    pen.roundRect(x, y, wide, high, corner);
+    pen.fill();
+  };
+  slab('#9A9DAE', w * 0.2, h * 0.06, w * 0.6, h * 0.1, w * 0.09);
+  slab('#3A3C4A', w * 0.3, h * 0.09, w * 0.4, h * 0.04, w * 0.05);
   pen.fillStyle = '#2C2E3A';
   pen.beginPath();
   pen.arc(w / 2, h * 0.3, w * 0.3, 0, TAU);
   pen.fill();
-  pen.fillStyle = '#8E91A2';
-  pen.fillRect(w * 0.16, h * 0.62, w * 0.68, h * 0.16);
-  pen.fillStyle = '#5A5D6C';
-  for (let k = 0; k < 4; k += 1) pen.fillRect(w * 0.2, h * (0.64 + k * 0.035), w * 0.6, h * 0.012);
-  pen.fillStyle = '#2C2E3A';
-  pen.fillRect(w * 0.14, h * 0.82, w * 0.72, h * 0.12);
+  slab('#8E91A2', w * 0.16, h * 0.62, w * 0.68, h * 0.16, w * 0.09);
+  for (let k = 0; k < 4; k += 1) slab('#5A5D6C', w * 0.2, h * (0.64 + k * 0.035), w * 0.6, h * 0.012, h * 0.006);
+  slab('#2C2E3A', w * 0.14, h * 0.82, w * 0.72, h * 0.12, w * 0.1);
   for (const [x, color] of [[0.3, '#B8BCC8'], [0.5, '#4CD47A'], [0.7, '#B8BCC8']]) {
     pen.fillStyle = color;
     pen.beginPath();
@@ -448,10 +449,11 @@ function drawFace(pen, w, h) {
 }
 
 // A screen of w by h metres with its own canvas, ppm pixels to the metre, redrawn when what it
-// shows changes (repaint).
+// shows changes (repaint). `corner` turns its corners.
 function display(parent, name, w, h, ppm, o = {}) {
   const texture = canvasTex(Math.round(w * ppm), Math.round(h * ppm), () => {});
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, fog: false }));
+  const glass = o.corner ? cardOf(w, h, o.corner) : new THREE.PlaneGeometry(w, h);
+  const mesh = new THREE.Mesh(glass, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, fog: false }));
   mesh.name = name;
   mesh.position.set(o.x ?? 0, o.y ?? 0, o.z ?? 0);
   mesh.rotation.set(o.rx ?? 0, o.ry ?? 0, 0);
@@ -670,13 +672,15 @@ function portStation(zone, m) {
   parts.add(new THREE.CylinderGeometry(0.183, 0.186, 0.083, 40).rotateX(Math.PI / 2), m.monitor, 0, 0, 0);
   parts.add(new THREE.TorusGeometry(0.15, 0.021, 12, 40), m.bevel, 0, 0, -0.046);
   parts.done(face);
-  sign(face, 0.28, 0.28, drawScope, { z: -0.047, ry: Math.PI, ppm: 640, transparent: true });
+  const dial = sign(face, 0.28, 0.28, drawScope, { z: -0.047, ry: Math.PI, ppm: 640, transparent: true });
+  dial.geometry.dispose();
+  dial.geometry = new THREE.CircleGeometry(0.14, 40);
   const sweep = groupAt(face, 0, 0, -0.049);
   place(sweep, new THREE.PlaneGeometry(0.004, 0.126).translate(0, 0.063, 0), lit('#FAEDAB')).rotation.y = Math.PI;
 
   const kit = batch();
   kit.add(cushion(0.199, 0.15, 0.093, 0.028, 0.012), m.monitor, -0.096, 0.108, 0.124);
-  kit.add(new THREE.BoxGeometry(0.166, 0.114, 0.014), m.dark, -0.096, 0.108, 0.074);
+  kit.add(cushion(0.166, 0.114, 0.014, 0.019, 0.004, 5), m.dark, -0.096, 0.108, 0.074);
   for (let i = 0; i < 14; i += 1) {
     const x = -0.493 + i * 0.077;
     const z = -0.193 + 0.098 * (x / 0.58) ** 2;
@@ -684,7 +688,7 @@ function portStation(zone, m) {
     kit.add(roundedBox(0.061, 0.011, 0.024, 0.004), m.tan, x, 0.053, z + 0.025);
   }
   kit.done(top);
-  sign(top, 0.143, 0.086, (pen, w, h) => {
+  roundSign(top, 0.143, 0.086, 0.012, (pen, w, h) => {
     pen.fillStyle = '#293E53';
     pen.fillRect(0, 0, w, h);
     pen.strokeStyle = '#77B5CA';
@@ -716,7 +720,7 @@ function starboardStation(zone, m) {
   body.add(cushion(0.101, 0.092, 0.083, 0.019, 0.012), m.monitor, 0, 0.152, 0.018);
   body.add(new THREE.CylinderGeometry(0.022, 0.025, 0.015, 14).rotateX(Math.PI / 2), m.dark, 0, 0.163, -0.03);
   body.done(screen);
-  const status = display(screen, 'pe-status', 0.241, 0.195, 850, { z: -0.084, ry: Math.PI });
+  const status = display(screen, 'pe-status', 0.241, 0.195, 850, { z: -0.084, ry: Math.PI, corner: 0.03 });
   const kit = batch();
   kit.add(cushion(0.42, 0.17, 0.026, 0.039, 0.009).rotateX(Math.PI / 2), m.bevel, 0.09, 0.034, -0.082);
   for (const x of [-0.06, 0.24]) {
@@ -727,7 +731,7 @@ function starboardStation(zone, m) {
   for (const x of [0.036, 0.071, 0.106, 0.141]) kit.add(roundedBox(0.026, 0.016, 0.032, 0.005), m.keys, x, 0.052, -0.091);
   kit.add(cushion(0.347, 0.193, 0.035, 0.025, 0.009).rotateX(Math.PI / 2), m.bevel, -0.371, 0.031, -0.009);
   kit.done(top);
-  sign(top, 0.319, 0.166, drawKeys, { x: -0.371, y: 0.051, z: -0.009, rx: -Math.PI / 2, ppm: 600 });
+  roundSign(top, 0.319, 0.166, 0.02, drawKeys, { x: -0.371, y: 0.051, z: -0.009, rx: -Math.PI / 2, ppm: 600 });
   return { status, lamps: stationLamps(top, 0.38, -0.102) };
 }
 
@@ -737,10 +741,10 @@ function crewSeat(zone, m, { at, name }) {
   const kit = batch();
   kit.add(new THREE.CylinderGeometry(0.174, 0.223, 0.069, 36), m.pedestal, 0, 0.037, 0);
   kit.add(new THREE.CylinderGeometry(0.057, 0.077, 0.36, 16), m.bevel, 0, 0.225, 0);
-  kit.add(cushion(0.515, 0.46, 0.105, 0.081, 0.026).rotateX(Math.PI / 2), m.tan, 0, 0.441, 0.035);
-  kit.add(cushion(0.437, 0.385, 0.08, 0.074, 0.027).rotateX(Math.PI / 2), m.seatPad, 0, 0.512, 0.029);
-  kit.add(cushion(0.498, 0.575, 0.13, 0.104, 0.032, 9, 4), m.tan, 0, 0.742, -0.206, 0, -0.17);
-  kit.add(cushion(0.408, 0.455, 0.076, 0.09, 0.025, 8, 4), m.seatPad, 0, 0.765, -0.143, 0, -0.17);
+  kit.add(cushion(0.515, 0.46, 0.105, 0.081, 0.026, 8).rotateX(Math.PI / 2), m.tan, 0, 0.441, 0.035);
+  kit.add(cushion(0.437, 0.385, 0.08, 0.074, 0.027, 8).rotateX(Math.PI / 2), m.seatPad, 0, 0.512, 0.029);
+  kit.add(cushion(0.498, 0.575, 0.13, 0.104, 0.032, 9), m.tan, 0, 0.742, -0.206, 0, -0.17);
+  kit.add(cushion(0.408, 0.455, 0.076, 0.09, 0.025, 8), m.seatPad, 0, 0.765, -0.143, 0, -0.17);
   kit.add(cushion(0.275, 0.155, 0.114, 0.06, 0.026, 8), m.tan, 0, 1.078, -0.26, 0, -0.14);
   for (const x of [-0.153, 0.153]) {
     for (const y of [0.67, 0.87]) kit.add(cushion(0.036, 0.113, 0.012, 0.01, 0.004), m.seam, x, y, -0.275 - (y - 0.74) * 0.17, 0, -0.17);
@@ -849,7 +853,7 @@ function helmColumn({ column, panel, home }, m) {
   kit.add(cushion(0.535, 0.46, 0.069, 0.061, 0.016).rotateX(Math.PI / 2), m.bevel, 0, 0.039, -0.023);
   kit.add(cushion(0.44, 0.37, 0.053, 0.045, 0.014).rotateX(Math.PI / 2), m.dark, 0, 0.08, -0.021);
 
-  place(panel, cushion(0.418, 0.322, 0.075, 0.084, 0.018), m.bevel, 0, 0, -0.04);
+  place(panel, cushion(0.418, 0.322, 0.075, 0.084, 0.018, 9), m.bevel, 0, 0, -0.04);
   roundSign(panel, HOOD.wide, HOOD.high, HOOD.corner, hoodFace, { z: -0.083, ry: Math.PI, ppm: 850 });
   for (const x of [-0.122, -0.072, 0.083, 0.134]) {
     place(panel, new THREE.CylinderGeometry(0.016, 0.017, 0.009, 12).rotateX(Math.PI / 2), m.dark, x, -0.09, -0.089);
@@ -890,7 +894,7 @@ function helmThrottle({ top, throttle }, m) {
   const kit = batch();
   kit.add(cushion(0.303, 0.303, 0.034, 0.035, 0.008).rotateX(Math.PI / 2), m.bevel, -0.003, 0.006, -0.02);
   kit.add(cushion(0.205, 0.252, 0.012, 0.028, 0.004).rotateX(Math.PI / 2), m.dark, -0.035, 0.024, -0.03);
-  kit.add(cushion(0.059, 0.244, 0.014, 0.023, 0.005).rotateX(Math.PI / 2), m.deskTop, 0.105, 0.024, -0.025);
+  kit.add(cushion(0.059, 0.244, 0.014, 0.023, 0.005, 8).rotateX(Math.PI / 2), m.deskTop, 0.105, 0.024, -0.025);
   for (const [i, mat] of [m.keys, m.buttonBlue, m.buttonYellow].entries()) {
     const z = -0.097 + i * 0.073;
     kit.add(new THREE.CylinderGeometry(0.024, 0.024, 0.009, 16), m.dark, 0.105, 0.034, z);
@@ -979,7 +983,7 @@ function aftBulkhead(zone, fittings, m) {
     service.add(new THREE.BoxGeometry(0.008, 2.23, 0.007), m.housing, x, 1.115, z);
     for (let i = 0; i < 7; i += 1) service.add(new THREE.SphereGeometry(0.0088, 8, 6), m.bevel, x - 0.02, 0.18 + i * 0.31, z + 0.004);
   }
-  service.add(cushion(0.198, 0.55, 0.045, 0.022, 0.009), m.bevel, ex, 1.365, z + 0.015);
+  service.add(cushion(0.198, 0.55, 0.045, 0.022, 0.009, 8), m.bevel, ex, 1.365, z + 0.015);
   service.add(new THREE.TorusGeometry(0.036, 0.009, 10, 28), m.steel, ex, 1.474, z + 0.048);
   service.add(new THREE.SphereGeometry(0.03, 18, 9, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2), m.eyeLens, ex, 1.474, z + 0.053);
   service.add(new THREE.SphereGeometry(0.007, 10, 5), lit('#F7B384'), ex - 0.008, 1.482, z + 0.081);
@@ -1012,7 +1016,7 @@ function aftBulkhead(zone, fittings, m) {
   tube(service, [0.96, CEIL - 0.104, ARCH.z + 0.22], 1.19, '#BDD575', m.housing);
   service.done(fittings);
   roundSign(fittings, EYE.wide, EYE.high, EYE.corner, drawEye, { x: ex, y: 1.375, z: z + 0.039, ppm: 600 });
-  sign(fittings, 0.131, 0.037, (pen, w, h) => {
+  roundSign(fittings, 0.131, 0.037, 0.01, (pen, w, h) => {
     pen.fillStyle = '#344343';
     pen.fillRect(0, 0, w, h);
     const label = 'COMMS';
