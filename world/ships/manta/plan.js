@@ -519,7 +519,7 @@ export const AREAS = {
     id: 'quarters',
     name: 'Quarters',
     zone: 'quarters',
-    budget: 36000,
+    budget: 42500,
     lights: 2,
     spawn: { at: [0.2, DECK, 0.6], facing: facing([0.2, DECK, 0.6], [0, DECK, -2]) },
     // The aisle only, kept 16 cm (the camera's near plane and 5 cm) off the lining, the curtain and the lockers.
@@ -539,7 +539,7 @@ export const AREAS = {
     id: 'airlock',
     name: 'Airlock',
     zone: 'airlock',
-    budget: 15600,
+    budget: 17000,
     lights: 1,
     spawn: { at: [0, DECK, -1.35], facing: 0 },
     // It runs through both hatches' frames to meet the floors either side.
@@ -549,7 +549,7 @@ export const AREAS = {
     id: 'hold',
     name: 'Hold',
     zone: 'hold',
-    budget: 24000,
+    budget: 34000,
     lights: 3,
     spawn: { at: [0, DECK, -2.6], facing: 0 },
     shapes: [rect([-0.27, 0.27], [HOLD.z[0] + 0.4, -2.0], DECK), rect([-0.18, 0.18], [-2.05, HOLD.z[1] + 0.15], DECK)],   // the aisle, clear of the cargo's straps and the ramp's net
@@ -577,10 +577,10 @@ export const DOORWAYS = {
 export const BUDGET = {
   boarding: 7000,                                   // the canopy as seen from inside: frame, glass, latches, handle
   cockpit: 42000,                                   // the well, seat, panel, consoles, overhead, the hatch and the bay
-  quarters: 54000,                                  // the companion, the quarters and the airlock with both hatches
-  hold: 24000,                                      // the hold, its cargo, the ramp's inner face and the net
+  quarters: 63000,                                  // the companion, the quarters and the airlock with both hatches
+  hold: 34000,                                      // the hold, its cargo, the ramp's inner face and the net
   entry: 800,                                       // what is built round the hull outside while boarding
-  seen: 100000,
+  seen: 111000,
 };
 export const HULL_BUDGET = {
   hull: 6700,                                       // skin, hump, beak, intakes, nacelles, jet pipes, fins, ramp, lamps, markings
