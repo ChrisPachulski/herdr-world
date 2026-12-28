@@ -25,7 +25,7 @@ import { THREE, std, sign } from '../../../storyboard/rig.js';
 import { AREAS as ALL, DOORWAYS as WAYS, LAYOUT, ROOMS, OPENINGS, HATCHWAY, RZ, BUNK_STORE } from './plan.js';
 import {
   COLOURS, FACE, hash, unit, bin, quad, block, cube, rod, pipe, mesh, meshes, hitBox, plate, wall, rounded, openingHole,
-  band, reveal, onWall, hatchRim, roundHole, roundWindow, bag, lamp, fill, gate, painted, quilting, quiltRise, surfaces,
+  band, reveal, onWall, hatchRim, roundHole, roundWindow, bag, fullBag, lamp, fill, gate, painted, quilting, quiltRise, surfaces,
 } from './kit.js';
 import { roundedBox, wear } from '../../../storyboard/shipkit.js';
 
@@ -155,11 +155,11 @@ function frameRound(into, at, a, y, w, h, { r, frame, deep, proud = 0.03, steps 
 }
 
 // The round hatchway's black rim, truly round from this side: the kit's bolts on a finer ring that lies
-// a hair inside the kit's own.
-function roundRim(bins, o) {
+// a hair inside the kit's own, and inside the mouth the next room lines the same way with.
+function roundRim(bins, o, steps = 44) {
   const { at } = onWall(o.room, o.wall);
-  const [proud, roll, less] = [0.06, 0.024, HATCHWAY.r * (1 - Math.cos(PI / 28))];
-  const ring = (grow) => roundHole(o.middle, ROOMS[o.room].floor, grow, 44);
+  const [proud, roll, less] = [0.06, 0.024, HATCHWAY.r * (1 - Math.cos(PI / 28)) + 0.003];
+  const ring = (grow) => roundHole(o.middle, ROOMS[o.room].floor, grow, steps);
   hatchRim(bin(), bins.bolt, o, { proud });
   skin(bins.rim, [
     [ring(-less), -0.12, PI], [ring(-less), proud - roll, PI], [ring(roll - less), proud, FRONT],
@@ -353,6 +353,30 @@ function pack(bins, c, [w, h, d], facing) {
   for (const y of [0.1, 0.15]) block(bins.frame, at(0, h * y, d / 2 + 0.005), axes, [w * 0.105, h * 0.009, 0.001], ['-w']);
 }
 
+// The same pack bulging full: its label sewn on, a pull tab over it, and on each strap a moulded buckle,
+// rounded off all round, its bar across the dark slot.
+function fullPack(bins, c, size, facing) {
+  const [w, h] = size;
+  const on = fullBag(bins.bagCloth, bins.strap, c, size, facing);
+  for (const x of [-0.28 * w, 0.28 * w]) {
+    const place = on(x, -h * 0.21);
+    boss(bins.hardware, [0, 0, 0.06, 0.044, 0.012], 0.003, 0.013, place, { roll: 0.006, steps: 3 });
+    sheet(bins.dark, rounded(0, 0, 0.042, 0.026, 0.006, 2), [], (p, q) => place(p, q, 0.0134), facing);
+    boss(bins.hardware, [0, 0, 0.044, 0.009, 0.004], 0.0125, 0.0165, place, { roll: 0.004, steps: 1 });
+  }
+  const label = on(0, h * 0.12);
+  boss(bins.hardware, [0, 0, w * 0.28, h * 0.176, 0.01], -0.004, 0.003, label, { roll: 0.002 });
+  for (const q of [-0.02, 0.03]) sheet(bins.frame, rounded(0, h * q, w * 0.21, h * 0.018, 0.003, 1), [], (a, b) => label(a, b, 0.0036), facing);
+  boss(bins.strap, [0, 0, 0.062, 0.024, 0.008], 0, 0.009, on(0, h * 0.3), { roll: 0.005 });
+}
+
+// A small domed screw head on a wall about [a, y], its foot `d` out of it.
+function stud(into, [a, y], d, at) {
+  const ring = (r) => circle([a, y], r, 10);
+  skin(into, [[ring(0.0115), d, 0.2], [ring(0.0095), d + 0.0035, FRONT * 0.5], [ring(0.005), d + 0.0055, FRONT * 0.8]], at);
+  sheet(into, ring(0.005), [], (p, q) => at(p, q, d + 0.0055), unit(at(0, 0, 1).map((v, k) => v - at(0, 0, 0)[k])));
+}
+
 // A flat panel `w` by `h` whose face is drawn on a canvas and lit like the wall it hangs on (a sign
 // glows): a label board, a decal, a tower's face.
 function decal(parent, w, h, draw, { at, rx = 0, ry = 0, ppm = 300, transparent = false, name = '' }) {
@@ -372,10 +396,10 @@ function decal(parent, w, h, draw, { at, rx = 0, ry = 0, ppm = 300, transparent 
 
 // A rectangular ceiling lamp in its white frame (24), `w` by `d` about [x, z] under the ceiling y: the
 // moulded frame, its outer side rolled round into its face and the face over into the opening, the lit
-// panel set up in it, and the white bars across the panel.
-function ceilingLamp(bins, x, z, y, [w, d] = [1.0, 0.34]) {
-  const ring = (inset) => rounded(x, z, w - 2 * inset, d - 2 * inset, 0.06 - inset, 3);
-  const inner = rounded(x, z, w - 0.14, d - 0.12, 0.028, 3);
+// panel set up in it, and the white bars across the panel. Its corners turn in `steps`.
+function ceilingLamp(bins, x, z, y, [w, d] = [1.0, 0.34], steps = 3) {
+  const ring = (inset) => rounded(x, z, w - 2 * inset, d - 2 * inset, 0.06 - inset, steps);
+  const inner = rounded(x, z, w - 0.14, d - 0.12, 0.028, steps);
   const down = (a, b, depth) => [a, y - depth, b];
   skin(bins.lampFrame, [
     [ring(0), 0, 0], [ring(0), 0.017, 0], [ring(0.006), 0.031, PI / 4], [ring(0.02), 0.037, FRONT],
@@ -418,7 +442,7 @@ function cryoShell(bins) {
     const holes = OPENINGS.filter((o) => o.room === 'cryo' && o.wall === side).map((o) => openingHole(o));
     wall(bins.tile, { across: 'x', at: side === '-x' ? x[0] : x[1], from: z[0], to: z[1], low: Y0, high: Y1, facing: side === '-x' ? 1 : -1, holes });
   }
-  for (const o of OPENINGS.filter((entry) => entry.room === 'cryo')) roundRim(bins, o);
+  for (const o of OPENINGS.filter((entry) => entry.room === 'cryo')) roundRim(bins, o, 64);
   for (const [zz, s] of [[AFT, 1], [FORE, -1]]) {
     cube(bins.trim, x[1] - x[0], 0.035, 0.035, (x[0] + x[1]) / 2, Y0 + 0.018, zz + s * 0.012);
     for (const px of [x[0] + 0.25, x[1] - 0.25]) cube(bins.trim, 0.12, 2.4, 0.075, px, (Y0 + Y1) / 2, zz + s * 0.035);
@@ -441,12 +465,12 @@ function windowBay(bins, zone) {
     const pane = roundWindow(zone, bin(), 'cryo', '+z', a, y, w, h, { r: 0.16, frame: 0.104, deep: 0.072, name: `endurance-hab-cryo-window${i + 1}` });
     frameRound(bins.frame, at, a, y, w, h, { r: 0.16, frame: 0.104, deep: 0.072, steps: 8 });
     for (const dx of [-0.32, 0, 0.32]) for (const dy of [-1, 1]) {
-      cube(bins.hardware, 0.018, 0.018, 0.004, a + dx, y + dy * (h / 2 + 0.042), FORE - 0.033);
+      stud(bins.hardware, [a + dx, y + dy * (h / 2 + 0.042)], 0.0295, at);
     }
     return pane;
   });
   for (const [x, y, w, h] of [[-13.15, 2.03, 0.46, 0.36], [-12.14, 2.08, 0.44, 0.36], [-10.94, 2.06, 0.47, 0.35]]) {
-    pack(bins, [x, Y0 + y, FORE - 0.074], [w, h, 0.143], [0, 0, -1]);
+    fullPack(bins, [x, Y0 + y, FORE - 0.074], [w, h, 0.143], [0, 0, -1]);
   }
   // A steel case, its lid's face raised and a carrying bar across it, and a white one with its label.
   boss(bins.hardware, [-12.65, Y0 + 2.07, 0.52, 0.31, 0.034], 0, 0.1065, at, { roll: 0.02, steps: 3 });
@@ -1361,7 +1385,7 @@ export function build({ zones }) {
     bed(cryo, zones.cryo, b, i + 1);
     return { hinge: lid(zones.cryo, materials, b, i + 1), q: 0 };
   });
-  for (const lx of [-14.83, -13.0, -11.0, -9.16]) for (const lz of [1.02, 3.42, 5.35]) ceilingLamp(cryo, lx, lz, Y1, [1.18, 0.36]);
+  for (const lx of [-14.83, -13.0, -11.0, -9.16]) for (const lz of [1.02, 3.42, 5.35]) ceilingLamp(cryo, lx, lz, Y1, [1.18, 0.36], 4);
   meshes(zones.cryo, cryo, materials, 'hab-cryo');
   const lights = LAYOUT.cryoLamps.map(([x, y, z]) => lamp(zones.cryo, [x, y - 0.8, z - 1.24], '#F3F2EB', { power: 3.6, reach: 7, decay: 1.6 }));
 
