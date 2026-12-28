@@ -315,7 +315,7 @@ export const BUDGET = {
   cockpit: 40000,                                   // the tub, seat, panel, consoles, stick and throttles, the canopy from inside, the window
   bays: 22000,                                      // the wing walk, the avionics bay and the port engine under its cowl, and their window
   entry: 800,                                       // what is built round the hull outside while boarding
-  seen: 48000,
+  seen: 63000,
 };
 // What the hull's own files may spend, all together under the contract's 12,000: the hull, the
 // way aboard, the markings, the bays' lids and the nose bay, and the plumes.
