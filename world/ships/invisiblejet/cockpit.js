@@ -30,6 +30,7 @@ import { between } from '../stock.js';
 import { COCKPIT, HELM, LEFT, SEATS, SEAT_PAN, FLOOR, SILL, HINGE, CANOPY, BOWS, BULKHEAD, COLUMN, GRIP, HOODS, TIMING, LADDER, LANDING, THRESHOLD, canopyAt } from './plan.js';
 import { PAL, STENCIL, paint, seat, seatMats, column, veil, dissolve } from './kit.js';
 import { shine, SECONDS } from './flight.js';
+import { wear, roundedBox } from '../../../storyboard/shipkit.js';
 
 export const AREAS = [COCKPIT];
 export const DOORWAYS = [];
@@ -41,7 +42,8 @@ const there = (p) => Math.sin(Math.PI * p);         // a pull and let go, as p r
 // Measurements
 ///////////////
 
-const ARC = 24;                                     // steps round each arch of the canopy
+const ARC = 36;                                     // steps round each arch of the canopy
+const EASE = { r: 0.01, steps: 4 };                 // how far the frame's long edges are rounded, and in how many faces each (an even number)
 const TUB = { front: 4.42, floor: 0.76, deep: 0.08 };  // the footwells' forward wall, the tub's half-width at the floor, the sill rail's depth under SILL
 const WINDSCREEN = { foot: CANOPY.foot, footY: CANOPY.footY, half: 0.62, arch: CANOPY.front + 0.05 };  // the fixed windscreen ahead of the canopy's front bow
 const MIDBOW = BULKHEAD.z + 0.05;                   // the canopy's second arch, over the bulkhead behind the headrests (24)
@@ -73,26 +75,49 @@ const rel = ([x, y, z]) => [x - HINGE[0], y - HINGE[1], z - HINGE[2]];
 // Shapes
 ///////////////
 
+// A section's corners each turned in a short curve, `r` metres either side of it. It starts and
+// ends half way round its first corner. Returns { points, vs }: how far round the section, 0 to 1,
+// each point is, a corner of the four standing at a quarter.
+function turned(ring, r, steps) {
+  const k = ring.length;
+  const toward = (p, q) => {
+    const share = Math.min(0.4, r / (Math.hypot(...q.map((v, c) => v - p[c])) || 1));
+    return { share, at: p.map((v, c) => v + (q[c] - v) * share) };
+  };
+  const corner = (i, from, to) => {
+    const p = ring[i % k];
+    const [a, b] = [toward(p, ring[(i + k - 1) % k]), toward(p, ring[(i + 1) % k])];
+    return Array.from({ length: steps + 1 }, (_, s) => s / steps).filter((t) => t >= from && t <= to).map((t) => ({
+      point: p.map((v, c) => (1 - t) ** 2 * a.at[c] + 2 * t * (1 - t) * v + t * t * b.at[c]),
+      v: (i + (t < 0.5 ? -a.share * (1 - 2 * t) : b.share * (2 * t - 1))) / k,
+    }));
+  };
+  const all = [...corner(0, 0.5, 1), ...ring.slice(1).flatMap((_, i) => corner(i + 1, 0, 1)), ...corner(k, 0, 0.5)];
+  return { points: all.map(({ point }) => point), vs: all.map(({ v }) => v) };
+}
+
 // A closed section swept along a path: `rings` are its sections in turn, each the same number of
-// corners. Its texture runs along the path every `period` metres (u) and round the section (v),
-// so a face of the section is a band of v.
-function sweep(rings, period = 0.3) {
-  const k = rings[0].length;
-  const cols = k + 1;
+// corners, its edges rounded (EASE). Its texture runs along the path every `period` metres (u) and
+// round the section (v), so a face of the section is a band of v.
+function sweep(corners, period = 0.3) {
+  const eased = corners.map((ring) => turned(ring, EASE.r, EASE.steps));
+  const rings = eased.map(({ points }) => points);
+  const { vs } = eased[0];
+  const cols = rings[0].length;
   const position = [];
   const uv = [];
   const index = [];
   let s = 0;
-  const middle = (ring) => ring.reduce((sum, p) => sum.map((v, i) => v + p[i] / k), [0, 0, 0]);
+  const middle = (ring) => ring.reduce((sum, p) => sum.map((v, i) => v + p[i] / cols), [0, 0, 0]);
   rings.forEach((ring, i) => {
     if (i) s += Math.hypot(...middle(ring).map((v, c) => v - middle(rings[i - 1])[c]));
     for (let j = 0; j < cols; j += 1) {
-      position.push(...ring[j % k]);
-      uv.push(s / period, j / k);
+      position.push(...ring[j]);
+      uv.push(s / period, vs[j]);
     }
   });
   for (let i = 0; i < rings.length - 1; i += 1) {
-    for (let j = 0; j < k; j += 1) {
+    for (let j = 0; j < cols - 1; j += 1) {
       const a = i * cols + j;
       index.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1);
     }
@@ -102,6 +127,14 @@ function sweep(rings, period = 0.3) {
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
+  // The section's two ends are one line, so they face one way.
+  const normal = geometry.attributes.normal;
+  for (let i = 0; i < rings.length; i += 1) {
+    const [a, b] = [i * cols, i * cols + cols - 1];
+    const both = new THREE.Vector3().fromBufferAttribute(normal, a).add(new THREE.Vector3().fromBufferAttribute(normal, b)).normalize();
+    normal.setXYZ(a, ...both);
+    normal.setXYZ(b, ...both);
+  }
   return geometry;
 }
 
@@ -141,11 +174,41 @@ function bow(z, wide, deep, inset = 0) {
   return sweep(rings, 0.16);
 }
 
-// A lit material painted on a canvas of w by h metres at ppm pixels a metre.
-function painted(w, h, ppm, draw, rough = 0.72, metal = 0.15) {
-  const material = std('#FFFFFF', { rough, metal, side: THREE.DoubleSide });
+// How this file's surfaces have worn: the photographed set each wears (storyboard/wear/sets), its
+// grain and how strongly it shows, and the grime and chipped paint of a working jet over it.
+const WORN = { ship: 'invisiblejet', scale: 1.6, grime: 0.34, chips: 0.012, relief: 0.2, spread: 0.25, bare: '#8F979A', dirt: '#2B2A26', mirror: 0.6 };
+const WEAR = {
+  tub: { ...WORN, set: 'plastic', setScale: 0.3, setStrength: [1.5, 1.8, 1.6] },                            // painted metal
+  floor: { ...WORN, set: 'plate', setScale: 0.34, setStrength: [0.7, 1.4, 1], grime: 0.45, mirror: 0.4 },   // tread plate
+  shelf: { ...WORN, set: 'grit', setScale: 0.3, setStrength: [0.8, 1.2, 1], mirror: 0.2 },                  // the non-slip coating stepped on
+  frame: { ...WORN, set: 'metal', setScale: 0.3, setStrength: [1.4, 1.2, 1.5], grime: 0.2, mirror: 0.8 },   // the canopy's bows and rails, the hooks
+  felt: { ...WORN, set: 'canvas', setScale: 0.12, setStrength: [1.4, 1.6, 1], chips: 0, relief: 0.05, mirror: 0 },  // the cowl's anti-glare cloth
+  grip: { ...WORN, set: 'leather', setScale: 0.12, setStrength: [0.8, 2.5, 1.5], chips: 0, relief: 0.05, mirror: 0.4 },
+};
+
+// A lit material painted on a canvas of w by h metres at ppm pixels a metre, worn as `how` says.
+function painted(w, h, ppm, draw, rough = 0.72, metal = 0.15, how = WEAR.tub) {
+  const material = std('#FFFFFF', { rough, metal, side: THREE.DoubleSide, flat: false });
   material.map = canvasTex(Math.max(8, Math.round(w * ppm)), Math.max(8, Math.round(h * ppm)), draw);
-  return material;
+  return wear(material, how);
+}
+
+// A box with its edges eased to `r`, placed as rig.js's box places one, with no shadow. It has no
+// uvs, so it takes a plain colour and not a drawn face.
+function eased(parent, w, h, d, material, x, y, z, r = 0.006, steps = 2) {
+  const mesh = new THREE.Mesh(roundedBox(w, h, d, r, steps), material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+
+// A bar with round ends, `long` overall, lying along x.
+function rounded(parent, r, long, material, x, y, z) {
+  const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(r, long - 2 * r, 5, 20), material);
+  mesh.position.set(x, y, z);
+  mesh.rotation.z = Math.PI / 2;
+  parent.add(mesh);
+  return mesh;
 }
 
 // A box of [w, h, d] at [x, y, z] in a group, to point at; never drawn.
@@ -158,9 +221,9 @@ function pick(parent, w, h, d, x, y, z) {
 }
 
 // A tube through [x, y, z] points, for the cable runs.
-function hose(parent, points, r, material, segments = 16) {
+function hose(parent, points, r, material, segments = 24) {
   const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  const mesh = new THREE.Mesh(new THREE.TubeGeometry(path, segments, r, 5, false), material);
+  const mesh = new THREE.Mesh(new THREE.TubeGeometry(path, segments, r, 10, false), material);
   parent.add(mesh);
   return mesh;
 }
@@ -317,21 +380,22 @@ export function build({ zones }) {
   const zone = zones.cockpit;
   const mat = {
     tub: painted(1.0, 2.0, 160, worn(PAL.tub, '#2B3430', { span: 1.0, along: 0.32, rows: [0.5] })),
-    floor: painted(1.6, 2.2, 150, worn('#323C37', '#232A27', { span: 1.6, along: 0.4, rows: [0.33, 0.66] }), 0.85),
+    floor: painted(1.6, 2.2, 150, worn('#323C37', '#232A27', { span: 1.6, along: 0.4, rows: [0.33, 0.66] }), 0.85, 0.15, WEAR.floor),
     sill: paint('#2E3532', 0.6),
     dark: paint('#202624', 0.7),
-    bow: std('#FFFFFF', { rough: 0.5, metal: 0.3, side: THREE.DoubleSide }),
+    bow: std('#FFFFFF', { rough: 0.5, metal: 0.3, side: THREE.DoubleSide, flat: false }),
     bracket: paint('#58615F', 0.55),
     cable: paint('#1A1D1E', 0.8),
-    hook: std('#9AA2A6', { rough: 0.4, metal: 0.45 }),
-    grip: std('#151718', { rough: 0.6, flat: false }),
-    chrome: std(PAL.chrome, { rough: 0.3, metal: 0.45, flat: false }),
+    hook: wear(std('#9AA2A6', { rough: 0.4, metal: 0.45, flat: false }), WEAR.frame),
+    grip: wear(std('#151718', { rough: 0.6, flat: false }), WEAR.grip),
+    chrome: wear(std(PAL.chrome, { rough: 0.3, metal: 0.45, flat: false }), WEAR.frame),
     frame: paint('#58615F', 0.55),
-    deck: paint('#202624', 0.7),
+    deck: wear(std('#202624', { rough: 0.7, metal: 0.15, flat: false }), WEAR.shelf),
   };
   const slots = canvasTex(64, 64, bowFace);
   slots.wrapS = THREE.RepeatWrapping;
   mat.bow.map = slots;
+  wear(mat.bow, WEAR.frame);
   // What is the jet's and not the cockpit's breaks up with it, as the hull does (kit.dissolve):
   // the tub, its floor and sill rails, the bulkhead, the canopy's frame, the windscreen's arch
   // and the coaming. The seats, the column, the panel and the handles the owner works stay, so
@@ -373,12 +437,14 @@ export function build({ zones }) {
     for (let z = BULKHEAD.z; z <= WINDSCREEN.foot + 1e-6; z += 0.12) {
       const out = z > CANOPY.front ? screenAt(z, 0)[0] + 0.02 : canopyAt(z).half + 0.02;
       const inn = railIn(Math.min(z, CANOPY.front)) - (z > CANOPY.front ? (z - CANOPY.front) * 0.3 : 0);
-      rings.push([[side * inn, SILL - TUB.deep, z], [side * out, SILL - TUB.deep, z], [side * out, SILL, z], [side * inn, SILL, z]]);
+      // Round the section the way that faces its surface outward on either side.
+      const ring = [[side * inn, SILL - TUB.deep, z], [side * out, SILL - TUB.deep, z], [side * out, SILL, z], [side * inn, SILL, z]];
+      rings.push(side > 0 ? ring.reverse() : ring);
     }
     tub.add(new THREE.Mesh(sweep(rings), mat.sill));
     const x = side * (railIn(3.2) - 0.03);
-    hose(tub, [[x, SILL - 0.13, BULKHEAD.z + 0.02], [x, SILL - 0.12, 3.1], [x + side * 0.005, SILL - 0.14, 3.8], [x, SILL - 0.11, 4.3]], 0.011, mat.cable, 12);
-    for (const z of [2.6, 3.35, 4.05]) box(tub, 0.03, 0.03, 0.02, mat.frame, x - side * 0.005, SILL - 0.12, z, false);
+    hose(tub, [[x, SILL - 0.13, BULKHEAD.z + 0.02], [x, SILL - 0.12, 3.1], [x + side * 0.005, SILL - 0.14, 3.8], [x, SILL - 0.11, 4.3]], 0.011, mat.cable, 20);
+    for (const z of [2.6, 3.35, 4.05]) eased(tub, 0.03, 0.03, 0.02, mat.frame, x - side * 0.005, SILL - 0.12, z);
   }
 
   // ---- the rear bulkhead (22, 26, 27) ----
@@ -404,15 +470,15 @@ export function build({ zones }) {
   // The frame member across at BULKHEAD.top, and the fittings on the bulkhead: the oxygen and
   // comms connectors beside the column, the cable bundle up its middle to the canopy's arch.
   const ledge = (x) => Math.sqrt(Math.max(0, 1 - ((BULKHEAD.top - SILL) / (top.top - SILL)) ** 2)) * top.half * Math.sign(x);
-  box(zone, 2 * ledge(1) - 0.06, 0.035, 0.05, mat.frame, 0, BULKHEAD.top, BULKHEAD.z + 0.025, false);
+  eased(zone, 2 * ledge(1) - 0.06, 0.035, 0.05, mat.frame, 0, BULKHEAD.top, BULKHEAD.z + 0.025, 0.01);
   for (const side of [-1, 1]) {
-    const socket = cyl(zone, 0.022, 0.022, 0.05, mat.frame, side * 0.16, 3.2, BULKHEAD.z + 0.03, 10, false);
+    const socket = cyl(zone, 0.022, 0.022, 0.05, mat.frame, side * 0.16, 3.2, BULKHEAD.z + 0.03, 24, false);
     socket.rotation.x = Math.PI / 2;
-    box(zone, 0.05, 0.05, 0.015, mat.deck, side * 0.16, 3.2, BULKHEAD.z + 0.008, false);
-    hose(zone, [[side * 0.16, 3.2, BULKHEAD.z + 0.05], [side * 0.2, 3.08, BULKHEAD.z + 0.12], [side * 0.24, 2.98, BULKHEAD.z + 0.3]], 0.014, mat.cable, 8);
+    eased(zone, 0.05, 0.05, 0.015, mat.frame, side * 0.16, 3.2, BULKHEAD.z + 0.008, 0.005);
+    hose(zone, [[side * 0.16, 3.2, BULKHEAD.z + 0.05], [side * 0.2, 3.08, BULKHEAD.z + 0.12], [side * 0.24, 2.98, BULKHEAD.z + 0.3]], 0.014, mat.cable, 16);
   }
-  hose(zone, [[0.03, COLUMN.y1, BULKHEAD.z + 0.02], [0.03, 3.86, BULKHEAD.z + 0.03], [0.02, top.top - 0.06, BULKHEAD.z + 0.02]], 0.012, mat.cable, 6);
-  hose(zone, [[-0.03, COLUMN.y1, BULKHEAD.z + 0.02], [-0.03, 3.86, BULKHEAD.z + 0.03], [-0.02, top.top - 0.06, BULKHEAD.z + 0.02]], 0.012, mat.cable, 6);
+  hose(zone, [[0.03, COLUMN.y1, BULKHEAD.z + 0.02], [0.03, 3.86, BULKHEAD.z + 0.03], [0.02, top.top - 0.06, BULKHEAD.z + 0.02]], 0.012, mat.cable, 12);
+  hose(zone, [[-0.03, COLUMN.y1, BULKHEAD.z + 0.02], [-0.03, 3.86, BULKHEAD.z + 0.03], [-0.02, top.top - 0.06, BULKHEAD.z + 0.02]], 0.012, mat.cable, 12);
 
   // ---- the two ejection seats (20, 21, 24, 27) ----
   const mats = seatMats();
@@ -423,8 +489,8 @@ export function build({ zones }) {
     // The seat's base on the floor under its bucket, and its yellow-and-black firing handle loop
     // between the knees.
     const under = SEAT_PAN - 0.35 - FLOOR;
-    box(made, 0.34, under, 0.38, mat.dark, 0, -0.35 - under / 2, -0.02, false);
-    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.009, 5, 10, Math.PI), handle);
+    eased(made, 0.34, under, 0.38, mat.dark, 0, -0.35 - under / 2, -0.02, 0.02);
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.009, 12, 28, Math.PI), handle);
     loop.position.set(0, -0.06, SEATS.pan[1] / 2 + 0.035);
     loop.rotation.x = -0.35;
     made.add(loop);
@@ -434,16 +500,18 @@ export function build({ zones }) {
 
   // The seat deck between the cushions and out past them to the rails: a dark metal shelf level
   // with the seat pans, the plan's floor across both seats, so the owner steps from one to the other.
-  for (const [x0, x1] of [[-0.64, -0.5], [-0.22, 0.22], [0.5, 0.6]]) box(zone, x1 - x0, 0.04, 0.5, mat.deck, (x0 + x1) / 2, SEAT_PAN - 0.035, 3.05, false);
+  // Its rounded edges stand outside the floor, which is flat to its corners.
+  const lip = 0.01;
+  for (const [x0, x1] of [[-0.64, -0.5], [-0.22, 0.22], [0.5, 0.6]]) eased(zone, x1 - x0 + 2 * lip, 0.04, 0.5 + 2 * lip, mat.deck, (x0 + x1) / 2, SEAT_PAN - 0.035, 3.05, lip);
 
   // ---- the centre column between the headrests (24, 21, 26) ----
   const columnMats = { ...mats, frame: paint('#7A8480', 0.55) };
   const { group: columnGroup, lamps } = column(zone, columnMats, true);
   columnGroup.name = 'ij-column';
   // Its foot down to the floor between the seats, where the centre console runs forward.
-  box(zone, COLUMN.w - 0.02, COLUMN.y0 - FLOOR, COLUMN.d, mat.dark, COLUMN.x, (COLUMN.y0 + FLOOR) / 2, COLUMN.z, false);
+  eased(zone, COLUMN.w - 0.02, COLUMN.y0 - FLOOR, COLUMN.d, mat.dark, COLUMN.x, (COLUMN.y0 + FLOOR) / 2, COLUMN.z, 0.015);
   // The cap over its top, where the pipes leave it.
-  box(zone, COLUMN.w + 0.03, 0.03, COLUMN.d + 0.03, columnMats.frame, COLUMN.x, COLUMN.y1 + 0.005, COLUMN.z, false);
+  eased(zone, COLUMN.w + 0.03, 0.03, COLUMN.d + 0.03, columnMats.frame, COLUMN.x, COLUMN.y1 + 0.005, COLUMN.z, 0.012, 3);
 
   // ---- the canopy, on its rear hinge (BOWS; 20, 24, 25, 35, 36) ----
   const rim = new THREE.Group();
@@ -481,7 +549,7 @@ export function build({ zones }) {
     for (let i = 0; i < 7; i += 1) {
       const z = 2.0 + i * 0.32;
       const { half } = canopyAt(z);
-      const hook = box(rim, 0.02, 0.05, 0.025, mat.hook, ...rel([side * (half - BOWS.rail - 0.01), SILL + 0.01, z]), false);
+      const hook = eased(rim, 0.02, 0.05, 0.025, mat.hook, ...rel([side * (half - BOWS.rail - 0.01), SILL + 0.01, z]));
       hook.rotation.z = side * 0.25;
     }
   }
@@ -502,19 +570,17 @@ export function build({ zones }) {
   holder.add(grip);
   const pull = new THREE.Group();
   grip.add(pull);
-  for (const side of [-1, 1]) box(pull, 0.014, 0.05, 0.014, mat.chrome, side * 0.06, 0.02, 0, false);
-  const bar = cyl(pull, 0.013, 0.013, 0.14, mat.grip, 0, -0.005, 0, 10, false);
-  bar.rotation.z = Math.PI / 2;
-  box(pull, 0.16, 0.012, 0.03, mat.bracket, 0, 0.045, 0, false);
+  for (const side of [-1, 1]) eased(pull, 0.014, 0.05, 0.014, mat.chrome, side * 0.06, 0.02, 0, 0.005);
+  rounded(pull, 0.013, 0.14, mat.grip, 0, -0.005, 0);
+  eased(pull, 0.16, 0.012, 0.03, mat.bracket, 0, 0.045, 0, 0.004);
   pick(grip, 0.2, 0.1, 0.1, 0, 0.01, 0);
   const lock = new THREE.Group();
   lock.position.set(-(canopyAt(2.8).half - BOWS.rail - 0.04), SILL + 0.03, 2.8);
   lock.name = 'ij-canopy-lock';
   handles.add(lock);
-  box(lock, 0.05, 0.03, 0.05, mat.bracket, 0, 0, 0, false);
-  box(lock, 0.018, 0.06, 0.018, mat.chrome, 0, 0.04, 0, false);
-  const lever = cyl(lock, 0.012, 0.012, 0.12, mat.grip, 0, 0.075, 0, 10, false);
-  lever.rotation.z = Math.PI / 2;
+  eased(lock, 0.05, 0.03, 0.05, mat.bracket, 0, 0, 0, 0.008, 3);
+  eased(lock, 0.018, 0.06, 0.018, mat.chrome, 0, 0.04, 0, 0.006);
+  rounded(lock, 0.012, 0.12, mat.grip, 0, 0.075, 0);
   pick(lock, 0.16, 0.14, 0.12, 0, 0.05, 0);
 
   // ---- the fixed windscreen ahead of the canopy, and the coaming at its foot ----
@@ -540,7 +606,7 @@ export function build({ zones }) {
     [[-0.7, SILL + 0.002, HOODS.foot], [0.7, SILL + 0.002, HOODS.foot]],
     [[-WINDSCREEN.half + 0.02, WINDSCREEN.footY + 0.01, WINDSCREEN.foot], [WINDSCREEN.half - 0.02, WINDSCREEN.footY + 0.01, WINDSCREEN.foot]],
   ]);
-  const cowl = dissolve(std(PAL.hood, { rough: 0.9, side: THREE.DoubleSide }), v);
+  const cowl = dissolve(wear(std(PAL.hood, { rough: 0.9, side: THREE.DoubleSide, flat: false }), WEAR.felt), v);
   breaks.add(cowl);
   zone.add(new THREE.Mesh(coaming, cowl));
 
@@ -549,8 +615,8 @@ export function build({ zones }) {
   hooks.visible = false;
   zone.add(hooks);
   for (const z of [LADDER.z0 + 0.03, LADDER.z1 - 0.03]) {
-    box(hooks, 0.2, 0.014, 0.03, mat.hook, railIn(z) + 0.1, SILL + 0.007, z, false);
-    box(hooks, 0.014, 0.07, 0.03, mat.hook, railIn(z) - 0.002, SILL - 0.03, z, false);
+    eased(hooks, 0.2, 0.014, 0.03, mat.hook, railIn(z) + 0.1, SILL + 0.007, z, 0.005);
+    eased(hooks, 0.014, 0.07, 0.03, mat.hook, railIn(z) - 0.002, SILL - 0.03, z, 0.005);
   }
 
   // ---- the light: the instruments' glow, the wash from outside, and the air ----
