@@ -1205,9 +1205,10 @@ function windscreen(zone, h) {
     const trim = reveal(pane, 0.062, 0.016);
     const loop = (points) => [...points, points[0]];
     ribbon(h.gasket, loop(back), loop(trim), () => IN);
-    // The moulding round the pane: up from the seal, over a rounded lip and down to the frame.
+    // The moulding round the pane: up from the seal, over a rounded lip and down to the frame, low
+    // enough that from the pilot's seat the far panes are seen over it.
     const moulding = (steps) => steps.map(([inset, grow]) => loop(reveal(pane, inset, grow)));
-    const [seal, roll] = [moulding([[0.062, 0.016], [0.07, 0.021], [0.074, 0.029], [0.0745, 0.037]]), moulding([[0.0745, 0.037], [0.073, 0.045], [0.067, 0.052], [0.055, 0.057], [0.007, 0.062]])];
+    const [seal, roll] = [moulding([[0.062, 0.016], [0.0647, 0.021], [0.0687, 0.029], [0.0715, 0.037]]), moulding([[0.0715, 0.037], [0.0705, 0.045], [0.066, 0.052], [0.055, 0.057], [0.007, 0.062]])];
     for (let k = 0; k < 4; k += 1) {
       sheet(h.edge, seal.map((row) => row.slice(k, k + 2)), () => IN);
       sheet(h.ivory, roll.map((row) => row.slice(k, k + 2)), () => IN);
@@ -1229,8 +1230,8 @@ function windscreen(zone, h) {
 
   // Channeled spine in the set photo: recessed bands over the coaming and under the brow, kept
   // near enough the glass that from the pilot's seat it hides only the mullion it stands on.
-  const from = windAt(0, 1.03, 0.075);
-  const to = windAt(0, 2.52, 0.075);
+  const from = windAt(0, 1.03, 0.063);
+  const to = windAt(0, 2.52, 0.063);
   const along = unit(sub(to, from));
   slab(h.ivory, lerp(from, to, 0.5), [RIGHT, along, IN], 0.16, Math.hypot(...sub(to, from)), 0.08, 0.035);
   for (const x of [-0.052, 0.052]) rod(h.trim, add(from, [x, 0, 0]), add(to, [x, 0, 0]), 0.012, 8);

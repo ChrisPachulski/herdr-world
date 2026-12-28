@@ -549,7 +549,8 @@ function leafMesh(M, wide, high, lead) {
   const kit = batch();
   kit.add(roundLeaf(wide, high, 0.04, 0.16), M.leaf, 0, 0, 0, Math.PI / 2);
   for (const s of [-1, 1]) {
-    kit.add(SOFT(0.012, 0.26, 0.05, 0.005, 1), M.oliveDeep, s * 0.022, 1.05, lead * (wide / 2 - 0.13));
+    // its back sunk deeper in the leaf than the inset's, so the two share no plane
+    kit.add(SOFT(0.014, 0.26, 0.05, 0.005, 1), M.oliveDeep, s * 0.021, 1.05, lead * (wide / 2 - 0.13));
     kit.add(SOFT(0.01, 0.2, 0.022, 0.0048, 1), M.pull, s * 0.028, 1.05, lead * (wide / 2 - 0.13));
     kit.add(roundLeaf(wide - 0.26, high - 0.4, 0.01, 0.07), M.leafInset, s * 0.021, 0.2, 0, Math.PI / 2);
   }
