@@ -12,7 +12,7 @@
 //
 // Everything is in the room's coordinates (plan.js).
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
-import { palette, smoothed, wear } from '../../../storyboard/shipkit.js';
+import { palette, relief, smoothed, surroundings, wear } from '../../../storyboard/shipkit.js';
 import { BODY, NECK, HEAD, REAR, rim, ringAt, halfAt, loftsAt, hullSpan, stairSteps } from './lines.js';
 import { toRoom, toShip, GROW, BAND } from './plan.js';
 
@@ -36,6 +36,7 @@ function kindOf(material) {
   const { roughness: rough, metalness: metal } = material;
   let [name, r, k] = ['matte', 0.7, 0.3];
   if (rough < 0.3 && metal >= 0.7) [name, r, k] = ['chrome', 0.2, 0.9];
+  else if (rough < 0.4 && metal >= 0.7) [name, r, k] = ['sheet', 0.34, 0.75];
   else if (metal >= 0.5) [name, r, k] = ['metal', 0.45, 0.35];
   else if (metal < 0.15 && rough >= 0.85) [name, r, k] = ['cloth', 0.95, 0];
   else if (metal < 0.15) [name, r, k] = ['soft', 0.75, 0.05];
@@ -175,6 +176,9 @@ function eased(half) {
   return thin < 0.006 || Math.max(...half) < 0.03 ? 0 : Math.min(0.026, thin * 0.4);
 }
 
+// The steps an eased edge turns in: one on a part as thin as a finger, two on what the eye meets.
+const turns = (r) => (r < 0.007 ? 1 : 2);
+
 // A box's faces: name, axis, side, and its corners as signs along the three axes.
 const FACES = [
   ['+u', 0, 1, [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]]],
@@ -186,8 +190,8 @@ const FACES = [
 ];
 
 // A box about `c` with its three axes, half sizes along them, and which faces to leave off ('+u',
-// '-u', '+v', '-v', '+w', '-w'). Its edges are eased: a narrow face runs along each edge and across
-// each corner, its normals turned from one side to the next, so the light rolls round it. An edge
+// '-u', '+v', '-v', '+w', '-w'). Its edges are eased: narrow faces turn round each edge and each
+// corner in a few steps, their normals turning with them, so the light rolls round it. An edge
 // beside a face left off stays square, so it still meets what stands against it.
 export function block(into, c, axes, half, skip = []) {
   const frame = axes.map(unit);
@@ -210,33 +214,49 @@ export function block(into, c, axes, half, skip = []) {
     quad(into, corners.map((signs) => corner(axis, signs)), way(axis, side), uvs);
   }
   if (!r) return;
+  const steps = turns(r);
+  const arc = Array.from({ length: steps + 1 }, (_, i) => [Math.cos((Math.PI / 2) * (i / steps)), Math.sin((Math.PI / 2) * (i / steps))]);
+  // A point of the eased skin at the corner `signs`, `turn` its way out along the three axes, and that way.
+  const skin = (signs, turn) => place(signs.map((side, d) => side * (half[d] - (there(d, side) ? r * (1 - turn[d]) : 0))));
+  const outward = (signs, turn) => [0, 1, 2].map((c) => signs.reduce((sum, side, d) => sum + side * turn[d] * frame[d][c], 0));
   for (const [a, b, d] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
     for (const sa of [-1, 1]) {
       for (const sb of [-1, 1]) {
         if (!there(a, sa) || !there(b, sb)) continue;
-        const signs = [-1, 1].map((end) => {
+        const ends = [-1, 1].map((end) => {
           const at = [0, 0, 0];
           [at[a], at[b], at[d]] = [sa, sb, end];
           return at;
         });
-        const [na, nb] = [way(a, sa), way(b, sb)];
-        quad(into, [corner(a, signs[0]), corner(a, signs[1]), corner(b, signs[1]), corner(b, signs[0])], na.map((x, k) => x + nb[k]), undefined, [na, na, nb, nb]);
+        const turned = arc.map(([ca, cb]) => {
+          const turn = [0, 0, 0];
+          [turn[a], turn[b]] = [ca, cb];
+          return { points: ends.map((signs) => skin(signs, turn)), n: outward(ends[0], turn) };
+        });
+        for (let i = 0; i < steps; i += 1) {
+          const [p, q] = [turned[i], turned[i + 1]];
+          quad(into, [p.points[0], p.points[1], q.points[1], q.points[0]], p.n.map((x, c) => x + q.n[c]),
+            [[0, i / steps], [1, i / steps], [1, (i + 1) / steps], [0, (i + 1) / steps]], [p.n, p.n, q.n, q.n]);
+        }
       }
     }
   }
-  for (const su of [-1, 1]) {
-    for (const sv of [-1, 1]) {
-      for (const sw of [-1, 1]) {
-        const signs = [su, sv, sw];
-        if (!signs.every((side, axis) => there(axis, side))) continue;
-        const [p, q, s] = [0, 1, 2].map((axis) => corner(axis, signs));
-        const normals = signs.map((side, axis) => way(axis, side));
-        const out = normals[0].map((x, k) => x + normals[1][k] + normals[2][k]);
-        for (const k of dot(cross(sub(q, p), sub(s, p)), out) >= 0 ? [0, 1, 2] : [0, 2, 1]) {
-          into.position.push(...[p, q, s][k]);
-          into.normal.push(...normals[k]);
-          into.uv.push(0.5, 0.5);
-        }
+  // Each corner: an eighth of a ball, its points in rows from the face across the first axis to the edge opposite.
+  const knob = Array.from({ length: steps + 1 }, (_, i) => Array.from({ length: i + 1 }, (_, j) => unit([steps - i, i - j, j].map((share) => arc[share][1]))));
+  for (const signs of [-1, 1].flatMap((su) => [-1, 1].flatMap((sv) => [-1, 1].map((sw) => [su, sv, sw])))) {
+    if (!signs.every((side, axis) => there(axis, side))) continue;
+    const flip = dot(cross(frame[0], frame[1]), frame[2]) * signs[0] * signs[1] * signs[2] < 0;
+    const face = (...three) => {
+      for (const turn of flip ? [three[0], three[2], three[1]] : three) {
+        into.position.push(...skin(signs, turn));
+        into.normal.push(...outward(signs, turn));
+        into.uv.push(0.5, 0.5);
+      }
+    };
+    for (let i = 0; i < steps; i += 1) {
+      for (let j = 0; j <= i; j += 1) {
+        face(knob[i][j], knob[i + 1][j], knob[i + 1][j + 1]);
+        if (j < i) face(knob[i][j], knob[i + 1][j + 1], knob[i][j + 1]);
       }
     }
   }
@@ -690,10 +710,30 @@ palette('serenity', {
   ahead: new THREE.Color('#000000'),
 });
 const WORN = { ship: 'serenity', room: 'room', ahead: 0, dirt: '#4A3E32', scale: 1.3, grime: 0.3, chips: 0, relief: 0.15, spread: 0.2, contrast: 1.2, mirror: 0.25, bare: '#9A968E' };
+// What the sheet metal mirrors: a pale cool ceiling, a soft band of lit wall and a dim floor.
+function clinic() {
+  const [w, h] = [64, 32];
+  const data = new Float32Array(w * h * 4);
+  for (let j = 0; j < h; j += 1) {
+    const up = Math.sin(((j + 0.5) / h - 0.5) * Math.PI);
+    for (let i = 0; i < w; i += 1) {
+      const bay = 0.5 + 0.5 * Math.sin(((i + 0.5) / w) * TAU * 5);
+      const lit = 0.1 + 0.3 * Math.max(0, up) + 0.5 * Math.exp(-(((up - 0.2) / 0.2) ** 2)) * (0.3 + 0.7 * bay * bay);
+      data.set([lit * 0.97, lit, lit * 1.03, 1], (j * w + i) * 4);
+    }
+  }
+  const texture = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType);
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+surroundings('serenity-sheet', clinic);
 const FINISH = {
   paint: { set: 'steel', setScale: 1.5, setStrength: [0.4, 0.9, 0.7], chips: 0.004 },  // plate under old paint
   steel: { set: 'steel', setScale: 0.7, setStrength: [0.7, 1.2, 1], mirror: 0.5, chips: 0.006 },
   bright: { set: 'metal', setScale: 0.35, setStrength: [1.2, 1.6, 1], mirror: 0.8, grime: 0.25 },  // brass, copper, tube rail
+  tin: { set: 'metal', setScale: 0.4, setStrength: [1, 1.4, 1], room: 'serenity-sheet', mirror: 0.6, grime: 0.2, dirt: '#3E4042', tint: '#E6ECF2' },  // galvanised sheet: counters, carts, tubes
   enamel: { set: 'plastic', setScale: 0.6, setStrength: [1.2, 2.2, 1.5], mirror: 0.3, grime: 0.25 },
   cloth: { set: 'canvas', setScale: 0.3, setStrength: [0.7, 1.6, 0.6], mirror: 0, grime: 0.25 },
   wood: { set: 'veneer', setScale: 0.8, setStrength: [4, 1.2, 1.5], mirror: 0.2 },
@@ -708,18 +748,55 @@ function finished(material, finish) {
 // Painters
 ///////////////
 
+// The canvases a wall plate was drawn on, whose seams and rivets stand in relief (plateRelief).
+const PLATED = new WeakSet();
+const RIVET_IN = 0.035;  // how far in from a seam its rivets sit
+const RIVETS = Array.from({ length: 8 }, (_, k) => (k + 0.5) / 8);
+
+// The relief of one metre of wall plate, one for every colour of it: a fine groove along its seams and
+// small domed rivets beside them. Null where no canvas can be read.
+let plateBumps;
+function plateRelief() {
+  if (plateBumps !== undefined) return plateBumps;
+  const drawn = canvasTex(512, 512, (pen, w, h) => {
+    pen.fillStyle = '#808080';
+    pen.fillRect(0, 0, w, h);
+    pen.fillStyle = '#404040';
+    pen.fillRect(0, 0, w, 2);
+    pen.fillRect(0, 0, 2, h);
+    for (const at of RIVETS) {
+      for (const [x, y] of [[w * RIVET_IN, h * at], [w * at, h * RIVET_IN]]) {
+        const dome = pen.createRadialGradient(x, y, 0, x, y, 4);
+        dome.addColorStop(0, '#E0E0E0');
+        dome.addColorStop(0.55, '#C4C4C4');
+        dome.addColorStop(1, '#808080');
+        pen.fillStyle = dome;
+        pen.fillRect(x - 4, y - 4, 8, 8);
+      }
+    }
+  });
+  plateBumps = relief(drawn.image, { strength: 1.8, wrap: true });
+  drawn.dispose();
+  if (plateBumps) plateBumps.wrapS = plateBumps.wrapT = THREE.RepeatWrapping;
+  return plateBumps;
+}
+
 // A material drawn on a canvas and repeated; `metre` maps it in room metres (see mesh above).
 export function painted(draw, size, o = {}) {
   // Drawn at twice the size asked for where that is small, so its lines stay sharp up close.
   const k = Math.max(...size) <= 256 ? 2 : 1;
+  let plated = false;
   const map = canvasTex(size[0] * k, size[1] * k, (pen) => {
     pen.scale(k, k);
     draw(pen, size[0], size[1]);
+    plated = PLATED.has(pen);
   });
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   const material = std(o.color ?? '#FFFFFF', { rough: o.rough ?? 0.75, metal: o.metal ?? 0.2, flat: false });
   material.map = map;
-  if (o.bump) {
+  if (plated) {
+    material.normalMap = plateRelief();
+  } else if (o.bump) {
     material.bumpMap = map;
     material.bumpScale = o.bump;
   }
@@ -817,7 +894,8 @@ export function rampGrating() {
   }, [96, 96], { rough: 0.66, metal: 0.32, bump: 0.007, worn: false });  // the hull's ramp has it too, out in the hangar
 }
 
-// One metre of wall plate in `base`: its seams, a row of rivets along them, scuffs, grime low.
+// One metre of wall plate in `base`: scuffs, grime low, and only the dirt that lies in its seams and
+// round its rivets; their shape is relief (plateRelief).
 export function wallPlate(pen, w, h, base = COLOURS.bayWall) {
   pen.fillStyle = base;
   pen.fillRect(0, 0, w, h);
@@ -825,16 +903,18 @@ export function wallPlate(pen, w, h, base = COLOURS.bayWall) {
     pen.fillStyle = i % 3 ? 'rgba(30, 28, 24, 0.05)' : 'rgba(220, 210, 190, 0.05)';
     pen.fillRect(w * hash(i + 31), h * hash(i + 77), 2 + 18 * hash(i + 5), 1.2);
   }
-  pen.fillStyle = 'rgba(20, 18, 16, 0.45)';
-  pen.fillRect(0, 0, w, 3);
-  pen.fillRect(0, 0, 3, h);
-  pen.fillStyle = 'rgba(220, 210, 190, 0.25)';
-  for (let k = 0; k < 8; k += 1) {
-    pen.beginPath();
-    pen.arc(8, 8 + (k * h) / 8, 2.2, 0, TAU);
-    pen.arc(8 + (k * w) / 8, 8, 2.2, 0, TAU);
-    pen.fill();
+  pen.fillStyle = 'rgba(20, 18, 16, 0.32)';
+  pen.fillRect(0, 0, w, h / 256);
+  pen.fillRect(0, 0, w / 256, h);
+  pen.fillStyle = 'rgba(20, 18, 16, 0.12)';
+  for (const at of RIVETS) {
+    for (const [x, y] of [[w * RIVET_IN, h * at], [w * at, h * RIVET_IN]]) {
+      pen.beginPath();
+      pen.arc(x, y, w * 0.01, 0, TAU);
+      pen.fill();
+    }
   }
+  PLATED.add(pen);
   grime(pen, w, h, 0.55, 10, 61);
 }
 
@@ -984,7 +1064,8 @@ let shared = null;
 const PLAIN = {
   steel: ['rib', 'rust', 'edge', 'stringer', 'pipe', 'cable', 'rim', 'shade', 'cage'],
   paint: ['crate', 'crateGreen', 'mule', 'panel', 'dark'],
-  bright: ['rail', 'tin', 'copper', 'brass'],
+  bright: ['rail', 'copper', 'brass'],
+  tin: ['tin'],
   cloth: ['blanket', 'couch', 'canvas'],
   wood: ['wood'],
   enamel: ['white', 'blue'],
@@ -1016,7 +1097,7 @@ export function surfaces() {
     galley: painted((pen, w, h) => wallPlate(pen, w, h, COLOURS.galley), [128, 128], { rough: 0.85, metal: 0, bump: 0.004, metre: true }),
     whiteWall: painted((pen, w, h) => wallPlate(pen, w, h, COLOURS.white), [128, 128], { rough: 0.55, metal: 0.05, bump: 0.004, metre: true }),
     wood: std(COLOURS.wood, { rough: 0.7, metal: 0 }),
-    tin: std('#9A968A', { rough: 0.4, metal: 0.3, flat: false }),
+    tin: std('#A6ABAD', { rough: 0.34, metal: 0.75, flat: false }),
     // The infirmary and the common area.
     white: std(COLOURS.white, { rough: 0.5, metal: 0.05 }),
     blue: std(COLOURS.blue, { rough: 0.5, metal: 0.05 }),
