@@ -77,6 +77,7 @@ const KEPT = { ship: 'trident', room: 'room', ahead: 0, scale: 1.3, grime: 0.16,
 const MADE = {
   padding: { set: 'canvas', setScale: 0.3, setStrength: [0.5, 1.2, 0.7] },                 // the liner's cloth face
   overhead: { set: 'canvas', setScale: 0.3, setStrength: [0.4, 0.5, 0.6], fill: 4, tint: '#FFF3E2' },  // the same on the ceiling, which the pale walls light
+  jamb: { set: 'metal', setScale: 0.35, setStrength: [0.9, 1.6, 1.2], mirror: 0.4, fill: 3 },  // the crew hatch's black mouth, which the liner's light reaches
   carpet: { set: 'carpet', setScale: 0.5, setStrength: [0.9, 1.6, 0.6], grime: 0.28 },
   enamel: { set: 'plastic', setScale: 0.6, setStrength: [1.2, 2.6, 1.4], mirror: 0.2 },    // the helmets, the cases
   drawn: { set: 'plastic', setScale: 0.35, setStrength: [1, 1.8, 1.4], mirror: 0.12 },     // placards and panel faces
@@ -310,6 +311,7 @@ function paints() {
   overhead.normalMap = padded.normalMap;
   paint = {
     white: made(HULL.white, 'enamel', { rough: 0.55 }),
+    jamb: made(COLOURS.frame, 'jamb', { rough: 0.45, metal: 0.4 }),
     metal: made(HULL.metal, 'brushed', { rough: 0.4, metal: 0.6 }),
     glass: std('#2E4658', { rough: 0.12, metal: 0.55 }),
     pocket: std('#16191D', { rough: 0.8 }),
@@ -437,7 +439,8 @@ function ring(parent, w, h, r, wide, deep, material, x, y, z, { fine = 8, foot =
   return put(parent, solid(into), material, x, y, z);
 }
 // A mound w by h with rounded corners, `deep` off the face it is on, its edge rolled right over in
-// `steps`: a packed bag, a boot. Facing +z, open at its back.
+// `steps`: a packed bag, a boot. Facing +z, open at its back. Keep `ease` under 0.7 of `r`: the corners
+// are parabolas, and one moved further in than that crosses itself.
 function mound(w, h, deep, { r = Math.min(w, h) * 0.3, ease = Math.min(deep * 0.7, r), steps = 2, fine = 2 } = {}) {
   const into = gathered();
   const points = outline(w, h, r, fine);
@@ -455,16 +458,26 @@ function mound(w, h, deep, { r = Math.min(w, h) * 0.3, ease = Math.min(deep * 0.
   facet(into, ...points.map((_, i) => at(rings.at(-1), i)));
   return solid(into);
 }
-// A strap round something w by h: a band `wide` along z.
-function band(parent, w, h, r, wide, material, x, y, z) {
+// A strap round something w by h: a band `wide` along z, `thick` through, its edges rolled over.
+function band(parent, w, h, r, wide, thick, material, x, y, z) {
   const into = gathered();
-  const points = outline(w, h, r, 2);
-  const at = (i, s) => {
+  const points = outline(w, h, r, 3);
+  const rows = [[0, -wide / 2, 0, -1], [thick, thick * 0.6 - wide / 2, 1, 0], [thick, wide / 2 - thick * 0.6, 1, 0], [0, wide / 2, 0, 1]];
+  const at = ([out, along, over, way], i) => {
     const [p, n] = points[i % points.length];
-    return [[...p, (s * wide) / 2], [...n, 0]];
+    return [[p[0] + n[0] * out, p[1] + n[1] * out, along], [n[0] * over, n[1] * over, way]];
   };
-  for (let i = 0; i < points.length; i += 1) facet(into, at(i, -1), at(i + 1, -1), at(i + 1, 1), at(i, 1));
+  for (let k = 1; k < rows.length; k += 1) for (let i = 0; i < points.length; i += 1) facet(into, at(rows[k - 1], i), at(rows[k - 1], i + 1), at(rows[k], i + 1), at(rows[k], i));
   return put(parent, solid(into), material, x, y, z);
+}
+// Webbing `wide` across z and `thick` through, laid along the stops [point, the way out there], its
+// edges rolled over: a harness strap following what it lies on.
+function webbing(parent, stops, wide, thick, material) {
+  const rows = stops.map(([p, n]) => [[-wide / 2, 0, [0, 0, -1]], [thick * 0.6 - wide / 2, thick, n], [wide / 2 - thick * 0.6, thick, n], [wide / 2, 0, [0, 0, 1]]]
+    .map(([along, out, way]) => [[p[0] + n[0] * out, p[1] + n[1] * out, p[2] + along + n[2] * out], way]));
+  const into = gathered();
+  for (let i = 1; i < rows.length; i += 1) for (let k = 1; k < 4; k += 1) facet(into, rows[i - 1][k - 1], rows[i - 1][k], rows[i][k], rows[i][k - 1]);
+  return put(parent, solid(into), material);
 }
 
 // A box whose edges are rolled over by `ease`, one face to an edge, lit from the flat either side.
@@ -708,7 +721,7 @@ function leaf(parent, { edge, rim }, room = false) {
   hub.position.set(CX, HUB, BACK);
   hub.userData.moves = true;
   door.add(hub);
-  frame(hub, 0.18, 0.18, 0.09, 0.07, 0.026, p.metal, 0, 0, -0.026);
+  frame(hub, 0.18, 0.18, 0.09, 0.07, 0.026, p.metal, 0, 0, -0.026, room ? 6 : 4);
   for (let i = 0; i < 4; i += 1) {
     const a = (i / 4) * TAU + PI / 4;
     put(hub, pad(0.05, 0.026, 0.018, 0.006), black, Math.sin(a) * 0.125, Math.cos(a) * 0.125, -0.024, PI).rotation.z = a;
@@ -860,10 +873,20 @@ function liner(parent, side, us, vs) {
 // strap it hangs by.
 function bag(parent, [x, y, z], [w, h, d]) {
   const p = paints();
-  put(parent, roundedBox(w, h, d, 0.07), p.bag, x, y, z);
-  for (const s of [-1, 1]) band(parent, w + 0.012, h + 0.012, 0.045, 0.035, p.strap, x, y, z + s * d * 0.28);
+  put(parent, roundedBox(w, h, d, 0.085, 2), p.bag, x, y, z);
+  // The straps' corners are drawn a little rounder than the bag's, whose curve is a true circle's.
+  for (const s of [-1, 1]) band(parent, w, h, 0.1, 0.035, 0.005, p.strap, x, y, z + s * d * 0.25);
   put(parent, pad(d * 0.3, h * 0.36, 0.006, 0.003), p.sack, x + w / 2, y, z, PI / 2);
   box(parent, 0.025, ROOF - (y + h / 2), 0.012, p.strap, x, (ROOF + y + h / 2) / 2, z, false);
+}
+
+// A dry suit's torso, ring by ring from the neck down: [height, half through, half across].
+const TORSO = [[3.49, 0.045, 0.07], [3.43, 0.074, 0.21], [3.28, 0.092, 0.196], [3.12, 0.095, 0.188], [2.98, 0.086, 0.176], [2.88, 0.094, 0.18], [2.74, 0.092, 0.172]];
+// Its half through and half across at the height y.
+function girth(y) {
+  const k = Math.max(1, TORSO.findIndex(([low]) => low <= y));
+  const [[y0, ...from], [y1, ...to]] = [TORSO[k - 1], TORSO[k]];
+  return from.map((v, i) => v + (to[i] - v) * ((y0 - y) / (y0 - y1)));
 }
 
 // A survey gear set stowed upright in its frame against the outboard wall, its middle at z
@@ -879,38 +902,50 @@ function gear(parent, z) {
   slab(parent, 'outboard', [z - BAY.half, z + BAY.half], [FLOOR, ROOF], 0.025, blue);
   for (const s of [-1, 1]) rod(parent, [front, FLOOR, z + s * BAY.half], [front, ROOF, z + s * BAY.half], 0.016, rack, 10);
   const across = BAY.half * 2 - 0.02;
-  box(parent, deep, 0.02, across, rack, mid, BAY.shelf, z, false);
-  eased(parent, 0.02, 0.05, across, rack, front + 0.01, BAY.shelf + 0.025, z, 0.006);
+  eased(parent, deep, 0.02, across, rack, mid, BAY.shelf, z, 0.006);
+  eased(parent, 0.02, 0.05, across, rack, front + 0.01, BAY.shelf + 0.025, z, 0.009);
   eased(parent, deep, 0.03, across, rack, mid, FLOOR + 0.015, z, 0.008);
 
   // The dry suit on its hanger, its front toward the aisle: a rounded torso flattened front to
   // back, round arms and legs creased at the elbow and the knee, with red bands, gloves, a metal
   // waist ring and the harness.
   const sx = 2.82;
-  rod(parent, [sx, 3.52, z - 0.24], [sx, 3.52, z + 0.24], 0.01, rack, 6);
+  sweep(parent, [[sx, 3.475, z - 0.2], [sx, 3.525, z - 0.05], [sx, 3.525, z + 0.05], [sx, 3.475, z + 0.2]], 0.009, rack, 8);
   rod(parent, [sx, 3.52, z], [sx, 3.61, z], 0.007, rack, 6);
-  loft(parent, [[3.49, 0.045, 0.07], [3.43, 0.074, 0.21], [3.28, 0.092, 0.196], [3.12, 0.095, 0.188], [2.98, 0.086, 0.176], [2.88, 0.094, 0.18], [2.74, 0.092, 0.172]].map(([y, a, b]) => ({ y, r: [a, b] })), p.cloth, sx, z, 12);
-  loft(parent, [{ y: 2.822, r: [0.092, 0.17] }, { y: 2.815, r: [0.1, 0.182] }, { y: 2.785, r: [0.1, 0.182] }, { y: 2.778, r: [0.092, 0.17] }], p.metal, sx, z, 12);
+  loft(parent, TORSO.map(([y, a, b]) => ({ y, r: [a, b] })), p.cloth, sx, z, 18);
+  loft(parent, [{ y: 2.822, r: [0.092, 0.17] }, { y: 2.815, r: [0.1, 0.182] }, { y: 2.785, r: [0.1, 0.182] }, { y: 2.778, r: [0.092, 0.17] }], p.metal, sx, z, 18);
+  const neck = put(parent, new THREE.TorusGeometry(0.062, 0.009, 4, 14), p.metal, sx, 3.488, z);
+  neck.rotation.x = PI / 2;
+  neck.scale.x = 0.75;
   for (const s of [-1, 1]) {
     const arm = [[3.465, 0.025, -0.07], [3.41, 0.058, -0.018], [3.24, 0.064, 0], [3.13, 0.055, 0.004], [3.1, 0.063, 0.004], [2.94, 0.058, 0], [2.78, 0.052, 0]];
-    loft(parent, arm.map(([y, r, out]) => ({ y, r: [r, r], at: [0, s * out] })), p.cloth, sx, z + s * 0.235, 8);
-    loft(parent, [{ y: 2.875, r: [0.063, 0.063] }, { y: 2.845, r: [0.063, 0.063] }], red, sx, z + s * 0.235, 8);
-    ball(parent, 0.055, p.boot, sx - 0.01, 2.74, z + s * 0.235, 8, 5, false).scale.set(0.8, 1.15, 1);
+    loft(parent, arm.map(([y, r, out]) => ({ y, r: [r, r], at: [0, s * out] })), p.cloth, sx, z + s * 0.235, 12);
+    loft(parent, [[2.879, 0.057], [2.874, 0.063], [2.846, 0.063], [2.841, 0.056]].map(([y, r]) => ({ y, r: [r, r] })), red, sx, z + s * 0.235, 12);
+    ball(parent, 0.055, p.boot, sx - 0.01, 2.74, z + s * 0.235, 10, 6, false).scale.set(0.8, 1.15, 1);
     const leg = [[2.79, 0.086], [2.58, 0.084], [2.45, 0.072], [2.41, 0.082], [2.2, 0.078], [2.0, 0.07]];
-    loft(parent, leg.map(([y, r]) => ({ y, r: [r, r] })), p.cloth, sx, z + s * 0.085, 9);
-    loft(parent, [{ y: 2.318, r: [0.084, 0.084] }, { y: 2.283, r: [0.084, 0.084] }], red, sx, z + s * 0.085, 9);
-    put(parent, pad(0.04, 0.58, 0.012, 0.004), handle, sx - 0.084, 3.1, z + s * 0.07, -PI / 2);
-    const boot = put(parent, mound(0.24, 0.11, 0.12, { r: 0.05, ease: 0.045, steps: 1, fine: 3 }), p.boot, sx - 0.03, FLOOR + 0.03, z + s * 0.085);
+    loft(parent, leg.map(([y, r]) => ({ y, r: [r, r] })), p.cloth, sx, z + s * 0.085, 12);
+    loft(parent, [[2.322, 0.078], [2.317, 0.084], [2.284, 0.084], [2.279, 0.077]].map(([y, r]) => ({ y, r: [r, r] })), red, sx, z + s * 0.085, 12);
+    // The harness strap up the chest, over the shoulder and down the back, lying on the suit.
+    const lies = (y, side, up = 0) => {
+      const [a, b] = girth(y);
+      const out = Math.sqrt(Math.max(0, 1 - (0.085 / b) ** 2));
+      const n = [(side * out) / a, 0, (s * 0.085) / b ** 2];
+      const long = Math.hypot(...n);
+      return [[sx + side * a * out, y, z + s * 0.085], [(n[0] / long) * Math.sqrt(1 - up * up), up, (n[2] / long) * Math.sqrt(1 - up * up)]];
+    };
+    webbing(parent, [...[2.9, 2.98, 3.12, 3.28, 3.4].map((y) => lies(y, -1)), lies(3.43, -1, 0.4), lies(3.465, -1, 0.75), [[sx, 3.484, z + s * 0.085], [0, 1, 0]], lies(3.465, 1, 0.75), lies(3.43, 1, 0.4), lies(3.28, 1)], 0.04, 0.007, handle);
+    const boot = put(parent, mound(0.24, 0.11, 0.12, { r: 0.05, ease: 0.033, steps: 2, fine: 3 }), p.boot, sx - 0.03, FLOOR + 0.03, z + s * 0.085);
     boot.rotation.x = -PI / 2;
   }
-  put(parent, pad(0.26, 0.05, 0.012, 0.004), handle, sx - 0.084, 2.9, z, -PI / 2);
-  put(parent, pad(0.06, 0.06, 0.018, 0.006), p.metal, sx - 0.084, 2.9, z, -PI / 2);
-  put(parent, pad(0.09, 0.07, 0.006, 0.002), p.patch, sx - 0.082, 3.27, z - 0.1, -PI / 2);
+  const [through, wide] = girth(2.9);
+  loft(parent, [[2.873, 0], [2.879, 0.009], [2.921, 0.009], [2.927, 0]].map(([y, out]) => ({ y, r: [through + out, wide + out] })), handle, sx, z, 18);
+  put(parent, mound(0.075, 0.06, 0.016, { r: 0.012, ease: 0.006, steps: 1 }), p.metal, sx - through - 0.005, 2.9, z, -PI / 2);
+  put(parent, pad(0.06, 0.07, 0.007, 0.003), p.patch, sx - 0.068, 3.27, z - 0.137, -PI / 2 - 0.42);
 
   // The helmet with its gold visor toward the aisle, its neck ring on the shelf, and the case.
   const hz = z - 0.08;
-  ball(parent, 0.13, p.shell, sx, BAY.shelf + 0.14, hz, 14, 9, false);
-  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.134, 10, 5, -0.95, 1.9, 1.0, 0.85), p.visor);
+  ball(parent, 0.13, p.shell, sx, BAY.shelf + 0.14, hz, 16, 10, false);
+  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.134, 12, 5, -0.95, 1.9, 1.0, 0.85), p.visor);
   visor.position.set(sx, BAY.shelf + 0.14, hz);
   parent.add(visor);
   rod(parent, [sx, BAY.shelf + 0.01, hz], [sx, BAY.shelf + 0.04, hz], 0.09, p.metal, 16);
@@ -1081,7 +1116,10 @@ export function build({ zones }) {
   // middle and the one lamp under it.
   slab(still, 'roof', A.x, A.z, 0.02, mats.seam, { from: -0.02, ease: 0 });
   liner(still, 'roof', [A.x[0], 0.9, 2.1, A.x[1]], [A.z[1], -4.0, -3.3, A.z[0]]);
-  for (const x of [0.9, 2.1]) put(still, pad(0.03, A.z[0] - A.z[1] - 0.1, 0.012, 0.006), mats.lamp, x, ROOF - PAD.deep + 0.01, az).rotation.x = PI / 2;
+  for (const x of [0.9, 2.1]) {
+    put(still, pad(0.056, A.z[0] - A.z[1] - 0.07, 0.018, 0.006), mats.panelDark, x, ROOF - PAD.deep + 0.01, az).rotation.x = PI / 2;
+    put(still, pad(0.03, A.z[0] - A.z[1] - 0.1, 0.012, 0.006), mats.lamp, x, ROOF - PAD.deep, az).rotation.x = PI / 2;
+  }
   const [lx, ly, lz] = LAYOUT.lamps.airlock[0];
   put(still, mound(0.46, 0.26, 0.02, { r: 0.03, ease: 0.008, steps: 1 }), mats.panelDark, lx, ROOF - PAD.deep, lz).rotation.x = PI / 2;
   put(still, pad(0.4, 0.2, 0.012, 0.01), p.diffuser, lx, ROOF - PAD.deep - 0.014, lz).rotation.x = PI / 2;
@@ -1123,10 +1161,10 @@ export function build({ zones }) {
   liner(still, 'outboard', [BAYS[0] + BAY.half, A.z[0]], ROWS);
   liner(still, 'outboard', pz, [KICK, py[0]]);
   liner(still, 'outboard', pz, [py[1], ROOF]);
-  const reveal = ring(still, PORT.w, PORT.h, PORT.r, 0.06, 0.07, p.white, 0, 0, 0, { fine: 6, foot: 6 });
+  const reveal = ring(still, PORT.w, PORT.h, PORT.r, 0.06, 0.07, p.white, 0, 0, 0, { fine: 9, foot: 9 });
   reveal.rotation.y = -PI / 2;
   reveal.position.set(WALL.outboard, PORT.y, PORT.z);
-  const pane = new THREE.Mesh(new THREE.ShapeGeometry(rounded(PORT.w, PORT.h, PORT.r), 4), mats.glass);
+  const pane = new THREE.Mesh(new THREE.ShapeGeometry(rounded(PORT.w, PORT.h, PORT.r), 12), mats.glass);
   pane.rotation.y = -PI / 2;
   pane.position.set(WALL.outboard - 0.004, PORT.y, PORT.z);
   pane.userData.outside = 'window';
@@ -1152,8 +1190,9 @@ export function build({ zones }) {
   liner(still, 'fore', [1.98, 2.54, A.x[1]], ROWS);
   arch(still, [0.72, 1.98], [FLOOR, ROOF], { x: CREW.x, w: CREW.w + CREW.band * 2, top: DECK.main + CREW.h + CREW.band, r: HATCH.corner + CREW.band }, 0.025, p.surround, fore - 0.025);
   for (const s of [-1, 1]) box(still, 0.08, 0.16, 0.02, mats.hatch, CREW.x + s * (CREW.w / 2 + 0.04), FLOOR + 0.08, fore - 0.01, false);
-  ring(still, CREW.w, CREW.h, HATCH.corner, CREW.band, BLOCK.front - fore + 0.05, mats.frame, CREW.x, CREW.y, BLOCK.front).rotation.y = PI;
-  ring(still, CREW.w, CREW.h, HATCH.corner, 0.018, 0.006, mats.red, CREW.x, CREW.y, fore - 0.05).rotation.y = PI;
+  ring(still, CREW.w, CREW.h, HATCH.corner, CREW.band, BLOCK.front - fore + 0.05, p.jamb, CREW.x, CREW.y, BLOCK.front, { fine: 11, foot: 3 }).rotation.y = PI;
+  // The seal, a round bead of red rubber standing out of the frame's face.
+  ring(still, CREW.w + 0.006, CREW.h + 0.006, HATCH.corner + 0.003, 0.018, 0.01, mats.red, CREW.x, CREW.y, fore - 0.048, { fine: 11, foot: 3 }).rotation.y = PI;
   placard(still, 'CREW HATCH', 0.44, 0.08, { x: CREW.x, y: ROOF - 0.1, z: fore - 0.027, ry: PI });
   put(still, mound(0.16, 0.16, 0.02, { r: 0.02, ease: 0.007, steps: 1 }), mats.panelDark, 0.56, 3.2, fore - PAD.deep, PI);
   plaque(still, 0.13, 0.13, dial, { x: 0.56, y: 3.2, z: fore - PAD.deep - 0.019, ry: PI, ppm: 1200, bumps: 1.6 });
@@ -1166,12 +1205,11 @@ export function build({ zones }) {
   plaque(still, 0.17, 0.23, intercom, { x: 2.3, y: 3.15, z: fore - PAD.deep - 0.029, ry: PI, ppm: 1000, bumps: 1.6 });
   eased(still, 0.06, 0.2, 0.05, mats.dark, 2.48, 3.12, fore - PAD.deep - 0.03, 0.016);
   const coil = [];
-  for (let i = 0; i <= 12; i += 1) {
-    const a = i * 1.6;
-    coil.push([2.48 - 0.07 * (i / 12) + Math.cos(a) * 0.018, 3.0 - 0.22 * Math.sin((i / 12) * PI), fore - PAD.deep - 0.04 + Math.sin(a) * 0.018]);
+  for (let i = 0; i <= 56; i += 1) {
+    const a = i * 0.9;
+    coil.push([2.48 - 0.13 * (i / 56) + Math.cos(a) * 0.013, 3.03 - 0.2 * Math.sin((i / 56) * PI), fore - PAD.deep - 0.024 + Math.sin(a) * 0.013]);
   }
-  coil.push([2.33, 3.02, fore - PAD.deep - 0.03]);
-  curve(still, coil, 0.006, mats.dark, 4, 20);
+  curve(still, coil, 0.004, mats.dark, 3, 76);
   const door = leaf(zone, { edge: p.white, rim: mats.panel }, true);
   door.name = 'trident-hatch-leaf';
   hitBox(zone, 'trident-hatch', 0.9, 1.9, 0.3, HATCH.x, DECK.main + 1.0, BLOCK.fore - 0.1);
@@ -1182,28 +1220,31 @@ export function build({ zones }) {
   const hole = { x: INNER.x, w: INNER.w + INNER.band * 2, top: DECK.main + INNER.h + INNER.band, r: 0.18 };
   arch(still, [A.x[0], 2.0], [FLOOR, ROOF], hole, 0.025, p.surround, aft);
   for (const s of [-1, 1]) box(still, 0.08, 0.16, 0.02, mats.hatch, INNER.x + s * (INNER.w / 2 + 0.04), FLOOR + 0.08, aft + 0.01, false);
-  ring(still, INNER.w, INNER.h, 0.12, INNER.band, 0.2, mats.rack, INNER.x, INNER.y, I.z - 0.08, { through: true });
+  ring(still, INNER.w, INNER.h, 0.12, INNER.band, 0.2, mats.rack, INNER.x, INNER.y, I.z - 0.08, { through: true, fine: 10 });
   placard(still, 'HATCH', 0.28, 0.08, { x: INNER.x - 0.25, y: ROOF - 0.11, z: aft + 0.027 });
   placard(still, 'EXIT', 0.28, 0.08, { x: INNER.x + 0.25, y: ROOF - 0.11, z: aft + 0.027 });
   placard(still, 'DECK', 0.3, 0.08, { x: 0.62, y: FLOOR + 0.4, z: aft + 0.027, ground: HULL.navy, ink: '#F2F2EC' });
   placard(still, 'TO BAY', 0.3, 0.08, { x: 0.62, y: FLOOR + 0.28, z: aft + 0.027 });
   slab(still, 'aft', [2.0, A.x[1]], [FLOOR, ROOF], 0.02, mats.panelDark);
   const stow = [[2.32, FLOOR + 0.2, 0.5, 0.3, p.sack], [2.78, FLOOR + 0.55, 0.42, 0.34, p.bag], [2.3, FLOOR + 0.75, 0.38, 0.22, p.case], [2.72, FLOOR + 1.12, 0.5, 0.4, p.sack], [2.34, FLOOR + 1.36, 0.42, 0.3, p.bag], [2.78, FLOOR + 1.62, 0.4, 0.24, mats.handle]];
-  for (const [x, y, w, h, material] of stow) put(still, mound(w, h, 0.14, material === p.case || material === mats.handle ? { r: 0.03, ease: 0.018, steps: 1 } : { r: 0.07, ease: 0.07 }), material, x, y, aft + 0.02);
+  for (const [x, y, w, h, material] of stow) put(still, mound(w, h, 0.14, material === p.case || material === mats.handle ? { r: 0.03, ease: 0.018, fine: 3 } : { r: 0.085, ease: 0.056, steps: 3, fine: 3 }), material, x, y, aft + 0.02);
   for (let i = 0; i <= 5; i += 1) {
     const x = NET.x[0] + ((NET.x[1] - NET.x[0]) * i) / 5;
-    sweep(still, [0, 1 / 3, 2 / 3, 1].map((f) => NET.y[0] + (NET.y[1] - NET.y[0]) * f).map((y) => [x, y, NET.z + 0.012 * bulge(x, y)]), i % 5 ? 0.008 : 0.013, p.net, 5);
+    sweep(still, [0, 1 / 3, 2 / 3, 1].map((f) => NET.y[0] + (NET.y[1] - NET.y[0]) * f).map((y) => [x, y, NET.z + 0.012 * bulge(x, y)]), i % 5 ? 0.008 : 0.013, p.net, i % 5 ? 5 : 8);
   }
   for (let j = 0; j <= 7; j += 1) {
     const y = NET.y[0] + ((NET.y[1] - NET.y[0]) * j) / 7;
-    sweep(still, [0, 0.25, 0.5, 0.75, 1].map((f) => NET.x[0] + (NET.x[1] - NET.x[0]) * f).map((x) => [x, y - 0.02 * droop(x), NET.z + 0.012 * bulge(x, y)]), j % 7 ? 0.008 : 0.013, p.net, 5);
+    sweep(still, [0, 0.25, 0.5, 0.75, 1].map((f) => NET.x[0] + (NET.x[1] - NET.x[0]) * f).map((x) => [x, y - 0.02 * droop(x), NET.z + 0.012 * bulge(x, y)]), j % 7 ? 0.008 : 0.013, p.net, j % 7 ? 5 : 8);
   }
   for (const x of NET.x) for (const y of NET.y) eased(still, 0.04, 0.04, 0.03, p.metal, x, y, NET.z - 0.005, 0.008);
 
   // Overhead: two blue bags, the red hose across the outboard side and a run of cables.
   bag(still, [0.66, 3.88, -3.05], [0.32, 0.26, 0.5]);
   bag(still, [0.66, 3.88, -4.4], [0.32, 0.26, 0.42]);
-  curve(still, [[2.8, 3.97, -2.66], [2.36, 3.87, -3.25], [2.3, 3.87, -3.95], [2.7, 3.97, -4.62]], 0.047, p.hose, 10, 12);
+  curve(still, [[2.8, 3.97, -2.66], [2.36, 3.87, -3.25], [2.3, 3.87, -3.95], [2.7, 3.97, -4.62]], 0.047, p.hose, 12, 18);
+  // The hose's end fittings, a flange on the wall at either end of it.
+  put(still, mound(0.13, 0.13, 0.03, { r: 0.065, ease: 0.01, steps: 1, fine: 4 }), mats.panelDark, 2.8, 3.95, fore - PAD.deep, PI);
+  put(still, mound(0.13, 0.13, 0.03, { r: 0.065, ease: 0.01, steps: 1, fine: 4 }), mats.panelDark, 2.7, 3.95, aft + 0.02);
   for (const x of [1.04, 1.08]) curve(still, [[x, ROOF - PAD.deep - 0.01, -2.66], [x, 3.95, -3.6], [x, ROOF - PAD.deep - 0.01, -4.62]], 0.009, p.cable, 5, 6);
   for (const z of [-2.7, -4.58]) box(still, 0.1, 0.02, 0.03, mats.dark, 1.06, ROOF - PAD.deep - 0.012, z, false);
 
