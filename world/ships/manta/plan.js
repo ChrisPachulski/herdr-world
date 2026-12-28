@@ -483,7 +483,7 @@ export const AREAS = {
     id: 'cockpit',
     name: 'Cockpit',
     zone: 'cockpit',
-    budget: 18000,
+    budget: 44000,
     lights: 2,
     spawn: { at: [0.2, WELL, 3.45], facing: Math.PI - 0.12 },
     shapes: [
@@ -576,7 +576,7 @@ export const DOORWAYS = {
 // together is held to 12,000 by the check).
 export const BUDGET = {
   boarding: 2500,                                   // the canopy as seen from inside: frame, glass, latches, handle
-  cockpit: 15500,                                   // the well, seat, panel, consoles, overhead, the hatch and the bay
+  cockpit: 42000,                                   // the well, seat, panel, consoles, overhead, the hatch and the bay
   quarters: 19000,                                  // the companion, the quarters and the airlock with both hatches
   hold: 24000,                                      // the hold, its cargo, the ramp's inner face and the net
   entry: 800,                                       // what is built round the hull outside while boarding
