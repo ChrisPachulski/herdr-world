@@ -427,5 +427,5 @@ export const BUDGET = {
   archive: 127000,  // the five bays
   core: 42000,      // the core room and the aft hatch
   entry: 1500,      // what is hung round the hull outside while boarding
-  seen: 150000,
+  seen: 178000,
 };
