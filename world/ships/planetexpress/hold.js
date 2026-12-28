@@ -30,8 +30,9 @@
 //   controls               the DO NOT OPEN package, the airlock's keypad
 //   idle(t, own, drive)    the two doors, the package's universe, the airlock's light
 import { THREE, glow, sign, canvasTex, text, fitFont, std } from '../../../storyboard/rig.js';
+import { roundedBox, smoothed } from '../../../storyboard/shipkit.js';
 import { between } from '../stock.js';
-import { PAL, SOURCE, hash, lit, batch, cel, crate, domeLamp, hazard, roundLeaf, tube } from './kit.js';
+import { PAL, SOURCE, hash, lit, barMatrix, batch, cel, cushion, hazard, roundLeaf, tube } from './kit.js';
 import { OWN, GROW, MAIN, HOLD_Y, LAYOUT, COMPANION, WELL, DOOR_BLOCKS, REFIT, within, roofAt } from './plan.js';
 
 ///////////////
@@ -558,6 +559,63 @@ function endWall(kit, material, z, facing, outline, holes = []) {
   kit.add(plate(outline.map(flip), holes.map((hole) => hole.map(flip))), material, 0, 0, z, facing > 0 ? 0 : Math.PI);
 }
 
+// A flat outline of [u, v] points, with holes, cut from stock `d` thick, its edges rolled over by `ease`
+// inside its size. It is centred on its own plane.
+function slab(outline, d, ease, rolls = 2, holes = []) {
+  const shape = new THREE.Shape(outline.map(([u, v]) => new THREE.Vector2(u, v)));
+  for (const hole of holes) shape.holes.push(new THREE.Path(hole.map(([u, v]) => new THREE.Vector2(u, v))));
+  const depth = d - 2 * ease;
+  return smoothed(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: ease, bevelSize: ease, bevelOffset: -ease, bevelSegments: rolls }).translate(0, 0, -depth / 2), 0.9);
+}
+
+// A moulded panel w by h standing `rise` proud of the wall behind it (z 0), its corners turned to `r` and
+// its front edge rolled over by `roll`. It has no back; its uv is in metres from its middle.
+function pillow(w, h, rise, r, roll, turns = 3) {
+  const rows = [[0, 0], [0, rise - roll], [roll * 0.29, rise - roll * 0.29], [roll, rise]].map(([inset, z]) =>
+    [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sx, sy], corner) => Array.from({ length: turns + 1 }, (_, k) => {
+      const a = (corner + k / turns) * Math.PI / 2;
+      const c = Math.max(r - inset, 0.0005);
+      return [sx * (w / 2 - inset - c) + c * Math.cos(a), sy * (h / 2 - inset - c) + c * Math.sin(a), z];
+    })));
+  const front = rows.at(-1);
+  const points = front.slice(2).flatMap((p, k) => [front[0], front[k + 1], p]);
+  for (let j = 1; j < rows.length; j += 1) {
+    rows[j].forEach((p, k) => {
+      const next = (k + 1) % front.length;
+      points.push(rows[j - 1][k], rows[j - 1][next], rows[j][next], rows[j - 1][k], rows[j][next], p);
+    });
+  }
+  return smoothed(new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3))
+    .setAttribute('uv', new THREE.Float32BufferAttribute(points.flatMap(([x, y]) => [x, y]), 2)), 0.9);
+}
+
+// A rail or a rung from a to b with a full round to its edges and ends, longer by `grow`.
+function rail(kit, a, b, w, h, material, grow = 0) {
+  const where = barMatrix(a, b, grow);
+  const long = new THREE.Vector3().setFromMatrixColumn(where, 2).length();
+  kit.put(roundedBox(w, h, long, Math.min(w, h) * 0.46, w > 0.04 ? 2 : 1), material, where.scale(new THREE.Vector3(1, 1, 1 / long)));
+}
+
+// A rounded box whose six faces each show the whole of a drawing, as a plain box's do.
+function drawnBox(w, h, d, r) {
+  const steps = 2;
+  const box = roundedBox(w, h, d, r, steps);
+  const at = box.attributes.position;
+  const each = 6 * (2 * steps + 1) ** 2;
+  const uv = new Float32Array(at.count * 2);
+  for (let i = 0; i < at.count; i += 1) {
+    const face = Math.floor(i / each);
+    const side = face % 2 ? 1 : -1;
+    const [x, y, z] = [at.getX(i) / w, at.getY(i) / h, at.getZ(i) / d];
+    uv.set([[0.5 - side * z, 0.5 + y], [0.5 + x, 0.5 - side * z], [0.5 + side * x, 0.5 + y]][face >> 1], i * 2);
+  }
+  return box.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+// A turned part facing +z, from its profile of [radius, z] points: up its outside and in over its front.
+const turned = (profile, segments) => lathe(profile, segments).rotateX(Math.PI / 2);
+
 // A round outline of radius r about u, v.
 function round(r, u, v, steps = 24) {
   return Array.from({ length: steps }, (_, k) => [u + r * Math.cos((2 * Math.PI * k) / steps), v + r * Math.sin((2 * Math.PI * k) / steps)]);
@@ -637,7 +695,7 @@ function holdFloor(kit, m) {
   }
   kit.bar([bx, H + 0.011, bz - hz], [bx, H + 0.011, bz + hz], 0.025, 0.004, m.seam);
   for (const side of [-1, 1]) {
-    const ring = new THREE.TorusGeometry(0.06, 0.012, 4, 12).rotateX(Math.PI / 2);
+    const ring = new THREE.TorusGeometry(0.06, 0.012, 8, 24).rotateX(Math.PI / 2);
     kit.add(ring, m.steel, bx + side * hx * 0.45, H + 0.008, bz);
   }
 }
@@ -655,7 +713,7 @@ function holdCeiling(kit, m) {
   kit.add(plate(outline), m.deck, 0, TOP, 0, 0, Math.PI / 2);
   for (const z of RIBS) {
     const reach = wallX(z, TOP - 0.1) - knee(1) + 0.02;
-    kit.add(new THREE.BoxGeometry(2 * reach, 0.16, 0.19), m.rib, 0, TOP - 0.08, z);
+    kit.add(roundedBox(2 * reach, 0.16, 0.19, 0.035, 2), m.rib, 0, TOP - 0.08, z);
   }
   const y = TOP - 0.13;
   const x = Math.min(...[AFT, 2, 4, FORE].map((z) => wallX(z, y))) - 0.16;
@@ -666,29 +724,27 @@ function holdCeiling(kit, m) {
 }
 
 // A rib each side at z: a purple-grey knee standing off the lining, shallow at the floor and deep
-// under the deck beam, cut with three round lightening holes, larger as it deepens (36).
+// under the deck beam, cut with three round lightening holes, larger as it deepens (36). Its edges
+// are rolled, a turned lip stands round each hole and a rounded flange runs down its inner edge.
 function rib(kit, m, z) {
-  const n = 8;
+  const n = 12;
   const ys = Array.from({ length: n + 1 }, (_, k) => H + ((TOP - H) * k) / n);
   const share = (y) => (y - H) / (TOP - H);
   for (const side of [-1, 1]) {
-    const outer = ys.map((y) => [side * wallX(z, y, SKIN - 0.02), y]);
+    const outer = ys.map((y) => [side * wallX(z, y, SKIN - 0.035), y]);
     const inner = ys.slice().reverse().map((y) => [side * (wallX(z, y) - knee(share(y))), y]);
-    const shape = new THREE.Shape([...outer, ...inner].map(([u, v]) => new THREE.Vector2(u, v)));
+    const holes = [];
     for (const [f, r] of [[0.35, 0.105], [0.60, 0.16], [0.83, 0.22]]) {
       const y = H + (TOP - H) * f;
       const at = side * (wallX(z, y) - knee(f) * 0.52);
-      shape.holes.push(new THREE.Path(round(r, at, y, 16).map(([u, v]) => new THREE.Vector2(u, v))));
-      for (const face of [-0.101, 0.101]) {
-        kit.add(new THREE.RingGeometry(r, r + 0.016, 16), m.ribEdge, at, y, z + face);
+      holes.push(round(r, at, y, 24));
+      for (const turn of [0, Math.PI]) {
+        kit.add(turned([[r + 0.022, 0.098], [r + 0.014, 0.108], [r + 0.003, 0.107], [r - 0.003, 0.09]], 20), m.ribEdge, at, y, z, turn);
       }
     }
-    const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.2, bevelEnabled: false });
-    geometry.translate(0, 0, -0.1);
-    kit.add(geometry, m.rib, 0, 0, z);
+    kit.add(slab([...outer, ...inner], 0.2, 0.014, 1, holes), m.rib, 0, 0, z);
     const flange = [...inner, ...inner.slice().reverse().map(([x, y]) => [x - side * 0.043, y])];
-    const lip = new THREE.ExtrudeGeometry(new THREE.Shape(flange.map(([x, y]) => new THREE.Vector2(x, y))), { depth: 0.23, bevelEnabled: false });
-    kit.add(lip, m.ribEdge, 0, 0, z - 0.115);
+    kit.add(slab(flange, 0.23, 0.016), m.ribEdge, 0, 0, z);
   }
 }
 
@@ -723,22 +779,22 @@ function companionway(kit, m) {
     const y = H + k * rise;
     // Each riser stops under its tread, which runs out over it to its face, so the two share no face.
     const tall = k < risers ? rise - 0.04 : rise;
-    if (k < risers) kit.add(new THREE.BoxGeometry(2 * half + 0.04, 0.04, run + 0.02), m.tread, 0, y - 0.02, z - run / 2 + 0.01);
+    if (k < risers) kit.add(roundedBox(2 * half + 0.04, 0.04, run + 0.02, 0.016), m.tread, 0, y - 0.02, z - run / 2 + 0.01);
     kit.add(new THREE.BoxGeometry(2 * half + 0.04, tall, 0.02), m.riser, 0, y - rise + tall / 2, z + 0.01);
     if (k < risers) kit.add(new THREE.BoxGeometry(2 * half + 0.02, 0.014, 0.035), m.riser, 0, y + 0.003, z - 0.02);
   }
-  // The stringers: closed plates either side, from the floor up under the treads' ends, then a
+  // The stringers: closed planks either side that the treads' ends run into, from the floor up, then a
   // strip along the treads to the deck.
   const below = (z) => stepAt(z) - 0.45;
-  const plateAt = half + 0.05;
+  const plateAt = half + 0.026;
   const stringer = [[foot + 0.06, H], [foot + 0.06, H + 0.24], [head - 0.02, 0.02], [head - 0.02, -0.35], [AFT, below(AFT) - 0.05], [AFT, H]];
-  for (const side of [-1, 1]) sideWall(kit, m.stringer, side, plateAt, stringer);
+  for (const side of [-1, 1]) kit.add(slab(stringer.map(([z, y]) => [-z, y]), 0.04, 0.012), m.stringer, side * plateAt, 0, 0, Math.PI / 2);
   // The handrail: three posts and the rail over them, each side.
   for (const side of [-1, 1]) {
     const x = side * (half + 0.01);
     const posts = [1.05, -0.8, head + 0.25];
     for (const z of posts) kit.add(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6), m.rail, x, stepAt(z) + 0.45, z);
-    kit.bar([x, stepAt(posts[0]) + 0.92, posts[0] + 0.15], [x, stepAt(posts[2]) + 0.92, posts[2]], 0.045, 0.045, m.rail, 0.04);
+    rail(kit, [x, stepAt(posts[0]) + 0.92, posts[0] + 0.15], [x, stepAt(posts[2]) + 0.92, posts[2]], 0.045, 0.045, m.rail, 0.04);
   }
   // The stairwell's walls, from under the treads up to the main deck, aft of the bulkhead; and the
   // deck's edge round the rest of the well, from the deck's underside to the floor over it.
@@ -750,10 +806,12 @@ function companionway(kit, m) {
   kit.add(new THREE.PlaneGeometry(2 * PIT.half, -below(head)), m.well, 0, below(head) / 2, head - 0.02);
 }
 
-// The wooden crates (kit.crate), each face its planks and brace.
+// The wooden crates, their corners rounded, each face its planks and brace, with a batten round the
+// foot and the head.
 function crates(kit, m) {
   for (const [x, z, size, on = 0] of CRATES) {
-    crate(kit, [x, H + on, z], [size, size, size], m.crate, m.batten);
+    kit.add(drawnBox(size, size, size, 0.03), m.crate, x, H + on + size / 2, z);
+    for (const y of [0.06, size - 0.06]) kit.add(roundedBox(size + 0.024, 0.07, size + 0.024, 0.024), m.batten, x, H + on + y, z);
     if (!on) floorShade(kit, x, z, size * 1.32, size * 1.32, m.contact);
   }
 }
@@ -772,10 +830,10 @@ function contactShade(pen, w, h) {
 }
 
 // A stack of rounded rectangular profiles, from the tray's foot up over the lip and back down
-// into the sand. Each corner has four facets to keep the roll visible from floor level.
+// into the sand, each corner a smooth turn.
 function trayShell(profiles) {
   const corners = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
-  const steps = 5;
+  const steps = 9;
   const stride = corners.length * steps;
   const vertices = [];
   const indices = [];
@@ -818,8 +876,8 @@ function litterTray(kit, m) {
   const base = H + legs;
   floorShade(kit, x, z + 0.013, w * 1.6, d * 1.38, m.contact);
   kit.add(trayShell([[w * 0.8, d * 0.75, 0, 0.075], [w * 0.88, d * 0.85, 0.035, 0.075], [w - 0.02, d - 0.02, h - 0.025, 0.07]]), m.tray, x, base, z);
-  kit.add(trayShell([[w - 0.02, d - 0.02, h - 0.025, 0.07], [w, d, h - 0.008, 0.075], [w - 0.01, d - 0.01, h + 0.006, 0.072], [w - 0.057, d - 0.057, h + 0.006, 0.05]]), m.trayRim, x, base, z);
-  kit.add(trayShell([[w - 0.057, d - 0.057, h + 0.006, 0.05], [w - 0.13, d - 0.13, 0.06, 0.04]]), m.tray, x, base, z);
+  kit.add(trayShell([[w - 0.02, d - 0.02, h - 0.025, 0.07], [w - 0.002, d - 0.002, h - 0.016, 0.075], [w, d, h - 0.007, 0.075], [w - 0.006, d - 0.006, h + 0.003, 0.073], [w - 0.018, d - 0.018, h + 0.008, 0.069], [w - 0.042, d - 0.042, h + 0.009, 0.057], [w - 0.057, d - 0.057, h + 0.004, 0.05]]), m.trayRim, x, base, z);
+  kit.add(trayShell([[w - 0.057, d - 0.057, h + 0.004, 0.05], [w - 0.13, d - 0.13, 0.06, 0.04]]), m.tray, x, base, z);
   const bed = new THREE.Shape();
   const a = (w - 0.105) / 2;
   const b = (d - 0.105) / 2;
@@ -837,39 +895,75 @@ function litterTray(kit, m) {
   const uv = grain.attributes.uv;
   for (let k = 0; k < uv.count; k += 1) uv.setXY(k, 0.5 + uv.getX(k) / (2 * a), 0.5 + uv.getY(k) / (2 * b));
   kit.add(grain, m.sand, x, base + 0.105, z, 0, -Math.PI / 2);
-  kit.add(new THREE.SphereGeometry(0.03, 10, 6), m.pellet, x + 0.06, base + 0.122, z - 0.04);
+  kit.add(new THREE.SphereGeometry(0.03, 18, 12), m.pellet, x + 0.06, base + 0.122, z - 0.04);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const px = x + sx * (w / 2 - 0.14);
       const pz = z + sz * (d / 2 - 0.1);
       kit.add(new THREE.CylinderGeometry(0.034, 0.025, legs, 8), m.legs, px, H + legs / 2, pz);
       kit.add(new THREE.CylinderGeometry(0.039, 0.03, 0.02, 8), m.tray, px, H + 0.035, pz);
-      kit.add(new THREE.SphereGeometry(0.03, 8, 4).scale(1, 0.65, 1), m.trayRim, px, H + 0.02, pz);
+      kit.add(new THREE.SphereGeometry(0.03, 14, 8).scale(1, 0.65, 1), m.trayRim, px, H + 0.02, pz);
     }
   }
 }
 
-// The two dome lamps (36), each on a stalk from the deck: the teal shade (kit.domeLamp), a dark
-// band round its rim with rivets, a knob on its crown; and their lights.
+// The two dome lamps (36), each on a stalk from the deck: the teal shade, the lit bowl swelling out
+// under it, a dark band rolled round its rim with rivets, a knob on its crown; and their lights.
 function holdLamps(zone, kit, m) {
   const { drop, r } = HOLD_LAMP;
   for (const [x, z] of LAMPS) {
     const y = TOP - drop;
     kit.add(new THREE.CylinderGeometry(0.025, 0.025, drop, 6), m.steel, x, TOP - drop / 2, z);
-    domeLamp(kit, [x, y, z], r, m.shade, '#FFF4D8');
-    kit.add(new THREE.CylinderGeometry(r + 0.012, r + 0.018, 0.07, 16, 1, true), m.shadeBand, x, y - r * 0.2 + 0.035, z);
     const lip = -r * 0.2;
-    kit.add(lathe([[r + 0.018, lip], [r + 0.006, lip - 0.012], [r * 0.785, lip - 0.015]], 16), m.shadeBand, x, y, z);
+    const arc = (steps, at) => Array.from({ length: steps + 1 }, (_, k) => at((k / steps) * (Math.PI / 2)));
+    kit.add(lathe(arc(10, (a) => [r * Math.cos(a), lip + r * Math.sin(a)]), 36), m.shade, x, y, z);
+    kit.add(lathe(arc(5, (a) => [r * 0.8 * Math.sin(a), lip - 0.008 - 0.045 * Math.cos(a)]), 36), lit('#FFF4D8'), x, y, z);
+    kit.add(lathe([[r * 0.785, lip - 0.01], [r * 0.82, lip - 0.018], [r + 0.004, lip - 0.016], [r + 0.017, lip - 0.007], [r + 0.021, lip + 0.006], [r + 0.019, lip + 0.056], [r + 0.012, lip + 0.067], [r - 0.006, lip + 0.07]], 36), m.shadeBand, x, y, z);
     for (let k = 0; k < 8; k += 1) {
       const a = (k * Math.PI) / 4;
-      kit.add(new THREE.SphereGeometry(0.014, 5, 3), m.steel, x + Math.cos(a) * (r + 0.02), y - r * 0.2 + 0.035, z + Math.sin(a) * (r + 0.02));
+      kit.add(new THREE.SphereGeometry(0.014, 10, 6), m.steel, x + Math.cos(a) * (r + 0.02), y - r * 0.2 + 0.035, z + Math.sin(a) * (r + 0.02));
     }
-    kit.add(new THREE.SphereGeometry(0.05, 8, 5), m.shadeBand, x, y + r * 0.8, z);
+    kit.add(new THREE.SphereGeometry(0.05, 18, 10), m.shadeBand, x, y + r * 0.8, z);
     const light = new THREE.PointLight(HOLD_LAMP.color, HOLD_LAMP.power, HOLD_LAMP.reach, 1.4);
     light.position.set(x, y - r * 0.5, z);
     zone.add(light);
   }
   zone.add(new THREE.HemisphereLight(HOLD_AIR.sky, HOLD_AIR.ground, HOLD_AIR.power));
+}
+
+// The four walls of a square carton `w` across, its upright corners turned, from a profile of
+// [in from its side, height] points; each side shows the whole of a drawing.
+function cartonWall(w, h, profile) {
+  const steps = 4;
+  const turn = 0.026;
+  const position = [];
+  const uv = [];
+  const index = [];
+  const across = [-1, 1].flatMap((end) => Array.from({ length: steps + 1 }, (_, k) => [end, (Math.PI / 4) * (end < 0 ? k / steps - 1 : k / steps)]));
+  for (let side = 0; side < 4; side += 1) {
+    const [cos, sin] = [Math.cos(side * Math.PI / 2), Math.sin(side * Math.PI / 2)];
+    for (const [inset, y] of profile) {
+      for (const [end, a] of across) {
+        const x = end * (w / 2 - turn) + (turn - inset) * Math.sin(a);
+        const z = w / 2 - turn + (turn - inset) * Math.cos(a);
+        position.push(x * cos + z * sin, y, z * cos - x * sin);
+        uv.push(0.5 + x / w, y / h);
+      }
+    }
+    const n = across.length;
+    const from = side * n * profile.length;
+    for (let j = 1; j < profile.length; j += 1) {
+      for (let i = 1; i < n; i += 1) {
+        const a = from + (j - 1) * n + i - 1;
+        index.push(a, a + 1, a + n + 1, a, a + n + 1, a + n);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  return smoothed(geometry, 1.0);
 }
 
 // The DO NOT OPEN package: an open-topped box of brown card, its four flaps hinged at its top
@@ -887,13 +981,10 @@ function parcel(zone) {
   const label = celMap(canvasTex(256, 216, doNotOpen), 0.3);
   const inside = cel('#7A5C3A');
   const wall = 0.012;
-  // Each side: the label outward, plain card on its edges, darker card inside.
-  for (const [x, z, ry] of [[w / 2, 0, Math.PI / 2], [-w / 2, 0, -Math.PI / 2], [0, w / 2, 0], [0, -w / 2, Math.PI]]) {
-    const side = new THREE.Mesh(new THREE.BoxGeometry(w, h, wall), [card, card, card, card, label, inside]);
-    side.position.set(x, h / 2, z);
-    side.rotation.y = ry;
-    group.add(side);
-  }
+  // The label on each side, running round the box's rounded corners and over its rim to the darker
+  // card inside.
+  group.add(new THREE.Mesh(cartonWall(w + wall, h, [[0, 0], [0, h - 0.005], [0.003, h - 0.001], [wall - 0.003, h - 0.001], [wall, h - 0.005]]), label));
+  group.add(new THREE.Mesh(cartonWall(w + wall, h, [[wall, h - 0.005], [wall, 0]]), inside));
   const bottom = new THREE.Mesh(new THREE.BoxGeometry(w, wall, w), inside);
   bottom.position.set(0, wall / 2, 0);
   group.add(bottom);
@@ -905,17 +996,17 @@ function parcel(zone) {
     const outer = new THREE.Group();
     outer.position.set(side * (w / 2), h + 0.006, 0);
     group.add(outer);
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(w / 2 - 0.004, 0.008, w - 0.004), card);
+    const lid = new THREE.Mesh(cushion(w / 2 - 0.004, w - 0.004, 0.008, 0.02).rotateX(-Math.PI / 2), card);
     lid.position.set(-side * (w / 4), 0, 0);
     outer.add(lid);
-    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.037, 0.004, w - 0.004), tape);
+    const seam = new THREE.Mesh(roundedBox(0.037, 0.004, w - 0.044, 0.0019), tape);
     seam.position.set(-side * (w / 2 - 0.022), 0.005, 0);
     outer.add(seam);
     flaps.push({ hinge: outer, axis: 'z', sign: -side, outer: true });
     const inner = new THREE.Group();
     inner.position.set(0, h - 0.003, side * (w / 2));
     group.add(inner);
-    const under = new THREE.Mesh(new THREE.BoxGeometry(w - 0.03, 0.008, w / 2 - 0.04), inside);
+    const under = new THREE.Mesh(cushion(w - 0.03, w / 2 - 0.04, 0.008, 0.02).rotateX(-Math.PI / 2), inside);
     under.position.set(0, 0, -side * (w / 4 - 0.02));
     inner.add(under);
     flaps.push({ hinge: inner, axis: 'x', sign: side, outer: false });
@@ -1002,26 +1093,51 @@ function hatchShell(kit, m) {
   const flat = () => ROOF;
   endWall(kit, m.bays, fore, -1, doorWall(x0, x1, FORE_DOOR.x - FORE_DOOR.wide / 2, FORE_DOOR.x + FORE_DOOR.wide / 2, FORE_DOOR.tall, flat));
   endWall(kit, m.bays, aft, 1, doorWall(x0, x1, -AFT_DOOR.wide / 2, AFT_DOOR.wide / 2, AFT_DOOR.tall, flat, 1, 0.13));
+  bayPanels([aft, fore], [], 0, (panel, u, v) => kit.add(panel, m.bays, x1, v, u, -Math.PI / 2));
+  bayPanels([x0, x1], [-1, 1].map((side) => -FORE_DOOR.x + side * (FORE_DOOR.wide / 2 + 0.055)), FORE_DOOR.tall, (panel, u, v) => kit.add(panel, m.bays, -u, v, fore, Math.PI));
+  bayPanels([x0, x1], [-1, 1].map((side) => side * (AFT_DOOR.wide / 2 + 0.03)), AFT_DOOR.tall, (panel, u, v) => kit.add(panel, m.bays, u, v, aft));
   // The sills across each doorway, under the leaf's slot.
   kit.add(new THREE.BoxGeometry(FORE_DOOR.wide, 0.01, WALL.fore[1] - WALL.fore[0]), m.frame, FORE_DOOR.x, 0.005, R.z1);
   kit.add(new THREE.BoxGeometry(AFT_DOOR.wide, 0.01, WALL.aft[0] - WALL.aft[1]), m.frame, AFT_DOOR.x, 0.005, R.z0);
+}
+
+// The insets and the lit slots drawn on one of the hatch room's walls (hatchBay), from u0 to u1 along
+// it, stood a little proud of it as rounded panels that carry the same drawing. A panel cut short by
+// a corner runs on into it; one cut short by a door, `gap` from side to side and `tall`, ends behind
+// its frame.
+function bayPanels([u0, u1], gap, tall, lay) {
+  const bay = 1.3;
+  for (let k = Math.floor(u0 / bay); k * bay < u1; k += 1) {
+    for (const [a, b, low, high, r] of [[0.12, 1.18, 0.82, ROOF - 0.38, 0.06], [0.12, 1.18, 0.24, 0.7, 0.06], [0.35, 0.95, ROOF - 0.2, ROOF - 0.06, 0.02]]) {
+      const ends = [Math.max(u0 - 0.02, k * bay + a), Math.min(u1 + 0.02, k * bay + b)];
+      const door = low < tall && ends[0] < gap[1] && ends[1] > gap[0];
+      for (const [from, to] of door ? [[ends[0], gap[0]], [gap[1], ends[1]]] : [ends]) {
+        if (to - from < 0.1) continue;
+        const [u, v] = [(from + to) / 2, (low + high) / 2];
+        const panel = pillow(to - from, high - low, 0.017, r, 0.014);
+        const { uv } = panel.attributes;
+        for (let i = 0; i < uv.count; i += 1) uv.setXY(i, u + uv.getX(i), v + uv.getY(i));
+        lay(panel, u, v);
+      }
+    }
+  }
 }
 
 function hatchCeiling(kit, m) {
   const y = ROOF - 0.03;
   for (const x of [-1.65, -0.55, 0.55, 1.65]) {
     for (const z of [-2.24, -0.96, 0.22]) {
-      kit.add(new THREE.BoxGeometry(1.045, 0.028, 1.18), m.ceilingPanel, x, y, z);
+      kit.add(roundedBox(1.045, 0.028, 1.18, 0.013), m.ceilingPanel, x, y, z);
       kit.add(new THREE.BoxGeometry(0.95, 0.015, 1.08), m.ceiling, x, y - 0.018, z);
     }
   }
   for (const x of [-1.12, 1.12]) {
     for (const z of [-1.66, -0.38]) {
-      kit.add(new THREE.BoxGeometry(0.81, 0.045, 0.16), m.frame, x, y - 0.03, z);
+      kit.add(roundedBox(0.81, 0.045, 0.16, 0.02), m.frame, x, y - 0.03, z);
       tube(kit, [x, y - 0.057, z], 0.7, '#D6EFD0', m.doorFrame);
     }
   }
-  kit.add(new THREE.BoxGeometry(0.56, 0.045, 0.3), m.doorFrame, 1.55, y - 0.03, -2.29);
+  kit.add(roundedBox(0.56, 0.045, 0.3, 0.02), m.doorFrame, 1.55, y - 0.03, -2.29);
   for (let k = 0; k < 7; k += 1) {
     kit.add(new THREE.BoxGeometry(0.03, 0.02, 0.25), m.frame, 1.34 + k * 0.07, y - 0.055, -2.29);
   }
@@ -1031,20 +1147,20 @@ function hatchCeiling(kit, m) {
 // each side and across the front, open aft where the companionway comes up (18).
 function wellRails(kit, m) {
   const len = PIT.fore - PIT.aft;
-  const rail = PIT.half + 0.048;
+  const across = PIT.half + 0.048;
   const end = PIT.fore + 0.028;
-  for (const side of [-1, 1]) kit.add(new THREE.BoxGeometry(0.095, 0.04, len + 0.095), m.frame, side * rail, 0.02, (PIT.aft + PIT.fore) / 2 + 0.048);
-  kit.add(new THREE.BoxGeometry(2 * PIT.half + 0.19, 0.04, 0.095), m.frame, 0, 0.02, PIT.fore + 0.048);
+  for (const side of [-1, 1]) kit.add(roundedBox(0.095, 0.04, len + 0.095, 0.017), m.frame, side * across, 0.02, (PIT.aft + PIT.fore) / 2 + 0.048);
+  kit.add(roundedBox(2 * PIT.half + 0.19, 0.04, 0.095, 0.017), m.frame, 0, 0.02, PIT.fore + 0.048);
   const posts = [];
-  for (const side of [-1, 1]) for (const z of [PIT.aft + 0.06, (PIT.aft + PIT.fore) / 2, end]) posts.push([side * rail, z]);
+  for (const side of [-1, 1]) for (const z of [PIT.aft + 0.06, (PIT.aft + PIT.fore) / 2, end]) posts.push([side * across, z]);
   posts.push([0, end]);
   for (const [x, z] of posts) {
     kit.add(new THREE.CylinderGeometry(0.023, 0.023, 0.88, 6), m.wellRail, x, 0.48, z);
   }
   for (const y of [0.48, 0.92]) {
     const mat = y > 0.6 ? m.rail : m.wellRail;
-    for (const side of [-1, 1]) kit.bar([side * rail, y, PIT.aft + 0.06], [side * rail, y, end], 0.036, 0.036, mat, 0.02);
-    kit.bar([-rail, y, end], [rail, y, end], 0.036, 0.036, mat, 0.036);
+    for (const side of [-1, 1]) rail(kit, [side * across, y, PIT.aft + 0.06], [side * across, y, end], 0.036, 0.036, mat, 0.036);
+    rail(kit, [-across, y, end], [across, y, end], 0.036, 0.036, mat, 0.036);
   }
 }
 
@@ -1056,18 +1172,18 @@ function lathe(profile, segments = 28) {
 // onto a short closed throat. The floor plan guards the whole rim.
 function serviceWell(kit, m) {
   const { at: [x, z], r } = ROUND_WELL;
-  kit.add(lathe([[r + 0.062, -0.01], [r + 0.062, 0.042], [r + 0.037, 0.065], [r - 0.036, 0.065], [r - 0.06, 0.034]]), m.rim, x, 0, z);
-  kit.add(lathe([[r - 0.07, 0.04], [r - 0.06, -0.11], [r - 0.06, -0.52], [r - 0.09, -0.62]], 24), m.well, x, 0, z);
-  kit.add(new THREE.CircleGeometry(r - 0.085, 32), m.deck, x, -0.62, z, 0, -Math.PI / 2);
-  for (const y of [-0.18, -0.36]) kit.add(new THREE.RingGeometry(r - 0.095, r - 0.06, 24), m.ribEdge, x, y, z, 0, -Math.PI / 2);
+  kit.add(lathe([[r + 0.062, -0.01], [r + 0.062, 0.038], [r + 0.055, 0.054], [r + 0.038, 0.064], [r, 0.067], [r - 0.036, 0.064], [r - 0.053, 0.054], [r - 0.06, 0.034]], 44), m.rim, x, 0, z);
+  kit.add(lathe([[r - 0.07, 0.04], [r - 0.06, -0.11], [r - 0.06, -0.52], [r - 0.09, -0.62]], 44), m.well, x, 0, z);
+  kit.add(new THREE.CircleGeometry(r - 0.085, 44), m.deck, x, -0.62, z, 0, -Math.PI / 2);
+  for (const y of [-0.18, -0.36]) kit.add(new THREE.RingGeometry(r - 0.095, r - 0.06, 44), m.ribEdge, x, y, z, 0, -Math.PI / 2);
   for (const side of [-1, 1]) {
     const px = x + side * 0.19;
-    pipe(kit, [[px, -0.58, z - 0.40], [px, 0.12, z - 0.4], [px, 0.31, z - 0.43], [px, 0.39, z - 0.52], [px, 0.30, z - 0.58]], 0.027, m.hoseTrim, 10);
+    pipe(kit, [[px, -0.58, z - 0.40], [px, 0.12, z - 0.4], [px, 0.31, z - 0.43], [px, 0.39, z - 0.52], [px, 0.30, z - 0.58]], 0.027, m.hoseTrim, 16, 9);
   }
-  for (const y of [-0.19, -0.39, -0.56]) kit.bar([x - 0.19, y, z - 0.4], [x + 0.19, y, z - 0.4], 0.035, 0.035, m.rail);
+  for (const y of [-0.19, -0.39, -0.56]) rail(kit, [x - 0.19, y, z - 0.4], [x + 0.19, y, z - 0.4], 0.035, 0.035, m.rail);
 }
 
-function pipe(kit, points, radius, material, steps = 12, radial = 6) {
+function pipe(kit, points, radius, material, steps = 24, radial = 12) {
   const curve = new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point)));
   kit.add(new THREE.TubeGeometry(curve, steps, radius, radial, false), material);
 }
@@ -1077,15 +1193,15 @@ function pipe(kit, points, radius, material, steps = 12, radial = 6) {
 function airlock(zone, kit, m) {
   const { z, y, r, deep } = AIRLOCK;
   const x = R.x0;
-  const sleeve = (profile, material, segments = 28) => {
+  const sleeve = (profile, material, segments = 56) => {
     kit.add(lathe(profile, segments).rotateZ(-Math.PI / 2), material, x, y, z);
   };
-  sleeve([[r + 0.116, -0.026], [r + 0.109, 0.055], [r + 0.082, 0.092], [r - 0.026, 0.092], [r - 0.047, 0.052]], m.lockFrame, 40);
-  sleeve([[r - 0.047, 0.052], [r - 0.013, -0.17], [r - 0.012, -deep]], m.sleeve, 40);
+  sleeve([[r + 0.116, -0.026], [r + 0.115, 0.035], [r + 0.107, 0.062], [r + 0.09, 0.082], [r + 0.066, 0.092], [r - 0.01, 0.092], [r - 0.03, 0.084], [r - 0.043, 0.069], [r - 0.047, 0.052]], m.lockFrame);
+  sleeve([[r - 0.047, 0.052], [r - 0.013, -0.17], [r - 0.012, -deep]], m.sleeve);
   for (const at of [-0.19, -0.34, -0.49, -0.64]) {
-    sleeve([[r - 0.011, at + 0.02], [r - 0.049, at], [r - 0.011, at - 0.02]], m.sleeveRib, 28);
+    sleeve([[r - 0.011, at + 0.02], [r - 0.049, at], [r - 0.011, at - 0.02]], m.sleeveRib, 36);
   }
-  kit.add(new THREE.CircleGeometry(r - 0.006, 36), m.sleeveEnd, x - deep, y, z, Math.PI / 2);
+  kit.add(new THREE.CircleGeometry(r - 0.006, 56), m.sleeveEnd, x - deep, y, z, Math.PI / 2);
   for (const v of [-0.53, 0.06, 0.61]) {
     const wide = 1.85 * Math.sqrt(1 - v ** 2);
     kit.add(new THREE.BoxGeometry(0.022, 0.045, wide), m.sleeveRib, x - deep + 0.012, y + v, z);
@@ -1098,17 +1214,17 @@ function airlock(zone, kit, m) {
   zone.add(hinge);
   const leaf = batch();
   const centre = r * 0.87;
-  leaf.add(new THREE.CylinderGeometry(0.911, 0.922, 0.075, 30).rotateX(Math.PI / 2), m.hatch, centre, 0, -0.008);
-  leaf.add(new THREE.RingGeometry(0.866, 0.91, 30), m.hatchEdge, centre, 0, 0.031);
-  leaf.add(new THREE.RingGeometry(0.857, 0.865, 30), m.hatchLip, centre, 0, 0.034);
+  leaf.add(smoothed(turned([[0, -0.0455], [0.9, -0.0455], [0.915, -0.039], [0.922, -0.024], [0.918, 0.018], [0.905, 0.0295], [0, 0.0295]], 56)), m.hatch, centre, 0, 0);
+  leaf.add(turned([[0.919, 0.008], [0.914, 0.028], [0.898, 0.038], [0.878, 0.037], [0.865, 0.028]], 56), m.hatchEdge, centre, 0, 0);
+  leaf.add(turned([[0.868, 0.03], [0.86, 0.038], [0.852, 0.028]], 56), m.hatchLip, centre, 0, 0);
 
   const [u, v] = [centre - 0.17, 0.34];
-  leaf.add(new THREE.CylinderGeometry(0.285, 0.31, 0.043, 24).rotateX(Math.PI / 2), m.hatchLip, u, v, 0.043);
-  leaf.add(new THREE.RingGeometry(0.199, 0.27, 24), m.ring, u, v, 0.066);
-  leaf.add(new THREE.TorusGeometry(0.195, 0.019, 5, 24), m.sleeveEnd, u, v, 0.066);
-  leaf.add(new THREE.CircleGeometry(0.191, 24), m.tealGlass, u, v, 0.067);
+  leaf.add(turned([[0.311, 0.022], [0.309, 0.041], [0.301, 0.056], [0.288, 0.065], [0.27, 0.0645]], 40), m.hatchLip, u, v, 0);
+  leaf.add(turned([[0.272, 0.064], [0.264, 0.0675], [0.199, 0.0675]], 40), m.ring, u, v, 0);
+  leaf.add(new THREE.TorusGeometry(0.195, 0.019, 6, 36), m.sleeveEnd, u, v, 0.066);
+  leaf.add(new THREE.CircleGeometry(0.191, 40), m.tealGlass, u, v, 0.067);
   for (const [a, b] of round(0.24, u, v, 12)) {
-    leaf.add(new THREE.SphereGeometry(0.015, 5, 2).scale(1, 1, 0.6), m.steel, a, b, 0.068);
+    leaf.add(new THREE.SphereGeometry(0.015, 8, 4).scale(1, 1, 0.6), m.steel, a, b, 0.068);
   }
   for (const v of [-0.44, 0.44]) {
     leaf.add(new THREE.BoxGeometry(0.21, 0.12, 0.035), m.hatchEdge, 0.16, v, -0.056);
@@ -1120,8 +1236,8 @@ function airlock(zone, kit, m) {
   handle.position.set(centre + 0.58, -0.08, 0.047);
   hinge.add(handle);
   const grip = batch();
-  pipe(grip, [[-0.03, -0.22, 0], [0.018, -0.18, 0.067], [0.025, 0, 0.076], [0.018, 0.18, 0.067], [-0.03, 0.22, 0]], 0.024, m.steel, 10, 6);
-  for (const v of [-0.22, 0.22]) grip.add(new THREE.CylinderGeometry(0.048, 0.052, 0.022, 10).rotateX(Math.PI / 2), m.hatchLip, -0.03, v, 0);
+  pipe(grip, [[-0.03, -0.22, 0], [0.018, -0.18, 0.067], [0.025, 0, 0.076], [0.018, 0.18, 0.067], [-0.03, 0.22, 0]], 0.024, m.steel, 16, 9);
+  for (const v of [-0.22, 0.22]) grip.add(smoothed(turned([[0.053, -0.011], [0.052, 0.004], [0.045, 0.011], [0, 0.011]], 28)), m.hatchLip, -0.03, v, 0);
   grip.done(handle);
 
   const pad = new THREE.Group();
@@ -1131,10 +1247,13 @@ function airlock(zone, kit, m) {
   zone.add(pad);
   sign(pad, 0.255, 0.79, airlockPad, { z: 0.016, ppm: 330 });
   const panel = batch();
-  panel.add(new THREE.BoxGeometry(0.272, 0.805, 0.035), m.ring, 0, 0, -0.004);
-  panel.add(new THREE.TorusGeometry(0.063, 0.009, 5, 16), m.steel, 0, 0.284, 0.017);
+  panel.add(roundedBox(0.272, 0.805, 0.037, 0.012, 2), m.ring, 0, 0, -0.004);
+  panel.add(new THREE.TorusGeometry(0.063, 0.009, 6, 28), m.steel, 0, 0.284, 0.017);
+  for (let k = 0; k < 18; k += 1) {
+    panel.add(pillow(0.045, 0.039, 0.011, 0.006, 0.005, 1), m.key, 0.255 * (0.28 + (k % 3) * 0.215 - 0.5), 0.79 * (0.4195 - Math.floor(k / 3) * 0.062 - 0.5), 0.016);
+  }
   panel.done(pad);
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 6).scale(1, 1, 0.53), std('#842029', { rough: 0.3, emissive: '#68181D', ei: 0.7, flat: false }));
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.052, 24, 12).scale(1, 1, 0.53), std('#842029', { rough: 0.3, emissive: '#68181D', ei: 0.7, flat: false }));
   lamp.position.set(0, 0.284, 0.022);
   pad.add(lamp);
   const halo = glow(pad, '#FF3A2A', 0.18, 0, lamp.position.y, 0.054, 0.12);
@@ -1142,8 +1261,8 @@ function airlock(zone, kit, m) {
 }
 
 // The fore door, into the hall (16): its slate-blue leaf with a teal kick plate and a round window
-// rimmed in grey, which slides to port into the wall; built in the hatch room. Its frame, the hall's
-// cream-yellow face of the wall and the keypad on it are built in the hall's zone.
+// rimmed in grey, which slides to port into the wall; built in the hatch room with the frame on that
+// side. The hall's cream-yellow face of the wall, its frame and the keypad on it are built in the hall's zone.
 function foreDoor(zone, hall, m) {
   const { x, wide, tall } = FORE_DOOR;
   const leaf = new THREE.Group();
@@ -1158,25 +1277,43 @@ function foreDoor(zone, hall, m) {
   };
   add(roundLeaf(wide + 0.055, tall - 0.01, 0.056, 0.075), m.slate, 0, 0.005, 0);
   for (const side of [-1, 1]) {
-    add(new THREE.BoxGeometry(wide - 0.045, 0.24, 0.012), m.kick, 0, 0.145, side * 0.031);
-    add(new THREE.CircleGeometry(0.207, 20), m.portGlass, 0, 1.62, side * 0.035, side > 0 ? 0 : Math.PI);
-    add(lathe([[0.251, 0], [0.242, 0.018], [0.205, 0.015]], 20).rotateX(Math.PI / 2), m.kick, 0, 1.62, side * 0.031, side > 0 ? 0 : Math.PI);
+    add(pillow(wide - 0.045, 0.24, 0.013, 0.05, 0.006, 5), m.kick, 0, 0.145, side * 0.025, side > 0 ? 0 : Math.PI);
+    add(new THREE.CircleGeometry(0.207, 36), m.portGlass, 0, 1.62, side * 0.035, side > 0 ? 0 : Math.PI);
+    add(turned([[0.252, -0.004], [0.25, 0.01], [0.237, 0.021], [0.216, 0.02], [0.204, 0.003]], 32), m.kick, 0, 1.62, side * 0.031, side > 0 ? 0 : Math.PI);
   }
   // The hall's face of the wall, cream-yellow, from the hall's starboard wall to its port wall, its
   // top under the hull's roof; the door's frame; the keypad beside it (16).
   const { x0, x1, z0 } = LAYOUT.hall;
   const top = (u) => Math.min(HALL_TOP, roomRoof(u, z0));
   const wall = batch();
+  const jambs = batch();
   endWall(wall, m.cream, WALL.fore[1], 1, doorWall(x0, x1 - 0.01, x - wide / 2, x + wide / 2, tall, top));
   const reveal = WALL.fore[1] - R.z1 + 0.02;
-  for (const [z, frame] of [[R.z1 - reveal / 2, m.doorFrame], [R.z1 + reveal / 2, m.ochre]]) {
-    for (const side of [-1, 1]) wall.add(new THREE.BoxGeometry(0.08, tall, reveal), frame, x + side * (wide / 2 + 0.04), tall / 2, z);
-    wall.add(new THREE.BoxGeometry(wide + 0.16, 0.08, reveal), frame, x, tall + 0.04, z);
+  for (const [part, z, frame] of [[jambs, R.z1 - reveal / 2, m.doorFrame], [wall, R.z1 + reveal / 2, m.ochre]]) {
+    for (const side of [-1, 1]) part.add(roundedBox(0.08, tall, reveal, 0.026), frame, x + side * (wide / 2 + 0.04), tall / 2, z);
+    part.add(roundedBox(wide + 0.16, 0.08, reveal, 0.026), frame, x, tall + 0.04, z);
   }
   wall.done(hall);
-  sign(hall, 0.2, 0.28, doorPad, { x: x + wide / 2 + 0.3, y: 1.25, z: WALL.fore[1] + 0.006, ppm: 300 });
-  sign(zone, 0.16, 0.22, doorPad, { x: x + wide / 2 + 0.25, y: 1.25, z: WALL.fore[0] - 0.006, ry: Math.PI, ppm: 300 });
+  jambs.done(zone);
+  keyPlate(hall, m, 0.2, 0.28, x + wide / 2 + 0.3, WALL.fore[1], 0);
+  keyPlate(zone, m, 0.16, 0.22, x + wide / 2 + 0.25, WALL.fore[0] - 0.015, Math.PI);
   return { at: [x, 0, R.z1], block: DOOR_BLOCKS.hatch, leaf, home: x, travel: FORE_DOOR.travel, ajar: 0 };
+}
+
+// A door's keypad on a wall at z: a rounded plate with the drawing (doorPad) on it and its two keys and
+// its slot raised.
+function keyPlate(zone, m, w, h, x, z, ry) {
+  const pad = new THREE.Group();
+  pad.position.set(x, 1.25, z);
+  pad.rotation.y = ry;
+  zone.add(pad);
+  const parts = batch();
+  parts.add(pillow(w + 0.018, h + 0.018, 0.013, 0.02, 0.008), m.doorFrame);
+  for (const [u, v, wide, tall] of [[0.3, 0.29, 0.24, 0.18], [0.3, 0.59, 0.24, 0.18], [0.67, 0.49, 0.18, 0.58]]) {
+    parts.add(pillow(w * wide - 0.006, h * tall - 0.006, 0.01, 0.006, 0.005, 1), m.redKey, w * (u - 0.5), h * (0.5 - v), 0.014);
+  }
+  parts.done(pad);
+  sign(pad, w, h, doorPad, { z: 0.0145, ppm: 300 });
 }
 
 // The aft door, into the passage (18): a grey-green leaf that slides to port into the wall, in a
@@ -1189,17 +1326,16 @@ function aftDoor(zone, passage, kit, m) {
   leaf.name = 'pe-passage-door';
   leaf.position.set(x, 0, R.z0 - 0.055);
   zone.add(leaf);
-  const slab = new THREE.Mesh(roundLeaf(wide + 0.08, tall + 0.02, 0.055, 0.14), m.passageLeaf);
-  leaf.add(slab);
+  leaf.add(new THREE.Mesh(roundLeaf(wide + 0.08, tall + 0.02, 0.055, 0.14), m.passageLeaf));
   for (const side of [-1, 1]) {
     const inset = new THREE.Mesh(roundLeaf(wide - 0.24, tall - 0.38, 0.009, 0.1), m.leafInset);
     inset.position.set(0, 0.19, side * 0.03);
     leaf.add(inset);
-    const window = new THREE.Mesh(new THREE.CircleGeometry(0.16, 18), m.tealGlass);
+    const window = new THREE.Mesh(new THREE.CircleGeometry(0.16, 36), m.tealGlass);
     window.position.set(0.26, 1.55, side * 0.039);
     window.rotation.y = side > 0 ? 0 : Math.PI;
     leaf.add(window);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.158, 0.188, 18), m.ring);
+    const ring = new THREE.Mesh(turned([[0.19, -0.004], [0.186, 0.009], [0.174, 0.014], [0.162, 0.009], [0.156, -0.002]], 32), m.ring);
     ring.position.copy(window.position);
     ring.rotation.copy(window.rotation);
     leaf.add(ring);
@@ -1213,10 +1349,11 @@ function aftDoor(zone, passage, kit, m) {
     [halfWide + 0.15, tall - 0.035], [halfWide - corner + 0.02, ROOF], [-halfWide + corner - 0.02, ROOF],
     [-halfWide - 0.15, tall - 0.035],
   ];
-  endWall(kit, m.frame, faceZ, 1, shell);
+  kit.add(slab(shell, 0.05, 0.014), m.frame, 0, 0, faceZ - 0.025);
   const deep = WALL.aft[0] - WALL.aft[1] + 0.055;
   for (const side of [-1, 1]) kit.add(new THREE.BoxGeometry(0.024, tall - corner, deep), m.doorFrame, x + side * (halfWide + 0.011), (tall - corner) / 2, R.z0 - 0.01);
   kit.add(new THREE.BoxGeometry(wide - 2 * corner, 0.023, deep), m.hatchLip, x, tall + 0.012, R.z0 - 0.01);
+  kit.add(pillow(wide * 0.62 + 0.024, 0.122, 0.008, 0.016, 0.007), m.doorFrame, x, (ROOF + tall) / 2, faceZ);
   sign(zone, wide * 0.62, 0.1, greenStrip, { x, y: (ROOF + tall) / 2, z: faceZ + 0.009, ppm: 300 });
   // Back face of the hatch bulkhead. The passage's own end panel closes its ceiling.
   const half = LAYOUT.passage.half;
@@ -1232,33 +1369,34 @@ function aftDoor(zone, passage, kit, m) {
 function hatchFittings(zone, kit, m) {
   const ventAt = [[1.08, 1.94, WALL.aft[0] + 0.006, 0], [1.08, 1.5, WALL.aft[0] + 0.006, 0], [R.x0 + 0.006, 1.94, -2.58, Math.PI / 2]];
   for (const [x, y, z, ry] of ventAt) {
-    kit.add(new THREE.CircleGeometry(0.124, 16), m.vent, x + Math.sin(ry) * 0.014, y, z + Math.cos(ry) * 0.014, ry);
-    kit.add(new THREE.RingGeometry(0.114, 0.131, 16), m.ventRim, x + Math.sin(ry) * 0.017, y, z + Math.cos(ry) * 0.017, ry);
+    kit.add(new THREE.CircleGeometry(0.124, 28), m.vent, x + Math.sin(ry) * 0.014, y, z + Math.cos(ry) * 0.014, ry);
+    kit.add(turned([[0.133, -0.006], [0.133, 0.016], [0.126, 0.027], [0.115, 0.025], [0.111, 0.013]], 28), m.ventRim, x, y, z, ry);
+    for (let k = -3; k <= 3; k += 1) kit.add(pillow(0.158, 0.0105, 0.009, 0.004, 0.004, 1), m.slat, x + Math.sin(ry) * 0.013, y + k * 0.0223, z + Math.cos(ry) * 0.013, ry);
   }
-  pipe(kit, [[2.16, ROOF + 0.02, -2.39], [2.21, 1.7, -2.3], [2.25, 1.0, -2.16], [2.31, 0.48, -2.03], [2.41, 0.28, -1.98]], 0.052, m.hoseRed, 15);
-  pipe(kit, [[2.16, ROOF + 0.02, -2.58], [2.21, 1.4, -2.53], [2.29, 0.67, -2.48], [2.41, 0.35, -2.48]], 0.043, m.hosePurple, 15);
-  pipe(kit, [[2.33, ROOF + 0.02, -1.31], [2.36, 1.5, -1.15], [2.42, 1.24, -0.7]], 0.013, m.cable, 8, 5);
-  kit.add(new THREE.BoxGeometry(0.37, 0.09, 0.45), m.ceilingPanel, 2.18, ROOF - 0.05, -2.48);
+  pipe(kit, [[2.16, ROOF + 0.02, -2.39], [2.21, 1.7, -2.3], [2.25, 1.0, -2.16], [2.31, 0.48, -2.03], [2.41, 0.28, -1.98]], 0.052, m.hoseRed, 20, 10);
+  pipe(kit, [[2.16, ROOF + 0.02, -2.58], [2.21, 1.4, -2.53], [2.29, 0.67, -2.48], [2.41, 0.35, -2.48]], 0.043, m.hosePurple, 20, 10);
+  pipe(kit, [[2.33, ROOF + 0.02, -1.31], [2.36, 1.5, -1.15], [2.42, 1.24, -0.7]], 0.013, m.cable, 20, 6);
+  kit.add(roundedBox(0.37, 0.09, 0.45, 0.025), m.ceilingPanel, 2.18, ROOF - 0.05, -2.48);
   const gaugeX = -AFT_DOOR.wide / 2 - 0.33;
   const gaugeZ = WALL.aft[0] + 0.017;
-  kit.add(new THREE.BoxGeometry(0.2, 0.85, 0.04), m.doorFrame, gaugeX, 1.24, gaugeZ);
+  kit.add(pillow(0.2, 0.85, 0.04, 0.025, 0.01), m.doorFrame, gaugeX, 1.24, gaugeZ - 0.02);
   sign(zone, 0.15, 0.8, barGauge, { x: gaugeX, y: 1.24, z: gaugeZ + 0.023, ppm: 300 });
-  kit.add(new THREE.BoxGeometry(0.23, 0.25, 0.04), m.frame, gaugeX, 1.86, gaugeZ);
+  kit.add(pillow(0.23, 0.25, 0.04, 0.03, 0.012), m.frame, gaugeX, 1.86, gaugeZ - 0.02);
   for (const u of [-0.052, 0.052]) for (const v of [1.808, 1.912]) {
-    kit.add(new THREE.BoxGeometry(0.077, 0.071, 0.014), m.amber, gaugeX + u, v, gaugeZ + 0.024);
+    kit.add(pillow(0.077, 0.071, 0.013, 0.014, 0.008), m.amber, gaugeX + u, v, gaugeZ + 0.019);
   }
-  kit.add(new THREE.BoxGeometry(0.15, 0.3, 0.04), m.doorFrame, gaugeX, 0.57, gaugeZ);
-  for (const v of [0.64, 0.51]) kit.add(new THREE.SphereGeometry(0.028, 6, 4).scale(1, 1, 0.4), m.amber, gaugeX, v, gaugeZ + 0.022);
-  kit.add(new THREE.BoxGeometry(0.19, 0.29, 0.032), m.doorFrame, gaugeX - 0.07, 0.255, gaugeZ);
+  kit.add(pillow(0.15, 0.3, 0.04, 0.025, 0.01), m.doorFrame, gaugeX, 0.57, gaugeZ - 0.02);
+  for (const v of [0.64, 0.51]) kit.add(new THREE.SphereGeometry(0.028, 16, 8).scale(1, 1, 0.4), m.amber, gaugeX, v, gaugeZ + 0.022);
+  kit.add(pillow(0.19, 0.29, 0.032, 0.025, 0.009), m.doorFrame, gaugeX - 0.07, 0.255, gaugeZ - 0.016);
   for (const [k, material] of [m.pipe, m.hosePurple, m.rail].entries()) {
     const x = gaugeX - 0.125 + 0.04 * k;
-    pipe(kit, [[x, 0.15, gaugeZ + 0.021], [x + 0.02, 0.24, gaugeZ + 0.029], [x, 0.36, gaugeZ + 0.021]], 0.011, material, 5, 5);
+    pipe(kit, [[x, 0.15, gaugeZ + 0.021], [x + 0.02, 0.24, gaugeZ + 0.029], [x, 0.36, gaugeZ + 0.021]], 0.011, material, 8, 6);
   }
-  kit.add(new THREE.BoxGeometry(0.26, 0.21, 0.07), m.doorFrame, 1.23, 1.08, gaugeZ + 0.05);
-  kit.add(new THREE.BoxGeometry(0.19, 0.085, 0.011), m.amber, 1.23, 1.115, gaugeZ + 0.09);
-  for (const u of [-0.052, 0, 0.052]) kit.add(new THREE.BoxGeometry(0.025, 0.028, 0.013), m.leafInset, 1.23 + u, 1.025, gaugeZ + 0.09);
+  kit.add(pillow(0.26, 0.21, 0.102, 0.035, 0.018), m.doorFrame, 1.23, 1.08, gaugeZ - 0.017);
+  kit.add(pillow(0.19, 0.085, 0.013, 0.014, 0.007), m.amber, 1.23, 1.115, gaugeZ + 0.084);
+  for (const u of [-0.052, 0, 0.052]) kit.add(pillow(0.025, 0.028, 0.013, 0.005, 0.005, 1), m.leafInset, 1.23 + u, 1.025, gaugeZ + 0.084);
   const stripes = new THREE.MeshBasicMaterial({ map: canvasTex(128, 192, hazard) });
-  kit.add(new THREE.BoxGeometry(0.034, 0.58, 0.41), m.doorFrame, R.x1 - 0.018, 1.72, -0.7);
+  kit.add(pillow(0.41, 0.58, 0.036, 0.025, 0.01), m.doorFrame, R.x1, 1.72, -0.7, -Math.PI / 2);
   kit.add(new THREE.PlaneGeometry(0.34, 0.51), stripes, R.x1 - 0.037, 1.72, -0.7, -Math.PI / 2);
 }
 
@@ -1325,6 +1463,9 @@ function materials() {
     portGlass: celMap(canvasTex(128, 128, portGlass), 0.45),
     tealGlass: celMap(canvasTex(128, 128, tealGlass), 0.45),
     ring: cel(TONE.ring),
+    key: cel('#4D6290'),
+    redKey: cel('#C8303A'),
+    slat: cel('#B8A8D8'),
     lockFrame: std('#536073', { rough: 0.61, metal: 0.15, emissive: '#3B495B', ei: 0.39, flat: false }),
     hatch: cel(TONE.hatch, { floor: 0.33 }),
     hatchEdge: cel('#3D4758', { floor: 0.28 }),
