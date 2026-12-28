@@ -94,10 +94,10 @@ const easing = (half) => {
 // A box about `c` with its three axes, half sizes along them, and which faces to leave off ('+u',
 // '-u', '+v', '-v', '+w', '-w'). Its edges and corners are eased: a narrow face along each, its
 // normals running from one side's to the next, so a lamp rolls round it. The edges of a face left
-// off stay square, so the box still meets what it was cut to stand against.
-export function block(into, c, axes, half, skip = []) {
+// off stay square, so the box still meets what it was cut to stand against. `r` is the easing, where a
+// part wants its own.
+export function block(into, c, axes, half, skip = [], r = easing(half)) {
   const dirs = axes.map(unit);
-  const r = easing(half);
   const gone = (a, s) => skip.includes(`${s > 0 ? '+' : '-'}${'uvw'[a]}`);
   const inset = (a, s) => s * (half[a] - (gone(a, s) ? 0 : r));
   const place = (k) => [0, 1, 2].map((d) => c[d] + k[0] * dirs[0][d] + k[1] * dirs[1][d] + k[2] * dirs[2][d]);
