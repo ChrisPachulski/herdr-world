@@ -293,7 +293,7 @@ export const HATCH = {
   id: 'hatch',
   name: 'Hatch room',
   zone: 'hatch',
-  budget: 9000,
+  budget: 27000,
   lights: 1,
   spawn: { at: [-1.6, 0, -1.1], facing: 0 },
   shapes: [
@@ -449,7 +449,7 @@ export const HOLD = {
   id: 'hold',
   name: 'Cargo hold',
   zone: 'hold',
-  budget: 12500,
+  budget: 37500,
   lights: 2,
   spawn: { at: [0, HOLD_Y, 5.6], facing: 0 },
   shapes: [
@@ -550,11 +550,11 @@ export const BUDGET = {
   stair: 2500,                                      // stair.js: the hold's forward bulkhead, the doors and their button
   helm: 9000,                                       // helm.js: the window strip, the captain's chair, the column, yoke and throttle
   bridge: 58000,                                    // bridge.js: the rest of the bridge
-  hold: 21000,                                      // hold.js: the cargo hold, the companionway and the hatch room
+  hold: 63000,                                      // hold.js: the cargo hold, the companionway and the hatch room
   corridor: 20500,                                  // corridor.js: the hall, the passage and the engine room
   lounge: 39500,                                    // lounge.js: the game room, the galley, the crew quarters and the supply closet
   entry: 1500,                                      // what is built round the hull outside while boarding
-  seen: 109000,
+  seen: 127000,
 };
 
 export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };
