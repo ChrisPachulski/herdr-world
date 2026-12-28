@@ -26,6 +26,7 @@
 // Nothing of it moves with the canopy or is built outside. `own.invisible` is the switch, on as
 // the jet stands: the entry (invisiblejet.js) reads it, and thrown off the jet appears solid.
 import { THREE, std, box, cyl, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
+import { wear, smoothed, roundedBox } from '../../../storyboard/shipkit.js';
 import { PAL, FACE, STENCIL, paint, lit, hoods } from './kit.js';
 import { PANEL, panelZ, HOODS, SEATS, FLOOR, CONSOLE, SIDES, THROTTLES, STICK, SWITCH, AUTOPILOT, RADIO, SCOPES, STATUS } from './plan.js';
 import { bank, SECONDS } from './flight.js';
@@ -128,12 +129,33 @@ const SIDE_BUTTONS = {
   right: [[-0.655, 3.21], [-0.69, 3.21], [-0.725, 3.21], [-0.76, 3.21], [-0.795, 3.21]],
   left: [[0.655, 2.8], [0.69, 2.8], [0.725, 2.8], [0.76, 2.8], [0.795, 2.8], [0.68, 3.2], [0.72, 3.2], [0.76, 3.2]],
 };
+// The equipment plates let into each side console's top, [z from, z to, fill], and into the centre
+// console's, each a panel of its own in a raised rim, held by a screw at each corner.
+const SIDE_PLATES = {
+  right: [[2.63, 2.78], [2.8, 3.06, '#121615'], [3.08, 3.24], [3.26, 3.43, '#121615'], [3.45, 3.61]],
+  left: [[2.63, 2.88], [2.9, 3.12, '#121615'], [3.14, 3.26], [3.28, 3.61, '#121615']],
+};
+const CONSOLE_PLATES = [[QUADRANT.z[0] - 0.035, QUADRANT.z[1] + 0.015], [3.66, 3.82]];
 const BANK = [-0.66, -0.69, -0.72, -0.75, -0.78];  // the autopilot's bat-handle toggles across x; the middle one engages it
 const RISER_GAUGES = [[0.03, 0.025], [0.1, 0.022], [0.16, 0.022]];  // [in from the inner edge, r]
 
 // The throttles' throw about their pivot (THROTTLES.at), the tops toward the nose positive.
 const THROW = { rest: -0.32, push: 0.36, full: 0.55 };
 const FLIP = { off: -0.42, on: 0.42 };             // the invisibility switch's lever, toward the pilot off
+
+// How the panel's own surfaces wear: the photographed set each takes (storyboard/wear/sets), at the
+// size its grain shows from the seats, and how strongly. Where a surface gave up a glow of its own it
+// takes more of the room's fill.
+const WORN = { ship: 'invisiblejet', scale: 2.2, grime: 0.15, chips: 0, relief: 0.08, spread: 0.2, dirt: '#2B2A26' };
+const WEAR = {
+  chrome: { ...WORN, set: 'metal', setScale: 0.1, setStrength: [1, 0.6, 1], grime: 0.15, mirror: 0.6 },
+  brushed: { ...WORN, set: 'metal', setScale: 0.12, setStrength: [1.2, 1, 1.4], mirror: 0.8 },
+  moulded: { ...WORN, set: 'plastic', setScale: 0.12, setStrength: [1, 1.2, 1.4], mirror: 0.7 },
+  hide: { ...WORN, set: 'leather', setScale: 0.4, setStrength: [1.8, 4, 2.5], mirror: 0.3, fill: 1.5 },
+  shell: { ...WORN, set: 'plastic', setScale: 0.35, setStrength: [2.5, 2.5, 1.6], grime: 0.2, chips: 0.006, bare: '#8F979A', mirror: 0.8, fill: 1.4 },
+  face: { ...WORN, set: 'plastic', setScale: 0.2, setStrength: [1, 1, 1.4], mirror: 0.5, fill: 1.8 },
+  glass: { ...WORN, grime: 0, relief: 0, mirror: 1 },
+};
 
 const VIOLET = new THREE.Color(PAL.violet);
 const AMBER = new THREE.Color('#FFB43A');
@@ -496,7 +518,7 @@ function drawConsole(pen, w, h, to) {
     const [c, d] = to(-CONSOLE.half + 0.01, z0);
     plate(pen, (a + c) / 2, (b + d) / 2, c - a, d - b, s, fill);
   };
-  block(QUADRANT.z[0] - 0.035, QUADRANT.z[1] + 0.015);
+  for (const span of CONSOLE_PLATES) block(...span);
   for (const side of [-1, 1]) {
     const [a, b] = to(side * THROTTLES.apart / 2, QUADRANT.z[1]);
     const [, d] = to(0, QUADRANT.z[0]);
@@ -504,7 +526,6 @@ function drawConsole(pen, w, h, to) {
     pen.fillRect(a - (QUADRANT.slot * s) / 2, b, QUADRANT.slot * s, d - b);
   }
   for (const [z, words] of [[QUADRANT.z[0] - 0.014, 'OFF'], [QUADRANT.z[0] + 0.06, 'IDLE'], [QUADRANT.z[1] - 0.06, 'MIL'], [QUADRANT.z[1] + 0.004, 'MAX']]) say(pen, words, ...to(0, z), 0.05 * s, 0.009 * s, { weight: 700 });
-  block(3.66, 3.82);
   for (const [x, z] of CONSOLE_KNOBS) socket(pen, ...to(x, z), 0.012 * s);
   for (const [x, z, words] of CONSOLE_WORDS) say(pen, words, ...to(x, z), 0.05 * s, 0.0075 * s);
   for (const [x, z] of CONSOLE_TOGGLES) {
@@ -536,33 +557,25 @@ function drawSide(side) {
     };
     const words = (wx, z, label, size = 0.008, width = 0.06) => say(pen, label, ...to(wx, z), width * s, size * s, { weight: 700 });
     const digits = (wx, z, value, wide = 0.07) => counter(pen, ...to(wx, z), wide * s, 0.02 * s, value);
+    for (const span of SIDE_PLATES[side < 0 ? 'right' : 'left']) block(...span);
     if (side < 0) {
-      block(2.63, 2.78);
       words(-0.72, 2.755, 'OXYGEN', 0.008, 0.08);
-      block(2.8, 3.06, '#121615');
       words(-0.72, 3.04, 'UHF RADIO', 0.009, 0.12);
       digits(-0.71, 3.0, '243.000', 0.1);
       words(-0.775, 2.862, 'VOL', 0.007);
       words(-0.665, 2.862, 'CHAN', 0.007);
-      block(3.08, 3.24);
       words(-0.72, 3.105, 'TACAN', 0.008, 0.08);
-      block(3.26, 3.43, '#121615');
       words(-0.72, 3.415, 'AUTOPILOT', 0.009, 0.14);
       words(-0.72, 3.275, 'ALT   HDG   ENG   NAV   ATT', 0.006, 0.18);
-      block(3.45, 3.61);
       digits(-0.69, 3.59, '213733');
       digits(-0.755, 3.475, '015732', 0.06);
       words(-0.675, 3.475, 'IFF', 0.007, 0.03);
     } else {
-      block(2.63, 2.88);
       words(0.72, 2.86, 'LIGHTS', 0.008, 0.08);
       words(0.72, 2.73, 'INST   CONSOLE   FLOOD', 0.006, 0.18);
-      block(2.9, 3.12, '#121615');
       words(0.72, 2.985, 'EXT PWR   OFF   BATT', 0.006, 0.18);
       words(0.72, 3.1, 'ELECTRICAL', 0.008, 0.12);
-      block(3.14, 3.26);
       words(0.72, 3.245, 'ENGINE START', 0.0075, 0.14);
-      block(3.28, 3.61, '#121615');
       digits(0.72, 3.58, '003202');
       words(0.72, 3.545, 'NAV COMPUTER', 0.007, 0.14);
       digits(0.69, 3.43, '213733', 0.06);
@@ -794,13 +807,13 @@ function group(parent, at, name = '') {
   parent.add(g);
   return g;
 }
-// A canvas lit like the paint round it, and glowing a little of its own so it reads in the dark.
-function faceMat(map, glow = 0.5) {
-  return new THREE.MeshStandardMaterial({ map, emissive: '#FFFFFF', emissiveMap: map, emissiveIntensity: glow, roughness: 0.72, metalness: 0.1 });
+// A canvas on moulded enamel, lit like the paint round it, its legends lit a little from behind.
+function faceMat(map, glow = 0.2) {
+  return wear(new THREE.MeshStandardMaterial({ map, emissive: '#FFFFFF', emissiveMap: map, emissiveIntensity: glow, roughness: 0.6, metalness: 0.1 }), WEAR.face);
 }
 // A flat canvas face over u0..u1, v0..v1 of a frame, drawn by draw(pen, w, h, to) where to(u, v)
 // is the pixel of a point of the frame.
-function canvas(g, [u0, u1], [v0, v1], ppm, draw, glow = 0.5, lift = 0.0006) {
+function canvas(g, [u0, u1], [v0, v1], ppm, draw, glow = 0.2, lift = 0.0006) {
   const w = Math.round((u1 - u0) * ppm);
   const h = Math.round((v1 - v0) * ppm);
   const to = (u, v) => [(u - u0) * ppm, (v1 - v) * ppm];
@@ -816,14 +829,33 @@ const out = (mesh) => {
   mesh.rotation.x = Math.PI / 2;
   return mesh;
 };
-// A knob on a frame at (u, v), standing out of it: a slightly tapered cap and its white pointer.
+// A box with its edges eased to `r`, placed as rig.js's box places one, with no shadow.
+function eased(parent, w, h, d, material, x, y, z, r = 0.002, steps = 1) {
+  const mesh = new THREE.Mesh(roundedBox(w, h, d, r, steps), material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+// A turned part: `section` as [radius, height] pairs from its foot up, round its own y axis.
+function turned(parent, section, material, x, y, z, segments = 16) {
+  const mesh = new THREE.Mesh(new THREE.LatheGeometry(section.map(([a, b]) => new THREE.Vector2(a, b)), segments), material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+// A pin placed as rig.js's cyl places one, both its rims eased to `r`.
+function pin(parent, top, foot, h, material, x, y, z, segments = 14, r = 0.0015) {
+  return turned(parent, [[0, -h / 2], [foot - r, -h / 2], [foot, -h / 2 + r], [top, h / 2 - r], [top - r * 0.3, h / 2 - r * 0.3], [top - r, h / 2], [0, h / 2]], material, x, y, z, segments);
+}
+// A knob on a frame at (u, v), standing out of it: a skirt, a slightly tapered cap with its rim
+// rolled over, and its white pointer.
 function knob(g, u, v, r, mats, turn = 0) {
   const k = new THREE.Group();
   k.position.set(u, v, 0);
   k.rotation.z = turn;
   g.add(k);
-  out(cyl(k, r * 0.86, r, r * 1.25, mats.knob, 0, 0, r * 0.625, 8, false));
-  box(k, r * 0.22, r * 0.8, 0.0015, mats.mark, 0, r * 0.42, r * 1.25 + 0.0008, false);
+  out(turned(k, [[r, 0], [r, r * 0.16], [r * 0.9, r * 0.28], [r * 0.83, r * 1.1], [r * 0.7, r * 1.25], [0, r * 1.25]], mats.knob, 0, 0, 0, 12));
+  box(k, r * 0.16, r * 0.62, 0.0008, mats.mark, 0, r * 0.36, r * 1.25 + 0.0003, false);
   return k;
 }
 // A bat-handle toggle on a frame at (u, v): its hex nut and its chrome lever, thrown by `lean`
@@ -834,24 +866,57 @@ function toggle(g, u, v, mats, lean = 0.35, scale = 1) {
   lever.position.set(u, v, 0.005 * scale);
   lever.rotation.x = -lean;
   g.add(lever);
-  out(cyl(lever, 0.0038 * scale, 0.0022 * scale, 0.026 * scale, mats.chrome, 0, 0, 0.013 * scale, 6, false));
+  out(turned(lever, [[0.0022, 0], [0.0024, 0.01], [0.0038, 0.021], [0.0036, 0.0245], [0.0022, 0.026], [0, 0.0263]].map(([a, b]) => [a * scale, b * scale]), mats.chrome, 0, 0, 0, 10));
   return lever;
 }
 // A rounded chrome rim of radius r round its own y axis.
 function rim(r, material, segments) {
-  const section = [[r, 0], [r + 0.0055, 0], [r + 0.0065, 0.004], [r + 0.003, 0.0075], [r - 0.0005, 0.005]];
+  const section = [[r + 0.0065, 0], [r + 0.0065, 0.004], [r + 0.0048, 0.007], [r + 0.0018, 0.0072], [r - 0.0005, 0.0045], [r - 0.0005, 0]];
   return new THREE.Mesh(new THREE.LatheGeometry(section.map(([a, b]) => new THREE.Vector2(a, b)), segments), material);
 }
 // A chrome bezel round a round face of radius r on a frame at (u, v).
-function bezel(g, u, v, r, mats, segments = 18) {
+function bezel(g, u, v, r, mats, segments = 30) {
   const mesh = out(rim(r, mats.chrome, segments));
   mesh.position.set(u, v, 0);
   g.add(mesh);
   return mesh;
 }
-// A rectangular case's raised edge, w by h, on a frame at (u, v).
-function edge(g, u, v, [w, h], mats, deep = 0.008, wide = 0.006, material = mats.case) {
-  for (const [du, dv, a, b] of [[0, h / 2, w + wide, wide], [0, -h / 2, w + wide, wide], [w / 2, 0, wide, h - wide], [-w / 2, 0, wide, h - wide]]) box(g, a, b, deep, material, u + du, v + dv, deep / 2, false);
+// A rectangular case's raised edge, w by h, on a frame at (u, v): one moulding carried round its
+// four turned corners, rolled over inside and out. It starts `sunk` behind the face.
+function edge(g, u, v, [w, h], mats, deep = 0.008, wide = 0.006, material = mats.case, sunk = 0) {
+  const roll = Math.min(deep, wide) * 0.36;
+  const half = wide / 2;
+  const turn = Math.min(wide * 0.9, w / 4, h / 4);
+  const rings = [[half, -sunk], [half, deep - roll], [half - roll, deep], [roll - half, deep], [-half, deep - roll], [-half, 0]].map(([off, z]) => {
+    const points = [];
+    for (const [sx, sy, from] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) {
+      for (let i = 0; i <= 3; i += 1) {
+        const a = (Math.PI / 2) * (from + i / 3);
+        points.push([sx * (w / 2 - turn) + (turn + off) * Math.cos(a), sy * (h / 2 - turn) + (turn + off) * Math.sin(a), z]);
+      }
+    }
+    return points;
+  });
+  const positions = [];
+  for (let i = 1; i < rings.length; i += 1) {
+    for (let j = 0; j < 16; j += 1) {
+      const n = (j + 1) % 16;
+      positions.push(...rings[i - 1][j], ...rings[i - 1][n], ...rings[i][n], ...rings[i - 1][j], ...rings[i][n], ...rings[i][j]);
+    }
+  }
+  const mesh = new THREE.Mesh(smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)), 1), material);
+  mesh.position.set(u, v, 0);
+  g.add(mesh);
+}
+// An equipment plate on a console's top: its raised rim and the screw at each corner.
+function fitted(g, u, v, [w, h], mats) {
+  edge(g, u, v, [w, h], mats, 0.003, 0.0045);
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) out(turned(g, [[0.0036, 0], [0.0033, 0.0011], [0.0022, 0.0018], [0, 0.002]], mats.chrome, u + a * (w / 2 - 0.0075), v + b * (h / 2 - 0.0075), 0, 8));
+}
+// A domed glass over a round face of radius r on a frame at (u, v), its rim at z, its middle `rise`
+// further out: it adds only what it mirrors.
+function dome(g, u, v, r, mats, z = 0.0035, rise = 0.002) {
+  out(turned(g, [[1, 0], [0.8, 0.36], [0.5, 0.75], [0, 1]].map(([a, b]) => [a * r, b * rise]), mats.glass, u, v, z, 20));
 }
 
 // Gather every mesh under `root` into one mesh for each material, in root's own coordinates.
@@ -956,7 +1021,7 @@ function slab(g, mats) {
   const texture = canvasTex(Math.round(2 * PANEL.half * PPM), Math.round((HEAD - FOOT) * PPM), drawPanel);
   texture.repeat.set(1 / (2 * PANEL.half), 1 / (HEAD - FOOT));
   texture.offset.set(0.5, -FOOT / (HEAD - FOOT));
-  const mesh = new THREE.Mesh(geometry, [faceMat(texture, 0.55), mats.side]);
+  const mesh = new THREE.Mesh(geometry, [faceMat(texture, 0.25), mats.side]);
   g.add(mesh);
   return mesh;
 }
@@ -970,7 +1035,7 @@ function trim(g, mats) {
   const strip = (a, b) => {
     const from = new THREE.Vector3(...a);
     const to = new THREE.Vector3(...b);
-    const mesh = box(g, 0.012, 0.012, from.distanceTo(to), mats.lip, 0, 0, 0, false);
+    const mesh = eased(g, 0.012, 0.012, from.distanceTo(to) + 0.004, mats.lip, 0, 0, 0, 0.0045);
     mesh.position.copy(from).add(to).multiplyScalar(0.5);
     mesh.lookAt(to);
   };
@@ -983,7 +1048,7 @@ function trim(g, mats) {
       strip(lip[i], lip[i + 1]);
       strip(front[i], front[i + 1]);
     }
-    const head = cyl(g, 0.006, 0.007, 0.004, mats.chrome, cx, lipY + (topY - lipY) * 0.35 + 0.004, lipZ + (frontZ - lipZ) * 0.35, 8, false);
+    const head = pin(g, 0.006, 0.007, 0.004, mats.chrome, cx, lipY + (topY - lipY) * 0.35 + 0.004, lipZ + (frontZ - lipZ) * 0.35, 14, 0.0012);
     head.rotation.x = -Math.atan2(topY - lipY, frontZ - lipZ);
   }
 }
@@ -992,17 +1057,19 @@ export function build({ zones }) {
   const zone = zones.cockpit;
   const mats = {
     side: paint(PAL.panel, 0.75),
-    hood: paint(PAL.hood, 0.62),
+    hood: wear(std(PAL.hood, { rough: 0.66, flat: false }), WEAR.hide),              // the glareshields' leathercloth
     lip: paint('#56665E', 0.5),
-    body: paint(PAL.tub, 0.72),
-    chrome: std(PAL.chrome, { rough: 0.3, metal: 0.2, emissive: '#2E3538' }),         // pale and faceted: no env map to mirror
-    knob: std('#8F9894', { rough: 0.42, metal: 0.4 }),
-    black: std('#2B3134', { rough: 0.34, metal: 0.25, emissive: '#0B0E0F' }),
-    case: std('#3A4441', { rough: 0.5, metal: 0.35 }),
-    collar: std(PAL.collar, { rough: 0.3, metal: 0.45, flat: false }),
-    red: std('#C8201C', { rough: 0.35, flat: false }),
-    mark: lit('#E9ECE4'),
-    button: lit('#BFCBC4'),
+    body: wear(std(PAL.tub, { rough: 0.62, metal: 0.15, flat: false }), WEAR.shell),
+    chrome: wear(std(PAL.chrome, { rough: 0.3, metal: 0.88, flat: false }), WEAR.chrome),
+    knob: wear(std('#8F9894', { rough: 0.42, metal: 0.2, flat: false }), WEAR.moulded),
+    black: wear(std('#2B3134', { rough: 0.42, metal: 0.05, flat: false }), WEAR.moulded),
+    boot: wear(std('#24292B', { rough: 0.7, flat: false }), WEAR.hide),
+    case: wear(std('#3A4441', { rough: 0.5, metal: 0.35, flat: false }), WEAR.brushed),
+    collar: wear(std(PAL.collar, { rough: 0.3, metal: 0.6, flat: false }), WEAR.brushed),
+    red: wear(std('#C8201C', { rough: 0.35, flat: false }), WEAR.moulded),
+    glass: wear(new THREE.MeshStandardMaterial({ color: '#000000', roughness: 0.08, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), WEAR.glass),
+    mark: wear(std('#E9ECE4', { rough: 0.6, flat: false }), WEAR.moulded),
+    button: wear(std('#AEBBB4', { rough: 0.38, flat: false, emissive: '#BFCBC4', ei: 0.3 }), WEAR.moulded),   // lit caps, moulded
   };
   mats.hood.side = THREE.DoubleSide;
 
@@ -1020,19 +1087,24 @@ export function build({ zones }) {
   const studs = frame(fixed, [0, PANEL.mid, PANEL.z], [PANEL.tilt, Math.PI, 0]);
   for (const [x, y, r] of KNOBS) knob(studs, ...onPanel(x, y), r, mats, (Math.abs(x * 37 + y * 11) % 1) * 1.6 - 0.8);
   for (const [x, y] of TOGGLES) toggle(studs, ...onPanel(x, y), mats, Math.abs(x * 53) % 1 > 0.5 ? 0.35 : -0.35);
-  for (const [x, y] of BUTTONS) box(studs, 0.026, 0.026, 0.008, mats.button, ...onPanel(x, y), 0.004, false);
-  for (const [x, y, r] of ROUND) bezel(studs, ...onPanel(x, y), r, mats, r > 0.028 ? 18 : 14);
+  for (const [x, y] of BUTTONS) eased(studs, 0.026, 0.026, 0.008, mats.button, ...onPanel(x, y), 0.004, 0.003);
+  for (const [x, y, r] of ROUND) {
+    bezel(studs, ...onPanel(x, y), r, mats, 24);
+    dome(studs, ...onPanel(x, y), r, mats);
+  }
   edge(studs, ...onPanel(COMPASS.x, COMPASS.y), [COMPASS.box, COMPASS.box], mats);
-  bezel(studs, ...onPanel(COMPASS.x, COMPASS.y), COMPASS.r, mats, 24);
+  bezel(studs, ...onPanel(COMPASS.x, COMPASS.y), COMPASS.r, mats, 40);
+  dome(studs, ...onPanel(COMPASS.x, COMPASS.y), COMPASS.r, mats, 0.0035, 0.004);
   knob(studs, ...onPanel(COMPASS.x + COMPASS.box / 2 - 0.012, COMPASS.y - COMPASS.box / 2 + 0.012), 0.008, mats);
   edge(studs, ...onPanel(BALL.x, BALL.y), [BALL.box, BALL.box], mats);
-  bezel(studs, ...onPanel(BALL.x, BALL.y), BALL.r, mats, 24);
+  bezel(studs, ...onPanel(BALL.x, BALL.y), BALL.r, mats, 40);
+  dome(studs, ...onPanel(BALL.x, BALL.y), BALL.r, mats, 0.0035, 0.008);
   edge(studs, ...onPanel(TAPES.x, TAPES.y), [TAPES.w, TAPES.h + 0.014], mats, 0.006, 0.005);
   edge(studs, ...onPanel(CLOCKBOX.x, CLOCKBOX.y), [CLOCKBOX.s, CLOCKBOX.s], mats, 0.006, 0.005);
   edge(studs, ...onPanel(TAPE.x, TAPE.y), [TAPE.w, TAPE.h], mats, 0.005, 0.004);
   for (const { x, y, w, h } of [SPOILER, TIMER, CAUTION, FUEL]) edge(studs, ...onPanel(x, y), [w, h], mats, 0.004, 0.004);
   // The master caution lamp: an amber lens in a chrome rim, lit while a session waits on the owner.
-  const master = box(deck, 0.04, 0.024, 0.006, lit('#3A2A0E'), ...onPanel(...MASTER), 0.003, false);
+  const master = eased(deck, 0.04, 0.024, 0.006, lit('#3A2A0E'), ...onPanel(...MASTER), 0.003, 0.002);
   edge(studs, ...onPanel(...MASTER), [0.044, 0.028], mats, 0.005, 0.004, mats.chrome);
 
   // ---- the scopes (29) ----
@@ -1040,13 +1112,14 @@ export function build({ zones }) {
   const scopes = group(deck, [0, 0, 0], 'ij-scope');
   const crt = (x, y, draw, moving) => {
     const [u, v] = onPanel(x, y);
-    const face = new THREE.Mesh(new THREE.CircleGeometry(SCOPE.r, 32), new THREE.MeshBasicMaterial({ map: canvasTex(512, 512, (pen, w) => draw(pen, w)), toneMapped: false, fog: false }));
+    const face = new THREE.Mesh(new THREE.CircleGeometry(SCOPE.r, 48), new THREE.MeshBasicMaterial({ map: canvasTex(512, 512, (pen, w) => draw(pen, w)), toneMapped: false, fog: false }));
     face.position.set(u, v, 0.0015);
     scopes.add(face);
-    const hood = out(new THREE.Mesh(new THREE.LatheGeometry([[SCOPE.r - 0.001, 0], [SCOPE.r + 0.001, 0.008], [SCOPE.r + 0.006, 0.014], [SCOPE.r + 0.013, 0.012], [SCOPE.r + 0.015, 0]].map(([a, b]) => new THREE.Vector2(a, b)), 32), mats.black));
+    const hood = out(new THREE.Mesh(new THREE.LatheGeometry([[SCOPE.r - 0.001, 0], [SCOPE.r, 0.009], [SCOPE.r + 0.002, 0.0125], [SCOPE.r + 0.006, 0.014], [SCOPE.r + 0.011, 0.0132], [SCOPE.r + 0.0142, 0.01], [SCOPE.r + 0.015, 0]].reverse().map(([a, b]) => new THREE.Vector2(a, b)), 48), mats.black));
     hood.position.set(u, v, 0);
     scopes.add(hood);
     edge(studs, u, v, [SCOPE.box, SCOPE.box], mats, 0.01, 0.007);
+    dome(studs, u, v, SCOPE.r, mats, 0.0045, 0.006);
     const over = new THREE.Mesh(new THREE.PlaneGeometry(SCOPE.r * 2, SCOPE.r * 2), new THREE.MeshBasicMaterial({ map: canvasTex(512, 512, (pen, w) => moving(pen, w)), transparent: true, depthWrite: false, toneMapped: false, fog: false, blending: THREE.AdditiveBlending }));
     over.position.set(u, v, 0.003);
     scopes.add(over);
@@ -1066,55 +1139,53 @@ export function build({ zones }) {
   // ---- the centre console (CONSOLE) ----
   const [cz0, cz1] = CONSOLE.z;
   const cz = (cz0 + cz1) / 2;
-  box(fixed, CONSOLE.half * 2, CONSOLE.top - FLOOR, cz1 - cz0, mats.body, 0, (CONSOLE.top + FLOOR) / 2, cz, false);
+  eased(fixed, CONSOLE.half * 2, CONSOLE.top - FLOOR, cz1 - cz0, mats.body, 0, (CONSOLE.top + FLOOR) / 2, cz, 0.016, 3);
   const ctop = frame(zone, [0, CONSOLE.top, cz], [-Math.PI / 2, 0, Math.PI]);
   canvas(ctop, [-CONSOLE.half, CONSOLE.half], [cz0 - cz, cz1 - cz], 1400, (pen, w, h, to) => drawConsole(pen, w, h, (x, z) => to(-x, z - cz)));
   const cstuds = frame(fixed, [0, CONSOLE.top, cz], [-Math.PI / 2, 0, Math.PI]);
   for (const [x, z] of CONSOLE_KNOBS) knob(cstuds, -x, z - cz, 0.012, mats, x * 9);
   for (const [x, z] of CONSOLE_TOGGLES) toggle(cstuds, -x, z - cz, mats, 0.35);
-  for (const side of [-1, 1]) box(fixed, 0.008, 0.012, cz1 - cz0, mats.case, side * (CONSOLE.half - 0.004), CONSOLE.top + 0.006, cz, false);
+  edge(cstuds, 0, 0, [CONSOLE.half * 2 - 0.009, cz1 - cz0 - 0.009], mats, 0.012, 0.009, mats.case, 0.016);
+  for (const [z0, z1] of CONSOLE_PLATES) fitted(cstuds, 0, (z0 + z1) / 2 - cz, [CONSOLE.half * 2 - 0.022, z1 - z0], mats);
 
   // The two chrome throttles with gold collars (32), in their slots, on one pivot across.
   const throttle = group(zone, THROTTLES.at, 'ij-throttle');
   throttle.rotation.x = THROW.rest;
-  cyl(throttle, 0.012, 0.012, THROTTLES.apart + 0.04, mats.case, 0, 0, 0, 10, false).rotation.z = Math.PI / 2;
+  pin(throttle, 0.012, 0.012, THROTTLES.apart + 0.04, mats.case, 0, 0, 0, 18).rotation.z = Math.PI / 2;
   const long = THROTTLES.long;
   for (const side of [-1, 1]) {
     const x = (side * THROTTLES.apart) / 2;
-    cyl(throttle, 0.0105, 0.0105, long - 0.04, mats.chrome, x, (long - 0.04) / 2, 0, 6, false);
-    cyl(throttle, 0.0125, 0.0125, 0.032, mats.collar, x, 0.035, 0, 12, false);
+    cyl(throttle, 0.0105, 0.0105, long - 0.04, mats.chrome, x, (long - 0.04) / 2, 0, 18, false);
+    pin(throttle, 0.0125, 0.0125, 0.032, mats.collar, x, 0.035, 0, 20, 0.002);
     if (side > 0) {
       // The port lever's chunky ribbed grip with its catch (32).
-      box(throttle, 0.032, 0.05, 0.052, mats.chrome, x + 0.006, long - 0.02, 0.006, false);
-      for (const k of [-1, 0, 1]) box(throttle, 0.036, 0.006, 0.054, mats.chrome, x + 0.006, long - 0.004 + k * 0.012, 0.006, false);
-      box(throttle, 0.012, 0.014, 0.01, mats.black, x + 0.024, long - 0.024, 0.02, false);
+      eased(throttle, 0.032, 0.05, 0.052, mats.chrome, x + 0.006, long - 0.02, 0.006, 0.009, 3);
+      for (const k of [-1, 0, 1]) eased(throttle, 0.036, 0.006, 0.054, mats.chrome, x + 0.006, long - 0.008 + k * 0.012, 0.006, 0.0029, 2);
+      eased(throttle, 0.012, 0.014, 0.01, mats.black, x + 0.024, long - 0.024, 0.02, 0.003, 2);
     } else {
-      box(throttle, 0.026, 0.04, 0.03, mats.chrome, x, long - 0.022, 0, false);
-      box(throttle, 0.028, 0.008, 0.032, mats.case, x, long - 0.004, 0, false);
+      eased(throttle, 0.026, 0.04, 0.03, mats.chrome, x, long - 0.022, 0, 0.007, 3);
+      eased(throttle, 0.028, 0.008, 0.032, mats.case, x, long - 0.004, 0, 0.0035, 2);
     }
   }
   pick(throttle, THROTTLES.apart + 0.08, long + 0.04, 0.09, 0, long / 2, 0);
   // The yellow-and-black placard, standing on the pilot's side of the slots, facing him.
-  const placard = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.075), new THREE.MeshStandardMaterial({ transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, emissive: '#FFFFFF', emissiveIntensity: 0.4, roughness: 0.6 }));
-  placard.material.map = canvasTex(400, 150, drawPlacard);
-  placard.material.emissiveMap = placard.material.map;
+  const placard = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.075), wear(new THREE.MeshStandardMaterial({ map: canvasTex(400, 150, drawPlacard), transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.6 }), { ...WEAR.face, fill: 3 }));
   placard.position.set(-THROTTLES.apart / 2 - 0.035, CONSOLE.top + 0.0375, (QUADRANT.z[0] + QUADRANT.z[1]) / 2);
   placard.rotation.y = -Math.PI / 2;
   fixed.add(placard);
 
   // The invisibility switch (SWITCH): a chrome bat lever under a red flip guard, its lamp beside.
   const vis = group(zone, [SWITCH[0], CONSOLE.top, SWITCH[2]], 'ij-visibility');
-  box(vis, 0.03, 0.012, 0.03, mats.black, 0, 0.006, 0.006, false);
+  eased(vis, 0.03, 0.012, 0.03, mats.black, 0, 0.006, 0.006, 0.003, 2);
   const lever = group(vis, [0, 0.012, 0.006]);
-  cyl(lever, 0.0055, 0.0035, 0.036, mats.chrome, 0, 0.018, 0, 8, false);
-  cyl(lever, 0.0065, 0.0065, 0.008, mats.chrome, 0, 0.036, 0, 8, false);
+  turned(lever, [[0.0035, 0], [0.0038, 0.015], [0.0055, 0.03], [0.0065, 0.034], [0.0064, 0.037], [0.0048, 0.0395], [0, 0.0402]], mats.chrome, 0, 0, 0, 18);
   lever.rotation.x = FLIP.on;                      // on as the jet stands: it is invisible
   const guard = group(vis, [0, 0.012, -0.012]);
-  box(guard, 0.04, 0.004, 0.046, mats.red, 0, 0.048, 0.023, false);
-  for (const s of [-1, 1]) box(guard, 0.004, 0.048, 0.046, mats.red, s * 0.018, 0.024, 0.023, false);
+  eased(guard, 0.04, 0.004, 0.046, mats.red, 0, 0.048, 0.023, 0.0019, 2);
+  for (const s of [-1, 1]) eased(guard, 0.004, 0.048, 0.046, mats.red, s * 0.018, 0.0245, 0.023, 0.0019, 2);
   guard.rotation.x = -1.6;                         // and its guard up
-  const visLamp = cyl(vis, 0.008, 0.008, 0.006, lit('#2A2440'), 0.035, 0.003, 0.03, 12, false);
-  const lens = rim(0.008, mats.chrome, 12);
+  const visLamp = pin(vis, 0.008, 0.008, 0.008, lit('#2A2440'), 0.035, 0.004, 0.03, 18, 0.003);
+  const lens = rim(0.008, mats.chrome, 20);
   lens.position.set(0.035, 0, 0.03);
   vis.add(lens);
   pick(vis, 0.12, 0.08, 0.1, 0, 0.03, 0);
@@ -1128,28 +1199,33 @@ export function build({ zones }) {
     const cx = side * SIDE.mid;
     const where = side < 0 ? 'right' : 'left';
     const across = (x) => -(x - cx);
-    box(fixed, SIDE.w, SIDES.top - FLOOR, sz1 - sz0, mats.body, cx, (SIDES.top + FLOOR) / 2, sz, false);
+    eased(fixed, SIDE.w, SIDES.top - FLOOR, sz1 - sz0, mats.body, cx, (SIDES.top + FLOOR) / 2, sz, 0.016, 3);
     const top = frame(zone, [cx, SIDES.top, sz], [-Math.PI / 2, 0, Math.PI]);
     canvas(top, [-SIDE.w / 2, SIDE.w / 2], [sz0 - sz, rz0 - sz], 1400, (pen, w, h, to) => drawSide(side)(pen, w, h, (x, z) => to(across(x), z - sz)));
     const st = frame(fixed, [cx, SIDES.top, sz], [-Math.PI / 2, 0, Math.PI]);
     for (const [x, z] of SIDE_KNOBS[where]) knob(st, across(x), z - sz, 0.012, mats, x * 13);
     for (const [x, z] of SIDE_TOGGLES[where]) toggle(st, across(x), z - sz, mats, Math.abs(x * 71) % 1 > 0.5 ? 0.35 : -0.35);
-    for (const [x, z] of SIDE_BUTTONS[where]) box(st, 0.026, 0.02, 0.007, mats.button, across(x), z - sz, 0.0035, false);
-    for (const s of [-1, 1]) box(fixed, 0.008, 0.012, rz0 - sz0, mats.case, cx + s * (SIDE.w / 2 - 0.004), SIDES.top + 0.006, (sz0 + rz0) / 2, false);
+    for (const [x, z] of SIDE_BUTTONS[where]) eased(st, 0.026, 0.02, 0.007, mats.button, across(x), z - sz, 0.0035, 0.0028);
+    edge(st, 0, (sz0 + rz0) / 2 - sz, [SIDE.w - 0.009, rz0 - sz0 - 0.009], mats, 0.012, 0.009, mats.case, 0.016);
+    for (const [z0, z1] of SIDE_PLATES[where]) fitted(st, 0, (z0 + z1) / 2 - sz, [SIDE.w * 0.92, z1 - z0], mats);
     // The riser at the forward end, its grey gauge plate facing the seat.
-    box(fixed, SIDE.w, rh, rz1 - rz0, mats.body, cx, SIDES.top + rh / 2, (rz0 + rz1) / 2, false);
+    eased(fixed, SIDE.w, rh, rz1 - rz0, mats.body, cx, SIDES.top + rh / 2, (rz0 + rz1) / 2, 0.016, 3);
     const face = frame(zone, [cx, SIDES.top + rh / 2, rz0 - 0.0006], [0, Math.PI, 0]);
-    canvas(face, [-SIDE.w / 2, SIDE.w / 2], [-rh / 2, rh / 2], 1400, drawRiser(side), 0.45, 0);
+    canvas(face, [-SIDE.w / 2, SIDE.w / 2], [-rh / 2, rh / 2], 1400, drawRiser(side), 0.2, 0);
     const rs = frame(fixed, [cx, SIDES.top + rh / 2, rz0 - 0.0006], [0, Math.PI, 0]);
-    for (const [k, r] of RISER_GAUGES) bezel(rs, side * (SIDE.w / 2 - k - 0.01), -0.02 * rh, r, mats, 14);
+    edge(rs, 0, 0, [SIDE.w - 0.009, rh - 0.009], mats, 0.007, 0.009, mats.body, 0.016);
+    for (const [k, r] of RISER_GAUGES) {
+      bezel(rs, side * (SIDE.w / 2 - k - 0.01), -0.02 * rh, r, mats, 24);
+      dome(rs, side * (SIDE.w / 2 - k - 0.01), -0.02 * rh, r, mats);
+    }
   }
 
   // The radio (RADIO) on the right console: its two knobs and its transmit lamp.
   const radio = group(zone, [RADIO[0], SIDES.top, RADIO[2]], 'ij-radio');
-  const tuner = cyl(radio, 0.014, 0.016, 0.014, mats.knob, -0.055, 0.007, -0.03, 10, false);
-  box(tuner, 0.003, 0.0015, 0.012, mats.mark, 0, 0.0075, 0.005, false);
-  cyl(radio, 0.012, 0.014, 0.014, mats.knob, 0.055, 0.007, -0.03, 10, false);
-  const talk = box(radio, 0.02, 0.006, 0.014, lit('#2A1C0C'), 0, 0.003, -0.035, false);
+  const tuner = pin(radio, 0.014, 0.016, 0.014, mats.knob, -0.055, 0.007, -0.03, 20, 0.002);
+  box(tuner, 0.0024, 0.001, 0.009, mats.mark, 0, 0.0072, 0.0055, false);
+  pin(radio, 0.012, 0.014, 0.014, mats.knob, 0.055, 0.007, -0.03, 20, 0.002);
+  const talk = eased(radio, 0.02, 0.006, 0.014, lit('#2A1C0C'), 0, 0.003, -0.035, 0.0025);
   pick(radio, SIDE.w, 0.05, 0.25, 0, 0.02, 0);
 
   // The autopilot's bank of bat-handle toggles (AUTOPILOT): the middle one engages it, its lamp
@@ -1161,25 +1237,23 @@ export function build({ zones }) {
     const handle = toggle(row, -(x - AUTOPILOT[0]), 0, mats, -0.35, 1.25);
     if (x === AUTOPILOT[0]) engage = handle;
   }
-  const apLamp = box(autopilot, 0.014, 0.006, 0.02, lit('#2A2410'), 0.09, 0.003, 0, false);
+  const apLamp = eased(autopilot, 0.014, 0.006, 0.02, lit('#2A2410'), 0.09, 0.003, 0, 0.0025);
   pick(autopilot, SIDE.w, 0.06, 0.16, 0, 0.02, 0);
 
   // ---- the stick (STICK, 33): a black grip with a red button, on a boot between the knees ----
-  const boot = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.07, 0], [0.06, 0.03], [0.04, 0.06], [0.03, 0.09], [0.018, 0.12]].map(([a, b]) => new THREE.Vector2(a, b)), 10), mats.black);
-  boot.position.set(...STICK);
-  fixed.add(boot);
+  turned(fixed, [[0.07, 0], [0.07, 0.006], [0.064, 0.012], [0.057, 0.016], [0.062, 0.024], [0.06, 0.032], [0.049, 0.038], [0.052, 0.046], [0.05, 0.054], [0.039, 0.061], [0.041, 0.069], [0.038, 0.077], [0.028, 0.085], [0.03, 0.093], [0.027, 0.101], [0.02, 0.108], [0.018, 0.12]], mats.boot, ...STICK, 24);
   const stick = group(zone, STICK, 'ij-stick');
   const stem = 0.44;                                                                   // the grip's head stands level with the instruments behind it (33)
-  cyl(stick, 0.013, 0.016, stem, mats.black, 0, stem / 2, 0, 8, false);
+  cyl(stick, 0.013, 0.016, stem, mats.black, 0, stem / 2, 0, 18, false);
   const grip = group(stick, [0, stem, 0]);
   grip.rotation.x = 0.22;
-  cyl(grip, 0.024, 0.02, 0.1, mats.black, 0, 0.05, 0, 10, false);
-  box(grip, 0.054, 0.046, 0.072, mats.black, 0, 0.118, 0.014, false).rotation.x = -0.12;
-  cyl(grip, 0.0095, 0.0095, 0.008, mats.red, 0.004, 0.143, 0.022, 12, false);         // the red button
-  cyl(grip, 0.0065, 0.0065, 0.012, mats.black, -0.016, 0.144, -0.008, 8, false);       // the hat switch
-  cyl(grip, 0.005, 0.005, 0.01, mats.chrome, 0.014, 0.144, -0.012, 8, false);          // the trim button
-  box(grip, 0.012, 0.03, 0.012, mats.chrome, 0, 0.06, 0.032, false).rotation.x = 0.3;  // the trigger
-  box(grip, 0.008, 0.012, 0.05, mats.chrome, -0.028, 0.03, -0.01, false);              // the paddle
+  turned(grip, [[0.014, 0], [0.02, 0.002], [0.023, 0.007], [0.021, 0.014], [0.0205, 0.026], [0.0225, 0.036], [0.0215, 0.046], [0.0235, 0.056], [0.0225, 0.066], [0.0245, 0.076], [0.024, 0.1], [0.02, 0.112]], mats.black, 0, 0, 0, 22);   // swelling between the fingers
+  eased(grip, 0.054, 0.046, 0.072, mats.black, 0, 0.118, 0.014, 0.018, 4).rotation.x = -0.12;
+  pin(grip, 0.0095, 0.0095, 0.008, mats.red, 0.004, 0.143, 0.022, 20, 0.0025);         // the red button
+  pin(grip, 0.0065, 0.0065, 0.012, mats.black, -0.016, 0.144, -0.008, 14, 0.002);      // the hat switch
+  pin(grip, 0.005, 0.005, 0.01, mats.chrome, 0.014, 0.144, -0.012, 14, 0.002);         // the trim button
+  eased(grip, 0.012, 0.03, 0.012, mats.chrome, 0, 0.06, 0.032, 0.004, 2).rotation.x = 0.3;  // the trigger
+  eased(grip, 0.008, 0.012, 0.05, mats.chrome, -0.028, 0.03, -0.01, 0.0035, 2);        // the paddle
 
   bake(fixed);
 
