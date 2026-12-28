@@ -361,7 +361,7 @@ export const AREAS = {
       id: 'lift',
       name: 'The lift car',
       zone: 'lift',
-      budget: 8500,
+      budget: 14000,
       lights: 2,
       spawn: { at: [0, DECKS.car, 5.6], facing: 0 },
       // The car's floor at the gantry's foot and the same at its top: the car carries the owner
@@ -383,7 +383,7 @@ export const AREAS = {
       id: 'airlock',
       name: 'The airlock',
       zone: 'airlock',
-      budget: 9400,
+      budget: 28200,
       lights: 1,
       spawn: { at: [0, DECKS.top, 3.4], facing: 0 },
       // The grating on the barrel's chord, and the strip through the inner hatch.
@@ -562,7 +562,7 @@ export const STACK = { x: [round(lo[0]), round(hi[0])], y: [round(lo[1]), round(
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  lift: 17100,        // the car, the shaft and its windows, the crystalline landing and the airlock
+  lift: 42000,        // the car, the shaft and its windows, the crystalline landing and the airlock
   control: 30000,     // the control room
   lab: 46200,         // the lab, Rocky's side and the ladder through it
   dorm: 62000,        // the Medical Bay and the ladder through it
