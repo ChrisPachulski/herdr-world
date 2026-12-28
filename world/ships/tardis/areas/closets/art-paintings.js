@@ -917,171 +917,254 @@ function still(pen, W, H) {
   age(pen, W, H, { glaze: 0.08, cracks: 150, edge: 0.55, seed: 55 });
 }
 
-// A blue police box coming apart in the sky, in thick paint: blue whirling into fire.
+// Drag flecks of the wet paint across its edges. Take the colours once, before
+// dragging them, so a long stroke never picks up the end of the previous one.
+function dragPaint(pen, W, H, seed, length, bottom = 1) {
+  const { width, height } = pen.canvas ?? {};
+  if (!width || !height) return;
+  const pixels = pen.getImageData?.(0, 0, width, height)?.data;
+  if (!pixels) return;
+  const roll = dice(seed);
+  const green = (x, y) => pixels[(y * width + x) * 4 + 1];
+  pen.save();
+  pen.lineCap = 'butt';
+  for (let k = 0; k < width * height * bottom / 52; k += 1) {
+    const x = 3 + floor(roll() * (width - 6)), y = 3 + floor(roll() * (height * bottom - 6));
+    const i = (y * width + x) * 4;
+    const c = [pixels[i], pixels[i + 1], pixels[i + 2]];
+    const dx = green(x + 3, y) - green(x - 3, y);
+    const dy = green(x, y + 3) - green(x, y - 3);
+    const angle = atan2(dx, -dy) + (roll() - 0.5) * 0.85;
+    dab(pen, x * W / width, y * H / height, angle, length * (0.25 + roll()), 1.3 + roll() * 3.7,
+      lit(c, 0.78 + roll() * 0.44), (roll() - 0.5) * 0.39, 0.68, 0.32);
+  }
+  pen.restore();
+}
+
+// Pull a loaded brush through a series of bends. The bristles follow the same curve,
+// running dry at different places and picking up some of the colour underneath.
+function sweep(pen, roll, knots, width, palette) {
+  const colors = palette.map(rgb);
+  const path = [];
+  for (let i = 1; i < knots.length; i += 1) {
+    const a = knots[max(0, i - 2)], b = knots[i - 1], c = knots[i], d = knots[min(i + 1, knots.length - 1)];
+    const steps = Math.ceil(hypot(c[0] - b[0], c[1] - b[1]) / 6);
+    for (let j = 0; j < steps; j += 1) {
+      const t = j / steps;
+      path.push(b.map((v, k) => mix(v, c[k], t * t * (3 - 2 * t))
+        + t * (1 - t) * ((1 - t) * (c[k] - a[k]) - t * (d[k] - v)) / 2));
+    }
+  }
+  path.push(knots.at(-1));
+  const spine = path.map(([x, y], i) => {
+    const [x0, y0] = path[max(i - 1, 0)], [x1, y1] = path[min(path.length - 1, i + 1)];
+    const angle = atan2(y1 - y0, x1 - x0);
+    const w = width * (0.94 + 0.21 * sin(i * 0.18)) * min(1, (i + 2) / 7, (path.length + 1 - i) / 7);
+    return [x, y, -sin(angle) * w, cos(angle) * w];
+  });
+  pen.lineJoin = 'round';
+  for (let k = 0; k < width * 0.72; k += 1) {
+    const offset = roll() - 0.5;
+    const thin = k > width * 0.42;
+    for (let i = 0; i < path.length - 1;) {
+      const length = 3 + floor(roll() * 7);
+      const points = spine.slice(i, i + length).map(([x, y, dx, dy], j) => {
+        const s = offset + 0.09 * sin(j * 0.6 + k) + 0.11 * (roll() - 0.5);
+        return [x + dx * s, y + dy * s];
+      });
+      const c = colors[floor(roll() * colors.length)];
+      trail(pen, points, thin ? 0.8 + roll() * 2 : 4 + roll() * 5, ink(lit(c, 0.8 + roll() * 0.4), thin ? 0.72 : 0.87));
+      i += length - 1 + floor(roll() * 3);
+    }
+  }
+}
+
+// The Pandorica Opens. Four pieces of the box around a single point of light.
 function burst(pen, W, H) {
-  const [cx, cy] = [0.5, 0.52];
-  const tilt = -0.16;
-  const at = (u, v) => {
-    const x = u - cx;
-    const y = ((v - cy) * H) / W;
-    const d = hypot(x, y);
-    const a = atan2(y, x);
-    const tongue = cloud(cos(a) * 4 + 9 - d * 3, sin(a) * 4 + 9 + d * 2.4, 4);
-    const fire = clamp(1.32 - d * 2.7 + (tongue - 0.5) * 2.4);
-    const swirl = 0.5 + 0.5 * sin(a * 3 + d * 34 + 5 * cloud(u * 4, v * 4, 2));
-    const deep = blend(blend(rgb('#0C1A5A'), rgb('#2E6AD0'), swirl), rgb(cloud(u * 7, v * 7, 3) > 0.56 ? '#7AC0EC' : '#0A1038'), 0.34);
-    const flame = ramp([[0, '#1A2E8A'], [0.16, '#5A2A5A'], [0.32, '#B8301A'], [0.52, '#F0701A'], [0.74, '#FFC02E'], [0.92, '#FFF0A0'], [1, '#FFFCE8']])(fire);
-    return blend(deep, flame, smooth(0.02, 0.22, fire));
-  };
-  const way = (u, v) => {
-    const x = u - cx;
-    const y = ((v - cy) * H) / W;
-    const d = hypot(x, y);
-    return atan2(y, x) + (PI / 2) * smooth(0.22, 0.46, d) + 0.5 * sin(d * 20);
-  };
-  cover(pen, W, H, at, { n: 650, l: 84, w: 24, way, seed: 61, bristle: 0.2, bend: 0.22 });
-  cover(pen, W, H, at, { n: 3000, l: 40, w: 9, way, seed: 62, bristle: 0.24, tone: 0.16, bend: 0.22 });
   const roll = dice(63);
-  // Suns gone out of their places, each in its rings.
-  for (const [x, y, r] of [[0.13, 0.13, 26], [0.86, 0.16, 20], [0.90, 0.80, 24], [0.10, 0.86, 18], [0.73, 0.06, 12], [0.06, 0.5, 13], [0.95, 0.46, 12]]) {
-    for (let j = 5; j >= 0; j -= 1) for (let k = 0; k < 12 + j * 3; k += 1) {
-      const a = roll() * TAU;
-      dab(pen, x * W + cos(a) * r * (0.2 + j * 0.42), y * H + sin(a) * r * (0.2 + j * 0.42), a + PI / 2, 9 + j * 4, 5, blend(rgb('#FFF6C0'), rgb(j > 3 ? '#4A8AD8' : '#F0A81E'), clamp(j / 4 + (roll() - 0.5) * 0.4)), 0.15, 0.95, 0.2);
-    }
-  }
-  // Long tongues of fire thrown right out across the blue.
-  for (let k = 0; k < 340; k += 1) {
-    const a = floor(roll() * 17) / 17 * TAU + (roll() - 0.5) * 0.22;
-    const d = W * (0.18 + roll() ** 1.4 * 0.40);
-    dab(pen, cx * W + cos(a) * d, cy * H + sin(a) * d, a + 0.35 * sin(d * 0.03), 44, 6, blend(rgb(roll() > 0.5 ? '#FFD84A' : '#FF8A1E'), rgb('#A8241A'), clamp((d / W - 0.2) * 2.6 + roll() * 0.3)), 0.2, 0.9, 0.25);
-  }
-  bloom(pen, cx * W, cy * H, W * 0.42, [255, 230, 130], 0.6);
-  // The box. (bx, by) runs over its front, -1 to 1 across and 0 to 1 up, as the blast twists it.
-  const [bw, bh] = [W * 0.150, H * 0.47];
-  const B = (bx, by) => {
-    const x = bx * bw * (1 + 0.05 * sin(by * 5));
-    const y = (0.5 - by) * bh;
-    return [cx * W + x * cos(tilt) - y * sin(tilt), cy * H + x * sin(tilt) + y * cos(tilt)];
+  const [cx, cy] = [280, 397];
+  const deep = rgb('#100B19'), blue = rgb('#414269');
+  const gold = ['#9D5825', '#D69A45', '#DBAD67', '#FFD68A', '#C78A3C', '#8C5223', '#502919'];
+  const light = ['#FFECB4', '#EAB15A', '#FFD17E', '#FFDF97'];
+  const storm = ['#221C35', '#343358', '#585275', '#151025', '#896539'];
+  const way = (u, v) => atan2(v * H - cy, u * W - cx) + 1.3 * smooth(0.18, 0.55, abs(v - 0.56));
+  cover(pen, W, H, (u, v) => blend(deep, blue, cloud(u * 6, v * 9) ** 2),
+    { n: 2400, l: 42, w: 10, way, seed: 61, tone: 0.32, bend: 0.17, bristle: 0.38 });
+  // The outer turn runs on into a long stream of paint between the fragments.
+  const coil = (x, y, r, end, hand, tail, colors = gold) => {
+    const knots = Array.from({ length: 31 }, (_, i) => {
+      const t = i / 30;
+      const a = end + hand * (t - 1) * 8.8;
+      const d = r * (0.1 + t * 0.9) * (0.97 + 0.05 * sin(a * 3));
+      return [x + d * cos(a), y + d * sin(a)];
+    });
+    sweep(pen, roll, knots.concat(tail), r * 0.46, colors);
   };
-  const block = (x0, y0, x1, y1, c, n, up = true) => {
-    poly(pen, [B(x0, y0), B(x1, y0), B(x1, y1), B(x0, y1)], ink(lit(c, 0.6)));
-    for (let k = 0; k < n; k += 1) {
-      const p = roll();
-      const [x, y] = B(mix(x0, x1, 0.08 + p * 0.84), mix(y0, y1, 0.05 + roll() * 0.9));
-      dab(pen, x, y, tilt + (up ? PI / 2 : 0), up ? min(26, abs(y1 - y0) * bh * 0.5 + 6) : 20, 4.6, lit(c, 0.72 + roll() * 0.7), 0.04, 0.95, 0.22);
+  coil(61, 166, 89, -0.5, 1, [[177, 185], [215, 296]]);
+  coil(200, 65, 98, 2.75, -1, [[105, -9]]);
+  coil(338, 121, 73, 0.7, 1, [[352, 210], [302, 293], [286, 367]]);
+  coil(451, 150, 57, 2.8, 1, [[390, 188], [347, 221]]);
+  coil(445, 284, 67, 2.95, 1, [[364, 233], [332, 250], [294, 355]]);
+  coil(560, 214, 76, 3.0, -1, [[521, 330], [513, 392], [467, 429], [385, 436], [311, 410]]);
+  coil(85, 566, 96, 0.9, -1, [[207, 571], [261, 449]], storm);
+  coil(458, 601, 116, 2.65, 1, [[311, 561], [300, 471]], storm);
+  sweep(pen, roll, [[632, 418], [522, 464], [438, 471], [348, 431]], 43, gold);
+  sweep(pen, roll, [[-22, 319], [76, 337], [147, 373], [263, 390]], 34, gold);
+  sweep(pen, roll, [[171, 728], [134, 657], [156, 580], [242, 479]], 24, gold);
+  // Bits of blue timber and ochre flung beyond the long rays.
+  for (let i = 0; i < 86; i += 1) {
+    const a = roll() * 3.3, r = 153 + roll() * 190;
+    const tint = i % 4 ? storm[i % storm.length] : gold[i % gold.length];
+    dab(pen, cx + cos(a) * r, cy + sin(a) * r, a + roll() * 0.25, 13 + roll() * 41,
+      2 + roll() * 11, rgb(tint), 0.12, 0.8, 0.35);
+  }
+
+  // Broken planks, ridged along the grain, with torn ends facing the blast.
+  pen.lineCap = 'butt';
+  const plank = (x, y, w, h, angle, detail) => {
+    pen.save();
+    pen.translate(x, y);
+    pen.rotate(angle);
+    const l = -w / 2, r = w / 2, top = -h / 2;
+    poly(pen, [[l, top], [r, top], [r, 0.31 * h], [0.3 * w, 0.23 * h], [0.21 * w, 0.54 * h],
+      [0, 0.42 * h], [l * 0.6, 0.63 * h], [l, 0.36 * h]], '#17132C');
+    for (let k = 0; k < w; k += 1) {
+      const u = roll() - 0.5;
+      dab(pen, u * w, (roll() - 0.55) * h * 0.74, PI / 2 + 0.09 * sin(k), h * 0.29, 4.8,
+        blend(deep, blue, roll()), 0.06, 1, 0.32);
     }
+    for (const side of [l, r]) {
+      dab(pen, side, -h * 0.07, PI / 2, h * 0.86, 12, blue, 0.02, 1, 0.48);
+      dab(pen, side - 3, -h * 0.13, PI / 2, h * 0.73, 2, rgb('#878099'), 0.03);
+    }
+    dab(pen, 0, top, 0, w + 9, 11, blue, 0.03, 1, 0.44);
+    dab(pen, 0, top - 4, -0.02, w, 2, rgb('#C0A782'), 0.06);
+    detail();
+    pen.restore();
   };
-  const blue = rgb('#1E4FB4');
-  // Its side, in shadow, turned to the right.
-  poly(pen, [B(1, 0), B(1.42, 0.06), B(1.40, 0.88), B(1, 0.9)], '#0C1E50');
-  for (let k = 0; k < 150; k += 1) { const [x, y] = B(1.03 + roll() * 0.36, 0.06 + roll() * 0.8); dab(pen, x, y, tilt + PI / 2, 24, 4.4, lit(rgb('#17378A'), 0.5 + roll() * 0.9), 0, 0.95, 0.22); }
-  block(-1.08, 0.0, 1.08, 0.05, rgb('#17409A'), 30, false);
-  block(-1, 0.05, 1, 0.87, blue, 260);
-  for (const s of [-1, 1]) {
-    for (let row = 0; row < 4; row += 1) {
-      const [x0, x1] = s < 0 ? [-0.84, -0.08] : [0.08, 0.84];
-      const y0 = 0.085 + row * 0.187;
-      if (row === 3) {
-        block(x0, y0, x1, y0 + 0.155, rgb('#FFE89A'), 36);
-        for (const f of [1 / 3, 2 / 3]) trail(pen, [B(mix(x0, x1, f), y0), B(mix(x0, x1, f), y0 + 0.155)], 3, '#143A90');
-        trail(pen, [B(x0, y0 + 0.077), B(x1, y0 + 0.077)], 3, '#143A90');
-      } else {
-        block(x0, y0, x1, y0 + 0.150, rgb('#163C94'), 26);
-        trail(pen, [B(x0, y0), B(x0, y0 + 0.15), B(x1, y0 + 0.15)], 3.2, '#091C50');
-        trail(pen, [B(x0, y0), B(x1, y0), B(x1, y0 + 0.15)], 2.2, '#6AA4EE');
+  const windows = (w, h) => {
+    for (const s of [-1, 1]) {
+      const x = s * w * 0.25;
+      pen.fillStyle = '#0D0916';
+      pen.fillRect(x - w * 0.215, -h * 0.59, w * 0.43, h * 1.2);
+      for (let i = -1; i <= 1; i += 1) for (const j of [-1, 1]) {
+        dab(pen, x + i * w * 0.13 + roll() * 2, j * h * 0.25, PI / 2 + (roll() - 0.5) * 0.18,
+          h * 0.39, w * 0.096, lit(rgb('#FFE09B'), 0.74 + roll() * 0.3), 0.05, 1, 0.22);
       }
-      if (row === 2 && s < 0) block(x0 + 0.1, y0 + 0.02, x1 - 0.1, y0 + 0.13, rgb('#E8EEF4'), 14, false);
+      dab(pen, x, h * 0.62, 0, w * 0.42, 6, blue, 0.02, 1, 0.39);
+    }
+  };
+  plank(249, 304, 132, 146, -0.06, () => {
+    dab(pen, 0, -88, PI / 2, 16, 16, rgb('#EED89F'), 0, 1, 0.4);
+    for (const [y, w, col] of [[-99, 22, blue], [-79, 99, blue], [-69, 146, blue], [-56, 135, deep]]) {
+      dab(pen, 0, y, 0.025, w, 13, col, 0.03, 1, 0.38);
+    }
+    dab(pen, 0, -71, 0, 130, 4, rgb('#B79B74'), 0.02);
+    windows(118, 42);
+  });
+  plank(106, 285, 79, 151, -0.69, () => {
+    pen.fillStyle = '#D9AB69';
+    pen.fillRect(-23, -48, 46, 55);
+    for (let k = 0; k < 6; k += 1) for (const x of [-8, 7]) {
+      dab(pen, x + roll() * 4 - 2, -40 + k * 7, roll() * 0.1, 7 + roll() * 9, 4, rgb('#533024'), 0.1, 0.9, 0.35);
+    }
+    dab(pen, 0, 28, 0, 56, 9, blue, 0.04, 1, 0.4);
+  });
+  plank(373, 370, 117, 107, 0.94, () => windows(105, 38));
+  plank(244, 520, 146, 161, PI + 0.36, () => {
+    for (const x of [-37, 37]) {
+      trail(pen, [[x - 26, 26], [x - 26, -45], [x + 26, -45], [x + 26, 25]], 9, '#0E0B20');
+      dab(pen, x, -9, 1.58, 60, 33, blue, 0.05, 0.8, 0.33);
+    }
+  });
+
+  // Splinters of light in straight sheaves, brightest where they cross.
+  for (const [a, reach, spread] of [[-2.94, 283, 0.16], [-2.43, 121, 0.07], [-1.09, 218, 0.13],
+    [0.33, 259, 0.11], [0.84, 266, 0.08], [1.57, 104, 0.15], [2.04, 352, 0.13], [2.69, 180, 0.12], [3.08, 158, 0.09]]) {
+    for (let k = 0; k < 75; k += 1) {
+      const angle = a + (roll() - 0.5) * spread * 2;
+      const d = roll() ** 1.4 * reach * 0.86;
+      const length = 8 + roll() * min(65, d * 1.6);
+      const colors = d < 58 || roll() > 0.6 ? light : gold;
+      dab(pen, cx + d * cos(angle), cy + d * sin(angle), angle + 0.22 * (roll() - 0.5),
+        length, 1.3 + roll() * 5, lit(rgb(colors[k % colors.length]), 0.74 + roll() * 0.39), 0.07, 0.92, 0.37);
     }
   }
-  trail(pen, [B(0, 0.05), B(0, 0.86)], 3.5, '#0A1C50');
-  for (const s of [-1, 1]) block(s * 1.0, 0.03, s * 0.88, 0.9, rgb('#2A62C8'), 34);
-  block(-1.05, 0.862, 1.05, 0.925, rgb('#0C1430'), 24, false);
-  for (let k = 0; k < 26; k += 1) { const [x, y] = B(-0.8 + (k / 25) * 1.6, 0.893 + (roll() - 0.5) * 0.012); if (k !== 12 && k !== 17) dab(pen, x, y, tilt + PI / 2 + (roll() - 0.5), 9, 2.4, [240, 246, 255], 0, 0.95); }
-  block(-0.94, 0.925, 0.94, 0.962, rgb('#2456B4'), 24, false);
-  block(-0.72, 0.962, 0.72, 0.995, rgb('#1A4498'), 18, false);
-  block(-0.13, 0.99, 0.13, 1.055, rgb('#FFF4C0'), 10);
-  bloom(pen, ...B(0, 1.03), W * 0.09, [255, 250, 210], 0.95);
-  // Where it splits: white light through every crack.
-  const crack = (points) => {
-    const line = points.flatMap(([x, y], i) => (i ? [[mix(points[i - 1][0], x, 0.5) + (roll() - 0.5) * 0.10, mix(points[i - 1][1], y, 0.5) + (roll() - 0.5) * 0.04], [x, y]] : [[x, y]])).map(([x, y]) => B(x, y));
-    pen.lineJoin = 'round';
-    trail(pen, line, 17, 'rgba(255,110,20,0.42)');
-    trail(pen, line, 9, 'rgba(255,196,50,0.9)');
-    trail(pen, line, 3.6, '#FFFDEB');
-  };
-  crack([[-1.1, 0.40], [-0.5, 0.52], [-0.1, 0.44], [0.3, 0.60], [0.62, 0.54], [1.15, 0.70]]);
-  crack([[-0.1, 0.44], [-0.24, 0.24], [0.06, 0.12], [-0.06, -0.03]]);
-  crack([[0.3, 0.60], [0.22, 0.78], [0.44, 0.96]]);
-  crack([[-0.5, 0.52], [-0.72, 0.72], [-0.6, 0.9]]);
-  crack([[0.62, 0.54], [0.78, 0.34], [1.3, 0.28]]);
-  // And the pieces of it, blue on the fire side of the sky, each with its lit edge.
-  for (let k = 0; k < 34; k += 1) {
-    const a = roll() * TAU;
-    const d = W * (0.24 + roll() * 0.24);
-    const [x, y] = [cx * W + cos(a) * d, cy * H + sin(a) * d * 1.05];
-    const s = 7 + roll() * 15;
-    const t = roll() * TAU;
-    const pts = [0, 1.4, 2.7, 4.4].map((b, i) => [x + cos(t + b) * s * (i % 2 ? 0.6 : 1), y + sin(t + b) * s * (i % 2 ? 0.7 : 1)]);
-    poly(pen, pts, k % 3 ? '#17409E' : '#0E286C');
-    trail(pen, [pts[0], pts[1], pts[2]], 2.6, k % 2 ? '#FFD45A' : '#8AC0F4');
+  // A few heavy ridges carry the light all the way out from the centre.
+  for (const [angle, reach] of [[-2.96, 186], [-1.09, 184], [0.33, 142], [2.04, 210]]) {
+    for (let k = 0; k < 26; k += 1) {
+      const a = angle + (roll() - 0.5) * 0.15;
+      const d = (0.16 + roll() * 0.57) * reach;
+      dab(pen, cx + d * cos(a), cy + d * sin(a), a + (roll() - 0.5) * 0.1,
+        21 + roll() * 56, 1 + roll() * 4, rgb(light[k % 4]), 0.04, 0.76, 0.32);
+    }
   }
-  age(pen, W, H, { glaze: 0.02, weave: 0.03, edge: 0.2 });
+  for (let k = 0; k < 160; k += 1) {
+    const a = roll() * TAU, d = roll() ** 2 * 61;
+    dab(pen, cx + cos(a) * d, cy + sin(a) * d, a, 13 + roll() * 31, 2 + roll() * 5,
+      rgb(light[k % 4]), 0.08, 0.86, 0.34);
+  }
+  dragPaint(pen, W, H, 67, 16);
+  age(pen, W, H, { glaze: 0.07, cracks: 64, edge: 0.34 });
 }
 
 // A night of stars over a sleeping valley, the wind drawn in the sky.
 function stars(pen, W, H) {
   const A = W / H;
-  const lamps = [[0.12, 0.14, 0.060], [0.30, 0.09, 0.044], [0.22, 0.36, 0.050], [0.45, 0.17, 0.036], [0.60, 0.10, 0.046], [0.74, 0.27, 0.044], [0.40, 0.45, 0.032], [0.55, 0.40, 0.036]].map(([x, y, r]) => [x * A, y, r]);
-  const moon = [0.885 * A, 0.17, 0.085];
-  const whirls = [[0.47 * A, 0.29, 0.17, 1], [0.665 * A, 0.375, 0.115, -1]];
-  const hills = (u) => 0.665 - 0.075 * sin(u * 4.4 + 0.5) - 0.045 * sin(u * 9 + 1.6) + 0.02 * u;
-  const flow = (x, y) => {
-    let vx = 1;
-    let vy = 0.24 * sin(x * 4.6 + 1) + 0.1 * cos(y * 11);
-    for (const [wx, wy, r, s] of whirls) {
-      const dx = x - wx;
-      const dy = y - wy;
-      const k = exp(-((dx * dx + dy * dy) / (r * r)) * 0.75) * 6 * s;
-      vx += (-dy / r) * k;
-      vy += (dx / r) * k;
-    }
-    for (const [lx, ly, r] of [...lamps, moon]) {
-      const dx = x - lx;
-      const dy = y - ly;
-      const k = exp(-((dx * dx + dy * dy) / (r * r)) * 0.32) * 7;
-      vx += (-dy / r) * k;
-      vy += (dx / r) * k;
-    }
-    return atan2(vy, vx);
+  const hills = (u) => 0.69 - 0.036 * sin(u * 8 + 0.4) - 0.015 * sin(u * 22) - 0.13 * smooth(0.64, 1, u);
+  const slope = (u) => atan2(hills(u + 0.005) - hills(u - 0.005), A * 0.01);
+  const moon = [620, 76, 68];
+  const lamps = [[51, 79, 36], [163, 48, 27], [41, 221, 21], [159, 164, 21],
+    [440, 44, 35], [523, 131, 29], [563, 245, 17], moon];
+  const whirls = [[275, 154, 141, 1], [425, 261, 99, -1]];
+  const way = (u, v) => {
+    const x = u * W, y = v * H;
+    const [wx, wy, radius, turn] = whirls[x < 366 ? 0 : 1];
+    const dx = x - wx, dy = y - wy;
+    if (hypot(dx, dy) < radius) return atan2(dy, dx) + turn * 1.4;
+    return slope(u) * smooth(0.45, 0.7, v) + 0.33 * sin(u * 9 - v * 12);
   };
   const sky = (u, v) => {
-    const x = u * A;
-    if (v > hills(u)) return null;
-    const a = flow(x, v);
-    const band = 0.5 + 0.5 * sin((v * cos(a) - x * sin(a) * 0.4) * 78 + 5 * cloud(x * 3, v * 3, 2));
-    let c = blend(rgb('#122A78'), rgb('#4A86C8'), band * (0.35 + 0.55 * cloud(x * 3 + 4, v * 5, 3)));
-    for (const [wx, wy, r] of whirls) {
-      const d = hypot(x - wx, v - wy) / r;
-      if (d < 1.4) c = blend(c, rgb(sin(d * 15 - atan2(v - wy, x - wx) * 2) > 0 ? '#CFE2DC' : '#2A5CAE'), 0.68 * smooth(1.4, 0.35, d));
-    }
-    c = blend(c, rgb('#B8D4C4'), smooth(0.12, 0.0, hills(u) - v) * 0.6);
-    for (const [lx, ly, r] of [...lamps, moon]) {
-      const d = hypot(x - lx, v - ly) / r;
-      if (d < 2.2) c = blend(c, rgb(d < 0.5 ? '#FFF8C8' : sin(d * 9) > 0 ? '#F6D048' : d > 1.3 ? '#7AB0B8' : '#E8A828'), smooth(2.2, 0.7, d) * 0.95);
-    }
-    return c;
+    const rise = hills(u) - v;
+    if (rise < -0.03) return null;
+    const band = 0.5 + 0.5 * sin(v * 55 + 6 * cloud(u * 5, v * 4, 2) + 3 * sin(u * 8));
+    const blue = blend(rgb('#203868'), rgb('#7396B4'), 0.55 * band + 0.45 * cloud(u * 6, v * 4, 3));
+    const haze = blend(rgb('#C3C6B0'), rgb('#FFDF88'), 0.27 + band * 0.7);
+    return blend(blue, haze, smooth(0.187, 0.063, rise));
   };
-  pen.fillStyle = '#14205A';
-  pen.fillRect(0, 0, W, H);
-  const way = (u, v) => flow(u * A, v);
-  cover(pen, W, H, sky, { n: 900, l: 46, w: 14, way, sway: 0.1, seed: 71, bristle: 0.2 });
-  cover(pen, W, H, sky, { n: 4600, l: 24, w: 5.4, way, sway: 0.08, bend: 0.12, seed: 72, bristle: 0.26, tone: 0.16 });
-  const heart = dice(75);
-  for (const [lx, ly, r] of lamps) for (let k = 0; k < 16; k += 1) { const a = (k / 16) * TAU; const d = r * H * 0.30 * sqrt(heart()); dab(pen, lx * H + cos(a) * d, ly * H + sin(a) * d, a + PI / 2, 9, 5, blend(rgb('#FFFBE0'), rgb('#FFE070'), heart()), 0.2, 1, 0.12); }
-  for (let k = 0; k < 50; k += 1) { const a = heart() * TAU; const d = moon[2] * H * 0.62 * sqrt(heart()); dab(pen, moon[0] * H + cos(a) * d, moon[1] * H + sin(a) * d, a + PI / 2, 13, 6, blend(rgb('#FFE88A'), rgb('#E8B030'), heart()), 0.15, 1, 0.15); }
-  // The moon, a crescent laid over its ring of light.
-  pen.lineCap = 'round';
-  for (let k = 0; k < 60; k += 1) { const t = k / 59; const a = -1.9 + t * 3.7; dab(pen, moon[0] * H + cos(a) * H * 0.036, moon[1] * H + sin(a) * H * 0.046, a + PI / 2, 12, 3 + 9 * sin(t * PI), blend(rgb('#FFF6B8'), rgb('#F09A1E'), 0.25 + 0.5 * (k % 3) / 3), 0.1, 1, 0.2); }
+  cover(pen, W, H, sky, { n: 950, l: 54, w: 16, way, sway: 0.1, seed: 71, bristle: 0.22 });
+  cover(pen, W, H, sky, { n: 4200, l: 25, w: 5.8, way, sway: 0.14, bend: 0.13, seed: 72, bristle: 0.26, tone: 0.13 });
+  const wind = dice(75);
+  const silver = ['#DDD5B4', '#A7B9BA', '#6889B3', '#B3C9D3', '#EBD7A0', '#92ABC3', '#596C94'];
+  const shadow = ['#304572', '#233358', '#465E85', '#5D7D9B'];
+  // One continuous ribbon turns back on itself, reversing direction in the second curl.
+  const ribbon = [[274, 152], [285, 134], [314, 149], [311, 187], [265, 208], [219, 185], [207, 126],
+    [258, 78], [325, 80], [369, 131], [372, 196], [350, 253], [366, 306], [415, 328], [471, 311],
+    [488, 263], [465, 222], [421, 216], [392, 246], [404, 278], [435, 282], [449, 259], [432, 249]];
+  sweep(pen, wind, ribbon, 79, shadow);
+  sweep(pen, wind, ribbon, 46, silver);
+  sweep(pen, wind, [[-20, 176], [71, 143], [145, 230], [219, 273], [293, 260], [343, 213]], 28, silver);
+  sweep(pen, wind, [[181, 255], [241, 294], [309, 267], [386, 198], [456, 169], [524, 193], [614, 146]], 17, silver);
+  sweep(pen, wind, [[-19, 331], [98, 283], [217, 316], [321, 332], [415, 367], [518, 321], [633, 246], [723, 209]], 26,
+    ['#D6BD78', '#FAE8AB', '#DFDABE', '#9FB3BF']);
+  // Wide soft haloes, with the paint laid tangentially around the hot centres.
+  for (const [x, y, r] of lamps) {
+    bloom(pen, x, y, r * 2.16, [255, 224, 134], 0.76);
+    for (let k = 0; k < 150; k += 1) {
+      const t = (1 - k / 150) ** 0.75;
+      const a = wind() * TAU;
+      const d = r * t * (0.82 + wind() * 0.55);
+      const c = blend(rgb('#FFE190'), rgb('#DA9428'), 0.85 * (1 - t) + wind() * 0.12);
+      dab(pen, x + cos(a) * d, y + sin(a) * d, a + 1.5, r * (0.17 + t * 0.4), 3.5 + r * 0.071,
+        blend(c, rgb('#FDF3CC'), wind() * 0.47), -0.16, (1 - t) ** 1.8, 0.19);
+    }
+    bloom(pen, x, y, r * 0.43, [255, 248, 190], 0.64);
+  }
+  for (let k = 0; k < 60; k += 1) {
+    const t = k / 59, a = -1.9 + t * 3.7;
+    dab(pen, moon[0] + cos(a) * 26, moon[1] + sin(a) * 34, a + PI / 2, 14, 3 + 14 * sin(t * PI),
+      blend(rgb('#FFDE74'), rgb('#DB8F31'), 0.25 + 0.55 * wind()), -0.1, 1, 0.2);
+  }
   // The land: hills in long blue-green furrows, orchards in dabs, and the village.
   const land = (u, v) => {
     if (v < hills(u)) return null;
@@ -1092,7 +1175,7 @@ function stars(pen, W, H) {
     c = blend(c, rgb(bush > 0.5 ? '#4A6A2E' : '#122414'), smooth(0.05, 0.14, t) * 0.85);
     return blend(c, rgb('#0A1630'), smooth(0.2, 0.36, t) * 0.4);
   };
-  cover(pen, W, H, land, { n: 2100, l: 22, w: 6, way: (u) => atan2(-0.075 * 4.4 * cos(u * 4.4 + 0.5) - 0.4 * cos(u * 9 + 1.6), A) , seed: 73, bristle: 0.25, tone: 0.16, box: [0, 0.54, 1, 1.02] });
+  cover(pen, W, H, land, { n: 2100, l: 22, w: 6, way: slope, seed: 73, bristle: 0.25, tone: 0.16, box: [0, 0.52, 1, 1.02] });
   const roll = dice(74);
   const house = (x, y, w, h, tint) => {
     poly(pen, [[x, y], [x, y - h], [x + w, y - h], [x + w, y]], tint);
@@ -1116,7 +1199,8 @@ function stars(pen, W, H) {
     const y = H * (1.02 - t * 0.93);
     dab(pen, x, y, -PI / 2 + s * 0.32 + 0.4 * sin(t * 22 + s * 2), 34 * (1 - t * 0.5), 4.6, blend(rgb(roll() > 0.8 ? '#6A6A2A' : '#1C3A24'), rgb('#070C10'), clamp(0.3 + s * 0.35 + roll() * 0.4)), 0.24, 1, 0.3);
   }
-  age(pen, W, H, { glaze: 0.02, weave: 0.02, edge: 0.18 });
+  dragPaint(pen, W, H, 76, 19);
+  age(pen, W, H, { glaze: 0.035, weave: 0.02, edge: 0.18 });
 }
 
 // A walker on a crag over a sea of fog, seen from behind, his scarf longer than he is.
@@ -1565,50 +1649,157 @@ function sunset(pen, W, H) {
   age(pen, W, H, { glaze: 0.07, cracks: 130, edge: 0.32, seed: 225 });
 }
 
-// Sunflowers in a jar, thick as butter, and on the jar who they are for.
+// Sunflowers in a jar. The heavy heads turn away or bow under their own weight.
 function sunflowers(pen, W, H) {
   const roll = dice(231);
-  const table = 0.735;
-  const at = (u, v) => (v < table ? blend(rgb('#8CC8B4'), rgb('#C8E0A8'), cloud(u * 4, v * 4, 3)) : blend(rgb('#D89A2A'), rgb('#F0C050'), cloud(u * 5, v * 9, 3)));
-  cover(pen, W, H, at, { n: 260, l: 46, w: 20, seed: 232, way: (u, v) => (v < table ? 0.8 : 0) });
-  cover(pen, W, H, at, { n: 2300, l: 17, w: 5.5, seed: 233, way: (u, v) => (v < table ? (cloud(u * 26, v * 26, 1) > 0.5 ? 0.1 : PI / 2) : 0.04), tone: 0.1, bristle: 0.26 });
-  trail(pen, [[0, table * H], [W, table * H + 2]], 5, '#2E5A8A');
-  // Stems first, then the jar over their feet.
-  const heads = [[0.50, 0.17, 1.15, 0.1], [0.27, 0.23, 1.0, -0.5], [0.74, 0.22, 1.0, 0.5], [0.13, 0.37, 0.86, -1.0], [0.88, 0.38, 0.86, 1.0], [0.38, 0.345, 1.1, -0.2], [0.63, 0.34, 1.12, 0.3], [0.24, 0.47, 0.98, -0.7], [0.79, 0.50, 0.95, 0.9], [0.50, 0.475, 1.18, 0], [0.12, 0.60, 0.72, -1.7], [0.90, 0.63, 0.70, 1.8], [0.36, 0.585, 0.92, -0.3], [0.65, 0.59, 0.95, 0.4]];
-  for (const [u, v] of heads) for (const [w, c] of [[8, '#2E4A1E'], [5, '#6A8A3A']]) { pen.strokeStyle = c; pen.lineWidth = w; pen.beginPath(); pen.moveTo(W * (0.5 + (u - 0.5) * 0.2), H * 0.72); pen.quadraticCurveTo(W * (0.5 + (u - 0.5) * 0.5), H * 0.58, W * u, H * v); pen.stroke(); }
-  const jar = (v) => 0.155 + 0.050 * sin(clamp((v - 0.64) / 0.27) * PI) - 0.02 * smooth(0.85, 0.92, v);
-  for (let k = 0; k < 1100; k += 1) {
-    const v = 0.645 + roll() * 0.27;
-    const s = roll() * 2 - 1;
-    const c = v < 0.775 ? blend(rgb('#F0C848'), rgb('#B07A1E'), clamp(0.4 + s * 0.55 + (roll() - 0.5) * 0.3)) : blend(rgb('#F6E8A8'), rgb('#A8A86A'), clamp(0.35 + s * 0.6 + (roll() - 0.5) * 0.3));
-    dab(pen, W * (0.5 + s * jar(v)), H * v, s * 0.5, 15, 5, c, 0.12, 0.95, 0.2);
-  }
-  for (const s of [-1, 1]) trail(pen, Array.from({ length: 14 }, (_, k) => { const v = 0.642 + (k / 13) * 0.275; return [W * (0.5 + s * jar(v)), H * v]; }), 3, '#3A5A8A');
-  trail(pen, [[W * (0.5 - jar(0.775)), H * 0.775], [W * 0.5, H * 0.785], [W * (0.5 + jar(0.775)), H * 0.775]], 3, '#3A5A8A');
+  const table = 488;
+  const wall = (u, v) => blend(rgb('#71BBBC'), rgb('#CCF3E5'), cloud(u * 4, v * 4, 3));
+  cover(pen, W, H, wall, { n: 430, l: 54, w: 24, seed: 232, way: () => 1.4 });
+  cover(pen, W, H, wall, { n: 1900, l: 19, w: 6, seed: 233, way: (u, v) => noise(u * 25, v * 22) > 0.5 ? PI / 2 : 0, tone: 0.06, bristle: 0.14, box: [0, 0, 1, 0.83] });
+  const edge = [[0, table], [125, table + 3], [278, table], [422, table - 3], [W, table]];
   pen.save();
-  pen.translate(W * 0.5, H * 0.838);
-  pen.rotate(-0.05);
-  pen.font = 'italic 600 25px "Snell Roundhand", "Brush Script MT", "Apple Chancery", cursive';
-  pen.textAlign = 'center';
-  pen.fillStyle = '#2A4A86';
-  pen.fillText('for Amy', 0, 0);
-  pen.font = 'italic 600 17px "Snell Roundhand", "Brush Script MT", "Apple Chancery", cursive';
-  pen.fillText('Vincent', 6, 21);
+  poly(pen, [...edge, [W, H], [0, H]], '#CEA758');
+  pen.clip();
+  cover(pen, W, H, (u, v) => blend(rgb('#AD8645'), rgb('#EACC7C'), cloud(u * 5, v * 9, 3)),
+    { n: 600, l: 24, w: 7, seed: 236, tone: 0.05, box: [0, 0.8, 1, 1] });
   pen.restore();
-  for (const [u, v, m, lean] of heads) {
-    const [x, y] = [W * u, H * v];
-    const kind = roll();
-    const many = 30;
-    for (const far of [1, 0.82]) for (let k = 0; k < many; k += 1) {
-      const a = (k / many) * TAU + roll() * 0.2 + far;
-      const r = (28 + roll() * 9) * m * far;
-      const down = 1 - 0.25 * abs(lean);
-      dab(pen, x + cos(a) * r, y + sin(a) * r * down + (far - 0.9) * 8, atan2(sin(a) * down, cos(a)) + (roll() - 0.5) * 0.4, 25 * m, 7.5 * m, blend(rgb(kind > 0.5 ? '#FFD838' : '#F6B020'), rgb('#C8701A'), clamp(0.2 + sin(a) * 0.35 + (roll() - 0.5) * 0.6)), 0.14, 1, 0.28);
+  trail(pen, edge, 3, '#51412F');
+  const stem = (x, y, bend, high) => {
+    for (const [w, color] of [[10, '#5A4825'], [6, '#898538'], [2, '#CBC163']]) {
+      pen.strokeStyle = color;
+      pen.lineWidth = w;
+      pen.beginPath();
+      pen.moveTo(261, 390);
+      pen.quadraticCurveTo(bend, high, x, y);
+      pen.stroke();
     }
-    for (let k = 0; k < 110; k += 1) { const a = roll() * TAU; const r = sqrt(roll()) * 19 * m; dab(pen, x + cos(a) * r + lean * 2, y + sin(a) * r * 0.9, a + 1.4, 5, 3.4, r < 8 * m ? blend(rgb('#8A9A3A'), rgb('#3E4A1A'), roll()) : blend(rgb('#7A3E14'), rgb('#D8882A'), roll() ** 1.6), 0.1, 1, 0.3); }
+  };
+  for (const [x, y] of [[136, 116], [230, 73], [320, 48], [446, 123], [92, 218], [392, 214]]) stem(x, y, (x + 260) / 2, 264);
+  stem(403, 390, 391, 199);
+  bloom(pen, 270, 570, 162, [91, 52, 30], 0.55, 0.14);
+
+  // Yellow slip over a buff foot. A vertical reflection breaks across the rounded shoulder.
+  const jar = [[193, 352], [333, 352], [331, 374], [351, 413], [357, 448], [349, 489],
+    [317, 573], [298, 580], [265, 582], [228, 575], [210, 563], [185, 503], [167, 451], [172, 419], [198, 374]];
+  poly(pen, jar, '#CFAA62');
+  pen.save();
+  pen.clip();
+  const seam = (x) => 485 - 0.002 * (x - 264) ** 2;
+  for (let k = 0; k < 2250; k += 1) {
+    const x = 165 + roll() * 195, y = 350 + roll() * 236;
+    const s = (x - 262) / 96;
+    const upper = y < seam(x);
+    const c = upper ? blend(rgb('#FFFAAB'), rgb('#D1A84D'), clamp(s * s * 0.8 + roll() * 0.3))
+      : blend(rgb('#E5D6B2'), rgb('#977963'), clamp(0.3 + 0.4 * s + (roll() - 0.5) * 0.55));
+    const shine = exp(-(((x - 276 + sin(y * 0.04) * 4) / 15) ** 2));
+    dab(pen, x, y, shine > 0.45 ? 1.5 : -s * 0.38, 8 + roll() * 13, 4.2,
+      blend(c, rgb('#FFFAE5'), upper ? shine : 0), 0.12, 0.95, 0.16);
   }
-  for (const [u, v, a] of [[0.19, 0.30, 2.4], [0.84, 0.29, 0.6], [0.42, 0.66, 2.6], [0.60, 0.67, 0.6], [0.05, 0.48, 2.0], [0.96, 0.50, 0.9]]) for (let k = 0; k < 9; k += 1) dab(pen, W * u + (roll() - 0.5) * 16, H * v + (roll() - 0.5) * 16, a + (roll() - 0.5) * 0.7, 26, 6, blend(rgb('#8AAA4A'), rgb('#2E5A2E'), roll()), 0.2, 1, 0.25);
-  age(pen, W, H, { glaze: 0.03, cracks: 50, weave: 0.02, edge: 0.14, seed: 235 });
+  trail(pen, Array.from({ length: 25 }, (_, k) => [165 + 8 * k, seam(165 + 8 * k) + sin(k) * 1.5]), 1.8, '#876438');
+  pen.restore();
+  trail(pen, [...jar, jar[0]], 2.8, '#57402B');
+  pen.save();
+  pen.translate(194, 470);
+  pen.rotate(0.19);
+  pen.font = 'italic 600 19px "Snell Roundhand", "Brush Script MT", "Apple Chancery", cursive';
+  pen.fillStyle = '#372016';
+  pen.fillText('for Amy', 0, 0);
+  pen.translate(-4, 15);
+  pen.rotate(0.33);
+  pen.font = 'italic 600 16px "Snell Roundhand", "Brush Script MT", "Apple Chancery", cursive';
+  pen.fillText('Vincent', 0, 0);
+  pen.restore();
+
+  // Long, twisted petals, or the points of the green calyx seen from behind.
+  const ochre = ['#A96E31', '#D5A23B', '#E8C654', '#FFE490'];
+  const straw = ['#AE713C', '#C4985A', '#E4B568', '#F7D589'];
+  const olive = ['#253624', '#48502F', '#707C44', '#918942'];
+  const maroon = ['#29162C', '#401C32', '#56283A', '#734436'];
+  const seeds = ['#926044', '#B07E4E', '#C79858', '#E3B968'];
+  const fringe = (r, length, colors, count) => {
+    for (let k = 0; k < count; k += 1) {
+      const a = k / count * TAU + roll() * 0.19;
+      const reach = length * (0.67 + roll() * 0.7);
+      const bend = reach * (roll() - 0.5) * 0.46;
+      const w = min(length * 0.38, 7 + roll() * 9);
+      pen.save();
+      pen.rotate(a);
+      const base = r * (0.76 + roll() * 0.22);
+      const mid = base + reach * 0.64;
+      const tip = [base + reach, bend * 0.75 + cos(a) * reach * 0.23];
+      const tint = colors[1 + floor(roll() * 3)];
+      poly(pen, [[base, -w], [mid, bend - w * 0.82], tip, [mid, bend + w * 0.72], [base, w]], tint);
+      trail(pen, [[base, -w], [mid, bend - w * 0.82], tip], 1.1, colors[0]);
+      trail(pen, [[base, 0], [mid, bend], tip], 1 + roll() * 1.6, colors[3]);
+      dab(pen, (base + mid) / 2, bend / 2, atan2(bend, mid - base), reach * 0.54, w * 0.72,
+        lit(rgb(tint), 0.85 + roll() * 0.35), 0.18, 1, 0.3);
+      pen.restore();
+    }
+  };
+  // On the bowed heads the green points curl back beyond the remaining petals.
+  const sepals = dice(237);
+  const calyx = (r, length) => {
+    for (let k = 0; k < 17; k += 1) {
+      pen.save();
+      pen.rotate(k * TAU / 17 + 0.15 * sepals());
+      const l = length * (0.75 + 0.8 * sepals());
+      const bend = l * (sepals() - 0.5) * 0.86;
+      const tip = [r + l, bend * 0.4];
+      pen.beginPath();
+      pen.moveTo(r * 0.72, -7);
+      pen.quadraticCurveTo(r + l * 0.45, bend - 9, ...tip);
+      pen.quadraticCurveTo(r + l * 0.45, bend + 4, r * 0.72, 9);
+      pen.fillStyle = olive[k % 3];
+      pen.fill();
+      dab(pen, r, bend * 0.24, atan2(bend, l), l * 0.82, 4, rgb(olive[3]), 0.17, 0.9, 0.32);
+      pen.restore();
+    }
+  };
+  // Work from the rim inward, with broken concentric rows of seeds.
+  const disc = (r, colors, heart) => {
+    for (let ring = r; ring > -3; ring -= 3.5) {
+      const n = max(4, floor(ring * 1.5));
+      for (let k = 0; k < n; k += 1) {
+        const a = (k + roll()) / n * TAU;
+        const d = ring + sin(5 * a) * 1.6 + roll() * 3;
+        const tone = clamp(0.48 - sin(a) * 0.18 + (roll() - 0.5) * 0.87 + 0.12 * sin(ring * 0.47), 0, 0.99);
+        const c = ring < r * 0.32 && heart ? heart : colors[floor(tone * 4)];
+        dab(pen, cos(a) * d, sin(a) * d, a + 1.22 + roll() * 0.85, 4 + roll() * 5, 4.5,
+          lit(rgb(c), 0.85 + roll() * 0.35), 0.16, 1, 0.3);
+      }
+    }
+  };
+  const head = (x, y, tilt, aspect, r, length, petals, face, heart) => {
+    pen.save();
+    pen.translate(x, y);
+    pen.rotate(tilt);
+    pen.scale(1, aspect);
+    if (petals === olive) calyx(r, length);
+    else fringe(r, length * 1.13, olive, 8);
+    fringe(r, petals === olive ? length * 0.58 : length, petals, petals === olive ? 21 : 43);
+    disc(r, face, heart);
+    pen.restore();
+  };
+  head(431, 121, -1.23, 0.48, 44, 41, olive, seeds);
+  head(333, 54, 0.81, 0.56, 39, 64, ochre, maroon);
+  head(253, 101, -1.1, 0.52, 35, 69, ochre, maroon);
+  head(136, 125, -0.96, 0.91, 39, 65, straw, seeds, '#948443');
+  const spent = ['#392527', '#59432D', '#76623D', '#8A803E'];
+  head(108, 220, 0.68, 0.73, 43, 33, olive, spent);
+  head(93, 282, 0.51, 0.89, 46, 44, olive, spent, '#512D25');
+  head(403, 389, -0.33, 0.66, 31, 25, olive, seeds, '#72723D');
+  head(389, 211, -0.52, 1.08, 24, 56, ochre, maroon, '#311624');
+  for (let k = 0; k < 20; k += 1) {
+    const a = k * TAU / 20;
+    dab(pen, 389 + cos(a) * 12, 211 + sin(a) * 14, a + 1.37, 4, 2, rgb('#E0B964'), 0.12, 0.67);
+  }
+  head(224, 270, -0.65, 0.78, 83, 24, straw, seeds, '#C7A348');
+  head(238, 260, 0.28, 0.55, 15, 11, ochre, olive);
+  head(287, 194, 0.04, 0.91, 33, 40, straw, seeds, '#F0CA6F');
+  head(285, 336, -0.54, 0.6, 77, 17, straw, ['#A46731', '#BA8846', '#D6A85A', '#F9D683'], '#976431');
+  head(145, 369, 0.23, 0.61, 70, 23, straw, seeds, '#BD905A');
+  dragPaint(pen, W, H, 234, 13, 0.74);
+  age(pen, W, H, { glaze: 0.045, cracks: 70, weave: 0.03, edge: 0.17, seed: 235 });
 }
 
 // Several circles on the dark, by someone who had been told what they spell.
@@ -1915,8 +2106,8 @@ export const PICTURES = {
   storm: { px: [768, 502], ground: '#22323A', paint: storm },
   portrait: { px: [512, 640], ground: '#2A1A0E', paint: portrait },
   still: { px: [640, 480], ground: '#160D07', paint: still },
-  burst: { px: [608, 704], ground: '#1A3080', paint: burst },
-  stars: { px: [704, 560], ground: '#1C3278', paint: stars },
+  burst: { px: [608, 704], ground: '#100B19', paint: burst },
+  stars: { px: [704, 560], ground: '#394E72', paint: stars },
   walker: { px: [448, 576], ground: '#B8C0C8', paint: walker },
   gold: { px: [448, 640], ground: '#B07A22', paint: gold },
   dots: { px: [512, 384], ground: '#E8B8A0', paint: dots },
