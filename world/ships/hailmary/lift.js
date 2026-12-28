@@ -25,6 +25,7 @@
 //   doors(ajar, own)       the car's gate (hailmary.js calls it)
 //   cockpit(g, m, parts)   the lamp over the gate, outside, while boarding
 import { THREE, std, basic, sign, text, fitFont, canvasTex, glow } from '../../../storyboard/rig.js';
+import { relief, roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { surfaces, bin, mesh, meshes, cube, rod, pipe, quad, plate, hitBox, lamp, unit, hash, titled, FACE, LAMPS, SCREEN as INK } from './kit.js';
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, DECKS, LIFT, RIDE, STATE, GROW, CAR as HULL_CAR, GATE as HULL_GATE } from './plan.js';
 
@@ -99,6 +100,106 @@ function face(into, outline, holes, z, facing) {
   geometry.dispose();
 }
 
+// A geometry's triangles put into a heap, moved to [x, y, z].
+function pour(into, geometry, x = 0, y = 0, z = 0) {
+  const part = geometry.index ? geometry.toNonIndexed() : geometry;
+  const { position, normal, uv } = part.attributes;
+  for (let i = 0; i < position.count; i += 1) {
+    into.position.push(position.getX(i) + x, position.getY(i) + y, position.getZ(i) + z);
+    into.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+    into.uv.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
+  }
+  geometry.dispose();
+  if (part !== geometry) part.dispose();
+}
+
+// A run of [a, b] corners with every corner between its ends rolled off to `r`, each in `steps`.
+function eased(run, r, steps = 2) {
+  const out = [run[0]];
+  for (let i = 1; i < run.length - 1; i += 1) {
+    const [p, q, s] = [run[i - 1], run[i], run[i + 1]];
+    const toward = (to) => {
+      const long = Math.hypot(to[0] - q[0], to[1] - q[1]);
+      const k = Math.min(r, long * 0.45) / long;
+      return [q[0] + (to[0] - q[0]) * k, q[1] + (to[1] - q[1]) * k];
+    };
+    const [a, b] = [toward(p), toward(s)];
+    for (let j = 0; j <= steps; j += 1) {
+      const t = j / steps;
+      out.push([0, 1].map((d) => (1 - t) ** 2 * a[d] + 2 * t * (1 - t) * q[d] + t * t * b[d]));
+    }
+  }
+  out.push(run.at(-1));
+  return out;
+}
+
+// A profile of [r, z] corners turned round an axis along z through [cx, cy] (the barrel's, unless
+// given), the light rolling round it and over its eased corners. It faces to the right of the way
+// the profile runs: toward +z it faces out, toward the axis it faces +z. `keep(a, b)` may leave out
+// the part between two bearings.
+function turned(into, profile, { sides = 64, cx = 0, cy = B.y, keep = null } = {}) {
+  const faces = profile.slice(1).map((p, i) => {
+    const [dr, dz] = [p[0] - profile[i][0], p[1] - profile[i][1]];
+    const long = Math.hypot(dr, dz) || 1;
+    return [dz / long, -dr / long];
+  });
+  // A corner's normal on one of its faces: shared with the next face where the turn is gentle.
+  const lean = (face, next) => {
+    if (!next || face[0] * next[0] + face[1] * next[1] < 0.55) return face;
+    const long = Math.hypot(face[0] + next[0], face[1] + next[1]);
+    return [(face[0] + next[0]) / long, (face[1] + next[1]) / long];
+  };
+  let along = 0;
+  faces.forEach((n, i) => {
+    const [p, q] = [profile[i], profile[i + 1]];
+    const [np, nq] = [lean(n, faces[i - 1]), lean(n, faces[i + 1])];
+    const far = along + Math.hypot(q[0] - p[0], q[1] - p[1]);
+    for (let k = 0; k < sides; k += 1) {
+      const [a, b] = [(k / sides) * TAU, ((k + 1) / sides) * TAU];
+      if (keep && !keep(a, b)) continue;
+      const corner = ([r, z], m, t, v) => [[cx + r * Math.cos(t), cy + r * Math.sin(t), z], [m[0] * Math.cos(t), m[0] * Math.sin(t), m[1]], [t * r, v]];
+      const four = [corner(p, np, a, along), corner(p, np, b, along), corner(q, nq, b, far), corner(q, nq, a, far)];
+      const tris = [[0, 1, 2], [0, 2, 3]].filter((_, j) => (j ? q : p)[0] > 1e-6);
+      for (const tri of tris) {
+        for (const c of tri) {
+          into.position.push(...four[c][0]);
+          into.normal.push(...four[c][1]);
+          into.uv.push(...four[c][2]);
+        }
+      }
+    }
+    along = far;
+  });
+}
+
+// The same profile seen from the other side: turned over in z and run the other way.
+const over = (profile, z = 0) => profile.map(([r, k]) => [r, 2 * z - k]).reverse();
+
+// A bolt's domed head on a face at z, standing out toward +z (1) or -z (-1).
+function bolt(into, x, y, z, way, r = 0.019) {
+  const head = eased([[r, z], [r, z + 0.016], [0, z + 0.02]], 0.009, 1);
+  turned(into, way > 0 ? head : over(head, z), { sides: 10, cx: x, cy: y });
+}
+
+// A moulded sleeve round an upright axis through [x, z], from y0 to y1: a cuff, a band, a joint.
+function sleeve(into, x, y0, y1, z, r, sides = 18) {
+  const run = eased([[r - 0.02, y0], [r, y0], [r, y1], [r - 0.02, y1]], 0.01, 1);
+  pour(into, new THREE.LatheGeometry(run.map(([a, b]) => new THREE.Vector2(a, b)), sides), x, 0, z);
+}
+
+// A soft joint of the suit, three folds of it round an upright axis: `tall` either way from its middle.
+function bellows(into, [x, y, z], tall, r, sides = 20) {
+  const run = Array.from({ length: 10 }, (_, i) => new THREE.Vector2(r - (i % 3 ? 0 : 0.014), y + tall * ((2 * i) / 9 - 1)));
+  pour(into, new THREE.LatheGeometry(run, sides), x, 0, z);
+}
+
+// How this file wears the materials it makes for itself, as the kit wears the ship's: clean and handled.
+const USED = { ship: 'hailmary', ahead: 0, room: 'room', grime: 0.16, spread: 0.06, chips: 0, relief: 0.1, dirt: '#2C2824' };
+const ENAMEL = { set: 'plastic', setScale: 0.6, setStrength: [0.9, 0.9, 1.3], mirror: 0.25 };
+const CLOTH = { set: 'canvas', setScale: 0.2, setStrength: [0.7, 1.6, 0.7] };
+const METAL = { set: 'metal', setScale: 0.35, setStrength: [1.4, 2, 1.3], mirror: 0.6 };
+const worn = (colour, { rough, metal = 0, side, map = null }, how) => wear(Object.assign(std(colour, { rough, metal, side, flat: false }), map ? { map } : {}), { ...USED, ...how });
+
 // A circle of [x, y] corners round [cx, cy], `sides` of them, going round anticlockwise.
 const round = (cx, cy, r, sides = 32) => Array.from({ length: sides }, (_, i) => [cx + r * Math.cos((i / sides) * TAU), cy + r * Math.sin((i / sides) * TAU)]);
 
@@ -126,10 +227,13 @@ function band(into, r, z0, z1, { sides = 32, inward = true, cx = 0, cy = B.y } =
   const k = inward ? -1 : 1;
   for (let i = 0; i < sides; i += 1) {
     const [a, b] = [(i / sides) * TAU, ((i + 1) / sides) * TAU];
-    const mid = (a + b) / 2;
-    const at = (t, z) => [cx + r * Math.cos(t), cy + r * Math.sin(t), z];
-    const out = [Math.cos(mid), Math.sin(mid), 0];
-    quad(into, [at(a, z0), at(b, z0), at(b, z1), at(a, z1)], inward ? out.map((v) => -v) : out, [[k * a * r, z0], [k * b * r, z0], [k * b * r, z1], [k * a * r, z1]]);
+    const corner = (t, z) => [[cx + r * Math.cos(t), cy + r * Math.sin(t), z], [k * Math.cos(t), k * Math.sin(t), 0], [k * t * r, z]];
+    const four = [corner(a, z0), corner(b, z0), corner(b, z1), corner(a, z1)];
+    for (const c of inward ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]) {
+      into.position.push(...four[c][0]);
+      into.normal.push(...four[c][1]);
+      into.uv.push(...four[c][2]);
+    }
   }
 }
 
@@ -161,25 +265,25 @@ function redraw(made, draw) {
 // What the car's and the airlock's own surfaces are drawn with
 ///////////////
 
-// The car's floor: steel tread plate, raised bars laid on the slant, eight to a metre.
-function tread(pen, w, h) {
-  pen.fillStyle = '#8C949B';
+// The airlock tube's lining (17): tall gold panels side by side down the tube, each running round it,
+// with a fine pressed seam between them and a staggered joint in each. The foil's own creases come
+// with the photographed set. Drawn over 1.2 m round by 1 m along.
+function goldPanels(pen, w, h) {
+  pen.fillStyle = '#D2A958';
   pen.fillRect(0, 0, w, h);
-  const n = 8;
-  const s = w / n;
+  const n = 4;
   for (let i = 0; i < n; i += 1) {
-    for (let j = 0; j < n * 2; j += 1) {
-      const x = (i + (j % 2) * 0.5) * s;
-      const y = (j * s) / 2;
-      pen.save();
-      pen.translate(x + s * 0.25, y + s * 0.25);
-      pen.rotate((j % 2 ? 1 : -1) * 0.6);
-      pen.fillStyle = '#B8BFC5';
-      pen.fillRect(-s * 0.2, -s * 0.045, s * 0.4, s * 0.09);
-      pen.fillStyle = '#5E666D';
-      pen.fillRect(-s * 0.2, s * 0.03, s * 0.4, s * 0.025);
-      pen.restore();
-    }
+    const y = (i / n) * h;
+    const tall = h / n;
+    pen.fillStyle = ['rgba(255,226,160,0.10)', 'rgba(70,40,10,0.07)', 'rgba(255,226,160,0.04)', 'rgba(70,40,10,0.03)'][i];
+    pen.fillRect(0, y, w, tall);
+    pen.fillStyle = '#A08045';
+    pen.fillRect(0, y, w, h * 0.005);
+    pen.fillStyle = '#E6C681';
+    pen.fillRect(0, y + h * 0.005, w, h * 0.004);
+    const x = ((i * 0.37 + 0.12) % 1) * w;
+    pen.fillStyle = '#A08045';
+    pen.fillRect(x, y, w * 0.006, tall);
   }
 }
 
@@ -388,15 +492,14 @@ function rails(zone, mats) {
   }
   cube(into.rib, S.x * 2 - 0.02, 0.22, 0.24, 0, y1 - 0.2, RAIL.z);
   for (const s of [-1, 1]) {
-    const sheave = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.07, 14), mats.dark);
+    const sheave = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.07, 40), mats.dark);
     sheave.rotation.z = PI / 2;
     sheave.position.set(s * 0.55, y1 - 0.42, RAIL.z);
     zone.add(sheave);
   }
   meshes(zone, into, mats, 'rails');
   // The rack, its teeth drawn, up each rail's face toward the car.
-  const teeth = std('#8C949B', { rough: 0.45, metal: 0.6 });
-  teeth.map = tiled(16, 32, rack, [1, tall * 10]);
+  const teeth = worn('#8C949B', { rough: 0.45, metal: 0.6, map: tiled(16, 32, rack, [1, tall * 10]) }, METAL);
   for (const s of [-1, 1]) {
     const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.03, tall), teeth);
     strip.position.set(s * (RAIL.x - 0.023), mid, RAIL.z);
@@ -418,15 +521,13 @@ function car(zone, mats, own) {
   const into = { steel: bin(), rib: bin(), rail: bin(), dark: bin() };
   // The floor: its tread on top, its body under, the toe strip at the gate and black and yellow
   // along its back edge.
-  const floor = std('#9AA1A8', { rough: 0.5, metal: 0.55 });
-  floor.map = tiled(128, 128, tread);
+  const floor = worn('#5C646C', { rough: 0.5, metal: 0.55 }, { set: 'plate', setScale: 0.7, setStrength: [0.8, 1.3, 1], mirror: 0.5, grime: 0.3 });
   const top = bin();
   plate(top, [[-POST - 0.05, z0], [POST + 0.05, z0], [POST + 0.05, z1], [-POST - 0.05, z1]], 0, 1);
   mesh(group, top, floor, 'hm-car-floor');
   cube(into.steel, (POST + 0.05) * 2, 0.2, deep, 0, -0.1, zm, ['+v']);
   cube(into.rail, HALF * 2, 0.012, 0.07, 0, 0.006, z1 - 0.045);
-  const stripe = std('#E8B41F', { rough: 0.7 });
-  stripe.map = tiled(256, 32, hazard);
+  const stripe = worn('#E8B41F', { rough: 0.7, map: tiled(256, 32, hazard) }, { ...ENAMEL, grime: 0.4 });
   const edge = new THREE.Mesh(new THREE.PlaneGeometry((POST + 0.04) * 2, 0.12), stripe);
   edge.rotation.x = -PI / 2;
   edge.position.set(0, 0.004, z0 + 0.07);
@@ -443,7 +544,8 @@ function car(zone, mats, own) {
       cube(into.dark, 0.05, 0.3, 0.06, sx * (POST + 0.04), y, RAIL.z);
       for (const dz of [-0.07, 0.07]) {
         cube(into.dark, 0.04, 0.03, 0.03, sx * (POST + 0.06), y + 0.1, RAIL.z + dz);
-        const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.04, 12), mats.steel);
+        const tyre = eased([[0, -0.02], [0.045, -0.02], [0.045, 0.02], [0, 0.02]], 0.008);
+        const roller = new THREE.Mesh(new THREE.LatheGeometry(tyre.map(([r, y]) => new THREE.Vector2(r, y)), 28), mats.steel);
         roller.rotation.z = PI / 2;
         roller.position.set(sx * (RAIL.x - 0.03), y + 0.1, RAIL.z + Math.sign(dz) * 0.066);
         group.add(roller);
@@ -482,7 +584,8 @@ function car(zone, mats, own) {
   rod(into.dark, [CALL.x + 0.1, CALL.y + 0.24, CALL.z + 0.08], [CALL.x + 0.1, CAGE - 0.05, CALL.z + 0.08], 0.018, 6);
   cube(into.dark, 0.08, 0.16, 0.14, CALL.x + 0.1, CAGE - 0.4, CALL.z + 0.08);
   cube(into.dark, 0.08, 0.12, 0.12, CALL.x + 0.06, CALL.y - 0.32, CALL.z);
-  const stop = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.04, 14), basic('#C0392B', { fog: false }));
+  const mushroom = eased([[0.03, -0.02], [0.045, -0.006], [0.045, 0.008], [0.024, 0.02], [0, 0.022]], 0.012, 3);
+  const stop = new THREE.Mesh(new THREE.LatheGeometry(mushroom.map(([r, y]) => new THREE.Vector2(r, y)), 32), worn('#C0392B', { rough: 0.45 }, ENAMEL));
   stop.rotation.z = PI / 2;
   stop.position.set(CALL.x, CALL.y - 0.32, CALL.z);
   group.add(stop);
@@ -490,24 +593,24 @@ function car(zone, mats, own) {
   // The roof's lamp: a dark housing, its lit lens under it and three cage bars.
   const lampZ = zm - 0.2;
   cube(into.dark, 0.32, 0.06, 0.52, 0, CAGE - 0.01, lampZ);
-  const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.42), basic('#FFF4DA', { fog: false }));
-  lens.rotation.x = PI / 2;
+  const lens = new THREE.Mesh(roundedBox(0.24, 0.03, 0.42, 0.012, 2), basic('#FFF4DA', { fog: false }));
   lens.position.set(0, CAGE - 0.045, lampZ);
   group.add(lens);
-  for (const dz of [-0.14, 0, 0.14]) rod(into.steel, [-0.14, CAGE - 0.09, lampZ + dz], [0.14, CAGE - 0.09, lampZ + dz], 0.008, 4);
+  for (const dz of [-0.14, 0, 0.14]) pipe(into.steel, [[-0.14, CAGE - 0.035, lampZ + dz], [-0.14, CAGE - 0.08, lampZ + dz], [-0.13, CAGE - 0.09, lampZ + dz], [0.13, CAGE - 0.09, lampZ + dz], [0.14, CAGE - 0.08, lampZ + dz], [0.14, CAGE - 0.035, lampZ + dz]], 0.008, 8);
   // The call box on the right back post: its housing, its face, two lit buttons in their rings.
-  cube(into.dark, 0.1, 0.48, 0.26, CALL.x + 0.06, CALL.y, CALL.z);
+  pour(into.dark, roundedBox(0.1, 0.48, 0.26, 0.02, 3), CALL.x + 0.06, CALL.y, CALL.z);
   cube(into.dark, 0.08, 0.06, 0.06, CALL.x + 0.12, CALL.y + 0.18, CALL.z);
   sign(group, 0.24, 0.44, callFace, { x: CALL.x + 0.008, y: CALL.y, z: CALL.z, ry: -PI / 2, ppm: 400, fog: false });
   const buttons = {};
   for (const [name, dy, colour] of [['up', CALL.up, LAMPS.green], ['down', CALL.down, LAMPS.amber]]) {
     const bz = CALL.z - 0.048;
     const by = CALL.y + dy + 0.036;
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.02, 14), mats.steel);
+    const collar = eased([[0.041, -0.01], [0.041, 0.004], [0.034, 0.01], [0.027, 0.01], [0.0265, 0.004]], 0.004);
+    const ring = new THREE.Mesh(new THREE.LatheGeometry(collar.map(([r, y]) => new THREE.Vector2(r, y)), 32), mats.steel);
     ring.rotation.z = PI / 2;
     ring.position.set(CALL.x - 0.002, by, bz);
     group.add(ring);
-    const cap = new THREE.Mesh(new THREE.CircleGeometry(0.026, 14), basic(colour, { fog: false }));
+    const cap = new THREE.Mesh(new THREE.CircleGeometry(0.027, 32), basic(colour, { fog: false }));
     cap.rotation.y = -PI / 2;
     cap.position.set(CALL.x - 0.0125, by, bz);
     cap.userData.lit = new THREE.Color(colour);
@@ -539,6 +642,11 @@ function car(zone, mats, own) {
 
 // Blip-A's faceted approach, fitted around the upper landing of the berth lift.
 function passage(zone, mats) {
+  // Its stone and its edges, as the kit has them, with the grain of cut rock.
+  mats = {
+    crystal: worn('#2D2926', { rough: 0.44, metal: 0.25, side: THREE.DoubleSide }, { set: 'marble', setScale: 1.1, setStrength: [0.9, 0.8, 0.4], mirror: 0.5 }),
+    crystalEdge: worn('#64594A', { rough: 0.5, metal: 0.28 }, METAL),
+  };
   const into = { crystal: bin(), crystalEdge: bin() };
   const [near, far] = LANDING.z;
   const sill = DECKS.top - 0.03;
@@ -599,13 +707,19 @@ function passage(zone, mats) {
 function barrel(zone, mats) {
   const [z0, z1] = [B.z[0], MOUTH];
   const lining = bin();
-  band(lining, B.r, z0, z1, { sides: 32 });
-  mesh(zone, lining, mats.gold, 'hm-airlock-lining');
+  band(lining, B.r, z0, z1, { sides: 72 });
+  const drawn = tiled(512, 512, goldPanels, [1 / 1.2, 1]);
+  const gold = worn('#FFFFFF', { rough: 0.34, metal: 0.6, map: drawn }, { set: 'foil', setScale: 0.8, setStrength: [0.3, 0.5, 0.6], mirror: 1.7 });
+  const pressed = relief(drawn.image, { strength: 1.1, wrap: true });
+  if (pressed) {
+    pressed.wrapS = pressed.wrapT = THREE.RepeatWrapping;
+    pressed.repeat.copy(drawn.repeat);
+    gold.normalMap = pressed;
+  }
+  mesh(zone, lining, gold, 'hm-airlock-lining');
   const into = { rib: bin(), rail: bin(), dark: bin(), steel: bin(), white: bin() };
   for (const z of [z0 + 0.12, (z0 + z1) / 2, z1 - 0.12]) {
-    band(into.rib, B.r - 0.035, z - 0.04, z + 0.04, { sides: 32 });
-    annulus(into.rib, B.r - 0.035, B.r, z - 0.04, -1);
-    annulus(into.rib, B.r - 0.035, B.r, z + 0.04, 1);
+    turned(into.rib, eased([[B.r, z + 0.04], [B.r - 0.035, z + 0.04], [B.r - 0.035, z - 0.04], [B.r, z - 0.04]], 0.014, 1), { sides: 54 });
   }
   // The grating: bars along the barrel over a dark trough, on cross bearers and two side angles.
   const chord = Math.sqrt(B.r * B.r - (B.y - DECKS.top) ** 2) - 0.01;
@@ -626,17 +740,15 @@ function barrel(zone, mats) {
   cube(into.rib, 0.2, 0.06, z1 - z0 - 0.4, 0, B.y + B.r - 0.06, (z0 + z1) / 2);
   // The mouth: a round ring on its face and round its edge, the dark seal just inside it, and the
   // white quilted hull round the ring (17).
-  annulus(into.white, O.r + 0.02, B.r + 0.14, z1, 1, 48);
-  annulus(into.rib, O.r + 0.008, O.r + 0.064, z1 + 0.014, 1, 48);
-  band(into.white, B.r + 0.14, z1 - 0.12, z1, { inward: false });
+  turned(into.white, eased([[B.r + 0.14, z1 - 0.12], [B.r + 0.14, z1], [O.r + 0.02, z1], [O.r + 0.02, z1 - 0.02]], 0.022), { sides: 68 });
+  turned(into.rib, eased([[O.r + 0.064, z1 - 0.002], [O.r + 0.064, z1 + 0.014], [O.r + 0.008, z1 + 0.014], [O.r + 0.008, z1 - 0.002]], 0.008, 1), { sides: 68 });
   into.seal = bin();
-  band(into.seal, B.r - 0.01, z1 - 0.085, z1 + 0.002);
+  band(into.seal, B.r - 0.01, z1 - 0.085, z1 + 0.002, { sides: 72 });
   into.quilt = bin();
-  annulus(into.quilt, B.r + 0.14, B.r + 0.95, z1 - 0.004, 1);
+  annulus(into.quilt, B.r + 0.13, B.r + 0.95, z1 - 0.012, 1, 64);
   meshes(zone, into, mats, 'airlock');
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.075, z1 - z0 - 0.66), basic('#D9AC73', { fog: false }));
-  strip.rotation.x = PI / 2;
-  strip.position.set(0, B.y + B.r - 0.095, (z0 + z1) / 2);
+  const strip = new THREE.Mesh(roundedBox(0.075, 0.024, z1 - z0 - 0.66, 0.011, 1), basic('#D9AC73', { fog: false }));
+  strip.position.set(0, B.y + B.r - 0.092, (z0 + z1) / 2);
   strip.name = 'hm-airlock-crown';
   zone.add(strip);
   lamp(zone, [0.18, B.y + B.r - 0.21, z1 - 0.23], '#E0A55E', { power: 1.9, distance: 2.65, lens: false });
@@ -672,25 +784,18 @@ function lettered(words, ink, { flip = false, frame = false } = {}) {
 function bulkhead(zone, mats, own) {
   const { z, r, ring } = INNER;
   const into = { white: bin(), dark: bin(), steel: bin(), lining: bin() };
-  annulus(into.lining, ring, B.r + 0.03, z + 0.05, 1);
+  annulus(into.lining, ring - 0.02, B.r + 0.03, z + 0.05, 1, 72);
   // The ring and its jamb, but where they would stand up out of the floor, which runs on through
   // the hatch over a dark sill.
-  const sides = 56;
-  const at = (rr, t, zz) => [rr * Math.cos(t), B.y + rr * Math.sin(t), zz];
-  for (let i = 0; i < sides; i += 1) {
-    const [a, b] = [(i / sides) * TAU, ((i + 1) / sides) * TAU];
-    if (Math.min(at(ring, a, 0)[1], at(ring, b, 0)[1]) < DECKS.top + 0.005) continue;
-    for (const [zz, facing] of [[z + 0.055, 1], [z - 0.055, -1]]) quad(into.dark, [at(r, a, zz), at(ring, a, zz), at(ring, b, zz), at(r, b, zz)], [0, 0, facing]);
-    const mid = (a + b) / 2;
-    quad(into.dark, [at(r, a, z - 0.055), at(r, b, z - 0.055), at(r, b, z + 0.055), at(r, a, z + 0.055)], [-Math.cos(mid), -Math.sin(mid), 0]);
-  }
+  const clear = (...bearings) => bearings.every((t) => B.y + ring * Math.sin(t) >= DECKS.top + 0.005);
+  turned(into.dark, eased([[ring, z + 0.04], [ring, z + 0.055], [r, z + 0.055], [r, z - 0.055], [ring, z - 0.055], [ring, z - 0.04]], 0.018, 1), { sides: 84, keep: clear });
   const sill = Math.sqrt(ring * ring - (B.y - DECKS.top) ** 2);
   cube(into.dark, 2 * sill, 0.006, 0.13, 0, DECKS.top + 0.003, z, ['-v']);
-  for (const [face, s] of [[z + 0.06, 1], [z - 0.06, -1]]) {
+  for (const [face, s] of [[z + 0.055, 1], [z - 0.055, -1]]) {
     for (let i = 0; i < 16; i += 1) {
       const a = ((i + 0.5) / 16) * TAU;
       const at = (r + ring) / 2;
-      cube(into.steel, 0.035, 0.035, 0.02, at * Math.cos(a), B.y + at * Math.sin(a), face + s * 0.008);
+      bolt(into.steel, at * Math.cos(a), B.y + at * Math.sin(a), face, s);
     }
   }
   meshes(zone, into, mats, 'bulkhead');
@@ -700,7 +805,9 @@ function bulkhead(zone, mats, own) {
   leaf.position.set(...INNER.hinge);
   zone.add(leaf);
   const c = [-INNER.hinge[0], 0, 0];
-  const paint = Object.assign(std('#E3DCCE', { rough: 0.76, metal: 0.10, flat: false }), {
+  const paint = worn('#E3DCCE', {
+    rough: 0.6,
+    metal: 0.1,
     map: tiled(256, 256, (pen, w, h) => {
       pen.fillStyle = '#DFD9CA';
       pen.fillRect(0, 0, w, h);
@@ -709,34 +816,34 @@ function bulkhead(zone, mats, own) {
         pen.fillRect(hash(i * 3) * w, hash(i * 3 + 1) * h, 1 + hash(i * 3 + 2) * 7, 1.2);
       }
     }, [2, 2]),
-  });
+  }, ENAMEL);
   const port = I.port;
   const win = [c[0] + port.at[0], port.at[1]];
   const skin = bin();
   for (const side of [-1, 1]) {
-    face(skin, round(c[0], 0, r + 0.03, 56), [round(...win, port.r, 24).reverse()], side * 0.03, side);
+    face(skin, round(c[0], 0, r + 0.014, 68), [round(...win, port.r, 40).reverse()], side * 0.03, side);
   }
-  band(skin, r + 0.03, -0.03, 0.03, { sides: 56, cx: c[0], cy: 0, inward: false });
+  turned(skin, eased([[r + 0.014, -0.03], [r + 0.03, -0.03], [r + 0.03, 0.03], [r + 0.014, 0.03]], 0.014, 1), { sides: 68, cx: c[0], cy: 0 });
   mesh(leaf, skin, paint, 'hm-inner-door');
   // The dish, a shallow dome toward the airlock, its edge a fine dark line.
   const R = 1.7;
   const rim = 0.51;
   const dishY = -0.06;
   const theta = Math.asin(rim / R);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 5, 0, TAU, 0, theta), paint);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 64, 3, 0, TAU, 0, theta), paint);
   dome.rotation.x = PI / 2;
   dome.position.set(c[0], dishY, 0.03 - R * Math.cos(theta));
   leaf.add(dome);
   const lb = { dark: bin(), steel: bin(), seal: bin() };
-  const ringAt = (into, cx, cy, r0, r1, zz, facing, sides = 24) => {
+  const ringAt = (into, cx, cy, r0, r1, zz, facing, sides = 40) => {
     for (let i = 0; i < sides; i += 1) {
       const [a, b] = [(i / sides) * TAU, ((i + 1) / sides) * TAU];
       const p = (rr, t) => [cx + rr * Math.cos(t), cy + rr * Math.sin(t), zz];
       quad(into, [p(r0, a), p(r1, a), p(r1, b), p(r0, b)], [0, 0, facing]);
     }
   };
-  ringAt(lb.dark, c[0], dishY, rim, rim + 0.012, 0.0315, 1, 56);
-  ringAt(lb.seal, c[0], 0, r - 0.032, r + 0.025, 0.032, 1, 56);
+  ringAt(lb.dark, c[0], dishY, rim, rim + 0.012, 0.0315, 1, 64);
+  ringAt(lb.seal, c[0], 0, r - 0.032, r + 0.016, 0.032, 1, 68);
   for (let i = 0; i < 19; i += 1) {
     const a = i * TAU / 19;
     const rr = r + (hash(i + 7) - 0.5) * 0.032;
@@ -747,27 +854,28 @@ function bulkhead(zone, mats, own) {
   }
   // The window at the upper left, seen from the airlock (-x), its thick dark rim on both faces.
   for (const [zz, facing] of [[0.048, 1], [-0.048, -1]]) {
-    ringAt(lb.seal, ...win, port.r, port.r + 0.065, zz, facing);
+    const lip = eased([[port.r + 0.065, 0.03], [port.r + 0.065, 0.048], [port.r + 0.006, 0.048], [port.r + 0.006, 0.03]], 0.016, 1);
+    turned(lb.seal, facing > 0 ? lip : over(lip), { sides: 40, cx: win[0], cy: win[1] });
     ringAt(lb.steel, ...win, port.r, port.r + 0.012, zz + 0.002 * facing, facing);
   }
-  band(lb.steel, port.r, -0.05, 0.05, { sides: 24, cx: win[0], cy: win[1] });
+  band(lb.steel, port.r, -0.05, 0.05, { sides: 40, cx: win[0], cy: win[1] });
   // The two curved handles low on each face, and the bracket at its top.
   for (const facing of [1, -1]) {
     const zz = facing * 0.03;
     for (const s of [-1, 1]) {
       const [hx, hy] = [c[0] + s * 0.43, -0.4];
-      const bow = [0, 1, 2, 3, 4].map((k) => {
-        const t = (k / 4 - 0.5) * 0.9;
+      const bow = [0, 1, 2, 3, 4, 5, 6].map((k) => {
+        const t = (k / 6 - 0.5) * 0.9;
         return [hx + s * 0.06 * Math.cos(t * 2.4), hy + 0.24 * t, zz + facing * (0.045 + 0.015 * Math.cos(t * 3))];
       });
       pipe(lb.steel, bow, 0.014, 5);
-      for (const end of [bow[0], bow[4]]) rod(lb.steel, [end[0], end[1], zz], end, 0.012, 4);
+      for (const end of [bow[0], bow[6]]) rod(lb.steel, [end[0], end[1], zz], end, 0.012, 4);
     }
   }
   for (const s of [-1, 1]) rod(lb.dark, [c[0] + s * 0.1, 0.86, 0.03], [c[0] + s * 0.1, 0.86, 0.075], 0.012, 4);
   rod(lb.dark, [c[0] - 0.12, 0.86, 0.075], [c[0] + 0.12, 0.86, 0.075], 0.014, 4);
   meshes(leaf, lb, mats, 'inner');
-  const glass = new THREE.Mesh(new THREE.CircleGeometry(port.r, 24), mats.viewport);
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(port.r, 40), mats.viewport);
   glass.position.set(...win, 0);
   glass.name = 'hm-inner-porthole';
   leaf.add(glass);
@@ -784,26 +892,25 @@ function hatch(zone, mats, own) {
   group.position.set(...HINGE);
   zone.add(group);
   const c = [-HINGE[0], 0, -0.05];
-  const door = new THREE.Mesh(new THREE.CylinderGeometry(O.r, O.r, 0.1, 32), std('#E8E9E6', { rough: 0.55, metal: 0.05 }));
-  door.rotation.x = PI / 2;
-  door.position.set(...c);
-  door.name = 'hm-outer-hatch';
-  group.add(door);
-  const into = { dark: bin(), steel: bin(), rail: bin() };
+  const into = { dark: bin(), steel: bin(), rail: bin(), seal: bin() };
   const inside = c[2] - 0.05;
-  // The handwheel: a rim of twelve pieces on three spokes, on a hub.
+  // The door itself: a rolled edge, a flange for the dogs and the field pressed in a little inside it.
+  const pressing = eased([[0, inside + 0.014], [0.86, inside + 0.014], [0.89, inside], [O.r, inside], [O.r, inside + 0.1], [0.89, inside + 0.1], [0.86, inside + 0.086], [0, inside + 0.086]], 0.012, 1);
+  const plug = bin();
+  turned(plug, pressing, { sides: 64, cx: c[0], cy: 0 });
+  mesh(group, plug, worn('#E8E9E6', { rough: 0.55, metal: 0.05 }, ENAMEL), 'hm-outer-hatch');
+  // The handwheel: a round rim on three spokes, on a hub.
   const wheel = 0.3;
-  const rim = Array.from({ length: 13 }, (_, i) => [c[0] + wheel * Math.cos((i / 12) * TAU), wheel * Math.sin((i / 12) * TAU), inside - 0.08]);
-  pipe(into.steel, rim, 0.018, 5);
+  pour(into.steel, new THREE.TorusGeometry(wheel, 0.018, 8, 36), c[0], 0, inside - 0.08);
   for (let i = 0; i < 3; i += 1) {
     const a = (i / 3) * TAU + PI / 2;
     rod(into.steel, [c[0], 0, inside - 0.08], [c[0] + wheel * Math.cos(a), wheel * Math.sin(a), inside - 0.08], 0.012, 4);
   }
-  rod(into.dark, [c[0], 0, inside], [c[0], 0, inside - 0.1], 0.05, 8);
+  turned(into.dark, eased([[0, inside - 0.1], [0.05, inside - 0.1], [0.05, inside + 0.004], [0.08, inside + 0.014]], 0.014), { sides: 28, cx: c[0], cy: 0 });
   // The latch dogs round its edge, inside.
   for (let i = 0; i < 8; i += 1) {
     const a = (i / 8) * TAU + PI / 8;
-    cube(into.dark, 0.12, 0.12, 0.05, c[0] + (O.r - 0.12) * Math.cos(a), (O.r - 0.12) * Math.sin(a), inside - 0.025);
+    pour(into.dark, roundedBox(0.12, 0.12, 0.05, 0.02, 1), c[0] + (O.r - 0.12) * Math.cos(a), (O.r - 0.12) * Math.sin(a), inside - 0.025);
   }
   // The hinge: two knuckles on a pin and the arms out to the door.
   rod(into.dark, [0, -0.85, 0], [0, 0.85, 0], 0.035, 8);
@@ -813,11 +920,15 @@ function hatch(zone, mats, own) {
   }
   // Outside: the handle's disc and its bar.
   const outside = c[2] + 0.05;
-  rod(into.dark, [c[0], -0.14, outside], [c[0], -0.14, outside + 0.03], 0.34, 16);
+  turned(into.dark, eased([[0.34, outside - 0.014], [0.34, outside + 0.03], [0, outside + 0.03]], 0.014, 1), { sides: 36, cx: c[0], cy: -0.14 });
   rod(into.rail, [c[0] - 0.22, -0.14, outside + 0.045], [c[0] + 0.22, -0.14, outside + 0.045], 0.025, 5);
+  // The window's dark glass, on either face in a moulded rim.
+  const surround = eased([[0.225, outside - 0.014], [0.225, outside + 0.016], [0.168, outside + 0.016], [0.168, outside - 0.014]], 0.014, 1);
+  for (const run of [surround, over(surround, c[2])]) turned(into.seal, run, { sides: 36, cx: c[0], cy: 0.63 });
   meshes(group, into, mats, 'hatch');
-  for (const [zz, ry] of [[inside - 0.002, PI], [outside + 0.002, 0]]) {
-    const glass = new THREE.Mesh(new THREE.CircleGeometry(0.17, 16), basic('#16283A', { fog: false }));
+  const dark = worn('#16283A', { rough: 0.12, metal: 0.3 }, { mirror: 0.9, grime: 0.05 });
+  for (const [zz, ry] of [[inside + 0.004, PI], [outside - 0.004, 0]]) {
+    const glass = new THREE.Mesh(new THREE.CircleGeometry(0.17, 48), dark);
     glass.position.set(c[0], 0.63, zz);
     glass.rotation.y = ry;
     group.add(glass);
@@ -832,25 +943,30 @@ function hatch(zone, mats, own) {
 // from its chest to the wall.
 function orlan(zone, mats) {
   const { x, z, foot } = SUIT;
-  const red = std('#B8322A', { rough: 0.7 });
-  const into = { white: bin(), dark: bin(), seat: bin(), steel: bin(), desk: bin() };
+  const red = worn('#B8322A', { rough: 0.7 }, CLOTH);
+  const cloth = worn('#EDEEEA', { rough: 0.8 }, CLOTH);
+  const into = { white: bin(), dark: bin(), seat: bin(), steel: bin(), desk: bin(), cloth: bin() };
   const bands = bin();
   // The hard upper torso, rounded, its waist's soft joint and the trunk under it; the backpack
   // behind, on two brackets to the wall; the shoulders' bearings.
-  const cloth = std('#EDEEEA', { rough: 0.7, flat: false });
-  for (const [r0, r1, tall, y, k, made] of [[0.3, 0.27, 0.56, 1.37, 0.62, cloth], [0.25, 0.25, 0.06, 1.07, 0.66, mats.seat], [0.25, 0.22, 0.22, 0.95, 0.7, cloth]]) {
-    const piece = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, tall, 14), made);
+  const hard = worn('#EDEEEA', { rough: 0.55 }, ENAMEL);
+  for (const [r0, r1, tall, y, k, roll, made] of [[0.3, 0.27, 0.56, 1.37, 0.62, 0.09, hard], [0.262, 0.262, 0.06, 1.07, 0.66, 0.03, mats.seat], [0.25, 0.22, 0.22, 0.95, 0.7, 0.05, cloth]]) {
+    const run = eased([[0, -tall / 2], [r1, -tall / 2], [r0, tall / 2], [0, tall / 2]], roll, 2);
+    const piece = new THREE.Mesh(new THREE.LatheGeometry(run.map(([r, h]) => new THREE.Vector2(r, h)), 34), made);
     piece.scale.x = k;
     piece.position.set(x, foot + y, z);
     zone.add(piece);
   }
-  cube(into.white, 0.24, 0.8, 0.5, x - 0.29, foot + 1.32, z);
-  for (const s of [-1, 1]) rod(into.dark, [x + 0.02, foot + 1.53, z + s * 0.25], [x + 0.02, foot + 1.53, z + s * 0.31], 0.1, 10);
+  pour(into.white, roundedBox(0.24, 0.8, 0.5, 0.05, 2), x - 0.29, foot + 1.32, z);
+  for (const s of [-1, 1]) {
+    const bearing = eased([[0.1, 0.24], [0.1, 0.315], [0, 0.315]], 0.018, 1);
+    turned(into.dark, s > 0 ? bearing.map(([r, k]) => [r, z + k]) : over(bearing.map(([r, k]) => [r, z + k]), z), { sides: 28, cx: x + 0.02, cy: foot + 1.53 });
+  }
   cube(into.seat, 0.02, 0.72, 0.42, x - 0.42, foot + 1.32, z);
   rod(into.dark, [x - 0.35, foot + 1.0, z + 0.27], [x - 0.35, foot + 1.6, z + 0.27], 0.016, 5);
   for (const dz of [-0.16, 0.16]) cube(into.dark, 0.26, 0.05, 0.06, x - 0.5, foot + 1.66, z + dz);
   // The chest panel, its knobs and its little display.
-  cube(into.desk, 0.1, 0.16, 0.34, x + 0.21, foot + 1.22, z);
+  pour(into.desk, roundedBox(0.1, 0.16, 0.34, 0.022, 2), x + 0.21, foot + 1.22, z);
   for (const dz of [-0.11, 0, 0.11]) rod(into.steel, [x + 0.26, foot + 1.25, z + dz], [x + 0.29, foot + 1.25, z + dz], 0.018, 6);
   cube(into.dark, 0.012, 0.05, 0.12, x + 0.262, foot + 1.18, z);
   // Legs: thigh, knee, shin, a red band on each thigh, the boots.
@@ -858,55 +974,65 @@ function orlan(zone, mats) {
     const hip = [x, foot + 0.92, z + s * 0.12];
     const knee = [x + 0.03, foot + 0.5, z + s * 0.13];
     const ankle = [x, foot + 0.14, z + s * 0.13];
-    rod(into.white, hip, knee, 0.09, 8);
-    rod(into.white, knee, ankle, 0.08, 8);
-    rod(into.seat, [knee[0], knee[1] - 0.05, knee[2]], [knee[0], knee[1] + 0.05, knee[2]], 0.095, 8);
-    rod(bands, [hip[0], foot + 0.72, hip[2]], [hip[0], foot + 0.78, hip[2]], 0.095, 8);
-    cube(into.white, 0.3, 0.12, 0.14, x + 0.06, foot + 0.08, z + s * 0.13);
-    cube(into.dark, 0.32, 0.03, 0.15, x + 0.06, foot + 0.015, z + s * 0.13);
+    rod(into.cloth, hip, knee, 0.09, 22);
+    rod(into.cloth, knee, ankle, 0.08, 22);
+    bellows(into.seat, knee, 0.052, 0.097);
+    sleeve(bands, hip[0] + 0.012, foot + 0.72, foot + 0.78, hip[2] + s * 0.004, 0.096);
+    pour(into.cloth, roundedBox(0.3, 0.13, 0.14, 0.055, 2), x + 0.06, foot + 0.085, z + s * 0.13);
+    pour(into.dark, roundedBox(0.32, 0.03, 0.15, 0.014, 1), x + 0.06, foot + 0.015, z + s * 0.13);
   }
   // Arms: shoulder, elbow, wrist, a red band on each upper arm, the gloves and the wrist mirror.
   for (const s of [-1, 1]) {
     const shoulder = [x + 0.02, foot + 1.53, z + s * 0.33];
     const elbow = [x + 0.05, foot + 1.2, z + s * 0.36];
     const wrist = [x + 0.13, foot + 0.93, z + s * 0.34];
-    rod(into.white, shoulder, elbow, 0.08, 8);
-    rod(into.white, elbow, wrist, 0.07, 8);
-    rod(into.seat, [elbow[0], elbow[1] - 0.04, elbow[2]], [elbow[0], elbow[1] + 0.04, elbow[2]], 0.085, 8);
-    rod(bands, [x + 0.035, foot + 1.38, shoulder[2] + s * 0.02], [x + 0.04, foot + 1.44, shoulder[2] + s * 0.02], 0.085, 8);
-    rod(into.dark, wrist, [wrist[0] + 0.02, wrist[1] - 0.03, wrist[2]], 0.075, 8);
-    cube(into.seat, 0.11, 0.15, 0.06, wrist[0] + 0.04, wrist[1] - 0.1, wrist[2]);
+    pour(into.cloth, new THREE.SphereGeometry(0.08, 20, 8), ...shoulder);
+    rod(into.cloth, shoulder, elbow, 0.08, 22);
+    rod(into.cloth, elbow, wrist, 0.07, 22);
+    bellows(into.seat, elbow, 0.048, 0.087);
+    sleeve(bands, x + 0.0375, foot + 1.38, foot + 1.44, shoulder[2] + s * 0.012, 0.087);
+    sleeve(into.dark, wrist[0] + 0.01, wrist[1] - 0.032, wrist[1] + 0.006, wrist[2], 0.077);
+    pour(into.seat, roundedBox(0.11, 0.15, 0.06, 0.028, 2), wrist[0] + 0.04, wrist[1] - 0.1, wrist[2]);
     if (s < 0) cube(into.steel, 0.07, 0.01, 0.05, elbow[0] + 0.1, elbow[1] - 0.1, elbow[2] + 0.04);
   }
   // The umbilical, from the chest panel's side round to its socket on the wall.
-  pipe(into.dark, [[x + 0.2, foot + 1.12, z - 0.18], [x + 0.25, foot + 0.82, z - 0.36], [x + 0.05, foot + 0.6, z - 0.56], [-1.12, foot + 0.82, z - 0.62]], 0.022, 5);
+  const hose = new THREE.CatmullRomCurve3([[x + 0.2, foot + 1.12, z - 0.18], [x + 0.25, foot + 0.82, z - 0.36], [x + 0.05, foot + 0.6, z - 0.56], [-1.12, foot + 0.82, z - 0.62]].map((p) => new THREE.Vector3(...p)));
+  pipe(into.dark, hose.getPoints(12).map((p) => p.toArray()), 0.022, 12);
   cube(into.dark, 0.08, 0.14, 0.14, -1.2, foot + 0.82, z - 0.62);
-  meshes(zone, into, mats, 'suit');
+  meshes(zone, into, { ...mats, cloth }, 'suit');
   mesh(zone, bands, red, 'hm-suit-bands');
   // The helmet: a white dome on the torso, the gold visor over its front, the small window on top
   // and a headlamp either side.
   const hx = x + 0.04;
   const hy = foot + 1.72;
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 10, 0, TAU, 0, PI * 0.62), std('#EDEEEA', { rough: 0.5, flat: false }));
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.2, 32, 11, 0, TAU, 0, PI * 0.62), hard);
   shell.position.set(hx, hy, z);
   zone.add(shell);
-  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.205, 14, 8, -PI * 0.33, PI * 0.66, PI * 0.2, PI * 0.38), std('#C9962E', { rough: 0.18, metal: 0.85, flat: false }));
+  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.205, 22, 12, -PI * 0.33, PI * 0.66, PI * 0.2, PI * 0.38), worn('#C9962E', { rough: 0.16, metal: 0.85 }, { mirror: 1.6, grime: 0.04 }));
   visor.position.set(hx, hy, z);
   visor.rotation.y = PI;
   visor.name = 'hm-suit-visor';
   zone.add(visor);
-  const top = new THREE.Mesh(new THREE.SphereGeometry(0.207, 8, 4, -PI * 0.12, PI * 0.24, PI * 0.04, PI * 0.12), basic('#16283A', { fog: false }));
+  // The visor's frame: a round moulding along its four edges.
+  const on = (a, b) => [hx + 0.204 * Math.cos(a) * Math.sin(b), hy + 0.204 * Math.cos(b), z + 0.204 * Math.sin(a) * Math.sin(b)];
+  const [wide, crown, chin] = [PI * 0.33, PI * 0.2, PI * 0.58];
+  const steps = Array.from({ length: 12 }, (_, i) => i / 11);
+  const frame = bin();
+  pipe(frame, [...steps.map((t) => on(-wide + 2 * wide * t, crown)), ...steps.map((t) => on(wide, crown + (chin - crown) * t)), ...steps.map((t) => on(wide - 2 * wide * t, chin)), ...steps.map((t) => on(-wide, chin + (crown - chin) * t))], 0.0088, 8);
+  mesh(zone, frame, hard, 'hm-suit-frame');
+  const top = new THREE.Mesh(new THREE.SphereGeometry(0.207, 12, 5, -PI * 0.12, PI * 0.24, PI * 0.04, PI * 0.12), worn('#16283A', { rough: 0.12, metal: 0.3 }, { mirror: 0.9, grime: 0.05 }));
   top.position.set(hx, hy, z);
   top.rotation.y = PI;
   zone.add(top);
   for (const s of [-1, 1]) {
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.09, 10), mats.dark);
-    head.rotation.z = PI / 2;
+    const barrel = eased([[0, -0.045], [0.04, -0.045], [0.035, 0.045], [0.029, 0.045], [0.029, 0.03]], 0.006, 1);
+    const head = new THREE.Mesh(new THREE.LatheGeometry(barrel.map(([r, h]) => new THREE.Vector2(r, h)), 20), mats.dark);
+    head.rotation.z = -PI / 2;
     head.position.set(hx + 0.08, hy + 0.06, z + s * 0.2);
     zone.add(head);
-    const glassy = new THREE.Mesh(new THREE.CircleGeometry(0.03, 10), basic('#FFF4DA', { fog: false }));
+    const glassy = new THREE.Mesh(new THREE.CircleGeometry(0.03, 28), basic('#FFF4DA', { fog: false }));
     glassy.rotation.y = PI / 2;
-    glassy.position.set(hx + 0.126, hy + 0.06, z + s * 0.2);
+    glassy.position.set(hx + 0.119, hy + 0.06, z + s * 0.2);
     zone.add(glassy);
   }
 }
@@ -924,15 +1050,20 @@ function panel(room, mats, own) {
   zone.position.set(-x, -y, -z);
   held.add(zone);
   const into = { dark: bin(), rail: bin(), desk: bin() };
-  cube(into.desk, 0.4, 0.88, 0.56, x + 0.2, y, z);
-  cube(into.dark, 0.02, 0.8, 0.5, x - 0.004, y, z, ['+u']);
+  pour(into.desk, roundedBox(0.4, 0.88, 0.56, 0.035, 2), x + 0.2, y, z);
+  pour(into.dark, roundedBox(0.024, 0.8, 0.5, 0.01, 1), x - 0.002, y, z);
+  // The screen's and the gauge's moulded bezels.
+  const [bw, bh] = [0.226, 0.156];
+  const loop = eased([[0, -bh], [bw, -bh], [bw, bh], [-bw, bh], [-bw, -bh], [0, -bh]], 0.022, 2);
+  pipe(into.rail, loop.map(([a, b]) => [x - 0.015, y + 0.18 + b, z + a]), 0.0075, 8);
+  pour(into.rail, new THREE.TorusGeometry(0.099, 0.008, 6, 28).rotateY(PI / 2), x - 0.015, y - 0.2, z - 0.12);
   // The guard over the button: a metal hoop.
   const bz = z + 0.16;
   const by = y - 0.24;
   for (const dz of [-0.06, 0.06]) pipe(into.rail, [[x, by - 0.06, bz + dz], [x - 0.06, by - 0.06, bz + dz], [x - 0.06, by + 0.06, bz + dz], [x, by + 0.06, bz + dz]], 0.008, 4);
   rod(into.rail, [x - 0.06, by + 0.06, bz - 0.06], [x - 0.06, by + 0.06, bz + 0.06], 0.008, 4);
   meshes(zone, into, mats, 'panel');
-  const button = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 14), basic('#3FD27F', { fog: false }));
+  const button = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.035, 0.03, 32), basic('#3FD27F', { fog: false }));
   button.rotation.z = PI / 2;
   button.position.set(x - 0.02, by, bz);
   zone.add(button);
@@ -950,14 +1081,14 @@ function panel(room, mats, own) {
   const pointer = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.08, 0.008), basic('#C0392B', { fog: false }));
   pointer.position.y = 0.03;
   needle.add(pointer);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.01, 8), mats.dark);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.01, 20), mats.dark);
   hub.rotation.z = PI / 2;
   needle.add(hub);
-  const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.03, 14), mats.steel);
+  const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.03, 32), mats.steel);
   bezel.rotation.z = PI / 2;
   bezel.position.set(x - 0.015, y - 0.08, bz);
   zone.add(bezel);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.034, 12, 6, 0, TAU, 0, PI / 2), basic(LAMPS.green, { fog: false }));
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.034, 20, 5, 0, TAU, 0, PI / 2), basic(LAMPS.green, { fog: false }));
   bulb.rotation.z = PI / 2;
   bulb.position.set(x - 0.03, y - 0.08, bz);
   zone.add(bulb);
