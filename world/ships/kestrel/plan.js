@@ -299,7 +299,7 @@ export const COCKPIT_AREA = {
   id: 'cockpit',
   name: 'Cockpit',
   zone: 'cockpit',
-  budget: 26000,
+  budget: 44000,
   lights: 2,
   spawn: { at: LANDING.left, facing: Math.PI },
   shapes: [
@@ -390,8 +390,8 @@ export const PORCH = {
 // in all: hull.js, markings.js and boarding.js's outside).
 export const BUDGET = {
   boarding: 1500,                                   // the sill, the grab handles, the climbs' parts
-  cockpit: 26000,                                   // tub, panel, yokes, seats, pedestal, consoles, canopy, windows
+  cockpit: 44000,                                   // tub, panel, yokes, seats, pedestal, consoles, canopy, windows
   hold: 60500,                                      // bulkhead both faces, lockers, ribs, rails, floor, cargo, door
   entry: 600,                                       // what is built round the hull outside while boarding
-  seen: 76500,
+  seen: 104000,
 };
