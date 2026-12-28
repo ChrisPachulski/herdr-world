@@ -27,10 +27,10 @@ import { T, FACE } from './deck.js';
 import { STATE_LABEL, nameOf, roster, sinceShort } from './words.js';
 import { mirrorMaterials, mirrorGlass, tickMirror } from './mirror.js';
 import { bannerMaterial } from './upright.js';
-import { CRATE_CELL, HAZARD, WALL_TEX, bar, ceilingPanels, crateNumbers, dataPlate, dyed, floorPlates, hazard, merge, pegboard, plate, pool, readout, ringPiece, seeded, stencil, wallBand, wallPanels } from './baykit.js';
+import { CRATE_CELL, HAZARD, WALL_TEX, bar, crateNumbers, dataPlate, dyed, floorPlates, hazard, merge, pegboard, plate, pool, readout, ringPiece, seeded, stencil, wallBand, wallPanels } from './baykit.js';
 import { finish, paint as painted, piece } from './blender/models.js';
 import { wear, relief } from '../storyboard/wear/wear.js';
-import { roundedBox } from '../storyboard/wear/round.js';
+import { roundedBox, smoothed } from '../storyboard/wear/round.js';
 
 const TAU = Math.PI * 2;
 export const GLASS_TOP = 5.6;                       // metres: the glass's head; the terrace's face runs over it
@@ -44,6 +44,9 @@ const OPEN_NEAR = 3.2;                              // metres from a doorway at 
 const OPEN_TIME = 0.55;                             // seconds for the leaves to slide all the way
 const PASS = 0.6;                                   // how far open the doors must be for the feet to go through, as in cabin.js
 const SCREEN = { w: 2.5, h: 1.25, tilt: 0.28 };     // the console's screen: metres, and its lean back from upright
+// The ceiling's rows of plates, from the glass: which part of the wall's plating (metres up it) each
+// is, the second with grilles.
+const CEILING = [[0.31, 2.6], [2.6, 4.98], [0.31, 2.6], [0.31, 2.6]];
 const TRAY_Y = 5.35;                                // the back wall's cable tray
 const PIPES = [4.9, 5.06];                          // and the two conduits under it
 const HOIST_Y = BAY.h - 0.95;                       // the hoist's beam, hung under the ceiling's beams
@@ -363,16 +366,43 @@ function crateNumber(parent, n, w, x, y, z, material) {
   parent.add(mesh);
 }
 
+// The bench's framing (its tool board's frame and all else in that paint) with the light rolling
+// round its bevels, worked out once for the shape every bench shares.
+const eased = new WeakMap();
+function ease(geometry) {
+  if (!eased.has(geometry)) eased.set(geometry, smoothed(geometry, 0.9));
+  return eased.get(geometry);
+}
+
+// One of the tool board's two steel sheets, w by h, its edges eased and its face at z, its outer
+// edges let into the frame: brightest under the bench's lamp and darker toward its foot, laid in its
+// corners' colours.
+function boardSheet(parent, w, h, material, x, y, z) {
+  const deep = 0.012;
+  const sheet = block(parent, w, h, deep, 0.005, material, x, y, z + deep / 2);
+  const at = sheet.geometry.attributes.position;
+  const shade = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i += 1) {
+    const up = at.getY(i) / h + 0.5;
+    shade.set([0.6 + 0.55 * up, 0.6 + 0.47 * up, 0.6 + 0.35 * up], i * 3);
+  }
+  sheet.geometry.setAttribute('color', new THREE.BufferAttribute(shade, 3));
+}
+
 // A bench along the back wall (bay.glb 'bench', built for the right-hand end and mirrored for the
-// left): the drawn tool board, its sign and the diagnostic screen on the flat places it leaves,
-// and its lamp's pool on the top and the floor. +x along the wall, +z to the wall.
+// left): the tool board's two sheets with their holes and words drawn on them, its sign and the
+// diagnostic screen on the flat places it leaves, and its lamp's pool on the top and the floor. Its
+// tools are bright steel. +x along the wall, +z to the wall.
 function bench(g, part, mats, sign, screen, side) {
-  const model = painted(piece('bay', 'bench'), { ...mats.models, accent: mats.accent, lamp: mats.warmLamp });
+  const model = piece('bay', 'bench');
+  model.traverse((o) => { if (o.isMesh && o.material.name === 'frame') o.geometry = ease(o.geometry); });
+  painted(model, { ...mats.models, steel: mats.toolSteel, frame: mats.benchFrame, accent: mats.accent, lamp: mats.warmLamp });
   model.scale.x = side;
   g.add(model);
+  for (const s of [-1, 1]) boardSheet(g, 1.254, 1.262, mats.board, s * 0.629, 1.9, 0.667);
   const glass = face(g, 0.52, 0.32, screen, 0.05 * side, 1.37, 0.337);
   glass.rotation.x = 0.18;
-  face(g, 2.5, 1.25, mats.pegboard, 0, 1.9, 0.667);
+  face(g, 2.5, 1.25, mats.pegboard, 0, 1.9, 0.6665);
   face(g, 1.43, 0.22, sign, 0, 2.72, 0.667);
   flat(g, part.hu * 2 + 0.2, part.hv * 2 + 0.1, mats.warmPool, 0, part.h + 0.004, 0);
   flat(g, part.hu * 2 + 1.2, 1.9, mats.warmPoolFloor, 0, 0.026, -part.hv - 0.8);
@@ -479,8 +509,9 @@ function block(parent, w, h, d, r, material, x, y, z, steps = 1) {
 // What the gallery's ordinary surfaces are made of, worn (storyboard/wear/wear.js) under the
 // hangar's own name, as the grand ramps are (deck.js): scuffed painted steel, bare brushed metal,
 // enamel, dark fittings and webbing, each one material whatever the colour (baykit.js dyed), and
-// the back wall's plating, whose drawn seams, fixings and grilles are cut into it. Made once and
-// kept however often the gallery is laid out again, so no layout compiles them anew.
+// the plating of the back wall and the ceiling, whose drawn seams, fixings and grilles are cut into
+// it. Made once and kept however often the gallery is laid out again, so no layout compiles them
+// anew.
 const HANGAR_WEAR = { ship: 'hangar', ahead: 0, chips: 0, mirror: 0, dirt: '#15181D', bare: '#8A929C' };
 let kept = null;
 function surfaces(shine) {
@@ -497,7 +528,7 @@ function surfaces(shine) {
     cut.wrapS = cut.wrapT = THREE.RepeatWrapping;
     cut.repeat.copy(wallMap.repeat);
   }
-  const wall = new THREE.MeshStandardMaterial({ map: wallMap, normalMap: cut, color: new THREE.Color(1, 1.08, 1.22), roughness: 0.62, metalness: 0.4, envMap: shine, envMapIntensity: 0.45 });
+  const wall = new THREE.MeshStandardMaterial({ vertexColors: true, map: wallMap, normalMap: cut, color: new THREE.Color(1, 1.08, 1.22), roughness: 0.62, metalness: 0.4, envMap: shine, envMapIntensity: 0.45 });
   wear(wall, { ...HANGAR_WEAR, scale: 0.4, grime: 0.3, relief: 0.08, spread: 0.3, fill: 1.6, set: 'steel', setScale: 2.6, setStrength: [1.1, 0.8, 1.2] });
   wall.userData.keep = true;
   kept = {
@@ -518,8 +549,6 @@ function materials(shine) {
   const floorMap = floorPlates();
   floorMap.repeat.set(1 / 2.4, 1 / 2.4);
   floorMap.userData.rough.repeat.copy(floorMap.repeat);
-  const ceilingMap = ceilingPanels();
-  ceilingMap.repeat.set(1 / RIB, 1 / 3);
   const glass = mirrorMaterials(shine);
   const lit = (map, o = {}) => new THREE.MeshBasicMaterial({ map, toneMapped: false, fog: false, ...o });
   const light = (color, opacity) => new THREE.MeshBasicMaterial({ map: pool(), color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 });
@@ -560,8 +589,8 @@ function materials(shine) {
     mirror: glass.outer,
     clear: glass.inner,
     wallIn: worn.wall,
+    ceiling: dyed(worn.wall, new THREE.Color(5.2, 4.3, 3.3)),   // the wall's plating in a lighter paint: it faces away from every light but the gallery's lamp
     floor: new THREE.MeshStandardMaterial({ map: floorMap, roughnessMap: floorMap.userData.rough, color: '#E2E8F0', roughness: 0.95, metalness: 0.45, envMap: shine, envMapIntensity: 0.55 }),
-    ceiling: new THREE.MeshStandardMaterial({ map: ceilingMap, roughness: 0.85, metalness: 0.3 }),
     frame: dyed(worn.steel, '#3A4450'),
     deck: dyed(worn.steel, '#343C47'),
     body: dyed(worn.steel, '#343D49'),
@@ -570,7 +599,10 @@ function materials(shine) {
     case: dyed(worn.steel, '#465060'),
     cable: dyed(worn.dark, '#1E2126'),
     cableBlue: dyed(worn.dark, '#2F5F8F'),
-    pegboard: new THREE.MeshStandardMaterial({ map: pegboard(), roughness: 0.75, metalness: 0.3 }),
+    toolSteel: dyed(worn.bare, '#F4F1EA'),
+    benchFrame: dyed(worn.steel, '#5E6976'),
+    board: dyed(worn.steel, '#3E4752'),
+    pegboard: new THREE.MeshStandardMaterial({ map: pegboard(), transparent: true, depthWrite: false, roughness: 0.75, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -1 }),
     hazard: new THREE.MeshStandardMaterial({ map: hazard(), roughness: 0.7, metalness: 0.15, polygonOffset: true, polygonOffsetFactor: -1 }),
     hoistTag: lit(plate('swl', 512, 128, HAZARD, [['SWL 2 T  ·  HOIST 1', 72, '#F2F5F8', 'center']], { bar: 'under' })),
     paint: paint('#C9D1DB', 0.55),
@@ -700,18 +732,23 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
     return bay ? bayMats.get(bay.machine) : { ...base, accent: basic('#8FB8E0', { fog: false }) };
   };
 
-  // The shell: the plated floor, the coffered ceiling and the panelled back wall, laid in metres
-  // along the curve, cut straight where they meet the lane.
+  // The shell: the plated floor, the ceiling and the panelled back wall, laid in metres along the
+  // curve, cut straight where they meet the lane. The ceiling is the wall's plating too, four rows
+  // of plates from the glass to the wall, their joints under the beams.
   const edge = STREET + 0.6;
   const cut = (r) => Math.asin(Math.min(1, edge / r));
   const floor = new THREE.Mesh(ringPiece(r0, r1, cut, (r) => TAU - cut(r), 0.012, { segments: 360 }), base.floor);
   floor.receiveShadow = true;
   floor.userData.keep = true;
   all.add(floor);
-  const ceiling = ringPiece(r0, r1, cut, (r) => TAU - cut(r), BAY.h, { down: true, segments: 360 });
-  const uv = ceiling.attributes.uv;
-  for (let i = 0; i < uv.count; i += 1) uv.setX(i, (uv.getX(i) / r0) * r1);   // its coffers run with the ribs
-  all.add(new THREE.Mesh(ceiling, base.ceiling));
+  const deep = (r1 - r0) / CEILING.length;
+  CEILING.forEach(([v0, v1], k) => {
+    const near = r0 + deep * k;
+    const row = ringPiece(near, near + deep, cut, (r) => TAU - cut(r), BAY.h, { down: true, segments: 360, rows: 1 });
+    const uv = row.attributes.uv;
+    for (let i = 0; i < uv.count; i += 1) uv.setXY(i, (uv.getX(i) / near) * r1, v0 + (uv.getY(i) / deep) * (v1 - v0));   // its plates run with the ribs
+    all.add(new THREE.Mesh(row, base.ceiling));
+  });
   const back = Math.asin(edge / r1);
   all.add(new THREE.Mesh(wallBand(r1, back, TAU - back, 0, BAY.h, { segments: 360 }), base.wallIn));
   all.add(new THREE.Mesh(wallBand(r1 - 0.03, back, TAU - back, 0, 0.3, { segments: 360 }), base.dark));
