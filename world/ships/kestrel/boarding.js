@@ -16,6 +16,7 @@
 // The inside (stock.js rooms piece): the sill area, the two climbs over the rail and their grab
 // handles; and, from outside, the cockpit's light spilling over the sill as the canopy opens.
 import { THREE, std, glow } from '../../../storyboard/rig.js';
+import { wear } from '../../../storyboard/shipkit.js';
 import { hinge } from '../stock.js';
 import { PAL, batch, ladderOut, opened, smooth, clamp } from './kit.js';
 import { LADDER, WALKWAY, KICK, GRAB, RAIL, SILL_AREA, LANDING, wingTop, wingBottom, leAt } from './plan.js';
@@ -37,6 +38,28 @@ const SLIDE = LADDER.long - LADDER.sections[0];     // how far the lower section
 const STAY = { at: 0.62, wing: [-0.12, -0.42] };
 const span = (k, [a, b]) => smooth(clamp((k - a) / (b - a)));
 
+// The photographed grain each part wears over its own colour: moulded enamel on the yellow rails and
+// grips, brushed metal on the lugs and posts, moulded rubber on the black sleeves and feet, non-slip
+// coating on what is trodden on. Out on the wing the hangar's lamps are the only light (OPEN_AIR).
+const GRAIN = {
+  enamel: { set: 'plastic', setScale: 0.4, setStrength: [1.5, 3, 2], grime: 0.3 },
+  metal: { set: 'metal', setScale: 0.25, setStrength: [1.6, 2, 1.5], grime: 0.2 },
+  rubber: { set: 'plastic', setScale: 0.25, setStrength: [1, 3.5, 1.5], grime: 0.2 },
+  grit: { set: 'grit', setScale: 0.5, setStrength: [0.8, 1.6, 1], grime: 0.3 },
+};
+const OPEN_AIR = { fill: 0, ahead: 0 };
+const worn = (material, grain, how = {}) => wear(material, { ship: 'kestrel', chips: 0, relief: 0.15, spread: 0.1, ...grain, ...how });
+
+// A grab handle lying along z about the middle of its bar: a round bar `long` with domed ends, on
+// two posts `apart` from the middle that go `down` to a square flange each.
+function grabBar(kit, { long, r, apart, down, bar, post, foot }, x = 0, y = 0, z = 0) {
+  kit.add(new THREE.CapsuleGeometry(r, long - 2 * r, 4, 14).rotateX(Math.PI / 2), bar, x, y, z);
+  for (const dz of [-apart, apart]) {
+    kit.add(new THREE.CylinderGeometry(r * 0.7, r * 0.7, down, 12), post, x, y - down / 2, z + dz);
+    kit.add(new THREE.BoxGeometry(3.2 * r, 0.012, 3.2 * r), foot, x, y - down + 0.006, z + dz);
+  }
+}
+
 ///////////////
 // Outside
 ///////////////
@@ -45,11 +68,11 @@ const span = (k, [a, b]) => smooth(clamp((k - a) / (b - a)));
 // grab handle are the model's nodes on their pivots, and only the walkway and the rail's grab
 // handle are built here.
 export function outside(g, m, made = null) {
-  const rail = std(PAL.ladder, { rough: 0.5, metal: 0.2 });
-  const tread = std('#1C1E21', { rough: 0.95 });
-  const steel = std(PAL.metal, { rough: 0.4, metal: 0.6 });
+  const rail = worn(std(PAL.ladder, { rough: 0.5, metal: 0.2 }), GRAIN.enamel, OPEN_AIR);
+  const tread = worn(std('#1C1E21', { rough: 0.95 }), GRAIN.grit, OPEN_AIR);
+  const steel = worn(std(PAL.metal, { rough: 0.4, metal: 0.6 }), GRAIN.metal, OPEN_AIR);
   const bayLining = std('#1A1D21', { rough: 0.9 });
-  const grit = std('#4A4F55', { rough: 1 });
+  const grit = worn(std('#4A4F55', { rough: 1 }), GRAIN.grit, OPEN_AIR);
   const line = std('#14171A', { rough: 0.8 });
   const [hx, hy, hz] = LADDER.hinge;
   const w = LADDER.half;
@@ -76,13 +99,8 @@ export function outside(g, m, made = null) {
     slide.add(new THREE.BoxGeometry(0.03, 0.04, low), rail, x, -0.03, -low / 2);
     slide.add(new THREE.BoxGeometry(0.06, 0.05, 0.12), tread, x, -0.05, -low + 0.05, 0, -LADDER.down);
   }
+  for (const s of RUNGS.filter((s) => s > up - 0.03)) slide.add(new THREE.BoxGeometry(2 * w - 0.07, 0.025, 0.09), tread, 0, -0.03, -(s - SLIDE), 0, -LADDER.down);
   slide.done(lower, false);
-  for (const s of RUNGS.filter((s) => s > up - 0.03)) {
-    const r = new THREE.Mesh(new THREE.BoxGeometry(2 * w - 0.07, 0.025, 0.09), tread);
-    r.position.set(0, -0.03, -(s - SLIDE));
-    r.rotation.x = -LADDER.down;
-    lower.add(r);
-  }
 
   // The two stays that hold the ladder off the wing (frames 22, 23): from each rail of the upper
   // section back to the wing's underside aft of the hinge. Each runs along its own -z from the
@@ -97,12 +115,10 @@ export function outside(g, m, made = null) {
     stay.name = 'kestrel-ladder-stay';
     stay.position.copy(from);
     stay.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), way.clone().normalize());
-    const rod = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.022, way.length()), steel);
-    rod.position.z = -way.length() / 2;
-    stay.add(rod);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.03), tread);
-    foot.position.z = -way.length();
-    stay.add(foot);
+    const rod = batch();
+    rod.add(new THREE.BoxGeometry(0.022, 0.022, way.length()), steel, 0, 0, -way.length() / 2);
+    rod.add(new THREE.BoxGeometry(0.05, 0.05, 0.03), tread, 0, 0, -way.length());
+    rod.done(stay, false);
     swing.add(stay);
     return stay;
   });
@@ -129,10 +145,13 @@ export function outside(g, m, made = null) {
   for (const z of [z0, z1]) kit.add(new THREE.BoxGeometry(across, 0.008, 0.04), line, xm, wingTop(xm) + 0.005, z, 0, 0, slope);
   for (const x of [x0, x1]) kit.add(new THREE.BoxGeometry(0.04, 0.008, z1 - z0), line, x, wingTop(x) + 0.005, (z0 + z1) / 2, 0, 0, slope);
 
-  // The fixed grab handle on the canopy rail by the sill: a bar on two posts.
+  // The fixed grab handle on the canopy rail by the sill: one bent round tube on two flanges, drawn
+  // close over the thin faceted one the model's body has there.
   const [gx, gy, gz] = GRAB.rail;
-  for (const dz of [-0.14, 0.14]) kit.add(new THREE.BoxGeometry(0.03, 0.08, 0.03), steel, gx, gy - 0.04, gz + dz);
-  kit.add(new THREE.BoxGeometry(0.03, 0.03, 0.34), rail, gx, gy, gz);
+  const bend = [[-0.14, -0.09], [-0.125, -0.045], [-0.11, 0], [-0.055, 0.004], [0, 0.005], [0.055, 0.004], [0.11, 0], [0.125, -0.045], [0.14, -0.09]];
+  const tube = new THREE.CatmullRomCurve3(bend.map(([z, y]) => new THREE.Vector3(gx, gy + y, gz + z)), false, 'centripetal');
+  kit.add(new THREE.TubeGeometry(tube, 28, 0.017, 14), rail);
+  for (const dz of [-0.137, 0.137]) kit.add(new THREE.BoxGeometry(0.052, 0.012, 0.052), steel, gx, gy - 0.074, gz + dz);
   kit.done(g, false);
 
   // The kick steps, each a plate on a hinge along the body side, folded up flush against it.
@@ -140,12 +159,10 @@ export function outside(g, m, made = null) {
     const turn = hinge(g, step.x[0], step.y, (step.z[0] + step.z[1]) / 2);
     turn.name = `kestrel-kick-${i}`;
     const deep = step.x[1] - step.x[0];
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(deep, 0.025, step.z[1] - step.z[0] - 0.04), rail);
-    plate.position.set(deep / 2, -0.0125, 0);
-    turn.add(plate);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(deep - 0.04, 0.004, step.z[1] - step.z[0] - 0.1), tread);
-    grip.position.set(deep / 2, 0.002, 0);
-    turn.add(grip);
+    const plate = batch();
+    plate.add(new THREE.BoxGeometry(deep, 0.025, step.z[1] - step.z[0] - 0.04), rail, deep / 2, -0.0125, 0);
+    plate.add(new THREE.BoxGeometry(deep - 0.04, 0.004, step.z[1] - step.z[0] - 0.1), tread, deep / 2, 0.002, 0);
+    plate.done(turn, false);
     return turn;
   });
 
@@ -202,28 +219,27 @@ export function ladderFoot(parts) {
 // climb out onto the sill.
 export function build({ zones }) {
   const zone = zones.cockpit;
-  const yellow = std(PAL.ladder, { rough: 0.5 });
-  const black = std('#15181B', { rough: 0.8 });
+  const yellow = worn(std(PAL.ladder, { rough: 0.5 }), GRAIN.enamel);
+  const black = worn(std('#15181B', { rough: 0.8 }), GRAIN.rubber);
+  const steel = worn(std(PAL.metal, { rough: 0.4, metal: 0.6 }), GRAIN.metal);
   const climbIn = new THREE.Group();
   climbIn.name = 'kestrel-climb-in';
   climbIn.position.set(0.84, 3.18, 3.5);
   zone.add(climbIn);
-  for (const [k, y] of [[0, -0.18], [1, 0], [2, 0.18]]) {
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.05), k % 2 ? black : yellow);
-    band.position.set(0, y, 0);
-    climbIn.add(band);
-  }
+  // An upright yellow bar with domed ends, a black sleeve round its middle, and a peg near each end
+  // going forward to the arch.
+  const post = batch();
+  post.add(new THREE.CapsuleGeometry(0.022, 0.54 - 0.044, 5, 18), yellow);
+  post.add(new THREE.LatheGeometry([[0.021, -0.09], [0.0238, -0.0885], [0.025, -0.085], [0.025, 0.085], [0.0238, 0.0885], [0.021, 0.09]].map(([r, y]) => new THREE.Vector2(r, y)), 18), black);
+  for (const y of [-0.2, 0.2]) post.add(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 12).rotateX(Math.PI / 2), steel, 0, y, 0.025);
+  post.done(climbIn, false);
   const climbOut = new THREE.Group();
   climbOut.name = 'kestrel-climb-out';
   climbOut.position.set(0.8, RAIL + 0.1, 2.55);
   zone.add(climbOut);
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.3), yellow);
-  climbOut.add(grip);
-  for (const dz of [-0.13, 0.13]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.1, 0.03), black);
-    post.position.set(0, -0.05, dz);
-    climbOut.add(post);
-  }
+  const grip = batch();
+  grabBar(grip, { long: 0.3, r: 0.02, apart: 0.12, down: 0.1, bar: yellow, post: steel, foot: black });
+  grip.done(climbOut, false);
   return { climbIn, climbOut };
 }
 
