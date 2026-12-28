@@ -46,6 +46,28 @@ const materials = () => ({
   },
 });
 
+// Convex faces gathered into one geometry, each given by its corners in order and their normals (one
+// normal for a flat face), and turned to look the way its normals point.
+function facets() {
+  const positions = [];
+  const normals = [];
+  const face = (points, facing) => {
+    const out = new THREE.Vector3(...facing.reduce((sum, n) => sum.map((value, k) => value + n[k])));
+    for (let i = 2; i < points.length; i += 1) {
+      const [a, b, c] = [0, i - 1, i].map((k) => new THREE.Vector3(...points[k]));
+      const turned = b.sub(a).cross(c.sub(a)).dot(out) < 0;
+      for (const k of turned ? [0, i, i - 1] : [0, i - 1, i]) {
+        positions.push(...points[k]);
+        normals.push(...facing[k % facing.length]);
+      }
+    }
+  };
+  const done = () => new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  return { face, done };
+}
+
 // A box with its edges eased by r, one narrow face to an edge whose normals roll the light round it.
 // The faces named in `open` lie against another part and are left out; those in `square` are drawn
 // with hard edges. The deck's gear is held to few triangles: a rail let into its posts takes 16.
@@ -58,8 +80,7 @@ function soft(size, r, open = '', square = '') {
     if (open.includes(name)) return 0;
     return ease <= 0 || square.includes(name) ? 1 : 2;
   };
-  const positions = [];
-  const normals = [];
+  const { face, done } = facets();
   const way = (axis, side) => [0, 1, 2].map((k) => (k === axis ? side : 0));
   // Where the face across `axis` ends at the corner `signs`.
   const at = (signs, axis) => half.map((length, k) => {
@@ -69,17 +90,6 @@ function soft(size, r, open = '', square = '') {
   const trim = (signs, axis, u, v) => {
     if (kind(axis, signs[axis]) === 2 || kind(u, signs[u]) < 2 || kind(v, signs[v]) < 2) return [at(signs, axis)];
     return signs[u] * signs[v] > 0 ? [at(signs, u), at(signs, v)] : [at(signs, v), at(signs, u)];
-  };
-  const face = (points, facing) => {
-    const out = new THREE.Vector3(...facing.reduce((sum, n) => sum.map((value, k) => value + n[k])));
-    for (let i = 2; i < points.length; i += 1) {
-      const [a, b, c] = [0, i - 1, i].map((k) => new THREE.Vector3(...points[k]));
-      const turned = b.sub(a).cross(c.sub(a)).dot(out) < 0;
-      for (const k of turned ? [0, i, i - 1] : [0, i - 1, i]) {
-        positions.push(...points[k]);
-        normals.push(...facing[k % facing.length]);
-      }
-    }
   };
   for (let axis = 0; axis < 3; axis += 1) {
     const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
@@ -96,9 +106,7 @@ function soft(size, r, open = '', square = '') {
       }
     }
   }
-  return new THREE.BufferGeometry()
-    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-    .setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  return done();
 }
 // The triangles of a part that face straight down, and the rest of it.
 function parted(geometry) {
@@ -122,9 +130,55 @@ const block = (kit, material, size, at, { r = 0.012, open, square, yaw = 0, pitc
 // a strut whose ends show is given `open: ''`.
 const rail = (kit, material, a, b, w, h, { grow = 0, r = 0.01, open = 'back front' } = {}) =>
   kit.put(soft([w, h, 1], r, open, 'back front'), material, barMatrix(a, b, grow));
-// A flat disc facing +z, with no point at its middle.
-const disc = (r, sides) => new THREE.ShapeGeometry(new THREE.Shape(Array.from({ length: sides }, (_, i) =>
-  new THREE.Vector2(r * Math.cos((i * 2 * Math.PI) / sides), r * Math.sin((i * 2 * Math.PI) / sides)))));
+// A flat disc facing +z, with no point at its middle. With `dome` its normals lean out toward the
+// rim, so it is lit as a shallow dome; with `half` only its upper half (1) or lower half (-1) is drawn.
+function disc(r, sides, dome = 0, half = 0) {
+  const flat = new THREE.ShapeGeometry(new THREE.Shape(Array.from({ length: half ? sides / 2 + 1 : sides }, (_, i) =>
+    new THREE.Vector2(r * Math.cos((i * 2 * Math.PI) / sides + (half < 0 ? Math.PI : 0)), r * Math.sin((i * 2 * Math.PI) / sides + (half < 0 ? Math.PI : 0))))));
+  const { position, normal } = flat.attributes;
+  for (let i = 0; dome && i < position.count; i += 1) normal.setXYZ(i, dome * position.getX(i) / r, dome * position.getY(i) / r, 1);
+  flat.normalizeNormals();
+  return flat;
+}
+
+const ROUND = 46;                                   // the most degrees of an arm's end in one face
+// A lift's arm between the pins a and b, both at one z: w through, h across, its long edges eased by r
+// and its ends rounded about the pins. The side facing `out` (1 or -1 along z) shows all round.
+// An end is given as how much of its half turn shows: { from: 1 } from the arm's upper edge or
+// { from: -1 } from its lower, through `turn` degrees, the rest sunk in what the arm stands on or
+// carries; `met` where the next arm covers its inner side, which is then left flat (`cap`) or open.
+function arm(kit, material, a, b, w, h, { r, out, ends }) {
+  const { face, done } = facets();
+  const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const run = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
+  const up = run[0] > 0 ? [-run[1], run[0]] : [run[1], -run[0]];
+  const R = h / 2;
+  // The arm's skin at a pin, facing (x, y): its side at the eased edge, or its flat face `side`.
+  const rim = (pin, [x, y], side) => [pin[0] + x * R, pin[1] + y * R, pin[2] + side * (w / 2 - r)];
+  const flat = (pin, [x, y], side) => [pin[0] + x * (R - r), pin[1] + y * (R - r), pin[2] + side * w / 2];
+  const lean = (d) => [...d, 0];
+  const strip = (p, d, q, e, sides) => {
+    face([rim(p, d, -1), rim(p, d, 1), rim(q, e, 1), rim(q, e, -1)], [lean(d), lean(d), lean(e), lean(e)]);
+    for (const side of sides) face([rim(p, d, side), rim(q, e, side), flat(q, e, side), flat(p, d, side)], [lean(d), lean(e), [0, 0, side], [0, 0, side]]);
+  };
+  const down = up.map((v) => -v);
+  for (const d of [up, down]) strip(a, d, b, d, [-1, 1]);
+  for (const side of [-1, 1]) face([flat(a, up, side), flat(b, up, side), flat(b, down, side), flat(a, down, side)], [[0, 0, side]]);
+  [a, b].forEach((pin, i) => {
+    const { from = 1, turn = 180, met = false, cap = false } = ends[i];
+    if (!turn) return;
+    const steps = Math.ceil(turn / ROUND);
+    const arc = Array.from({ length: steps + 1 }, (_, k) => {
+      const [c, s] = [from * Math.cos((k / steps) * turn * Math.PI / 180), (i ? 1 : -1) * Math.sin((k / steps) * turn * Math.PI / 180)];
+      return [up[0] * c + run[0] * s, up[1] * c + run[1] * s];
+    });
+    for (let k = 1; k <= steps; k += 1) strip(pin, arc[k - 1], pin, arc[k], met ? [out] : [-1, 1]);
+    const edge = turn < 180 ? [...arc, from > 0 ? down : up] : arc;
+    for (const side of met ? [out] : [-1, 1]) face(edge.map((d) => flat(pin, d, side)), [[0, 0, side]]);
+    if (met && cap) face(edge.map((d) => rim(pin, d, -out)), [[0, 0, -out]]);
+  });
+  kit.add(done(), material);
+}
 
 // A six-sided hoop round z, its front at z = 0 with the outer edge eased by `ease`, and its back.
 function hoop(r0, r1, deep, ease) {
@@ -214,24 +268,31 @@ function scissors(kit, m, { x0, x1, z0, z1, chassis, under, stages }, casters) {
   }
   const low = chassis + 0.045;
   const step = (under - low) / stages;
-  // Each pin's heads stand just proud of the arms it holds.
-  const pin = (x, y, heads = true) => {
+  // Each pin's domed heads stand just proud of the arms it holds. A pin half sunk in the chassis or
+  // the platform is given which half shows: 1 the upper, -1 the lower.
+  const pin = (x, y, half = 0) => {
     const long = depth + 0.045;
-    kit.add(new THREE.CylinderGeometry(0.036, 0.036, long, 6, 1, true), m.silver, x, y, cz, 0, Math.PI / 2);
-    for (const side of heads ? [-1, 1] : []) kit.add(disc(0.036, 6), m.silver, x, y, cz + side * long / 2, side > 0 ? 0 : Math.PI);
+    const shaft = new THREE.CylinderGeometry(0.036, 0.036, long, half ? 5 : 10, 1, true, half > 0 ? Math.PI / 2 : -Math.PI / 2, half ? Math.PI : 2 * Math.PI);
+    kit.add(shaft, m.silver, x, y, cz, 0, Math.PI / 2);
+    for (const side of [-1, 1]) kit.add(disc(0.036, 10, 0.7, half), m.silver, x, y, cz + side * long / 2, side > 0 ? 0 : Math.PI);
   };
-  const open = casters ? '' : 'front';              // a work stand's arms end inside its top
+  // The lowest arms stand in the chassis's top. The topmost end half inside the platform, or, on a
+  // work stand, wholly inside its top.
+  const slope = Math.atan2(step, xb - xa) * 180 / Math.PI;
+  const foot = { from: 1, turn: Math.min(92, 118 - slope) };
+  const head = casters ? { from: -1, turn: 92 - slope } : { turn: 0 };
   for (let i = 0; i < stages; i += 1) {
     const [ya, yb] = [low + i * step, low + (i + 1) * step];
+    const ends = (cap) => [i ? { met: true, cap } : foot, i < stages - 1 ? { met: true, cap } : head];
     for (const z of [z0 + 0.035, z1 - 0.035]) {
-      rail(kit, m.green, [xa, ya, z - 0.015], [xb, yb, z - 0.015], 0.065, 0.086, { grow: 0.065, r: 0.015, open });
-      rail(kit, m.arm, [xb, ya, z + 0.015], [xa, yb, z + 0.015], 0.055, 0.081, { grow: 0.06, r: 0.015, open });
+      arm(kit, m.green, [xa, ya, z - 0.015], [xb, yb, z - 0.015], 0.065, 0.086, { r: 0.015, out: -1, ends: ends(true) });
+      arm(kit, m.arm, [xb, ya, z + 0.015], [xa, yb, z + 0.015], 0.055, 0.081, { r: 0.015, out: 1, ends: ends(false) });
     }
     pin(cx, mid(ya, yb));
   }
   if (casters) {
-    pin(xa, low, false);
-    pin(xb, under, false);
+    pin(xa, low, 1);
+    pin(xb, under, -1);
     const piston = [mid(xa, cx), low + step * 0.34, cz];
     rail(kit, m.grey, [xa, low, cz], piston, 0.11, 0.09, { r: 0.022, open: 'back' });
     rail(kit, m.silver, piston, [cx, low + step * 0.51, cz], 0.042, 0.048, { grow: 0.03, r: 0 });
@@ -247,7 +308,7 @@ function platform(kit, m) {
   block(kit, m.arm, [outer - tray, top - LIFT.under, depth], [mid(tray, outer), mid(top, LIFT.under), z], { r: 0.022, open: 'top', beneath: m.under.arm });
   block(kit, m.green, [outer - inner, 0.078, depth], [mid(inner, outer), DECK - 0.039, z], { r: 0.016, square: 'bottom', beneath: m.under.green });
   block(kit, m.tread, [outer - inner - 0.14, 0.006, depth - 0.12], [mid(inner, outer), DECK + 0.003, z], { r: 0, open: 'bottom' });
-  block(kit, m.silver, [0.028, 0.008, depth - 0.04], [tray, DECK + 0.004, z], { r: 0, open: 'bottom' });
+  block(kit, m.silver, [0.028, 0.008, depth - 0.04], [tray, DECK + 0.004, z], { r: 0, open: 'bottom back front' });
 
   // A plated top chord and two tapered truss webs carry the extension back to the lift tray.
   for (const edge of [z0 + 0.026, z1 - 0.026]) {
@@ -523,22 +584,29 @@ function leads(kit, m, second) {
   // The pale line stays on the outboard apron, curving around the fighter's nose and
   // the front of the stair. The diagnostic lead loops back on the carts' side.
   // A lead is drawn in `steps` lengths, each turning about as much as the next, so the tight bends
-  // are as round as the long runs.
-  const tube = (points, radius, steps, sides, mat) => {
+  // are as round as the long runs; past the share `near` of the way its lengths are twice as close.
+  const tube = (points, radius, steps, sides, mat, near = 1) => {
     const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
-    const fine = 400;
+    const fine = 1600;
     const turns = [0];
     for (let i = 1; i <= fine; i += 1) {
       const [a, b] = [i - 1, i].map((k) => path.getPoint(k / fine));
       const bend = path.getTangent((i - 1) / fine).angleTo(path.getTangent(i / fine));
-      turns.push(turns[i - 1] + bend + 0.12 * a.distanceTo(b));
+      turns.push(turns[i - 1] + (bend + 0.04 * a.distanceTo(b)) * (i / fine > near ? 2 : 1));
     }
     const along = Array.from({ length: steps + 1 }, (_, k) => turns.findIndex((turn) => turn >= (turns[fine] * k) / steps - 1e-9) / fine);
     path.getUtoTmapping = (u) => along[Math.round(u * (along.length - 1))];
     const hose = new THREE.TubeGeometry(path, along.length - 1, radius, sides);
     const p = hose.attributes.position;
     for (let i = 0; i < p.count; i += 1) p.setY(i, Math.max(p.getY(i), 0.014));
-    kit.add(hose, mat);
+    // What lies on the deck faces only the deck, and is left out.
+    const index = hose.index.array;
+    const seen = [];
+    for (let i = 0; i < index.length; i += 3) {
+      const corners = [index[i], index[i + 1], index[i + 2]];
+      if (corners.some((k) => p.getY(k) > 0.03)) seen.push(...corners);
+    }
+    kit.add(hose.setIndex(seen), mat);
   };
   // At each end the hose runs straight out of its coupling before it bends down to the deck.
   const out = ([x, y, z], along) => [x, y, z + along];
@@ -546,7 +614,7 @@ function leads(kit, m, second) {
   coupling(kit, m.silver, onCart(PORT.from), onCart(PORT.to));
   coupling(kit, m.silver, plug, out(plug, 0.12));
   tube([onCart([PORT.to[0] - 0.03, PORT.to[1], PORT.to[2]]), onCart([PORT.to[0] + 0.07, PORT.to[1] - 0.02, PORT.to[2]]), [px + 0.14, 0.085, pz - 0.21], [-3.0, 0.058, 8.1], [-0.65, 0.056, 8.64],
-    [2.25, 0.058, 7.78], [2.82, 0.056, 5.1], [ex - 0.16, 0.06, ez + 0.66], out([ex - 0.01, 0.2, ez], 0.22), out(plug, 0.09)], 0.040, 32, 7, m.ivory);
+    [2.25, 0.058, 7.78], [2.82, 0.056, 5.1], [ex - 0.24, 0.056, ez + 1.3], [ex - 0.1, 0.1, ez + 0.64], [ex - 0.02, 0.2, ez + 0.27], out(plug, 0.09)], 0.040, 35, 7, m.ivory, 0.66);
   const [x, z] = second.at;
   tube([[x - 0.03, 0.24, z + 0.40], [x + 0.18, 0.047, z + 0.67], [x + 0.20, 0.043, z + 1.06],
     [x - 0.23, 0.042, z + 1.32], [px - 0.22, 0.044, pz + 0.8], [px - 0.07, 0.17, pz + 0.32]], 0.025, 17, 6, m.dark);
@@ -572,13 +640,13 @@ function workStands(kit, m) {
   // recessed hub in the near one, on a plate.
   const [x, y, z] = [-4.08, 0.225, 8.29];
   block(kit, m.grey, [0.42, 0.045, 0.34], [x, 0.025, z], { r: 0.014, open: 'bottom' });
-  turned(kit, m.ivory, [x - 0.096, y, z], [x, y, z], [[0.145, 0], [0.178, 0.048], [0.145, 0.096], [0.178, 0.144], [0.145, 0.192]], 16, Math.PI);
+  turned(kit, m.ivory, [x - 0.096, y, z], [x, y, z], [[0.145, 0], [0.178, 0.048], [0.145, 0.096], [0.178, 0.144], [0.145, 0.192]], 14, Math.PI);
   for (const side of [-1, 1]) {
-    turned(kit, m.grey, [x + side * 0.094, y, z], [x + side, y, z], [[0.14, 0], [0.2, 0.006], [0.184, 0.026]], 16);
-    kit.add(disc(0.184, 16), m.grey, x + side * 0.12, y, z, side * Math.PI / 2);
+    turned(kit, m.grey, [x + side * 0.094, y, z], [x + side, y, z], [[0.14, 0], [0.2, 0.006], [0.184, 0.026]], 20);
+    kit.add(disc(0.184, 20), m.grey, x + side * 0.12, y, z, side * Math.PI / 2);
   }
-  kit.add(disc(0.123, 10), m.dark, x + 0.122, y, z, Math.PI / 2);
-  kit.add(disc(0.073, 8), m.bronze, x + 0.124, y, z, Math.PI / 2);
+  kit.add(disc(0.123, 20), m.dark, x + 0.122, y, z, Math.PI / 2);
+  kit.add(disc(0.073, 16), m.bronze, x + 0.124, y, z, Math.PI / 2);
 }
 
 // A partial bulkhead leaves the hangar opening visible off the port side. The ceiling rail

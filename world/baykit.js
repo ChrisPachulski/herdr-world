@@ -184,31 +184,6 @@ export function wallPanels() {
   });
 }
 
-// The ceiling between two ribs, laid in metres (2.6 by 3 m to the texture): coffered panels of
-// perforated acoustic plate with a seam down each side.
-export function ceilingPanels() {
-  return once('ceiling', () => {
-    const W = 512;
-    const H = 590;
-    return tiled(canvasTex(W, H, (g) => {
-      const rand = seeded(5);
-      g.fillStyle = '#0E1115';
-      g.fillRect(0, 0, W, H);
-      for (const [x0, y0] of [[0, 0], [W / 2, 0], [0, H / 2], [W / 2, H / 2]]) {
-        g.fillStyle = '#181C22';
-        g.fillRect(x0 + 6, y0 + 6, W / 2 - 12, H / 2 - 12);
-        g.fillStyle = 'rgba(0,0,0,0.5)';
-        for (let yy = y0 + 18; yy < y0 + H / 2 - 14; yy += 9) {
-          for (let xx = x0 + 18; xx < x0 + W / 2 - 14; xx += 9) g.fillRect(xx, yy, 2, 2);
-        }
-        g.fillStyle = 'rgba(150,175,210,0.06)';
-        g.fillRect(x0 + 6, y0 + 6, W / 2 - 12, 2);
-      }
-      wear(g, W, H, rand, { blots: 10, scratches: 0, dark: 0.2 });
-    }));
-  });
-}
-
 // Hazard paint: yellow and black at 45 degrees, chipped. Laid along u, one repeat each 0.5 m.
 export function hazard() {
   return once('hazard', () => {
@@ -251,18 +226,26 @@ export function pool() {
   }));
 }
 
-// A tool board, 2.6 by 1.3 m: pegboard with each tool's outline painted where it hangs.
+// What is on a tool board's steel sheets, 2.5 by 1.25 m: its peg holes, each with a lit lower lip,
+// and a painted strip of words along its foot. Clear between, for laying on the sheets.
 export function pegboard() {
   return once('pegboard', () => canvasTex(1024, 512, (g) => {
-    const rand = seeded(91);
-    g.fillStyle = '#1B2027';
-    g.fillRect(0, 0, 1024, 512);
-    g.fillStyle = '#0D1014';
-    for (let y = 14; y < 512; y += 22) for (let x = 14; x < 1024; x += 22) g.fillRect(x - 2, y - 2, 4, 4);
+    g.clearRect(0, 0, 1024, 512);
+    for (let y = 17; y < 465; y += 22) {
+      for (let x = 17; x < 1024; x += 22) {
+        g.fillStyle = 'rgba(170,185,205,0.35)';
+        g.beginPath();
+        g.arc(x, y + 1, 3.2, 0, TAU);
+        g.fill();
+        g.fillStyle = '#07090C';
+        g.beginPath();
+        g.arc(x, y, 3, 0, TAU);
+        g.fill();
+      }
+    }
     g.fillStyle = '#0B0E12';
     g.fillRect(0, 470, 1024, 42);
     text(g, 'RETURN EVERY TOOL TO ITS OUTLINE', 30, 500, { font: `700 26px ${FACE}`, color: '#8FA6C0', track: '3px' });
-    wear(g, 1024, 512, rand, { blots: 14, scratches: 30, dark: 0.18 });
   }));
 }
 
