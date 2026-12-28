@@ -91,14 +91,14 @@ function lay(into, geometry, put, turn = put) {
 }
 
 // A box with well rounded edges, about `c` with its three axes and half sizes along them, as block.
-function soft(into, c, axes, half, radius, steps = 2) {
+function soft(into, c, axes, half, radius, steps = 1) {
   const d = axes.map(unit);
   if (dot(cross(d[0], d[1]), d[2]) < 0) d[0] = mul(d[0], -1);
   const turn = (p) => [0, 1, 2].map((k) => p[0] * d[0][k] + p[1] * d[1][k] + p[2] * d[2][k]);
   lay(into, roundedBox(half[0] * 2, half[1] * 2, half[2] * 2, radius, steps), (p) => add(c, turn(p)), turn);
 }
 const SQUARE = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-const softCube = (into, w, h, d, x, y, z, radius, steps = 2) => soft(into, [x, y, z], SQUARE, [w / 2, h / 2, d / 2], radius, steps);
+const softCube = (into, w, h, d, x, y, z, radius, steps = 1) => soft(into, [x, y, z], SQUARE, [w / 2, h / 2, d / 2], radius, steps);
 
 // A part turned on a lathe about the line from `a` toward `b`: its outline [[metres along, radius], ...],
 // closed where the radius is nought.
@@ -130,6 +130,13 @@ function stud(into, a, b, r, sides = 14) {
   turned(into, a, b, r < 0.01 ? [[0, r], [long - e, r], [long, r - e], [long, 0]] : [[0, r], [long - e, r], [long - e * 0.3, r - e * 0.3], [long, r - e], [long, 0]], sides, 0.9);
 }
 
+// A bolt's or a screw's low head from a to b: sides that lean in to a top, rolled together by their
+// normals.
+function head(into, a, b, r, sides = 8) {
+  const long = Math.hypot(...sub(b, a));
+  turned(into, a, b, [[0, r], [long, r * 0.7], [long, 0]], sides, 1.3);
+}
+
 // A moulded key on a frame: a low cap, its sides sloping in to a flat top.
 function keycap(into, F, u0, u1, v0, v1, d0, d1, slope = 0.0014) {
   const ring = (x, d) => [[u0 + x, v0 + x], [u1 - x, v0 + x], [u1 - x, v1 - x], [u0 + x, v1 - x]].map(([u, v]) => F.at(u, v, d));
@@ -145,7 +152,7 @@ function keycap(into, F, u0, u1, v0, v1, d0, d1, slope = 0.0014) {
 
 // A screw's head in each corner of a plate laid on a frame.
 function fixings(into, F, u0, u1, v0, v1, d, inset = 0.014, r = 0.0042) {
-  for (const u of [u0 + inset, u1 - inset]) for (const v of [v0 + inset, v1 - inset]) stud(into, F.at(u, v, d), F.at(u, v, d + 0.0028), r, 10);
+  for (const u of [u0 + inset, u1 - inset]) for (const v of [v0 + inset, v1 - inset]) head(into, F.at(u, v, d), F.at(u, v, d + 0.0028), r);
 }
 
 // A stuffed cushion about `c`: `axes` across, along and out of its face, half sizes along them; its
@@ -153,9 +160,10 @@ function fixings(into, F, u0, u1, v0, v1, d, inset = 0.014, r = 0.0042) {
 function cushion(into, c, axes, half, seams = [], welts = []) {
   const [a, b, d] = half;
   const cuts = (long, at) => {
-    const marks = Array.from({ length: 17 }, (_, i) => long * Math.sin(((i / 16) * 2 - 1) * (PI / 2)));
-    for (const m of at) marks.push(...[-0.02, -0.011, -0.005, 0, 0.005, 0.011, 0.02].map((o) => m + o));
-    return marks.filter((m, i) => i < 17 && !at.some((o) => Math.abs(o - m) < 0.019) || i >= 17).sort((p, q) => p - q);
+    // Close together where the edge rolls over and in the seams, far apart on the flat.
+    const marks = [-1, -0.985, -0.95, -0.89, -0.8, -0.66, -0.4, 0, 0.4, 0.66, 0.8, 0.89, 0.95, 0.985, 1].map((k) => k * long).filter((m) => !at.some((o) => Math.abs(o - m) < 0.019));
+    for (const m of at) marks.push(...[-0.018, -0.008, 0, 0.008, 0.018].map((o) => m + o));
+    return marks.sort((p, q) => p - q);
   };
   const [us, vs] = [cuts(a, welts), cuts(b, seams)];
   const edge = (k) => Math.max(0, 1 - Math.abs(k) ** 7) ** 0.42;
@@ -196,7 +204,7 @@ function prism(into, profile, x0, x1, round = 0.022, eased = 0.01) {
     const inner = Math.acos(clamp((to[0] * from[0] + to[1] * from[1]) / (lt * lf), -1, 1));
     const cut = Math.min(round / Math.tan(inner / 2), lt * 0.4, lf * 0.4);
     const [f, t] = [[p[0] + (from[0] / lf) * cut, p[1] + (from[1] / lf) * cut], [p[0] + (to[0] / lt) * cut, p[1] + (to[1] / lt) * cut]];
-    const count = inner > 2.6 ? 2 : 5;
+    const count = inner > 2.6 ? 2 : round > 0.03 ? 4 : 3;
     for (let k = 0; k <= count; k += 1) {
       const q = k / count;
       flat.push([0, 1].map((d) => (1 - q) ** 2 * f[d] + 2 * q * (1 - q) * p[d] + q * q * t[d]));
@@ -204,7 +212,7 @@ function prism(into, profile, x0, x1, round = 0.022, eased = 0.01) {
   });
   if (area < 0) flat.reverse();
   const shape = new THREE.Shape(flat.map(([z, y]) => new THREE.Vector2(z, y)));
-  const solid = new THREE.ExtrudeGeometry(shape, { depth: x1 - x0 - 2 * eased, bevelEnabled: true, bevelThickness: eased, bevelSize: eased, bevelOffset: -eased, bevelSegments: 3, curveSegments: 1 });
+  const solid = new THREE.ExtrudeGeometry(shape, { depth: x1 - x0 - 2 * eased, bevelEnabled: true, bevelThickness: eased, bevelSize: eased, bevelOffset: -eased, bevelSegments: 2, curveSegments: 1 });
   // The sweep runs along the shape's own z; in the room that is x turned about, so the whole is a turn
   // and no mirror: [z, y, s] to [x1 - s, y, z].
   lay(into, smoothed(solid, 0.65), ([z, y, q]) => [x1 - eased - q, y, z], ([z, y, q]) => [-q, y, z]);
@@ -216,12 +224,13 @@ function wall(into, outline, z, facing) {
   for (const [i, j, k] of faces) tri(into, [...outline[i], z], [...outline[j], z], [...outline[k], z], [0, 0, facing]);
 }
 
-// A bar from a to b: `wide` across, `deep` along `out`, running on `past` beyond each end.
-function beam(into, a, b, out, wide, deep, past = 0) {
+// A bar from a to b: `wide` across, `deep` along `out`, running on `past` beyond each end; `skip` as
+// block's ('-w' its back).
+function beam(into, a, b, out, wide, deep, past = 0, skip = []) {
   const along = unit(sub(b, a));
   const o = unit(sub(out, mul(along, dot(out, along))));
   const across = cross(o, along);
-  block(into, mid(a, b), [along, across, o], [Math.hypot(...sub(b, a)) / 2 + past, wide / 2, deep / 2]);
+  block(into, mid(a, b), [along, across, o], [Math.hypot(...sub(b, a)) / 2 + past, wide / 2, deep / 2], skip);
 }
 
 ///////////////
@@ -778,17 +787,29 @@ function straps(into) {
       const p = at(z, t);
       if (p[1] < UP + 0.03 || near(facet, side, z, t, 0.05)) return;
       const n = facing(z, t);
-      turned(into, sub(p, mul(n, 0.001)), add(p, n), [[0, 0.0075], [0.003, 0.0065], [0.0052, 0.0035], [0.006, 0]], 8, 1.2);
+      turned(into, sub(p, mul(n, 0.001)), add(p, n), [[0, 0.0075], [0.0045, 0.005], [0.006, 0]], 7, 1.3);
     };
     const long = Math.hypot(...sub(at(4.3, 1), at(4.3, 0)));
     const count = Math.round(long / 0.09);
     for (const z of [3.98, 4.62, 5.26]) {
+      // Each strap in as few lengths as the facet's twist allows, its back against the lining left out.
+      let run = null;
+      const close = () => {
+        if (run) beam(into, at(z, run.from), at(z, run.to), facing(z, (run.from + run.to) / 2), 0.07, 0.007, 0, ['-w']);
+        run = null;
+      };
       for (let k = 0; k < count; k += 1) {
         const [t0, t1] = [k / count, (k + 1) / count];
-        if (near(facet, side, z, t0, 0.04) || near(facet, side, z, t1, 0.04) || at(z, t0)[1] < UP - 0.05) continue;
-        beam(into, at(z, t0), at(z, t1), facing(z, (t0 + t1) / 2), 0.07, 0.007);
+        if (near(facet, side, z, t0, 0.04) || near(facet, side, z, t1, 0.04) || at(z, t0)[1] < UP - 0.05) {
+          close();
+          continue;
+        }
+        if (run && dot(facing(z, run.from), facing(z, t1)) < 0.9998) close();
+        run ??= { from: t0 };
+        run.to = t1;
         for (const dz of [-0.05, 0.05]) rivet(z + dz, (t0 + t1) / 2);
       }
+      close();
     }
     for (const t of [0.045 / long, 1 - 0.045 / long]) for (let z = BULKHEAD + 0.1; z < 5.45; z += 0.09) if (![3.98, 4.62, 5.26].some((s) => Math.abs(s - z) < 0.075)) rivet(z, t);
   }
@@ -851,11 +872,11 @@ function frames(bins, S) {
     const { points, c, n } = paneOf(pane.id);
     for (let i = 0; i < 4; i += 1) {
       const [a, b] = [points[i], points[(i + 1) % 4]];
-      beam(bins.frame, add(a, mul(n, DEEP / 2)), add(b, mul(n, DEEP / 2)), n, WIDE, DEEP, WIDE / 2);
+      beam(bins.frame, add(a, mul(n, DEEP / 2)), add(b, mul(n, DEEP / 2)), n, WIDE, DEEP, WIDE / 2, ['-w']);
       const count = Math.max(2, Math.floor(Math.hypot(...sub(b, a)) / 0.13));
       for (let k = 1; k < count; k += 1) {
         const seat = add(a, mul(sub(b, a), k / count));
-        stud(bins.bolt, add(seat, mul(n, DEEP - 0.001)), add(seat, mul(n, DEEP + 0.006)), 0.0085, 8);
+        head(bins.bolt, add(seat, mul(n, DEEP - 0.001)), add(seat, mul(n, DEEP + 0.006)), 0.0085);
       }
       // The rubber the pane is bedded in, sloping from the frame down onto the glass: wide at the side
       // windows, where the cut edge of the hull would show past the frame, and narrow at the quarter
@@ -877,7 +898,7 @@ function frames(bins, S) {
   beam(bins.frame, add(top, mul(port.n, 0.05)), add(foot, mul(port.n, 0.05)), port.n, 0.12, 0.1, 0.04);
   // The standby compass on the post's head, its card toward the seats.
   const compass = add(add(top, mul(port.n, 0.13)), [0, -0.07, 0.02]);
-  softCube(bins.shield, 0.09, 0.075, 0.07, ...compass, 0.016, 3);
+  softCube(bins.shield, 0.09, 0.075, 0.07, ...compass, 0.016, 2);
   const card = S.plate(0.07, 0.05, 900, (pen, w, h) => {
     pen.fillStyle = '#0A0B0A';
     pen.fillRect(0, 0, w, h);
@@ -908,7 +929,7 @@ function panel(bins, S, own, zone) {
   for (const s of [-1, 1]) {
     slab(bins.panel, P, s * 0.3, s * half, 0.04, 0.4, -0.22, -0.06);
     const [u0, u1] = s < 0 ? [-0.8, -0.34] : [0.34, 0.8];
-    softSlab(bins.panel, P, u0 - 0.004, u1 + 0.004, 0.056, 0.364, -0.066, -0.054, 0.005);
+    boss(bins.panel, P, u0 - 0.004, u1 + 0.004, 0.056, 0.364, -0.066, -0.054, 0.005);
     S.on(P, S.plate(0.46, 0.3, 500, (pen, w, h) => kneePanel(pen, w, h, s)), u0, u1, 0.06, 0.36, -0.0535);
     fix(P, u0, u1, 0.06, 0.36, -0.0535);
     // The clock's turned rim, and the switches' guards and toggles beside their names.
@@ -916,8 +937,8 @@ function panel(bins, S, own, zone) {
     ring(bins.frame, P, ...clock, 0.061, 0.05, -0.0535, 0.009);
     for (let i = 0; i < 3; i += 1) {
       const [u, v] = [u0 + 0.46 * ((s < 0 ? 0.06 : 0.42) + 0.06), 0.06 + 0.3 * (0.8 - i * 0.27)];
-      ring(bins.frame, P, u, v, 0.014, 0.007, -0.0535, 0.005);
-      stud(bins.tube, P.at(u, v, -0.054), P.at(u, v + 0.012, -0.026), 0.0055, 10);
+      ring(bins.frame, P, u, v, 0.014, 0.007, -0.0535, 0.005, 12);
+      stud(bins.tube, P.at(u, v, -0.054), P.at(u, v + 0.012, -0.026), 0.0055, 8);
     }
     // Cable runs from under the panel down into the well, as the frames show them.
     for (const k of [0, 1]) {
@@ -935,7 +956,7 @@ function panel(bins, S, own, zone) {
       S.round(P, S.plate(u1 - u0, v1 - v0, 1600, gauge(item.gauge)), u, v, r * 0.92, 0.0165);
       continue;
     }
-    softSlab(bins.panel, P, u0, u1, v0, v1, -0.004, 0.022, 0.007);
+    boss(bins.panel, P, u0, u1, v0, v1, -0.004, 0.022, 0.007);
     if (!item.page) continue;
     // A display: its painted bezel, the screen sunk in a raised rim, a moulded button at each place
     // down its sides and along its top.
@@ -979,8 +1000,8 @@ function panel(bins, S, own, zone) {
   // The glare shield: its top running back to the panel, the lip at its front edge, the cheeks
   // wrapping down at its ends.
   softSlab(bins.shield, HOOD, -half - 0.04, half + 0.04, 0, HOOD_LONG + 0.02, -0.025, 0, 0.01);
-  softSlab(bins.shield, P, -half - 0.045, half + 0.045, PANEL.lip - 0.004, PANEL.lip + 0.031, HOOD_DEEP - 0.026, HOOD_DEEP + 0.009, 0.016, 3);
-  for (const s of [-1, 1]) softSlab(bins.shield, P, s * (half + 0.005), s * (half + 0.045), 0.38, TOP + 0.03, 0, HOOD_DEEP, 0.018, 3);
+  softSlab(bins.shield, P, -half - 0.045, half + 0.045, PANEL.lip - 0.004, PANEL.lip + 0.031, HOOD_DEEP - 0.026, HOOD_DEEP + 0.009, 0.016, 2);
+  for (const s of [-1, 1]) softSlab(bins.shield, P, s * (half + 0.005), s * (half + 0.045), 0.38, TOP + 0.03, 0, HOOD_DEEP, 0.018, 2);
   // The strips along its top before each pilot, their knobs and buttons; the master caution lamps.
   const caution = cautionLamp();
   for (const s of [-1, 1]) {
@@ -991,10 +1012,10 @@ function panel(bins, S, own, zone) {
       if (item.kind === 'knob') {
         knob(bins, HOOD, s * item.u, 0.075, 0, 0.014, 0.024);
       } else if (item.kind === 'button') {
-        softSlab(bins.shield, HOOD, s * item.u - 0.012, s * item.u + 0.012, 0.05, 0.08, 0, 0.012, 0.004);
+        boss(bins.shield, HOOD, s * item.u - 0.012, s * item.u + 0.012, 0.05, 0.08, 0, 0.012, 0.004);
       } else if (item.kind === 'caution') {
         const [a, b] = s < 0 ? [-item.u[1], -item.u[0]] : item.u;
-        softSlab(bins.frame, HOOD, a, b, 0.045, 0.105, -0.004, 0.012, 0.004);
+        boss(bins.frame, HOOD, a, b, 0.045, 0.105, -0.004, 0.012, 0.004);
         quad(caution.heap, [HOOD.at(a + 0.005, 0.05, 0.0125), HOOD.at(b - 0.005, 0.05, 0.0125), HOOD.at(b - 0.005, 0.1, 0.0125), HOOD.at(a + 0.005, 0.1, 0.0125)], HOOD.n, [[0, 0], [1, 0], [1, 1], [0, 1]]);
       }
     }
@@ -1003,7 +1024,7 @@ function panel(bins, S, own, zone) {
   own.caution = caution.material;
   // The autopilot's box in the middle: its face of windows, knobs and hold buttons.
   const deep = HOOD_LONG - 0.01;
-  softSlab(bins.panel, HOOD, -AUTO.half, AUTO.half, 0.005, HOOD_LONG - 0.005, -0.012, AUTO.high, 0.012, 3);
+  softSlab(bins.panel, HOOD, -AUTO.half, AUTO.half, 0.005, HOOD_LONG - 0.005, -0.012, AUTO.high, 0.012);
   const top = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([x, y]) => HOOD.at(x * AUTO.half, 0.005 + y * deep, AUTO.high + 0.0006));
   S.within(S.plate(AUTO.half * 2, deep, 900, autopilot), top, HOOD.n, 0.012);
   AUTO.knobs.forEach((u, i) => {
@@ -1011,25 +1032,31 @@ function panel(bins, S, own, zone) {
     const [w, h] = [AUTO.half * 2 * 0.07, deep * 0.1];
     const v = 0.005 + deep * 0.28;
     S.on(HOOD, S.plate(w * 2, h * 2, 1400, (pen, pw, ph) => readout(pen, 0, 0, pw, ph, AUTO.set[i])), u - w, u + w, v - h, v + h, AUTO.high + 0.0012, 'glow');
-    softSlab(bins.shield, HOOD, u - 0.016, u + 0.016, 0.005 + deep * 0.78, 0.005 + deep * 0.88, AUTO.high - 0.002, AUTO.high + 0.006, 0.003);
+    boss(bins.shield, HOOD, u - 0.016, u + 0.016, 0.005 + deep * 0.78, 0.005 + deep * 0.88, AUTO.high - 0.002, AUTO.high + 0.006, 0.003);
   });
 }
 
+// A low part standing on a frame, its edges eased by `radius`: its back, against what it stands on, is
+// left out.
+function boss(into, F, u0, u1, v0, v1, d0, d1, radius) {
+  block(into, F.at((u0 + u1) / 2, (v0 + v1) / 2, (d0 + d1) / 2), [F.r, F.u, F.n], [Math.abs(u1 - u0) / 2, Math.abs(v1 - v0) / 2, Math.abs(d1 - d0) / 2], ['-w'], radius);
+}
+
 // A box in a frame as slab's, its edges rounded to `radius`.
-function softSlab(into, F, u0, u1, v0, v1, d0, d1, radius, steps = 2) {
+function softSlab(into, F, u0, u1, v0, v1, d0, d1, radius, steps = 1) {
   soft(into, F.at((u0 + u1) / 2, (v0 + v1) / 2, (d0 + d1) / 2), [F.r, F.u, F.n], [Math.abs(u1 - u0) / 2, Math.abs(v1 - v0) / 2, Math.abs(d1 - d0) / 2], radius, steps);
 }
 
 // A turned ring round a dial on a frame, from `r` in to `bore`, standing `high` out from `d`.
-function ring(into, F, u, v, r, bore, d, high) {
+function ring(into, F, u, v, r, bore, d, high, sides = 24) {
   const e = Math.min(high * 0.4, (r - bore) * 0.4);
-  turned(into, F.at(u, v, d), F.at(u, v, d + 1), [[0, r], [high - e, r], [high - e * 0.3, r - e * 0.3], [high, r - e], [high, bore + e], [high - e, bore], [0, bore]], 24, 0.9);
+  turned(into, F.at(u, v, d), F.at(u, v, d + 1), [[0, r], [high - e, r], [high, r - e], [high, bore + e], [0, bore]], sides, 0.9);
 }
 
 // The raised rim round a screen, `wide` across, from d0 to d1.
 function rim(into, F, x0, x1, y0, y1, d0, d1, wide) {
-  for (const x of [x0 - wide, x1]) softSlab(into, F, x, x + wide, y0 - wide, y1 + wide, d0, d1, wide * 0.45, 1);
-  for (const y of [y0 - wide, y1]) softSlab(into, F, x0, x1, y, y + wide, d0, d1, wide * 0.45, 1);
+  for (const x of [x0 - wide, x1]) boss(into, F, x, x + wide, y0 - wide, y1 + wide, d0, d1, wide * 0.45);
+  for (const y of [y0 - wide, y1]) boss(into, F, x0, x1, y, y + wide, d0, d1, wide * 0.45);
 }
 
 // A display's push button: a moulded cap about (u, v), `half` across the half, with a pale tick.
@@ -1044,8 +1071,8 @@ function push(bins, S, u, v, half) {
 
 // A knob on a frame: a skirt, a gripped barrel and a bright cap, standing `high` out from `d`.
 function knob(bins, F, u, v, d, r, high) {
-  turned(bins.shield, F.at(u, v, d), F.at(u, v, d + 1), [[0, r], [high * 0.18, r], [high * 0.26, r * 0.82], [high * 0.86, r * 0.74], [high, r * 0.62], [high, 0]], 18, 0.6);
-  stud(bins.frame, F.at(u, v, high + d - 0.001), F.at(u, v, high + d + 0.0025), r * 0.42, 12);
+  turned(bins.shield, F.at(u, v, d), F.at(u, v, d + 1), [[0, r], [high * 0.18, r], [high * 0.26, r * 0.82], [high * 0.86, r * 0.74], [high, r * 0.62], [high, 0]], 14, 0.6);
+  head(bins.frame, F.at(u, v, high + d - 0.001), F.at(u, v, high + d + 0.0025), r * 0.42, 10);
 }
 
 // The upper panel's face round its displays: seams between the modules, screws, small placards.
@@ -1168,7 +1195,7 @@ function pedestal(bins, S, own, zone) {
   // The slope: the radio's display, the two keypads, the radio call plate.
   const pad = S.plate(0.15, 0.2, 1100, keypad);
   for (const [u0, u1] of [[-0.165, -0.012], [0.012, 0.165]]) {
-    softSlab(bins.panel, SLOPE, u0, u1, 0.085, 0.29, -0.004, 0.012, 0.005);
+    boss(bins.panel, SLOPE, u0, u1, 0.085, 0.29, -0.004, 0.012, 0.005);
     for (const k of KEYPAD) {
       const [a, b, c, d] = [lerp(u0, u1, k.x), lerp(u0, u1, k.x + k.w), lerp(0.085, 0.29, k.y), lerp(0.085, 0.29, k.y + k.h)];
       keycap(bins.key, SLOPE, a, b, c, d, 0.0115, 0.0165);
@@ -1270,9 +1297,9 @@ function radioFace(pen, w, h, n) {
 // A thrust lever's grip at `at`: a fist-sized head, its thumb rest toward the hand on side `s`
 // (1 port, -1 starboard), red buttons on its top.
 function thrustGrip(bins, at, s) {
-  softCube(bins.shield, 0.05, 0.06, 0.1, ...at, 0.02, 3);
-  softCube(bins.shield, 0.045, 0.03, 0.04, at[0] + s * 0.012, at[1] + 0.04, at[2] + 0.03, 0.011, 3);
-  for (const [dx, dz] of [[-0.012, -0.004], [0.012, -0.004], [0, -0.024]]) stud(bins.red, add(at, [dx, 0.028, dz]), add(at, [dx, 0.037, dz]), 0.0065, 14);
+  softCube(bins.shield, 0.05, 0.06, 0.1, ...at, 0.02, 2);
+  softCube(bins.shield, 0.045, 0.03, 0.04, at[0] + s * 0.012, at[1] + 0.04, at[2] + 0.03, 0.011);
+  for (const [dx, dz] of [[-0.012, -0.004], [0.012, -0.004], [0, -0.024]]) stud(bins.red, add(at, [dx, 0.028, dz]), add(at, [dx, 0.037, dz]), 0.0065, 10);
 }
 
 ///////////////
@@ -1288,22 +1315,22 @@ function seat(bins, [x, z]) {
   const up = [0, c, -s];
   const fwd = [0, s, c];
   const axes = [[1, 0, 0], up, fwd];
-  for (const lx of [-0.16, 0.16]) cube(bins.stringer, 0.04, 0.035, 0.72, ...at(lx, 0.018, 0));
-  softCube(bins.panel, 0.34, 0.28, 0.36, ...at(0, 0.18, 0.02), 0.035, 3);
-  softCube(bins.panel, 0.52, 0.06, 0.52, ...at(0, 0.36, 0.1), 0.024, 3);
+  for (const lx of [-0.16, 0.16]) cube(bins.stringer, 0.04, 0.035, 0.72, ...at(lx, 0.018, 0), ['-v']);
+  softCube(bins.panel, 0.34, 0.28, 0.36, ...at(0, 0.18, 0.02), 0.035);
+  softCube(bins.panel, 0.52, 0.06, 0.52, ...at(0, 0.36, 0.1), 0.024, 2);
   cushion(bins.cushion, at(0, 0.43, 0.12), [[1, 0, 0], [0, 0, 1], [0, 1, 0]], [0.22, 0.23, 0.04], [-0.08, 0.07]);
   const base = at(0, 0.38, -0.15);
-  soft(bins.panel, add(base, mul(up, 0.55)), axes, [0.26, 0.55, 0.035], 0.032, 4);
+  soft(bins.panel, add(base, mul(up, 0.55)), axes, [0.26, 0.55, 0.035], 0.032, 3);
   cushion(bins.cushion, add(add(base, mul(up, 0.47)), mul(fwd, 0.06)), axes, [0.205, 0.4, 0.03], [-0.2, 0, 0.2]);
   cushion(bins.cushion, add(add(base, mul(up, 0.98)), mul(fwd, 0.065)), axes, [0.15, 0.085, 0.035]);
   // The bucket's high sides, rising toward the back; an arm each side.
   for (const side of [-1, 1]) {
     prism(bins.panel, [[zb - 0.24, UP + 0.33], [zb + 0.36, UP + 0.33], [zb + 0.36, UP + 0.5], [zb - 0.12, UP + 0.86], [zb - 0.27, UP + 0.86]], Math.min(x + side * 0.26, x + side * 0.3), Math.max(x + side * 0.26, x + side * 0.3), 0.045, 0.014);
-    softCube(bins.shield, 0.06, 0.05, 0.3, ...at(side * 0.32, 0.64, 0.08), 0.021, 4);
+    softCube(bins.shield, 0.06, 0.05, 0.3, ...at(side * 0.32, 0.64, 0.08), 0.021, 2);
     rod(bins.frame, at(side * 0.32, 0.4, 0.16), at(side * 0.32, 0.62, 0.16), 0.012, 5);
   }
   // The belt: its buckle lying on the pan, the lap straps, the shoulder straps down the back.
-  softCube(bins.yellow, 0.05, 0.014, 0.035, ...at(0, 0.477, 0.22), 0.006, 3);
+  softCube(bins.yellow, 0.05, 0.014, 0.035, ...at(0, 0.477, 0.22), 0.006);
   for (const lx of [-0.12, 0.12]) beam(bins.strap, at(lx, 0.478, 0.2), at(lx * 0.6, 0.478, -0.05), [0, 1, 0], 0.045, 0.006);
   for (const lx of [-0.09, 0.09]) {
     // Out from under the headrest, over the head of the back cushion and down it.
@@ -1318,22 +1345,22 @@ function seat(bins, [x, z]) {
 function stickInto(into, at) {
   const p = (x, y, z) => [at[0] + x, at[1] + y, at[2] + z];
   // The boot, in rubber folds narrowing to the column.
-  turned(into.shield, p(0, 0, 0), p(0, 1, 0), [[0, 0.066], [0.008, 0.066], [0.014, 0.052], [0.026, 0.058], [0.038, 0.047], [0.05, 0.052], [0.062, 0.041], [0.074, 0.046], [0.088, 0.035], [0.1, 0.038], [0.114, 0.028], [0.13, 0.03], [0.142, 0.021], [0.142, 0]], 24, 1.6);
+  turned(into.shield, p(0, 0, 0), p(0, 1, 0), [[0, 0.066], [0.008, 0.066], [0.014, 0.052], [0.026, 0.058], [0.038, 0.047], [0.05, 0.052], [0.062, 0.041], [0.074, 0.046], [0.088, 0.035], [0.1, 0.038], [0.114, 0.028], [0.13, 0.03], [0.142, 0.021], [0.142, 0]], 18, 1.6);
   pipe(into.tube, [p(0, 0.12, 0), p(0, 0.34, -0.01), p(0, 0.5, -0.06), p(0, 0.58, -0.1)], 0.02, 8);
-  soft(into.tube, p(0, 0.65, -0.115), [[1, 0, 0], unit([0, 1, -0.25]), unit([0, 0.25, 1])], [0.03, 0.075, 0.035], 0.026, 4);
+  soft(into.tube, p(0, 0.65, -0.115), [[1, 0, 0], unit([0, 1, -0.25]), unit([0, 0.25, 1])], [0.03, 0.075, 0.035], 0.026, 2);
   stud(into.frame, p(0, 0.718, -0.13), p(0, 0.738, -0.13), 0.011, 14);
   stud(into.red, p(0, 0.708, -0.1), p(0, 0.722, -0.084), 0.0075, 14);
-  softCube(into.frame, 0.012, 0.03, 0.014, ...p(0, 0.62, -0.08), 0.005, 2);
+  softCube(into.frame, 0.012, 0.03, 0.014, ...p(0, 0.62, -0.08), 0.005);
 }
 
 // The pedals under the panel before a seat at x: their box, the two pedals with their treads, and
 // their arms.
 function pedals(bins, x) {
   const axes = [[1, 0, 0], unit([0, 1, 0.45]), unit([0, -0.45, 1])];
-  softCube(bins.frame, 0.46, 0.12, 0.14, x, UP + 0.06, 5.86, 0.02, 3);
+  softCube(bins.frame, 0.46, 0.12, 0.14, x, UP + 0.06, 5.86, 0.02);
   for (const dx of [-0.13, 0.13]) {
     const c = [x + dx, UP + 0.17, 5.74];
-    soft(bins.panel, c, axes, [0.05, 0.09, 0.012], 0.01, 3);
+    soft(bins.panel, c, axes, [0.05, 0.09, 0.012], 0.01);
     for (let k = -2; k <= 2; k += 1) block(bins.frame, add(c, [0, k * 0.032, -k * 0.014 - 0.014]), axes, [0.045, 0.006, 0.004]);
     rod(bins.frame, [x + dx, UP + 0.1, 5.82], add(c, [0, -0.02, 0.02]), 0.012, 6);
   }
@@ -1414,7 +1441,7 @@ function overhead(bins, S, own, zone) {
   for (const x of [-0.08, 0.08]) {
     const z = (OH_FIRE[0] + OH_FIRE[1]) / 2;
     rod(bins.red, [x, OH.low, z], [x, OH.low - 0.035, z], 0.006, 12);
-    softCube(bins.red, 0.06, 0.016, 0.022, x, OH.low - 0.04, z, 0.0075, 3);
+    softCube(bins.red, 0.06, 0.016, 0.022, x, OH.low - 0.04, z, 0.0075);
   }
   // The dome lamp's lens in the lamp bay aft of the face.
   // In a turned well, under a guard of bent rod.
@@ -1434,7 +1461,7 @@ function overhead(bins, S, own, zone) {
   const heap = { frame: bin(), red: bin() };
   for (const x of OH_THROW.xs) {
     rod(heap.frame, [x, 0, 0], [x, -0.03, 0], 0.005, 12);
-    turned(heap.red, [x, -0.026, 0], [x, -1, 0], [[0, 0.005], [0.002, 0.008], [0.009, 0.008], [0.012, 0.0055], [0.012, 0]], 16);
+    turned(heap.red, [x, -0.026, 0], [x, -1, 0], [[0, 0.005], [0.002, 0.008], [0.009, 0.008], [0.012, 0.0055], [0.012, 0]], 12);
   }
   for (const [name, into] of Object.entries(heap)) mesh(row, into, surfaces()[name], `anvil-overhead-${name}`);
   row.rotation.x = 0.45;
@@ -1446,7 +1473,7 @@ function overhead(bins, S, own, zone) {
 function toggleAt(nut, bat, a, b) {
   const way = unit(sub(b, a));
   stud(nut, a, add(a, mul(way, 0.006)), 0.0095, 6);
-  turned(bat, a, b, [[0.004, 0.0034], [0.024, 0.005], [0.029, 0.0046], [0.031, 0.002], [0.031, 0]], 12);
+  turned(bat, a, b, [[0.004, 0.0034], [0.025, 0.005], [0.03, 0.0036], [0.031, 0]], 10);
 }
 
 // The overhead panel's face, seen looking up from the seats with the head tipped back, aft up the
@@ -1517,13 +1544,13 @@ function bulkheadKit(bins, S) {
   const breakers = S.plate(wide, 0.5, 420, breakerFace);
   for (const s of [-1, 1]) {
     const [xa, xb] = [s * 0.66, s * (0.66 + wide)].sort((a, b) => a - b);
-    softCube(bins.panel, wide, 0.5, 0.03, (xa + xb) / 2, UP + 1.05, z + 0.005, 0.009, 3);
+    softCube(bins.panel, wide, 0.5, 0.03, (xa + xb) / 2, UP + 1.05, z + 0.005, 0.009);
     S.within(breakers, [[xa, UP + 0.8, z + 0.021], [xb, UP + 0.8, z + 0.021], [xb, UP + 1.3, z + 0.021], [xa, UP + 1.3, z + 0.021]], [0, 0, 1], 0.009);
     fixings(bins.bolt, frameOf([xa, UP + 0.8, z], [1, 0, 0], [0, 1, 0]), 0, wide, 0, 0.5, 0.021, 0.022, 0.006);
     for (let r = 0; r < 5; r += 1) {
       for (let c = 0; c < 7; c += 1) {
         const [x, y] = [xa + wide * (0.1 + c * 0.13), UP + 0.8 + 0.5 * (0.16 + r * 0.16)];
-        turned(bins.shield, [x, y, z + 0.02], [x, y, 9], [[0, 0.008], [0.009, 0.007], [0.01, 0.009], [0.016, 0.009], [0.018, 0.007], [0.018, 0]], 9);
+        turned(bins.shield, [x, y, z + 0.02], [x, y, 9], [[0, 0.007], [0.0095, 0.009], [0.016, 0.009], [0.018, 0.007], [0.018, 0]], 9);
       }
     }
   }
