@@ -1146,7 +1146,7 @@ export function build({ zones }) {
     seal: std('#2A2F33', { rough: 0.8, metal: 0.2 }),
     cable: std('#2E3236', { rough: 0.7, metal: 0.1 }),
     belt: std('#C9BFA4', { rough: 0.95, metal: 0 }),
-    label: std('#DDE8F0', { rough: 0.8, metal: 0 }),
+    label: std('#A9B4BC', { rough: 0.8, metal: 0 }),
     batten: std('#5A4C35', { rough: 0.85, metal: 0 }),
     drumRim: std('#335A73', { rough: 0.45, metal: 0.45 }),
     hub: std('#A47A3C', { rough: 0.4, metal: 0.65 }),
