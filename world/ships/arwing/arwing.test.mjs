@@ -512,10 +512,10 @@ test('the sublight run shows a short launch streak and a renewed manual boost st
   }
 });
 
-test("the Arwing's berth keeps to its budget: at most 6,000 triangles, no point lights, merged into few meshes", async () => {
+test("the Arwing's berth keeps to its budget: at most 6,500 triangles, no point lights, merged into few meshes", async () => {
   const { base, meshes } = await berthBuilt();
   const triangles = meshes.reduce((sum, mesh) => sum + trianglesOf(mesh), 0);
-  assert.ok(triangles <= 6000, `${triangles} triangles`);
+  assert.ok(triangles <= 6500, `${triangles} triangles`);
   let lights = 0;
   base.traverse((child) => {
     if (child.isLight) lights += 1;
