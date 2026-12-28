@@ -1168,7 +1168,8 @@ function canopy(g, s) {
 
   canopyRib(s, frontRib, 0, Math.PI, 0.245, 0.086, 18);
   for (const z of [4.4, 5, 5.95, 6.6, 7.13]) canopyRib(s, z, 0.03, Math.PI - 0.03, 0.085, 0.042, 10);
-  for (const z of [4.65, 5.42, 6.23, 7.02]) {
+  // The aft pair sits back against the rib at 4.4, clear of a head in the cockpit's back corners.
+  for (const z of [4.54, 5.42, 6.23, 7.02]) {
     for (const f of [0.34 * Math.PI, 0.66 * Math.PI]) {
       const p = onCanopy(z, f, -0.098);
       // A cast housing up to the padding, a dark well in it, and a pillowed lens.
