@@ -25,6 +25,7 @@ import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { hinge } from '../stock.js';
 import { AREAS as PLAN, DOORWAYS as WAYS, HOLD, RAMP, DECK, HATCH, rampTurn } from './plan.js';
 import { LAMPS, STENCIL, roomSurfaces, painted, bin, quad, tri, block, cube, rod, bar, mesh, unit, hitBox } from './kit.js';
+import { clampBand } from './quarters.js';
 
 export const AREAS = [PLAN.hold];
 export const DOORWAYS = [WAYS.outer];
@@ -45,6 +46,7 @@ const SHUT = Math.tan(RAMP.shut);                   // how far aft the shut ramp
 const LEVER = { at: [0.92, DECK + 0.92, Z1 - 0.07], up: 0.55, down: -0.55 };   // the ramp lever's pivot, and its tilt shut and down
 const PANE = { aft: -9.5, side: 1.13, top: 3.4, low: -0.1 };     // the window round the ramp's swing behind the opening
 const LAMP = { power: 2.1, reach: 4.6 };            // each of the three roof lamps
+const CASE_Z = -3.0;                                // the yellow case's middle, and the strap's over it
 const STITCH = 2.5;                                 // quilted squares to the lining's metre: about 10 cm diamonds, as frame 32's
 // What each surface here wears over its own colour (wear.js), the ship's fill and grime with a set of its own.
 const USED = { ship: 'manta', room: 'room', ahead: 0, scale: 1.4, grime: 0.25, chips: 0, relief: 0.15, spread: 0.15, dirt: '#24201B', contrast: 1.2 };
@@ -205,8 +207,28 @@ function chain(into, ...points) {
 // A steel hook from `a` to `b`, the end of a chain or a strap: a short round bar, its ends domed.
 const hook = (into, a, b, r = 0.008) => rod(into, a, b, r, 8, true);
 
-// A buckle or a plate w by h by d about `at`, its edges rounded.
-const buckle = (into, w, h, d, at, r = 0.0055) => pour(into, roundedBox(w, h, d, r), at);
+// A round wire bent through the points, its last point drawn in to `tip` of its radius.
+function wire(into, points, r, sides, tip = 1) {
+  const last = points.length - 1;
+  const flat = unit(cross(sub(points[1], points[0]), sub(points[last], points[1])));   // square to the bend
+  const rings = points.map((p, i) => {
+    const out = unit(cross(sub(points[Math.min(last, i + 1)], points[Math.max(0, i - 1)]), flat));
+    return Array.from({ length: sides }, (_, k) => {
+      const t = ((k + 0.5) / sides) * TAU;
+      const normal = add(scale(out, Math.cos(t)), scale(flat, Math.sin(t)));
+      return [add(p, scale(normal, i === last ? r * tip : r)), normal];
+    });
+  });
+  for (let i = 0; i < last; i += 1) {
+    for (let k = 0; k < sides; k += 1) {
+      const four = [rings[i][k], rings[i + 1][k], rings[i + 1][(k + 1) % sides], rings[i][(k + 1) % sides]];
+      quad(into, four.map(([p]) => p), four.reduce((sum, [, normal]) => add(sum, normal), [0, 0, 0]), undefined, four.map(([, normal]) => normal));
+    }
+  }
+}
+
+// A buckle or a plate w by h by d about `at`, its edges rounded, leaned over by `turn` toward +z.
+const buckle = (into, w, h, d, at, r = 0.0055, turn = 0) => pour(into, roundedBox(w, h, d, r).rotateX(turn), at);
 
 // A strap along the points, `wide` across, laid on faces with these outward normals (one for each
 // leg), bent round its corners over `bend` metres: its face and its two edges, as its back is never seen.
@@ -214,26 +236,27 @@ function strap(into, points, normals, wide = 0.045, thick = 0.007, bend = 0.035)
   const legs = points.slice(1).map((p, i) => sub(p, points[i]));
   const ways = legs.map(unit);
   const outs = normals.map((n, i) => unit(sub(n, scale(ways[i], n[0] * ways[i][0] + n[1] * ways[i][1] + n[2] * ways[i][2]))));
-  const line = [[points[0], outs[0]]];
+  // Across the strap on each leg, and where it turns from one leg to the next.
+  const sides = ways.map((way, i) => unit(cross(way, outs[i])));
+  const line = [[points[0], outs[0], sides[0]]];
   for (let i = 1; i < points.length - 1; i += 1) {
     if (!bend) {
-      line.push([points[i], unit(add(outs[i - 1], outs[i]))]);
+      line.push([points[i], unit(add(outs[i - 1], outs[i])), unit(add(sides[i - 1], sides[i]))]);
       continue;
     }
     const d = Math.min(bend, Math.hypot(...legs[i - 1]) * 0.45, Math.hypot(...legs[i]) * 0.45);
     const a = sub(points[i], scale(ways[i - 1], d));
     const b = add(points[i], scale(ways[i], d));
-    line.push([a, outs[i - 1]]);
-    for (const t of [0.25, 0.5, 0.75]) line.push([lerp(lerp(a, points[i], t), lerp(points[i], b, t), t), unit(lerp(outs[i - 1], outs[i], t))]);
-    line.push([b, outs[i]]);
+    line.push([a, outs[i - 1], sides[i - 1]]);
+    for (const t of [0.25, 0.5, 0.75]) line.push([lerp(lerp(a, points[i], t), lerp(points[i], b, t), t), unit(lerp(outs[i - 1], outs[i], t)), unit(lerp(sides[i - 1], sides[i], t))]);
+    line.push([b, outs[i], sides[i]]);
   }
-  line.push([points.at(-1), outs.at(-1)]);
-  const side = unit(cross(ways[0], outs[0]));
-  const at = ([p, n], s, up) => add(p, add(scale(side, (s * wide) / 2), scale(n, up * thick)));
+  line.push([points.at(-1), outs.at(-1), sides.at(-1)]);
+  const at = ([p, n, side], s, up) => add(p, add(scale(side, (s * wide) / 2), scale(n, up * thick)));
   for (let i = 1; i < line.length; i += 1) {
     const [a, b] = [line[i - 1], line[i]];
     quad(into, [at(a, -1, 1), at(a, 1, 1), at(b, 1, 1), at(b, -1, 1)], add(a[1], b[1]), undefined, [a[1], a[1], b[1], b[1]]);
-    for (const s of [-1, 1]) quad(into, [at(a, s, -0.5), at(b, s, -0.5), at(b, s, 1), at(a, s, 1)], scale(side, s));
+    for (const s of [-1, 1]) quad(into, [at(a, s, -0.5), at(b, s, -0.5), at(b, s, 1), at(a, s, 1)], scale(a[2], s));
   }
 }
 
@@ -661,6 +684,27 @@ function shell(b) {
 const COVERED = { '-1': [[-3.12, -2.33], [-4.5, -3.45], [-6.42, -4.82]], 1: [[-6.74, -4.45]] };
 const under = (side, z) => COVERED[side].some(([aft, fore]) => z > aft && z < fore);
 
+// A tie-down ring in its round cup, flush in the deck.
+function cupRing(b, x, z) {
+  disc(b.dark, [x, DECK + 0.002, z], 0.06, [0, 1, 0], 12);
+  turned(b.ring, [x, DECK, z], [0, 1, 0], [[0.047, 0.002], [0.041, 0.013], [0.032, 0.009]], 12);
+}
+
+// A strap's foot in the deck ring at [x, z]: the ring's bail pulled up toward `to`, where the strap comes
+// from, a steel hook through it and the bar at the hook's head, `wide` across, that the strap is sewn
+// round. The strap's face looks along `face`. Returns where the strap starts.
+function strapFoot(b, [x, z], to, face, wide) {
+  const c = [x, DECK + 0.004, z];
+  const up = unit(sub(to, c));
+  const across_ = unit(cross(up, face));
+  const out = cross(across_, up);
+  const at = (s, t, n) => add(c, add(add(scale(across_, s), scale(up, t)), scale(out, n)));
+  wire(b.ring, Array.from({ length: 6 }, (_, i) => at(0.029 * Math.cos((i / 5) * Math.PI), 0.052 * Math.sin((i / 5) * Math.PI) ** 0.8, 0)), 0.0055, 4);
+  wire(b.steel, [at(0, 0.104, 0), at(0, 0.066, 0.013), at(0, 0.042, 0.011), at(0, 0.036, -0.004), at(0, 0.054, -0.015)], 0.0062, 5, 0.4);
+  rod(b.steel, at(-wide / 2 - 0.008, 0.106, 0), at(wide / 2 + 0.008, 0.106, 0), 0.0075, 8, true);
+  return at(0, 0.1, 0.004);
+}
+
 // The deck's fittings: the two roller tracks, the tie-down rings on the half-metre grid in their
 // round cups, the aisle's yellow edges, the red hinge line and corner marks at the ramp's foot,
 // and the hinge's fixed knuckles along the deck's aft edge.
@@ -675,10 +719,10 @@ function deck(b) {
   for (const x of [-1.0, -0.5, 0, 0.5, 1.0]) {
     for (let z = -2.25; z > Z0 + 0.2; z -= 0.5) {
       if (Math.abs(x) === 1 && under(x, z)) continue;
-      disc(b.dark, [x, y + 0.002, z], 0.06, [0, 1, 0], 12);
-      turned(b.ring, [x, y, z], [0, 1, 0], [[0.047, 0.002], [0.041, 0.013], [0.032, 0.009]], 12);
+      cupRing(b, x, z);
     }
   }
+  cupRing(b, 0.5, CASE_Z);                          // one more between them, for the yellow case's strap
   for (const side of [-1, 1]) {
     const x = side * HOLD.aisle;
     quad(b.aisle, [[x - 0.02, y + 0.003, Z0 + 0.3], [x + 0.02, y + 0.003, Z0 + 0.3], [x + 0.02, y + 0.003, Z1 - 0.1], [x - 0.02, y + 0.003, Z1 - 0.1]], [0, 1, 0]);
@@ -799,8 +843,12 @@ function bags(b, c, side, z0, rows, high) {
   const aisle = xc - side * (half[0] + 0.04);
   for (let r = 0; r < rows; r += 1) {
     const z = z0 + 0.21 + r * 0.42 - 0.08;
-    strap(b.strap, [[side * 0.5, DECK + 0.012, z], [aisle, DECK + 0.25, z], [aisle, top, z], [side * (OUT - 0.06), top - 0.018, z], [side * (OUT - 0.002), top - 0.05, z], [side * (OUT - 0.002), DECK + 0.05, z]], [[-side, 1, 0], [-side, 0, 0], [0, 1, 0], [side, 1, 0], [side, 0, 0]], 0.05, 0.008);
-    buckle(b.steel, 0.022, 0.09, 0.07, [aisle - side * 0.012, DECK + 0.55, z], 0.008);
+    // Down the aisle side to the next ring aft on the grid; at the back it ends behind the top bag, out of sight.
+    const edge = [aisle, top, z];
+    const start = strapFoot(b, [side * 0.5, -0.25 - 0.5 * Math.ceil((-0.25 - z) / 0.5)], edge, [-side, 0, 0], 0.05);
+    strap(b.strap, [start, edge, [side * (OUT - 0.06), top - 0.018, z], [side * (OUT - 0.002), top - 0.05, z]], [[-side, 0, 0], [0, 1, 0], [side, 1, 0]], 0.05, 0.008);
+    const [bx, by, bz] = lerp(start, edge, 0.38);
+    buckle(b.steel, 0.022, 0.09, 0.07, [bx - side * 0.012, by, bz], 0.008, Math.atan2(z - start[2], top - start[1]));
   }
 }
 
@@ -916,7 +964,8 @@ function cargo(b, c, zone) {
   cube(b.dark, 0.29, 0.03, 0.43, 0.86, DECK + 0.2, -3.0, ['+v', '-v']);
   bar(b.dark, [0.69, DECK + 0.2, -3.12], [0.69, DECK + 0.2, -2.88], 0.03, 0.02, [-1, 0, 0]);
   for (const z of [-3.15, -2.85]) buckle(b.steel, 0.014, 0.04, 0.04, [0.699, DECK + 0.25, z]);
-  strap(b.strap, [[0.5, DECK + 0.012, -3.0], [0.68, DECK + 0.304, -3.0], [1.025, DECK + 0.304, -3.0], [1.025, DECK + 0.01, -3.0]], [[-1, 1, 0], [0, 1, 0], [1, 0, 0]], 0.045, 0.006);
+  const edge = [0.68, DECK + 0.304, CASE_Z];
+  strap(b.strap, [strapFoot(b, [0.5, CASE_Z], edge, [-1, 1, 0], 0.045), edge, [1.02, DECK + 0.304, CASE_Z]], [[-1, 1, 0], [0, 1, 0]], 0.045, 0.006);
   const hubs = [bladder(b, c, zone, DECK + 0.36, -4.75), bladder(b, c, zone, DECK + 0.36, -5.5), bladder(b, c, zone, DECK + 0.36 + 0.615, -5.125)];
   chainDown(b, [0.5, DECK, -4.25], hubs[0]);
   chainDown(b, [0.5, DECK, -6.25], hubs[1]);
@@ -978,7 +1027,7 @@ function bulkhead(zone, b, r, lining, steel) {
   tube(b.dark, [ex, DECK + 1.04, ez], [ex, DECK + 1.1, ez], 0.03, 0.03, 8);
   bar(b.dark, [ex, DECK + 1.1, ez], [ex + 0.1, DECK + 1.12, ez], 0.025, 0.012, [0, 0, -1]);
   rod(b.dark, [ex - 0.02, DECK + 1.06, ez], [ex - 0.12, DECK + 0.62, Z1 - 0.2], 0.012, 6);
-  for (const y of [DECK + 0.6, DECK + 0.9]) bar(b.steel, [ex - 0.09, y, Z1 - 0.05], [ex + 0.09, y, Z1 - 0.05], 0.03, 0.1, [0, 1, 0]);
+  for (const y of [DECK + 0.6, DECK + 0.9]) clampBand(b.steel, [ex, y, ez], 0.075, Z1 - 0.006 - ez, 0.04);
   sign(zone, 0.3, 0.09, plate([['AIRLOCK', 0.62, '#E6FFF2']], { back: '#0E3B2A' }), { x: -0.88, y: DECK + 2.05, z: Z1 - 0.012, ry: Math.PI, ppm: 500 });
   sign(zone, 0.9, 0.22, aisleStencil, { x: 0, y: DECK + 0.004, z: Z1 - 0.55, rx: -Math.PI / 2, ppm: 300, transparent: true });
   return { lever, lamps };
