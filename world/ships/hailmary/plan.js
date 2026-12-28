@@ -397,7 +397,7 @@ export const AREAS = {
       id: 'control',
       name: 'The control room',
       zone: 'control',
-      budget: 30000,
+      budget: 61000,
       lights: 2,
       spawn: { at: [0.45, DECKS.control, 1.2], facing: 0 },
       shapes: [{ ...rect(-1.05, 1.05, -1.0, 2.38), y: DECKS.control, holes: [HOLE] }],
@@ -563,10 +563,10 @@ export const STACK = { x: [round(lo[0]), round(hi[0])], y: [round(lo[1]), round(
 // zones through its doorways may hold.
 export const BUDGET = {
   lift: 17100,        // the car, the shaft and its windows, the crystalline landing and the airlock
-  control: 30000,     // the control room
+  control: 61000,     // the control room
   lab: 46200,         // the lab, Rocky's side and the ladder through it
   dorm: 62000,        // the Medical Bay and the ladder through it
   observation: 13500,  // the observation room and the foot of the ladder
   entry: 1500,        // what is hung round the hull outside while boarding
-  seen: 133000,
+  seen: 140000,
 };
