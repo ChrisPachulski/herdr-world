@@ -361,7 +361,7 @@ export const ENGINES = {
   id: 'engines',
   name: 'Engine room',
   zone: 'engines',
-  budget: 16000,
+  budget: 28000,
   lights: 3,
   spawn: { at: [-2.0, LEVEL.lower, -5.0], facing: 0 },
   shapes: [
@@ -384,7 +384,7 @@ export const THRUST = {
   id: 'thrust',
   name: 'Thrust bay',
   zone: 'engines',
-  budget: 6000,
+  budget: 8000,
   lights: 1,
   spawn: { at: [0, LEVEL.lower, -8.6], facing: 0 },
   shapes: [
@@ -492,7 +492,7 @@ export const BUDGET = {
   boarding: 3800,                                   // boarding.js: the cab door's inner leaf and frame
   cab: 59500,                                       // cab.js: the cab (61,400 with the door)
   quarters: 21000,                                  // quarters.js: the mess (10,000), the bunks (8,000) and the companionway (3,000)
-  engines: 22000,                                   // engines.js: the engine room (16,000) and the thrust bay (6,000)
+  engines: 36000,                                   // engines.js: the engine room (28,000) and the thrust bay (8,000)
   entry: 1500,
   seen: 83500,
 };
