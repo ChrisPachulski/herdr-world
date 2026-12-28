@@ -1030,12 +1030,12 @@ function lens(color) {
   return lenses.get(color);
 }
 
-// The fittings made here in the same light as the kit's surfaces, each in the grain of what it is.
-const HANDLED = { ship: 'planetexpress', room: 'room', ahead: 0, dirt: '#3B3A2C', scale: 1.4, grime: 0.1, chips: 0, relief: 0.1, spread: 0.2, fill: 0.5 };
+// The fittings made here in the same light as the kit's surfaces: flat drawn colour, no photographed grain.
+const HANDLED = { ship: 'planetexpress', room: 'room', ahead: 0, dirt: '#3B3A2C', scale: 1.4, grime: 0, chips: 0, relief: 0, spread: 0.2, fill: 0.5 };
 const STUFF = {
-  enamel: { rough: 0.5, set: 'plastic', setScale: 0.5, setStrength: [0.7, 2.4, 1.6], mirror: 0.25 },
-  metal: { rough: 0.42, metal: 0.25, set: 'metal', setScale: 0.35, setStrength: [1.4, 2, 1.4], mirror: 0.45 },
-  hide: { rough: 0.6, set: 'leather', setScale: 0.42, setStrength: [0.9, 5, 2.4], mirror: 0.2 },
+  enamel: { rough: 0.5, mirror: 0.25 },
+  metal: { rough: 0.42, metal: 0.25, mirror: 0.45 },
+  hide: { rough: 0.6, mirror: 0.2 },
 };
 function made(color, stuff, o = {}) {
   const { rough, metal = 0, ...grain } = { ...STUFF[stuff], ...o };
