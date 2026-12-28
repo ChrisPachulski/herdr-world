@@ -488,5 +488,5 @@ export const BUDGET = {
   quarters: 15000, // the galley (6,000) and the crew quarters (9,000)
   dome: 83000,     // the dome deck: the helm, the panels, the dome, the floor hatch and the ladder's head
   entry: 2000,     // what is built round the hull outside while boarding
-  seen: 123000,
+  seen: 132000,
 };
