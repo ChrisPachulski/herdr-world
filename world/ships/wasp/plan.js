@@ -321,7 +321,7 @@ export const BUDGET = {
 // way aboard, the markings, the bays' lids and the nose bay, and the plumes.
 export const HULL_BUDGET = {
   hull: 6400,
-  aboard: 2600,
+  aboard: 7400,
   markings: 1000,
   outside: 1300,
   burn: 600,
