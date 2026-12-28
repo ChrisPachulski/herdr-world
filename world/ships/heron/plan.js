@@ -447,7 +447,7 @@ export const AREAS = {
       id: 'mid',
       name: 'The mid deck',
       zone: 'mid',
-      budget: 14000,
+      budget: 42000,
       lights: 2,
       spawn: { at: [0.2, DECKS.mid, 0.35], facing: -PI / 2 },
       shapes: [{ kind: 'poly', points: clipX(floorOf('mid'), LAYOUT.airlock.wall[1] + 0.32, 1), y: DECKS.mid, holes: [WELL] }],
@@ -467,7 +467,7 @@ export const AREAS = {
       id: 'bay',
       name: 'The equipment bay',
       zone: 'bay',
-      budget: 17500,
+      budget: 52500,
       lights: 2,
       spawn: { at: [0.25, DECKS.bay, -0.1], facing: PI },
       shapes: [{ kind: 'poly', points: floorOf('bay'), y: DECKS.bay }],
@@ -630,8 +630,8 @@ export function flightState(drive = {}, t = 0, jump = null) {
 export const BUDGET = {
   lift: 15000,     // the cage and its column's window planes, the gangway, the airlock
   cockpit: 85000,  // the flight deck
-  deck: 33000,     // the mid deck, the equipment bay and the ladder column, its head in the flight deck too
+  deck: 99000,     // the mid deck, the equipment bay and the ladder column, its head in the flight deck too
   entry: 1500,     // the lamp over the gate, outside, while boarding
-  seen: 126000,
+  seen: 135000,
 };
 export const HULL = { hull: 6400, engine: 2700, lift: 2700 };
