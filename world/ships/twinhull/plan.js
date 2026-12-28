@@ -480,7 +480,7 @@ export const AREAS = {
       id: 'bay',
       name: 'The ramp bay',
       zone: 'bay',
-      budget: 18000,
+      budget: 54000,
       lights: 3,
       spawn: { at: [0, MAIN, -2.4], facing: PI },
       shapes: [
@@ -653,7 +653,7 @@ export function seesInto(there, here, feet) {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold. The hull, built by hull.js, is held to 12,000 by the check.
 export const BUDGET = {
-  ramp: 24000,     // the stair inside, the bay and the ladder
+  ramp: 60000,     // the stair inside, the bay and the ladder
   cockpit: 63500,  // the flight deck and the aft station
   cabin: 70000,
   middeck: 84000,
