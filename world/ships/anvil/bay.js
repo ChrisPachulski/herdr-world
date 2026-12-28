@@ -25,8 +25,9 @@
 // materials, which anvil.js joins into a few meshes; the parts that move (the jump seats' pans, the
 // lockers' doors, the fold-down seat) are one mesh per material whose pieces are posed in place.
 import { THREE, basic, canvasTex, std } from '../../../storyboard/rig.js';
+import { roundedBox, smoothed, wear as grain } from '../../../storyboard/shipkit.js';
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, FLANK, DOORS, slideOf, SILL_Z, BULKHEAD, DECK, UP, sectionAt, corners } from './plan.js';
-import { bin, quad, block, cube, rod, pipe, mesh, meshes, hitBox, section, plate, stair, fill, gate, hazardEdge, surfaces, hash, unit, COLOURS, LAMPS, FACE } from './kit.js';
+import { bin, quad, block, cube, rod, mesh, meshes, hitBox, section, plate, stair, fill, gate, hazardEdge, surfaces, hash, unit, COLOURS, LAMPS, FACE } from './kit.js';
 
 export const AREAS = PLAN_AREAS.bay;
 export const DOORWAYS = PLAN_DOORWAYS.bay;
@@ -90,9 +91,8 @@ const flankX = (z, y) => facetX(z, y, 1);
 const lowerX = (z, y) => facetX(z, y, 0);
 const upperX = (z, y) => facetX(z, y, 2);
 
-// A circle and a rectangle as points [u, v].
-const circle = (u, v, r, n = 20) => Array.from({ length: n }, (_, i) => [u + r * Math.cos((2 * PI * i) / n), v + r * Math.sin((2 * PI * i) / n)]);
-const rect = (u0, v0, u1, v1) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+// The line round a window of the flank, in [z, y]: a circle, or a rectangle with rounded corners.
+const windowLine = (w) => (w.r ? roundRect(w.at[2], w.at[1], w.r, w.r, w.r, 14) : roundRect(w.at[2], w.at[1], w.w / 2, w.h / 2, 0.055, 6));
 
 ///////////////
 // Heaps
@@ -116,7 +116,7 @@ function triangles(root) {
 // by a matrix. Its material is a copy of the shared one, so anvil.js leaves it out of the joining.
 function posable(parent, material, name) {
   const into = bin();
-  const made = { into, pieces: [], mesh: null, base: null, turn: null, dirty: false };
+  const made = { into, material, pieces: [], mesh: null, base: null, turn: null, dirty: false };
   made.piece = (build) => {
     const start = into.position.length / 3;
     build(into);
@@ -157,6 +157,178 @@ function posable(parent, material, name) {
     made.dirty = false;
   };
   return made;
+}
+
+///////////////
+// Soft shapes
+///////////////
+
+// Loose triangles laid into a heap where `matrix` puts them. They carry no uvs of their own: what is
+// worn takes its grain by projection, and what is mapped in metres is mapped when its mesh is made.
+const PUT = new THREE.Matrix4();
+function lay(into, geometry, matrix) {
+  geometry.applyMatrix4(matrix);
+  const { position, normal } = geometry.attributes;
+  for (let i = 0; i < position.count; i += 1) {
+    into.position.push(position.getX(i), position.getY(i), position.getZ(i));
+    into.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+    into.uv.push(0, 0);
+  }
+  geometry.dispose();
+}
+// A box about [x, y, z] whose edges and corners are rolled to `radius`, as moulded or padded parts are.
+const soft = (into, w, h, d, x, y, z, radius, steps = 2) => lay(into, roundedBox(w, h, d, radius, steps), PUT.makeTranslation(x, y, z));
+// A stuffed bag in the same box: full in the middle, rounded off toward every edge.
+function sack(into, w, h, d, x, y, z, full = 0.42, round = 20) {
+  const ball = new THREE.SphereGeometry(1, round, Math.round(round * 0.7)).toNonIndexed();
+  const p = ball.attributes.position;
+  const out = (v, half) => Math.sign(v) * Math.abs(v) ** full * half;
+  for (let i = 0; i < p.count; i += 1) p.setXYZ(i, out(p.getX(i), w / 2), out(p.getY(i), h / 2), out(p.getZ(i), d / 2));
+  lay(into, smoothed(ball, 1.3), PUT.makeTranslation(x, y, z));
+}
+
+// A closed line round a hole or an axis, as points [u, v] with the way out from its middle at each: a
+// circle of no radius (the profile gives it), or a rectangle with its corners rounded to `r`.
+const around = (n) => Array.from({ length: n }, (_, i) => ({ at: [0, 0], out: [Math.cos((2 * PI * i) / n), Math.sin((2 * PI * i) / n)] }));
+const roundRect = (u, v, hw, hh, r, n = 6) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([a, b], q) => Array.from({ length: n + 1 }, (_, i) => {
+  const t = (PI / 2) * (q + i / n);
+  return { at: [u + a * (hw - r) + r * Math.cos(t), v + b * (hh - r) + r * Math.sin(t)], out: [Math.cos(t), Math.sin(t)] };
+}));
+const pointsOf = (loop, grow = 0) => loop.map(({ at, out }) => [at[0] + out[0] * grow, at[1] + out[1] * grow]);
+// A moulding run round such a line: `profile` lists [height, how far out], from its outer foot over
+// the top to its inner one, and `place` puts [u, v, height] in the room. Its curves shade smooth.
+function moulding(into, loop, profile, place, crease = 0.75) {
+  const position = [];
+  const from = place(0, 0, 0);
+  const at = ({ at: p, out }, [t, off]) => place(p[0] + out[0] * off, p[1] + out[1] * off, t);
+  loop.forEach((a, i) => {
+    const b = loop[(i + 1) % loop.length];
+    for (let k = 0; k < profile.length - 1; k += 1) {
+      const [lo, hi] = [profile[k], profile[k + 1]];
+      const facing = sub(place((a.out[0] + b.out[0]) * (hi[0] - lo[0]), (a.out[1] + b.out[1]) * (hi[0] - lo[0]), 2 * (lo[1] - hi[1])), from);
+      const [p, q, r, s] = [at(a, lo), at(b, lo), at(b, hi), at(a, hi)];
+      for (const tri of [[p, q, r], [p, r, s]]) {
+        const n = cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]));
+        if (Math.hypot(...n) < 1e-10) continue;
+        const flip = n[0] * facing[0] + n[1] * facing[1] + n[2] * facing[2] < 0;
+        position.push(...(flip ? [tri[0], tri[2], tri[1]] : tri).flat());
+      }
+    }
+  });
+  const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  lay(into, smoothed(geometry, crease), PUT.identity());
+}
+// A turned part on the axis from `a` toward `b`: `profile` lists [metres along, radius].
+function turned(into, a, b, profile, n = 20, crease = 0.75) {
+  const axis = unit(sub(b, a));
+  const u = unit(cross(axis, Math.abs(axis[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]));
+  const v = cross(axis, u);
+  moulding(into, around(n), profile, (p, q, t) => [0, 1, 2].map((d) => a[d] + u[d] * p + v[d] * q + axis[d] * t), crease);
+}
+// A closed drum, knob or bottle from a to b, its two ends rolled over.
+function drum(into, a, b, radius, roll = radius * 0.4, n = 18) {
+  const long = Math.hypot(...sub(b, a));
+  const e = Math.min(roll, long / 2);
+  const turnAt = (t) => [e * (1 - Math.cos(t)), radius - e * (1 - Math.sin(t))];
+  const near = [0, PI / 4, PI / 2].map(turnAt);
+  turned(into, a, b, [[0, 0], ...near, ...near.slice().reverse().map(([t, r]) => [long - t, r]), [long, 0]], n);
+}
+
+// A foot or flange: a low disc where a tube or a rail is bolted down, standing toward b.
+const flange = (into, a, b, radius, high = 0.01) => turned(into, a, b, [[0, radius], [high * 0.6, radius], [high, radius - high * 0.6], [high, 0]], 16);
+
+// A tube drawn through a run of points and bent, not cut, at each: one skin, `bend` metres of it
+// either side of a corner taken up by the curve.
+function tube(into, points, radius, sides = 12, bend = 0.03) {
+  const path = [points[0]];
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const [a, p, b] = [points[i - 1], points[i], points[i + 1]];
+    const back = sub(a, p);
+    const on = sub(b, p);
+    const reach = (way) => Math.min(bend, Math.hypot(...way) * 0.48) / Math.hypot(...way);
+    const [s, e] = [reach(back), reach(on)];
+    for (let k = 0; k <= 3; k += 1) {
+      const t = k / 3;
+      path.push([0, 1, 2].map((d) => p[d] + back[d] * s * (1 - t) ** 2 + on[d] * e * t ** 2));
+    }
+  }
+  path.push(points[points.length - 1]);
+  let side = null;
+  const rings = path.map((at, i) => {
+    const axis = unit(sub(path[Math.min(path.length - 1, i + 1)], path[Math.max(0, i - 1)]));
+    const was = side ?? (Math.abs(axis[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]);
+    const lean = was[0] * axis[0] + was[1] * axis[1] + was[2] * axis[2];
+    side = unit(was.map((v, d) => v - axis[d] * lean));
+    const up = cross(axis, side);
+    return Array.from({ length: sides + 1 }, (_, k) => {
+      const t = (2 * PI * k) / sides;
+      const out = [0, 1, 2].map((d) => Math.cos(t) * side[d] + Math.sin(t) * up[d]);
+      return { at: at.map((v, d) => v + out[d] * radius), out };
+    });
+  });
+  for (let i = 0; i < rings.length - 1; i += 1) {
+    for (let k = 0; k < sides; k += 1) {
+      const four = [rings[i][k], rings[i + 1][k], rings[i + 1][k + 1], rings[i][k + 1]];
+      quad(into, four.map((c) => c.at), [0, 1, 2].map((d) => four[0].out[d] + four[2].out[d]), undefined, four.map((c) => c.out));
+    }
+  }
+}
+
+// A strap along a run of points, `half` its width to either side along `across`, its face toward
+// `facing`: its edges' normals lean outward, so webbing reads as thick and rolled, not as a cut card.
+function band(into, points, across, half, facing, lean = 0.55) {
+  const row = points.map((at, i) => {
+    const axis = unit(sub(points[Math.min(points.length - 1, i + 1)], points[Math.max(0, i - 1)]));
+    const n = unit(cross(axis, across));
+    const out = n[0] * facing[0] + n[1] * facing[1] + n[2] * facing[2] < 0 ? n.map((v) => -v) : n;
+    return [-1, 1].map((e) => ({ at: at.map((v, d) => v + across[d] * half * e), n: unit(out.map((v, d) => v + across[d] * lean * e)) }));
+  });
+  for (let i = 0; i < row.length - 1; i += 1) {
+    const four = [row[i][0], row[i + 1][0], row[i + 1][1], row[i][1]];
+    quad(into, four.map((c) => c.at), facing, undefined, four.map((c) => c.n));
+  }
+}
+// A seat's webbing: broad straps woven over and under each other, slung between its tubes and
+// sagging `sag` in the middle. `place` puts [u, v, height] in the room, u across `wide` and v along
+// `long`; `n` straps run along and `m` across.
+function weave(into, place, wide, long, n, m, sag) {
+  const from = place(0, 0, 0);
+  const way = (u, v, t) => unit(sub(place(u, v, t), from));
+  const slung = (u, v) => -sag * Math.sin(PI * clamp(u / wide + 0.5)) * Math.sin(PI * clamp(v / long));
+  const lift = 0.0028;
+  const uAt = (i) => wide * ((i + 0.5) / n - 0.5);
+  const vAt = (j) => (long * (j + 0.5)) / m;
+  const facing = way(0, 0, 1);
+  for (let i = 0; i < n; i += 1) {
+    const run = [];
+    for (let k = 0; k <= m * 2; k += 1) {
+      const v = (long * k) / (m * 2);
+      const over = k % 2 ? ((i + (k - 1) / 2) % 2 ? lift : -lift) : 0;
+      run.push(place(uAt(i), v, slung(uAt(i), v) + over));
+    }
+    band(into, run, way(1, 0, 0), (wide / n) * 0.44, facing, 0.34);
+  }
+  for (let j = 0; j < m; j += 1) {
+    const run = [];
+    for (let k = 0; k <= n * 2; k += 1) {
+      const u = wide * (k / (n * 2) - 0.5);
+      const over = k % 2 ? (((k - 1) / 2 + j) % 2 ? -lift : lift) : 0;
+      run.push(place(u, vAt(j), slung(u, vAt(j)) + over));
+    }
+    band(into, run, way(0, 1, 0), (long / m) * 0.44, facing, 0.34);
+  }
+}
+
+// A sheet with an outline and holes given as points [z, y], `thick` through from `x0` outward on
+// `side`, its edges and the holes' rolled over: a door's leaf.
+function slab(into, side, x0, thick, outline, holes, roll = 0.008) {
+  const line = (points) => points.map(([z, y]) => new THREE.Vector2(z, y));
+  const shape = new THREE.Shape(line(outline));
+  for (const hole of holes) shape.holes.push(new THREE.Path(line(hole)));
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: thick - roll * 2, bevelThickness: roll, bevelSize: roll, bevelOffset: -roll, bevelSegments: 3 });
+  geometry.translate(0, 0, roll);
+  const x = Math.max(side * x0, side * (x0 + thick));
+  lay(into, smoothed(geometry), new THREE.Matrix4().set(0, 0, -1, x, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1));
 }
 
 ///////////////
@@ -457,12 +629,19 @@ function lettering() {
   const material = std('#FFFFFF', { rough: 0.72, metal: 0.08, flat: false });
   material.map = map;
   material.alphaTest = 0.5;
+  grain(material, { ship: 'anvil', room: 'room', ahead: 0, scale: 1.2, grime: 0.35, chips: 0.002, relief: 0.15, spread: 0.2, dirt: '#24231C', mirror: 0.1, set: 'plastic', setScale: 0.5, setStrength: [0.8, 2, 1.2] });
   sheet = { cells, material, height: y + row };
   return sheet;
 }
 
 // A placard of the sheet, `w` by `h` metres about `c`, its face toward `n` (level).
-function placard(into, name, c, w, h, n) {
+function placard(into, name, c, w, h, n, back = null) {
+  // Given a heap to back it, the card is let into a moulded plate a little larger than itself.
+  if (back) {
+    const [bx, bz] = [c[0] - n[0] * 0.0055, c[2] - n[2] * 0.0055];
+    if (Math.abs(n[0]) > 0.5) cube(back, 0.01, h + 0.014, w + 0.014, bx, c[1], bz);
+    else cube(back, w + 0.014, h + 0.014, 0.01, bx, c[1], bz);
+  }
   const cell = lettering().cells[name];
   const right = [n[2], 0, -n[0]];
   const at = (a, b) => [c[0] + right[0] * a * w / 2, c[1] + b * h / 2, c[2] + right[2] * a * w / 2];
@@ -511,8 +690,9 @@ function lowerFacet(into, side, z0, z1, top = null) {
 
 // Quilted insulation over the upper facets and the roof between two ribs: blankets that swell
 // toward the bay between their stitched edges, flush with the flank at the shoulder.
+const blanketSteps = (z0, z1) => Math.max(2, Math.round((z1 - z0) / 0.2));
 function blanket(into, z0, z1, swell = 0.05) {
-  const steps = Math.max(2, Math.round((z1 - z0) / 0.2));
+  const steps = blanketSteps(z0, z1);
   const rows = [];
   for (let i = 0; i <= steps; i += 1) {
     const u = i / steps;
@@ -551,28 +731,34 @@ function ribAt(into, z, lows = {}, deep = 0.08, wide = 0.1) {
     const lift = (a, b) => (a[1] >= low ? a : [lerp(a[0], b[0], (low - a[1]) / (b[1] - a[1])), low]);
     [o0, o1] = [lift(o0, o1), lift(o1, o0)];
     [i0, i1] = [lift(i0, i1), lift(i1, i0)];
-    for (const dz of [-wide / 2, wide / 2]) quad(into, [[...o0, z + dz], [...o1, z + dz], [...i1, z + dz], [...i0, z + dz]], [0, 0, Math.sign(dz)]);
+    // Its two inner edges rolled over: a face between them, and two narrow ones along each.
+    const roll = 0.016;
     const [mx, my] = [(i0[0] + i1[0]) / 2, (i0[1] + i1[1]) / 2];
-    quad(into, [[...i0, z - wide / 2], [...i1, z - wide / 2], [...i1, z + wide / 2], [...i0, z + wide / 2]], unit([-mx, middle - my, 0]));
+    const flat = unit([-(i1[1] - i0[1]), i1[0] - i0[0], 0]);
+    const inward = flat[0] * -mx + flat[1] * (middle - my) >= 0 ? flat : flat.map((v) => -v);
+    const at = (o, i, down) => [lerp(i[0], o[0], down / deep), lerp(i[1], o[1], down / deep)];
+    const edge = [0, PI / 4, PI / 2].map((t) => ({ down: roll * (1 - Math.sin(t)), out: wide / 2 - roll * (1 - Math.cos(t)), n: [inward[0] * Math.sin(t), inward[1] * Math.sin(t), Math.cos(t)] }));
+    for (const way of [-1, 1]) {
+      const rows = [{ down: deep, out: wide / 2, n: [0, 0, 1] }, ...edge].map(({ down, out, n }) => ({ points: [[...at(o0, i0, down), z + way * out], [...at(o1, i1, down), z + way * out]], n: [n[0], n[1], way * n[2]] }));
+      for (let e = 0; e < rows.length - 1; e += 1) {
+        const [a, b] = [rows[e], rows[e + 1]];
+        quad(into, [a.points[0], a.points[1], b.points[1], b.points[0]], a.n.map((v, d) => v + b.n[d]), undefined, [a.n, a.n, b.n, b.n]);
+      }
+    }
+    quad(into, [[...i0, z - wide / 2 + roll], [...i1, z - wide / 2 + roll], [...i1, z + wide / 2 - roll], [...i0, z + wide / 2 - roll]], inward);
   }
 }
 
-// A round tunnel through the hull's thickness, its faces inward: a porthole's well.
-function well(into, side, [y, z], r, x0, x1, n = 20) {
-  for (let i = 0; i < n; i += 1) {
-    const [a, b] = [(2 * PI * i) / n, (2 * PI * (i + 1)) / n];
-    const at = (t, x) => [side * x, y + r * Math.sin(t), z + r * Math.cos(t)];
-    const mid = (a + b) / 2;
-    quad(into, [at(a, x0), at(b, x0), at(b, x1), at(a, x1)], [0, -Math.sin(mid), -Math.cos(mid)]);
-  }
-}
-// A flat ring on the wall, facing in: a porthole's bezel.
-function bezel(into, side, [y, z], r0, r1, x, n = 20) {
-  for (let i = 0; i < n; i += 1) {
-    const [a, b] = [(2 * PI * i) / n, (2 * PI * (i + 1)) / n];
-    const at = (t, r) => [side * x, y + r * Math.sin(t), z + r * Math.cos(t)];
-    quad(into, [at(a, r0), at(b, r0), at(b, r1), at(a, r1)], [-side, 0, 0]);
-  }
+// A window's surround, turned or moulded in one piece round `loop` (points [z, y]): a rolled bezel
+// `wide` across standing off the wall, bolted down, the well running from it through the hull's
+// thickness to the pane, and a rubber seal round the glass.
+function surround(h, side, loop, wall, wide, bolts) {
+  const place = (z, y, t) => [side * (wall - t), y, z];
+  const deep = SKIN - 0.02 - wall;
+  const roll = [[0, wide], [0.007, wide], [0.013, wide - 0.004], [0.016, wide - 0.011], [0.016, 0.014], [0.0135, 0.006], [0.007, 0.001], [-0.004, 0]];
+  moulding(h.frame, loop, [...roll, [-deep, 0]], place);
+  moulding(h.shield, loop, [[-deep + 0.002, 0.002], [-deep + 0.014, -0.001], [-deep + 0.017, -0.007], [-deep + 0.012, -0.013], [-deep, -0.014]], place);
+  for (const [z, y] of bolts) turned(h.tube, place(z, y, 0.0155), place(z, y, 1), [[0, 0.0095], [0.002, 0.0095], [0.0048, 0.0068], [0.006, 0.003], [0.0062, 0]], 10);
 }
 // A window on the world outside (world/outside.js), its face toward the bay.
 function pane(parent, name, points, facing) {
@@ -589,13 +775,19 @@ function pane(parent, name, points, facing) {
 
 function walls(h) {
   const doors = Object.values(DOORS);
-  const tops = [AFT, 0.9, 1.4, 1.9, 2.75, FORE];
+  // The flank's top edge has the blankets' own stations, so the two meet along the shoulder.
+  const stations = [AFT, ...RIBS, FORE];
+  const tops = stations.slice(0, -1).flatMap((z, i) => {
+    const steps = blanketSteps(z, stations[i + 1]);
+    return Array.from({ length: steps }, (_, k) => lerp(z, stations[i + 1], k / steps));
+  });
+  tops.push(FORE);
   for (const side of [1, -1]) {
     // The flank, chine to shoulder, cut round the side door and the windows on this side.
     const door = doors.find((entry) => entry.side === side);
     const bottom = [[AFT, 0.42], [door.z[0], 0.42], [door.z[0], door.high], [door.z[1], door.high], [door.z[1], 0.42], [FORE, 0.42]];
     const outline = [...bottom, ...tops.slice().reverse().map((z) => [z, shoulderAt(z)])];
-    const holes = FLANK.filter((w) => w.side === side).map((w) => (w.r ? circle(w.at[2], w.at[1], w.r) : rect(w.at[2] - w.w / 2, w.at[1] - w.h / 2, w.at[2] + w.w / 2, w.at[1] + w.h / 2)));
+    const holes = FLANK.filter((w) => w.side === side).map((w) => pointsOf(windowLine(w), 0.012));
     flankWall(h.quilt, side, outline, holes);
     // The lower facet and the kick strip either side of the door (the door builds its own).
     for (const [z0, z1] of [[AFT, door.z[0]], [door.z[1], FORE]]) {
@@ -604,7 +796,6 @@ function walls(h) {
     }
   }
   // The quilted blankets overhead, between the ribs, and the ribs over them.
-  const stations = [AFT, ...RIBS, FORE];
   for (let i = 0; i < stations.length - 1; i += 1) blanket(h.quilt, stations[i], stations[i + 1]);
   for (const z of RIBS) {
     const lows = {};
@@ -618,8 +809,9 @@ function walls(h) {
       if (z1 - z0 < 0.2) continue;
       for (const y of [1.4, 1.85]) {
         if (doors.some((door) => door.side === side && z1 > door.z[0] - 1.2 && z0 < door.z[1] + 1.2 && y < door.high + 0.05)) continue;
+        if (side > 0 && y > 1.8 && z0 < 2.42 && z1 > 2.42) continue;  // the no-smoking sign (kitOnWalls)
         if (FLANK.some((w) => w.side === side && Math.abs(y - w.at[1]) < 0.32 && z1 > w.at[2] - 0.3 && z0 < w.at[2] + 0.3)) continue;
-        cube(h.strap, 0.008, 0.018, z1 - z0, side * (flankX((z0 + z1) / 2, y) - 0.012), y, (z0 + z1) / 2);
+        band(h.strap, [0, 0.25, 0.5, 0.75, 1].map((k) => [side * (flankX(lerp(z0, z1, k), y) - 0.007 - 0.009 * Math.sin(PI * k)), y, lerp(z0, z1, k)]), [0, 1, 0], 0.011, [-side, 0, 0]);
       }
     }
   }
@@ -628,7 +820,7 @@ function walls(h) {
   for (const side of [1, -1]) {
     const run = (dx, dy, r, into) => {
       const points = [AFT + 0.02, 0.9, 1.9, FORE - 0.04].map((z) => [side * (upperX(z, shoulderAt(z) + dy) - dx), shoulderAt(z) + dy, z]);
-      pipe(into, points, r, 8);
+      tube(into, points, r, 12, 0.1);
       for (const z of RIBS) {
         const y = shoulderAt(z) + dy;
         cube(h.stringer, 0.05, 0.03, 0.03, side * (upperX(z, y) - dx + 0.02), y, z + 0.07);
@@ -649,14 +841,15 @@ function spine(h) {
   const roofLine = (z, drop) => roofAt(z) - drop;
   const along = [SPINE.z[0], 0.75, 1.15, 1.55, 1.95, FORE - 0.03];
   for (const side of [1, -1]) {
-    pipe(h.duct, along.map((z) => [side * DUCT_X, roofLine(z, 0.13), z]), 0.085, 10);
+    tube(h.duct, along.map((z) => [side * DUCT_X, roofLine(z, 0.13), z]), 0.085, 28, 0.14);
+    turned(h.duct, [side * DUCT_X, roofLine(along[0], 0.13), along[0] - 0.016], [side * DUCT_X, roofLine(along[0], 0.13), 9], [[0, 0], [0, 0.068], [0.005, 0.08], [0.017, 0.0855], [0.03, 0.0855]], 28);
     for (let z = SPINE.z[0] + 0.3; z < FORE - 0.2; z += 0.75) {
-      rod(h.stringer, [side * DUCT_X, roofLine(z, 0.13), z - 0.03], [side * DUCT_X, roofLine(z, 0.13), z + 0.03], 0.094, 10);
+      turned(h.stringer, [side * DUCT_X, roofLine(z, 0.13), z - 0.03], [side * DUCT_X, roofLine(z, 0.13), z + 0.03], [[0, 0.084], [0.006, 0.095], [0.054, 0.095], [0.06, 0.084]], 28);
       rod(h.stringer, [side * DUCT_X, roofLine(z, 0.13) + 0.09, z], [side * DUCT_X, roofLine(z, 0), z], 0.012, 4);
     }
     for (const z of [-4.2, -2.1, -0.1]) {
       rod(h.duct, [side * (DUCT_X + 0.07), roofLine(z, 0.18), z], [side * (DUCT_X + 0.15), roofLine(z, 0.3), z], 0.045, 8);
-      rod(h.shade, [side * (DUCT_X + 0.15), roofLine(z, 0.3), z], [side * (DUCT_X + 0.17), roofLine(z, 0.33), z], 0.06, 10);
+      turned(h.shade, [side * (DUCT_X + 0.14), roofLine(z, 0.285), z], [side * (DUCT_X + 0.17), roofLine(z, 0.33), z], [[0, 0.046], [0.02, 0.058], [0.04, 0.063], [0.05, 0.062], [0.053, 0.058], [0.05, 0.053], [0.02, 0.035], [0.012, 0]], 20);
     }
     // The cable tray: its floor, two lips and the bundles in it.
     const tray = [...along.slice(0, -1), FORE - 0.07].map((z) => [side * 0.3, roofLine(z, 0.08), z]);
@@ -682,7 +875,7 @@ function spine(h) {
     cube(h.frame, 0.03, roofAt(z) - RAIL_Y - 0.08, 0.03, 0, (roofAt(z) + RAIL_Y + 0.08) / 2, z);
     cube(h.frame, 0.16, 0.012, 0.06, 0, roofAt(z) - 0.006, z);
   }
-  for (const z of [r0 - 0.04, r1 + 0.04]) cube(h.red, 0.1, 0.07, 0.03, 0, RAIL_Y - 0.03, z);
+  for (const z of [r0 - 0.04, r1 + 0.04]) soft(h.red, 0.1, 0.07, 0.03, 0, RAIL_Y - 0.03, z, 0.01);
 }
 
 // The strip lamps: under the spine two lenses either side of the hoist's rail at each of the first
@@ -695,13 +888,13 @@ function lamps(zone, h) {
     zone.add(light);
     if (i < 2) {
       for (const side of [1, -1]) {
-        cube(h.shade, 0.12, 0.045, 0.7, side * LAMP_X, y + 0.025, z);
-        cube(lens, 0.085, 0.02, 0.62, side * LAMP_X, y - 0.005, z);
+        soft(h.shade, 0.12, 0.045, 0.7, side * LAMP_X, y + 0.025, z, 0.016);
+        soft(lens, 0.085, 0.028, 0.62, side * LAMP_X, y - 0.001, z, 0.014);
         for (const dz of [-0.33, 0.33]) cube(h.shade, 0.02, roofAt(z) - y - 0.04, 0.02, side * LAMP_X, (roofAt(z) + y) / 2, z + dz);
       }
     } else {
-      cube(h.shade, 0.22, 0.05, 0.6, x, roofAt(z) - 0.025, z);
-      cube(lens, 0.16, 0.02, 0.54, x, roofAt(z) - 0.06, z);
+      soft(h.shade, 0.22, 0.05, 0.6, x, roofAt(z) - 0.025, z, 0.016);
+      soft(lens, 0.16, 0.036, 0.54, x, roofAt(z) - 0.052, z, 0.018);
     }
     return light;
   });
@@ -724,13 +917,9 @@ function floor(h) {
   }
   for (const x of [-0.4, 0.4]) {
     for (let z = FLOOR_AFT + 0.3; z < ST.foot - 0.1; z += 0.5) {
-      for (let k = 0; k < 10; k += 1) {
-        const [a, b] = [(2 * PI * k) / 10, (2 * PI * (k + 1)) / 10];
-        const at = (t, r, y) => [x + r * Math.sin(t), y, z + r * Math.cos(t)];
-        quad(h.shield, [at(a, 0, 0.0015), at(a, 0.05, 0.0015), at(b, 0.05, 0.0015), at(b, 0, 0.0015)], [0, 1, 0]);
-        quad(h.tube, [at(a, 0.05, 0.003), at(a, 0.068, 0.003), at(b, 0.068, 0.003), at(b, 0.05, 0.003)], [0, 1, 0]);
-      }
-      pipe(h.tube, [[x - 0.028, 0.006, z - 0.01], [x - 0.02, 0.008, z + 0.02], [x + 0.02, 0.008, z + 0.02], [x + 0.028, 0.006, z - 0.01]], 0.006, 4);
+      turned(h.tube, [x, 0, z], [x, 1, z], [[0, 0.069], [0.003, 0.066], [0.0045, 0.06], [0.0012, 0.05]], 24);
+      turned(h.shield, [x, 0, z], [x, 1, z], [[0.0012, 0.05], [0.0012, 0]], 22);
+      tube(h.tube, [[x - 0.03, 0.004, z - 0.02], [x - 0.026, 0.008, z + 0.022], [x + 0.026, 0.008, z + 0.022], [x + 0.03, 0.004, z - 0.02]], 0.006, 6, 0.02);
     }
   }
   hazardEdge(h.hazard, [-0.52, ST.foot - 0.06], [0.52, ST.foot - 0.06], 0.002, 0.08);
@@ -742,25 +931,28 @@ function floor(h) {
 function panPieces(p, side, depth, pad = null) {
   const s = side;
   const pan = p.tube.piece((into) => {
-    for (const dz of [-0.21, 0.21]) rod(into, [0, 0, dz], [-s * depth, 0, dz], 0.015, 8);
-    rod(into, [-s * depth, 0, -0.225], [-s * depth, 0, 0.225], 0.017, 8);
-    if (!pad) cube(into, 0.05, 0.012, 0.035, -s * 0.3, 0.018, 0);
+    // One tube, bent round the pan's two front corners.
+    tube(into, [[0, 0, -0.213], [-s * depth, 0, -0.213], [-s * depth, 0, 0.213], [0, 0, 0.213]], 0.016, 12, 0.055);
+    if (!pad) soft(into, 0.055, 0.014, 0.04, -s * 0.28, 0.008, 0, 0.005, 1);
   });
   const cloth = pad
-    ? pad.piece((into) => cube(into, depth - 0.02, 0.06, 0.43, -s * depth / 2, 0.02, 0))
-    : p.web.piece((into) => quad(into, [[-s * 0.02, -0.004, -0.205], [-s * (depth - 0.012), -0.004, -0.205], [-s * (depth - 0.012), -0.004, 0.205], [-s * 0.02, -0.004, 0.205]], [0, 1, 0]));
+    ? pad.piece((into) => soft(into, depth - 0.02, 0.066, 0.43, -s * depth / 2, 0.023, 0, 0.026, 3))
+    : p.web.piece((into) => {
+      weave(into, (u, v, t) => [-s * (0.01 + v), t, u], 0.39, depth - 0.02, 6, 6, 0.016);
+      // The hem it is laced on by, round the front tube.
+      tube(into, [[-s * depth, 0, -0.15], [-s * depth, 0, 0.15]], 0.0195, 12);
+    });
   const belt = pad ? null : p.strap.piece((into) => {
     for (const dz of [-1, 1]) {
-      const [a, b] = [[-s * 0.03, 0.007, dz * 0.19], [-s * 0.28, 0.007, dz * 0.025]];
-      const across = unit(cross(sub(b, a), [0, 1, 0]));
-      const w = 0.02;
-      quad(into, [[a[0] - across[0] * w, a[1], a[2] - across[2] * w], [b[0] - across[0] * w, b[1], b[2] - across[2] * w], [b[0] + across[0] * w, b[1], b[2] + across[2] * w], [a[0] + across[0] * w, a[1], a[2] + across[2] * w]], [0, 1, 0]);
+      const [a, b] = [[-s * 0.03, 0.008, dz * 0.19], [-s * 0.27, 0.004, dz * 0.022]];
+      const run = [0, 0.2, 0.4, 0.6, 0.8, 1].map((k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k) - 0.007 * Math.sin(PI * k), lerp(a[2], b[2], k)]);
+      band(into, run, unit(cross(sub(b, a), [0, 1, 0])), 0.021, [0, 1, 0]);
     }
   });
   const legs = p.tube.piece((into) => {
     for (const dz of [-0.2, 0.2]) {
       rod(into, [0, 0, dz], [s * 0.05, -SEATS.pan + 0.012, dz], 0.014, 8);
-      cube(into, 0.05, 0.012, 0.05, s * 0.05, -SEATS.pan + 0.006, dz);
+      flange(into, [s * 0.05, -SEATS.pan, dz], [s * 0.05, 0, dz], 0.028, 0.012);
     }
   });
   return { pan, cloth, belt, legs };
@@ -794,18 +986,22 @@ function seatRow(h, p, row) {
   }
   const aft = fore - row.count * SEATS.pitch;
   rod(h.tube, [s * (HINGE + 0.012), SEATS.pan, fore], [s * (HINGE + 0.012), SEATS.pan, aft], 0.016, 8);
-  rod(h.tube, [s * POST, TOP, fore + 0.02], [s * POST, TOP, aft - 0.02], 0.018, 8);
+  drum(h.tube, [s * POST, TOP, fore + 0.024], [s * POST, TOP, aft - 0.024], 0.018, 0.012, 14);
   for (let i = 0; i < row.count; i += 1) {
     const z = fore - SEATS.pitch * (i + 0.5);
     const number = row.first + i;
-    quad(h.webbing, [[s * BACK, SEATS.pan + 0.06, z - 0.22], [s * BACK, SEATS.pan + 0.06, z + 0.22], [s * BACK, TOP - 0.03, z + 0.22], [s * BACK, TOP - 0.03, z - 0.22]], [-s, 0, 0]);
+    weave(h.strap, (u, v, t) => [s * (BACK - t), SEATS.pan + 0.03 + v, z + u], 0.445, TOP - SEATS.pan - 0.034, 6, 9, 0.012);
+    // The harness: two shoulder straps over the top rail and down to the buckle, an adjuster on
+    // each, and the round release they latch into.
     for (const dz of [-0.075, 0.075]) {
-      cube(h.strap, 0.006, TOP - 0.52, 0.042, s * (BACK - 0.01), (TOP + 0.52) / 2, z + dz);
-      cube(h.strap, 0.008, 0.05, 0.05, s * (BACK - 0.012), 1.02, z + dz);
+      const run = [[TOP + 0.021, 0.012], [TOP + 0.012, -0.012], [TOP - 0.04, -0.012], [1.1, -0.018], [1.0, -0.022], [0.93, -0.024], [0.87, -0.026]];
+      band(h.strap, run.map(([y, out], k) => [s * (BACK + out), y, z + dz * (k < 4 ? 1 : 1 - (k - 3) * 0.2)]), [0, 0, 1], 0.022, [-s, 0.2, 0]);
+      band(h.strap, [[0.86, -0.024], [0.76, -0.016], [0.65, -0.012], [0.52, -0.014]].map(([y, out], k) => [s * (BACK + out), y, z + dz * (0.4 + k * 0.35)]), [0, 0, 1], 0.022, [-s, 0, 0]);
+      cube(h.tube, 0.012, 0.036, 0.056, s * (BACK - 0.022), 1.05, z + dz);
     }
-    rod(h.tube, [s * (BACK - 0.012), 0.86, z], [s * (BACK - 0.034), 0.86, z], 0.034, 10);
-    rod(h.red, [s * (BACK - 0.034), 0.86, z], [s * (BACK - 0.04), 0.86, z], 0.012, 6);
-    placard(h.labels, `seat-${number}`, [s * (POST - 0.025), TOP + 0.05, z], 0.07, 0.049, [-s, 0, 0]);
+    turned(h.tube, [s * (BACK - 0.02), 0.86, z], [0, 0.86, z], [[0, 0.034], [0.015, 0.034], [0.02, 0.031], [0.022, 0.026], [0.022, 0]], 24);
+    turned(h.red, [s * (BACK - 0.042), 0.86, z], [0, 0.86, z], [[0, 0.013], [0.003, 0.012], [0.005, 0]], 14);
+    placard(h.labels, `seat-${number}`, [s * (POST - 0.025), TOP + 0.05, z], 0.07, 0.049, [-s, 0, 0], h.shade);
     const sit = Math.abs(z - row.sit[1]) <= SEATS.pitch / 2 + 1e-6;
     const seat = { side: s, z, number, depth: DEPTH, hinge: [s * HINGE, SEATS.pan, z], sit, fold: row.folded(i) && !sit ? 1 : 0 };
     seat.target = seat.fold;
@@ -823,20 +1019,15 @@ function windows(zone, h) {
     const s = w.side;
     const [, y, z] = w.at;
     const wall = flankX(z, y);
-    if (w.r) {
-      // A round pane: a square behind the round well, whose corners the well hides.
-      well(h.frame, s, [y, z], w.r, wall - 0.01, SKIN - 0.02);
-      bezel(h.frame, s, [y, z], w.r, w.r + 0.07, wall - 0.012);
-      bezel(h.shield, s, [y, z], w.r - 0.012, w.r, SKIN - 0.03);
-      panes[w.id] = pane(zone, `anvil-window-${w.id}`, [[s * (SKIN - 0.025), y - w.r, z - w.r], [s * (SKIN - 0.025), y - w.r, z + w.r], [s * (SKIN - 0.025), y + w.r, z + w.r], [s * (SKIN - 0.025), y + w.r, z - w.r]], [-s, 0, 0]);
-    } else {
-      const [hw, hh] = [w.w / 2, w.h / 2];
-      for (const [a, b, n] of [[[z - hw, y - hh], [z + hw, y - hh], [0, 1, 0]], [[z + hw, y + hh], [z - hw, y + hh], [0, -1, 0]], [[z - hw, y + hh], [z - hw, y - hh], [0, 0, 1]], [[z + hw, y - hh], [z + hw, y + hh], [0, 0, -1]]]) {
-        quad(h.frame, [[s * (wall - 0.01), a[1], a[0]], [s * (wall - 0.01), b[1], b[0]], [s * (SKIN - 0.02), b[1], b[0]], [s * (SKIN - 0.02), a[1], a[0]]], n);
-      }
-      for (const [dy, dz, bw, bh] of [[-hh - 0.03, 0, w.w + 0.12, 0.06], [hh + 0.03, 0, w.w + 0.12, 0.06], [0, -hw - 0.03, 0.06, w.h], [0, hw + 0.03, 0.06, w.h]]) cube(h.frame, 0.014, bh, bw, s * (wall - 0.007), y + dy, z + dz);
-      panes[w.id] = pane(zone, `anvil-window-${w.id}`, [[s * (SKIN - 0.025), y - hh, z - hw], [s * (SKIN - 0.025), y - hh, z + hw], [s * (SKIN - 0.025), y + hh, z + hw], [s * (SKIN - 0.025), y + hh, z - hw]], [-s, 0, 0]);
-    }
+    // The pane is a square behind the well, whose corners the well hides.
+    const [hw, hh] = w.r ? [w.r, w.r] : [w.w / 2, w.h / 2];
+    const wide = w.r ? 0.07 : 0.06;
+    const line = windowLine(w);
+    const bolts = w.r
+      ? Array.from({ length: 12 }, (_, i) => [z + (w.r + 0.041) * Math.cos((PI * (i + 0.5)) / 6), y + (w.r + 0.041) * Math.sin((PI * (i + 0.5)) / 6)])
+      : [-1, 1].flatMap((e) => [[z + e * hw * 0.62, y + hh + 0.036], [z + e * hw * 0.62, y - hh - 0.036], [z + e * (hw + 0.036), y + hh * 0.62], [z + e * (hw + 0.036), y - hh * 0.62]]);
+    surround(h, s, line, wall, wide, bolts);
+    panes[w.id] = pane(zone, `anvil-window-${w.id}`, [[s * (SKIN - 0.025), y - hh, z - hw], [s * (SKIN - 0.025), y - hh, z + hw], [s * (SKIN - 0.025), y + hh, z + hw], [s * (SKIN - 0.025), y + hh, z - hw]], [-s, 0, 0]);
   }
   // Emergency handles: a yellow-and-black pull handle beside the square window and the aft
   // porthole, on the side away from the nearest rib, EMER EXIT over each.
@@ -848,7 +1039,7 @@ function windows(zone, h) {
     const at = z + way * ((w.r ?? w.w / 2) + 0.14);
     const x = flankX(at, y);
     cube(h.hazard, 0.02, 0.16, 0.05, s * (x - 0.01), y, at);
-    pipe(h.yellow, [[s * (x - 0.02), y + 0.05, at], [s * (x - 0.07), y + 0.04, at], [s * (x - 0.07), y - 0.04, at], [s * (x - 0.02), y - 0.05, at]], 0.008, 5);
+    tube(h.yellow, [[s * (x - 0.018), y + 0.05, at], [s * (x - 0.07), y + 0.045, at], [s * (x - 0.07), y - 0.045, at], [s * (x - 0.018), y - 0.05, at]], 0.009, 12, 0.025);
     const top = y + (w.r ?? w.h / 2) + 0.13;
     placard(h.labels, 'emer', [s * (flankX(z, top) - 0.012), top, z], 0.3, 0.072, [-s, 0, 0]);
   }
@@ -899,69 +1090,67 @@ function bulkhead(h, zone, p) {
   // The breaker panel over them: a box, its face, a button in each collar, two pulled out.
   const [bx, by] = LAYOUT.breakers.at;
   const [bw, bh] = LAYOUT.breakers.size;
-  cube(h.panel, bw + 0.03, bh + 0.03, 0.04, bx, by, FACE_Z - 0.02, ['+w']);
+  soft(h.panel, bw + 0.05, bh + 0.05, 0.05, bx, by, FACE_Z - 0.0155, 0.012);
   placard(h.labels, 'breakers', [bx, by, FACE_Z - 0.041], bw, bh, [0, 0, -1]);
   for (let r = 0; r < BREAKER.rows; r += 1) {
     for (let c = 0; c < BREAKER.cols; c += 1) {
       const x = bx + bw / 2 - (BREAKER.x0 + c * BREAKER.dx) / BREAKER.ppm;
       const y = by + bh / 2 - (BREAKER.y0 + r * BREAKER.dy) / BREAKER.ppm;
       const out = POPPED.has(r * BREAKER.cols + c) ? 0.028 : 0.012;
-      rod(h.shield, [x, y, FACE_Z - 0.041], [x, y, FACE_Z - 0.041 - out], 0.009, 6);
-      if (out > 0.02) rod(h.bulb, [x, y, FACE_Z - 0.047], [x, y, FACE_Z - 0.055], 0.0095, 6);
+      turned(h.shield, [x, y, FACE_Z - 0.041], [x, y, FACE_Z - 1], [[0, 0.0095], [out - 0.003, 0.0095], [out - 0.0008, 0.0075], [out, 0]], 12);
+      if (out > 0.02) rod(h.bulb, [x, y, FACE_Z - 0.047], [x, y, FACE_Z - 0.055], 0.0099, 12);
     }
   }
   // The cabin lights' switch panel under it: a box, its face, a guard each side of the toggle.
   const lightsAt = [-1.1, 1.32];
-  cube(h.panel, 0.34, 0.17, 0.035, lightsAt[0], lightsAt[1], FACE_Z - 0.0175, ['+w']);
+  soft(h.panel, 0.35, 0.18, 0.05, lightsAt[0], lightsAt[1], FACE_Z - 0.0105, 0.012);
   placard(h.labels, 'lights', [lightsAt[0], lightsAt[1], FACE_Z - 0.036], 0.32, 0.15, [0, 0, -1]);
   for (const dx of [-0.026, 0.026]) cube(h.frame, 0.008, 0.06, 0.03, lightsAt[0] + dx, lightsAt[1] - 0.005, FACE_Z - 0.05);
   const toggle = new THREE.Group();
   toggle.position.set(lightsAt[0], lightsAt[1] - 0.005, FACE_Z - 0.036);
   zone.add(toggle);
   const lever = bin();
-  rod(lever, [0, 0, 0], [0, 0.045, -0.035], 0.006, 6);
-  rod(lever, [0, 0.045, -0.035], [0, 0.05, -0.04], 0.01, 8);
+  turned(lever, [0, 0, 0], [0, 0.05, -0.04], [[0, 0.0045], [0.04, 0.006], [0.052, 0.009], [0.06, 0.0095], [0.066, 0.007], [0.068, 0]], 14);
   mesh(toggle, lever, surfaces().tube, 'anvil-bay-lamps-toggle');
   hitBox(zone, 'anvil-bay-lamps', 0.36, 0.2, 0.12, lightsAt[0], lightsAt[1], FACE_Z - 0.06);
 
   // The intercom: a box, its face, a volume knob, the handset hung beside it on its coiled cord.
   const [ix, iy] = LAYOUT.intercom;
-  cube(h.panel, 0.17, 0.21, 0.05, ix, iy, FACE_Z - 0.025, ['+w']);
+  soft(h.panel, 0.18, 0.22, 0.07, ix, iy, FACE_Z - 0.0155, 0.014);
   placard(h.labels, 'intercom', [ix, iy, FACE_Z - 0.051], 0.16, 0.2, [0, 0, -1]);
-  rod(h.shield, [ix, iy + 0.018, FACE_Z - 0.051], [ix, iy + 0.018, FACE_Z - 0.07], 0.016, 10);
+  drum(h.shield, [ix, iy + 0.018, FACE_Z - 0.05], [ix, iy + 0.018, FACE_Z - 0.07], 0.016, 0.004, 20);
   const hx = ix - 0.13;
   cube(h.shield, 0.04, 0.03, 0.04, hx, iy, FACE_Z - 0.02);
-  cube(h.shield, 0.05, 0.2, 0.045, hx, iy - 0.12, FACE_Z - 0.045);
-  cube(h.shield, 0.06, 0.05, 0.055, hx, iy - 0.03, FACE_Z - 0.05);
-  cube(h.shield, 0.06, 0.05, 0.055, hx, iy - 0.21, FACE_Z - 0.05);
+  soft(h.shield, 0.046, 0.2, 0.036, hx, iy - 0.12, FACE_Z - 0.05, 0.015, 3);
+  sack(h.shield, 0.062, 0.056, 0.058, hx, iy - 0.03, FACE_Z - 0.05, 0.6, 12);
+  sack(h.shield, 0.062, 0.056, 0.058, hx, iy - 0.21, FACE_Z - 0.05, 0.6, 12);
   const coil = [];
-  for (let k = 0; k <= 24; k += 1) {
-    const t = k / 24;
+  for (let k = 0; k <= 72; k += 1) {
+    const t = k / 72;
     coil.push([lerp(hx, ix - 0.04, t) + 0.012 * Math.cos(t * 18 * PI), lerp(iy - 0.24, iy - 0.1, t) - 0.08 * Math.sin(PI * t), FACE_Z - 0.03 + 0.012 * Math.sin(t * 18 * PI)]);
   }
-  pipe(h.shield, coil, 0.004, 4);
+  for (let k = 0; k < coil.length - 1; k += 1) rod(h.shield, coil[k], coil[k + 1], 0.004, 6);
 
   // The extinguisher on the starboard wall, in its bracket, its placard over it.
   const [ex, ey, ez] = EXTINGUISHER;
   const wall = -flankX(ez, ey);
-  rod(h.red, [ex, ey - 0.2, ez], [ex, ey + 0.16, ez], 0.065, 14);
-  rod(h.red, [ex, ey + 0.16, ez], [ex, ey + 0.2, ez], 0.045, 14);
-  rod(h.tube, [ex, ey + 0.2, ez], [ex, ey + 0.26, ez], 0.018, 8);
-  cube(h.shield, 0.02, 0.012, 0.11, ex + 0.005, ey + 0.27, ez + 0.03);
-  cube(h.shield, 0.02, 0.012, 0.09, ex + 0.005, ey + 0.29, ez + 0.02);
-  pipe(h.shield, [[ex, ey + 0.24, ez - 0.02], [ex + 0.05, ey + 0.2, ez - 0.07], [ex + 0.07, ey, ez - 0.075], [ex + 0.07, ey - 0.12, ez - 0.07]], 0.009, 6);
-  rod(h.shield, [ex + 0.07, ey - 0.12, ez - 0.07], [ex + 0.07, ey - 0.17, ez - 0.07], 0.014, 6);
+  turned(h.red, [ex, ey - 0.2, ez], [ex, ey, ez], [[0, 0], [0, 0.05], [0.004, 0.06], [0.013, 0.065], [0.325, 0.065], [0.35, 0.062], [0.372, 0.052], [0.388, 0.037], [0.396, 0.024], [0.402, 0.02]], 32);
+  turned(h.tube, [ex, ey + 0.198, ez], [ex, ey + 1, ez], [[0, 0.024], [0.01, 0.024], [0.013, 0.017], [0.05, 0.017], [0.054, 0.021], [0.066, 0.021], [0.069, 0]], 20);
+  soft(h.shield, 0.02, 0.012, 0.11, ex + 0.005, ey + 0.27, ez + 0.03, 0.005);
+  soft(h.shield, 0.02, 0.012, 0.09, ex + 0.005, ey + 0.29, ez + 0.02, 0.005);
+  tube(h.shield, [[ex, ey + 0.24, ez - 0.02], [ex + 0.05, ey + 0.2, ez - 0.07], [ex + 0.07, ey, ez - 0.075], [ex + 0.07, ey - 0.12, ez - 0.07]], 0.009, 12, 0.08);
+  turned(h.shield, [ex + 0.07, ey - 0.115, ez - 0.07], [ex + 0.07, ey - 1, ez - 0.07], [[0, 0.009], [0.006, 0.012], [0.05, 0.016], [0.056, 0.015], [0.05, 0.01], [0.02, 0]], 16);
   for (const dy of [-0.1, 0.08]) {
     cube(h.stringer, ex - wall - 0.05, 0.03, 0.15, (ex + wall) / 2 - 0.025, ey + dy, ez);
     rod(h.stringer, [ex - 0.068, ey + dy, ez - 0.03], [ex + 0.068, ey + dy, ez - 0.03], 0.008, 4);
   }
-  placard(h.labels, 'fireext', [-flankX(ez, ey + 0.42) + 0.012, ey + 0.42, ez], 0.18, 0.11, [1, 0, 0]);
+  placard(h.labels, 'fireext', [-flankX(ez, ey + 0.42) + 0.012, ey + 0.42, ez], 0.18, 0.11, [1, 0, 0], h.red);
 
   // The fold-down crew seat on the starboard wall: its back cushion and mounting rails, the pan
   // folding down on its hinge.
   const fz = FOLD.at[1];
   const fwall = -flankX(fz, 0.8);
-  cube(h.cushion, 0.05, 0.56, 0.42, fwall + 0.06, 0.88, fz);
+  for (const y of [0.739, 1.021]) soft(h.cushion, 0.056, 0.278, 0.42, fwall + 0.063, y, fz, 0.024, 3);
   for (const dz of [-0.23, 0.23]) rod(h.tube, [fwall + 0.03, 0.4, fz + dz], [fwall + 0.03, 1.24, fz + dz], 0.016, 8);
   rod(h.tube, [fwall + 0.03, 1.24, fz - 0.24], [fwall + 0.03, 1.24, fz + 0.24], 0.016, 8);
   placard(h.labels, 'foldseat', [-flankX(fz, 1.34) + 0.012, 1.34, fz], 0.33, 0.06, [1, 0, 0]);
@@ -993,27 +1182,27 @@ function lockers(h, zone, p) {
   const goods = new THREE.Group();
   goods.name = 'anvil-bay-locker-goods';
   zone.add(goods);
-  const g = { red: bin(), yellow: bin(), strap: bin(), tube: bin(), cushion: bin() };
+  const g = { bag: bin(), yellow: bin(), strap: bin(), tube: bin(), cushion: bin() };
   const left = (x0 + mid) / 2;
   const right = (mid + x1) / 2;
   const [low, high] = [0.06, L.high / 2 + 0.01];
   // Survival kit, top: two orange-red bags and a coiled line.
-  cube(g.red, 0.34, 0.22, 0.4, left, high + L.high * 0.25 + 0.12, zc);
-  cube(g.red, 0.3, 0.2, 0.36, left, high + 0.11, zc + 0.02);
+  sack(g.bag, 0.34, 0.22, 0.4, left, high + L.high * 0.25 + 0.12, zc, 0.42, 16);
+  sack(g.bag, 0.3, 0.2, 0.36, left, high + 0.11, zc + 0.02);
   for (let k = 0; k < 5; k += 1) rod(g.strap, [left - 0.16 + k * 0.08, high + 0.24, zc - 0.2], [left - 0.16 + k * 0.08, high + 0.24, zc + 0.2], 0.012, 5);
   // First aid, top: a pale case, a red bag, a stretcher's folded poles.
-  cube(g.cushion, 0.3, 0.16, 0.32, right, high + L.high * 0.25 + 0.09, zc);
-  cube(g.red, 0.3, 0.24, 0.3, right, high + 0.13, zc + 0.04);
+  soft(g.cushion, 0.3, 0.16, 0.32, right, high + L.high * 0.25 + 0.09, zc, 0.022);
+  sack(g.bag, 0.3, 0.24, 0.3, right, high + 0.13, zc + 0.04);
   for (const dx of [-0.12, 0.12]) rod(g.tube, [right + dx, high + 0.02, zc - 0.25], [right + dx, high + 0.02, zc + 0.25], 0.016, 6);
   // Life vests, bottom: yellow stacks.
-  for (let k = 0; k < 3; k += 1) cube(g.yellow, 0.34, 0.07, 0.38, left, low + L.high * 0.25 + 0.04 + k * 0.075, zc);
-  for (let k = 0; k < 2; k += 1) cube(g.yellow, 0.34, 0.08, 0.38, left, low + 0.05 + k * 0.09, zc);
+  for (let k = 0; k < 3; k += 1) sack(g.yellow, 0.34, 0.075, 0.38, left, low + L.high * 0.25 + 0.04 + k * 0.075, zc, 0.42, 16);
+  for (let k = 0; k < 2; k += 1) sack(g.yellow, 0.34, 0.09, 0.38, left, low + 0.05 + k * 0.09, zc, 0.42, 16);
   // Crew gear, bottom: olive bags and water bottles.
-  cube(g.strap, 0.34, 0.26, 0.4, right, low + 0.14, zc);
-  cube(g.strap, 0.32, 0.18, 0.36, right, low + L.high * 0.25 + 0.1, zc);
-  for (const dx of [-0.1, 0.1]) rod(g.tube, [right + dx, low + L.high * 0.25 + 0.2, zc - 0.1], [right + dx, low + L.high * 0.25 + 0.42, zc - 0.1], 0.05, 10);
+  sack(g.strap, 0.34, 0.26, 0.4, right, low + 0.14, zc, 0.42, 16);
+  sack(g.strap, 0.32, 0.18, 0.36, right, low + L.high * 0.25 + 0.1, zc, 0.42, 16);
+  for (const dx of [-0.1, 0.1]) drum(g.tube, [right + dx, low + L.high * 0.25 + 0.2, zc - 0.1], [right + dx, low + L.high * 0.25 + 0.42, zc - 0.1], 0.05, 0.018, 24);
   const shared = surfaces();
-  for (const [name, into] of Object.entries(g)) mesh(goods, into, shared[name], `anvil-bay-goods-${name}`);
+  for (const [name, into] of Object.entries(g)) mesh(goods, into, name === 'bag' ? bagCloth() : shared[name], `anvil-bay-goods-${name}`);
   goods.visible = false;
   // The doors: two columns of two, hinged at their outer edges.
   const doors = [];
@@ -1024,16 +1213,21 @@ function lockers(h, zone, p) {
   for (const [r0, r1] of rows) {
     for (const col of cols) {
       const leafH = r1 - r0;
+      const faceH = leafH - 0.022;
       const yc = (r0 + r1) / 2;
       const d = col.dir;
       const name = `locker-${face}`;
       face += 1;
-      const panel = p.locker.piece((into) => cube(into, leafW, leafH, 0.02, d * (leafW / 2 + 0.004), 0, 0, ['+w']));
-      const label = p.labels.piece((into) => placard(into, name, [d * (leafW / 2 + 0.004), 0, -0.0105], leafW, leafH, [0, 0, -1]));
+      const mid = d * (leafW / 2 + 0.004);
+      // The door, its edges rolled, and a hood pressed out over each of the slots drawn on its face.
+      const panel = p.locker.piece((into) => {
+        soft(into, leafW, leafH, 0.026, mid, 0, 0.003, 0.009, 3);
+        for (let k = 0; k < 6; k += 1) soft(into, leafW * 0.6, 0.009, 0.012, mid, faceH * (0.5 - (24.5 + k * 16) / 450), -0.012, 0.0045, 1);
+      });
+      const label = p.labels.piece((into) => placard(into, name, [mid, 0, -0.0105], leafW - 0.022, faceH, [0, 0, -1]));
       const handle = p.tube.piece((into) => {
         const x = d * (leafW - 0.04);
-        rod(into, [x, -0.08, -0.03], [x, 0.08, -0.03], 0.009, 6);
-        for (const dy of [-0.08, 0.08]) rod(into, [x, dy, -0.01], [x, dy, -0.032], 0.007, 5);
+        tube(into, [[x, -0.085, -0.008], [x, -0.08, -0.034], [x, 0.08, -0.034], [x, 0.085, -0.008]], 0.0085, 12, 0.02);
         for (const dy of [-leafH / 2 + 0.08, leafH / 2 - 0.08]) rod(into, [0, dy - 0.04, -0.012], [0, dy + 0.04, -0.012], 0.008, 6);
       });
       doors.push({ hinge: [col.hinge, yc, z0 - 0.012], dir: d, pieces: [[p.locker, panel], [p.labels, label], [p.tube, handle]] });
@@ -1062,15 +1256,15 @@ function hoist(h, zone) {
   trolley.position.set(0, 0, HOIST.park);
   zone.add(trolley);
   const t = { yellow: bin(), stringer: bin(), red: bin(), tube: bin(), labels: bin() };
-  cube(t.yellow, 0.16, 0.1, 0.32, 0, RAIL_Y - 0.08, 0);
-  for (const dx of [-0.07, 0.07]) cube(t.yellow, 0.012, 0.14, 0.26, dx, RAIL_Y - 0.01, 0);
+  soft(t.yellow, 0.16, 0.1, 0.32, 0, RAIL_Y - 0.08, 0, 0.018, 3);
+  for (const dx of [-0.07, 0.07]) soft(t.yellow, 0.014, 0.14, 0.26, dx, RAIL_Y - 0.01, 0, 0.006);
   for (const dz of [-0.09, 0.09]) for (const dx of [-0.045, 0.045]) rod(t.stringer, [dx - 0.015, RAIL_Y + 0.015, dz], [dx + 0.015, RAIL_Y + 0.015, dz], 0.025, 10);
-  rod(t.tube, [0, RAIL_Y - 0.16, -0.13], [0, RAIL_Y - 0.16, 0.13], 0.055, 12);
-  rod(t.stringer, [0, RAIL_Y - 0.16, -0.15], [0, RAIL_Y - 0.16, -0.13], 0.065, 12);
+  drum(t.tube, [0, RAIL_Y - 0.16, -0.135], [0, RAIL_Y - 0.16, 0.135], 0.055, 0.01, 28);
+  drum(t.stringer, [0, RAIL_Y - 0.16, -0.155], [0, RAIL_Y - 0.16, -0.125], 0.065, 0.008, 28);
   rod(t.stringer, [0, RAIL_Y - 0.21, 0], [0, RAIL_Y - 0.3, 0], 0.005, 4);
-  cube(t.yellow, 0.07, 0.07, 0.05, 0, RAIL_Y - 0.33, 0);
-  pipe(t.red, [[0, RAIL_Y - 0.365, 0], [0, RAIL_Y - 0.43, 0], [0, RAIL_Y - 0.47, 0.03], [0, RAIL_Y - 0.45, 0.065], [0, RAIL_Y - 0.41, 0.06]], 0.012, 6);
-  for (const s of [1, -1]) placard(t.labels, 'hoist', [s * 0.0805, RAIL_Y - 0.08, 0], 0.26, 0.06, [s, 0, 0]);
+  soft(t.yellow, 0.07, 0.07, 0.05, 0, RAIL_Y - 0.33, 0, 0.016, 3);
+  tube(t.red, [[0, RAIL_Y - 0.365, 0], [0, RAIL_Y - 0.43, 0], [0, RAIL_Y - 0.47, 0.03], [0, RAIL_Y - 0.45, 0.065], [0, RAIL_Y - 0.41, 0.06]], 0.012, 14, 0.03);
+  for (const s of [1, -1]) placard(t.labels, 'hoist', [s * 0.0805, RAIL_Y - 0.08, 0], 0.26, 0.0607, [s, 0, 0]);
   for (const [name, into] of Object.entries(t)) mesh(trolley, into, name === 'labels' ? lettering().material : shared[name], `anvil-bay-hoist-${name}`);
   const [px, py, pz] = HOIST.pendant;
   const top = roofAt(pz) - 0.2;
@@ -1080,10 +1274,10 @@ function hoist(h, zone) {
   zone.add(pendant);
   const q = { yellow: bin(), stringer: bin(), labels: bin(), red: bin() };
   rod(q.stringer, [0, 0, 0], [0, py + 0.12 - top, 0], 0.006, 5);
-  cube(q.yellow, 0.07, 0.24, 0.06, 0, py - top, 0);
-  cube(q.stringer, 0.05, 0.03, 0.05, 0, py + 0.13 - top, 0);
-  placard(q.labels, 'pendant', [0, py - top, -0.0305], 0.06, 0.2, [0, 0, -1]);
-  rod(q.red, [0, py - top - 0.067, -0.03], [0, py - top - 0.067, -0.045], 0.011, 8);
+  soft(q.yellow, 0.07, 0.24, 0.06, 0, py - top, 0, 0.01, 3);
+  turned(q.stringer, [0, py + 0.115 - top, 0], [0, 9, 0], [[0, 0.024], [0.012, 0.024], [0.03, 0.017], [0.05, 0.009], [0.055, 0.006]], 18);
+  placard(q.labels, 'pendant', [0, py - top, -0.0305], 0.05, 0.2, [0, 0, -1]);
+  drum(q.red, [0, py - top - 0.067, -0.03], [0, py - top - 0.067, -0.045], 0.011, 0.004, 18);
   for (const [name, into] of Object.entries(q)) mesh(pendant, into, name === 'labels' ? lettering().material : shared[name], `anvil-bay-pendant-${name}`);
   cube(h.stringer, 0.06, 0.03, 0.08, px, top + 0.015, pz);
   hitBox(pendant, 'anvil-bay-hoist', 0.16, 0.36, 0.16, 0, py - top, 0);
@@ -1095,15 +1289,39 @@ function hoist(h, zone) {
 function kitOnWalls(h) {
   const z = 2.42;
   const x = flankX(z, 1.3);
-  rod(h.tube, [x - 0.02, 1.55, z - 0.32], [x - 0.02, 1.55, z + 0.32], 0.012, 6);
+  drum(h.tube, [x - 0.02, 1.55, z - 0.33], [x - 0.02, 1.55, z + 0.33], 0.012, 0.008, 14);
   for (const dz of [-0.3, 0.3]) cube(h.stringer, 0.04, 0.03, 0.03, x - 0.01, 1.55, z + dz);
-  cube(h.red, 0.18, 0.4, 0.3, x - 0.11, 1.28, z - 0.15);
-  cube(h.strap, 0.17, 0.08, 0.31, x - 0.11, 1.4, z - 0.15);
-  rod(h.strap, [x - 0.02, 1.55, z - 0.15], [x - 0.11, 1.48, z - 0.15], 0.01, 4);
-  cube(h.strap, 0.16, 0.34, 0.26, x - 0.1, 1.32, z + 0.17);
-  rod(h.strap, [x - 0.02, 1.55, z + 0.17], [x - 0.1, 1.49, z + 0.17], 0.01, 4);
-  for (let k = 0; k < 4; k += 1) rod(h.yellow, [x - 0.04, 0.95 - k * 0.025, z + 0.38], [x - 0.04, 0.95 - k * 0.025, z + 0.5], 0.018, 6);
+  // Each bag stuffed, its flap over the front with a strap down it, slung from the rail by its handle.
+  const bag = (into, trim, w, tall, d, y, dz) => {
+    const bx = x - 0.02 - w / 2;
+    sack(into, w, tall, d, bx, y, z + dz, 0.34);
+    sack(into, w + 0.016, tall * 0.42, d + 0.012, bx - 0.004, y + tall * 0.29, z + dz, 0.34);
+    sack(into, w * 0.4, tall * 0.34, d * 0.74, bx - w * 0.42, y - tall * 0.2, z + dz, 0.4);
+    for (const e of [-0.27, 0.27]) {
+      const face = bx - w / 2 - 0.012;
+      band(trim, [[0.44, 0.01], [0.3, -0.004], [0.1, -0.005], [0.04, -0.004]].map(([v, out]) => [face + out, y + tall * v, z + dz + e * d]), [0, 0, 1], 0.014, [-1, 0.2, 0]);
+      soft(h.tube, 0.008, 0.026, 0.036, face - 0.006, y + tall * 0.1, z + dz + e * d, 0.0035, 1);
+    }
+    tube(trim, [[bx, y + tall * 0.47, z + dz - 0.07], [x - 0.02, 1.566, z + dz - 0.03], [x - 0.02, 1.566, z + dz + 0.03], [bx, y + tall * 0.47, z + dz + 0.07]], 0.008, 10, 0.03);
+  };
+  h.bag = bin();
+  bag(h.bag, h.strap, 0.18, 0.4, 0.3, 1.28, -0.15);
+  bag(h.strap, h.shield, 0.16, 0.34, 0.26, 1.32, 0.17);
+  // A cargo strap coiled on its hook.
+  for (let k = 0; k < 4; k += 1) turned(h.yellow, [x - 0.016 - k * 0.012, 0.92, z + 0.44], [0, 0.92, z + 0.44], [[0, 0.066 - k * 0.004], [0.002, 0.07 - k * 0.004], [0.009, 0.07 - k * 0.004], [0.011, 0.066 - k * 0.004], [0.011, 0.045], [0.009, 0.041], [0.002, 0.041], [0, 0.045]], 28);
+  drum(h.tube, [x, 0.962, z + 0.44], [x - 0.075, 0.962, z + 0.44], 0.007, 0.004, 12);
+  turned(h.red, [flankX(z, 1.86), 1.86, z], [0, 1.86, z], [[0, 0.103], [0.009, 0.103], [0.0115, 0.1], [0.0117, 0.09]], 48);
   placard(h.labels, 'nosmoking', [flankX(z, 1.86) - 0.012, 1.86, z], 0.2, 0.2, [-1, 0, 0]);
+}
+
+// Red bag cloth: the red of kit.js's fittings on woven canvas in place of its enamel. Made once.
+let cloth = null;
+function bagCloth() {
+  if (cloth) return cloth;
+  cloth = surfaces().red.clone();
+  cloth.roughness = 0.92;
+  cloth.metalness = 0;
+  return grain(cloth, { ...cloth.userData.wearWith, set: 'canvas', setScale: 0.25, setStrength: [0.8, 2, 0.8], chips: 0, relief: 0.1, mirror: 0 });
 }
 
 function buildBay(zone, own) {
@@ -1112,12 +1330,13 @@ function buildBay(zone, own) {
   const copy = (name) => shared[name].clone();
   const p = {
     tube: posable(zone, copy('tube'), 'anvil-bay-seat-frames'),
-    web: posable(zone, copy('webbing'), 'anvil-bay-seat-webbing'),
+    web: posable(zone, copy('strap'), 'anvil-bay-seat-webbing'),
     strap: posable(zone, copy('strap'), 'anvil-bay-seat-belts'),
     pad: posable(zone, copy('cushion'), 'anvil-bay-fold-seat-pad'),
     locker: posable(zone, copy('locker'), 'anvil-bay-locker-doors'),
     labels: posable(zone, lettering().material, 'anvil-bay-locker-faces'),
   };
+  p.web.material.side = THREE.DoubleSide;  // a folded pan shows the underside of its webbing
   walls(h);
   spine(h);
   floor(h);
@@ -1130,7 +1349,7 @@ function buildBay(zone, own) {
   own.lockers = lockers(h, zone, p);
   own.hoist = hoist(h, zone);
   kitOnWalls(h);
-  meshes(zone, h, { ...shared, labels: lettering().material }, 'bay');
+  meshes(zone, h, { ...shared, bag: bagCloth(), labels: lettering().material }, 'bay');
   for (const made of Object.values(p)) made.finish();
   own.posables = p;
   for (const seat of [...own.seats, own.foldSeat]) poseSeat(p, seat, seat.fold);
@@ -1172,28 +1391,31 @@ function buildDoor(zone, name, door) {
   quad(h.frame, [[s * inner, DOOR_SILL, z1], [s * SKIN, DOOR_SILL, z1], [s * SKIN, top, z1], [s * inner, top, z1]], [0, 0, -1]);
   quad(h.frame, [[s * inner, top, z0], [s * SKIN, top, z0], [s * SKIN, top, z1], [s * inner, top, z1]], [0, -1, 0]);
   // The seal the leaf shuts against, inside the skin.
-  for (const z of [z0 + 0.015, z1 - 0.015]) cube(h.shield, 0.03, top - DOOR_SILL, 0.03, s * (SKIN - 0.075), (top + DOOR_SILL) / 2, z);
-  cube(h.shield, 0.03, 0.03, z1 - z0, s * (SKIN - 0.075), top - 0.015, zc);
+  for (const z of [z0 + 0.015, z1 - 0.015]) soft(h.shield, 0.03, top - DOOR_SILL, 0.03, s * (SKIN - 0.075), (top + DOOR_SILL) / 2, z, 0.01, 1);
+  soft(h.shield, 0.03, 0.03, z1 - z0, s * (SKIN - 0.075), top - 0.015, zc, 0.01, 1);
   // The trim round the opening on the wall.
-  for (const z of [z0 - 0.03, z1 + 0.03]) cube(h.rib, 0.05, top + 0.06 - DOOR_SILL, 0.06, s * (wall - 0.025), (top + 0.06 + DOOR_SILL) / 2, z);
-  cube(h.rib, 0.05, 0.06, z1 - z0 + 0.12, s * (wall - 0.025), top + 0.03, zc);
+  for (const z of [z0 - 0.03, z1 + 0.03]) soft(h.rib, 0.05, top + 0.06 - DOOR_SILL, 0.06, s * (wall - 0.025), (top + 0.06 + DOOR_SILL) / 2, z, 0.016);
+  soft(h.rib, 0.05, 0.06, z1 - z0 + 0.12, s * (wall - 0.025), top + 0.03, zc, 0.016);
   // The track over the opening, running on along the wall the way the leaf slides, its stops.
   const [t0, t1] = door.way > 0 ? [z0 - 0.05, z1 + 1.1] : [z0 - 1.1, z1 + 0.05];
   const ty = top + 0.15;
   const tx = flankX(zc, ty);
   cube(h.frame, 0.04, 0.05, t1 - t0, s * (tx - 0.02), ty, (t0 + t1) / 2);
   rod(h.tube, [s * (tx - 0.045), ty, t0], [s * (tx - 0.045), ty, t1], 0.01, 6);
-  for (const z of [t0, t1]) cube(h.red, 0.05, 0.07, 0.025, s * (tx - 0.025), ty, z);
+  for (const z of [t0, t1]) soft(h.red, 0.05, 0.07, 0.03, s * (tx - 0.025), ty, z, 0.01);
   rod(h.tube, [s * (SKIN - 0.03), top - 0.03, z0 - 0.02], [s * (SKIN - 0.03), top - 0.03, z1 + 0.02], 0.012, 6);
   // Grab bars: one upright either side of the opening; one level along the wall ahead of it.
   for (const z of [z0 - 0.12, z1 + 0.12]) {
     const x = s * (wall - 0.08);
-    pipe(h.rail, [[s * wall, 0.72, z], [x, 0.74, z], [x, 1.62, z], [s * wall, 1.64, z]], 0.016, 8);
+    tube(h.rail, [[s * wall, 0.73, z], [x, 0.735, z], [x, 1.625, z], [s * wall, 1.63, z]], 0.016, 14, 0.045);
+    for (const y of [0.73, 1.63]) flange(h.rail, [s * wall, y, z], [0, y, z], 0.03);
   }
   const ahead = door.way > 0 ? [z0 - 0.6, z0 - 0.2] : [z1 + 0.2, z1 + 0.6];
   const lx = s * (flankX(zc, 1.35) - 0.07);
-  pipe(h.rail, [[s * flankX(zc, 1.35), 1.35, ahead[0]], [lx, 1.35, ahead[0] + 0.03], [lx, 1.35, ahead[1] - 0.03], [s * flankX(zc, 1.35), 1.35, ahead[1]]], 0.018, 8);
-  placard(h.labels, `${name}door`, [s * (flankX(zc, 2.19) - 0.012), 2.19, zc], 0.5, 0.077, [-s, 0, 0]);
+  tube(h.rail, [[s * flankX(zc, 1.35), 1.35, ahead[0]], [lx, 1.35, ahead[0] + 0.01], [lx, 1.35, ahead[1] - 0.01], [s * flankX(zc, 1.35), 1.35, ahead[1]]], 0.018, 14, 0.045);
+  for (const z of ahead) flange(h.rail, [s * flankX(zc, 1.35), 1.35, z], [0, 1.35, z], 0.032);
+  const nameZ = zc - (name === 'crew' ? 0.14 : 0);  // clear of the rib that lands on the crew door's head
+  placard(h.labels, `${name}door`, [s * (Math.min(...[-0.25, 0, 0.25].map((dz) => flankX(nameZ + dz, 2.19))) - 0.016), 2.19, nameZ], 0.5, 0.077, [-s, 0, 0]);
   meshes(zone, h, { ...shared, labels: lettering().material }, `${name}door`);
 
   // The leaf: inner face, window, latch, grip and placard, in a group that slides.
@@ -1205,20 +1427,22 @@ function buildDoor(zone, name, door) {
   const [wy0, wy1] = [win.y - win.h / 2, win.y + win.h / 2];
   const [wz0, wz1] = [win.z - win.w / 2, win.z + win.w / 2];
   const lx0 = SKIN - 0.06;
-  const piece = (y0, y1, za, zb) => cube(l.locker, 0.045, y1 - y0, zb - za, s * (lx0 + 0.0225), (y0 + y1) / 2, (za + zb) / 2);
   const [e0, e1] = [z0 + 0.02, z1 - 0.02];
-  piece(DOOR_SILL + 0.02, wy0, e0, e1);
-  piece(wy1, top - 0.02, e0, e1);
-  piece(wy0, wy1, e0, wz0);
-  piece(wy0, wy1, wz1, e1);
-  quad(l.quilt, [[s * (lx0 - 0.004), DOOR_SILL + 0.12, e0 + 0.08], [s * (lx0 - 0.004), DOOR_SILL + 0.12, e1 - 0.08], [s * (lx0 - 0.004), wy0 - 0.12, e1 - 0.08], [s * (lx0 - 0.004), wy0 - 0.12, e0 + 0.08]], [-s, 0, 0]);
-  for (const [dy, dz, bw, bh] of [[-win.h / 2 - 0.015, 0, win.w + 0.06, 0.03], [win.h / 2 + 0.015, 0, win.w + 0.06, 0.03], [0, -win.w / 2 - 0.015, 0.03, win.h], [0, win.w / 2 + 0.015, 0.03, win.h]]) cube(l.shield, 0.02, bh, bw, s * (lx0 - 0.008), win.y + dy, win.z + dz);
+  // One pressed leaf with its window cut in it, a padded blanket on its lower half, and a rubber
+  // surround moulded round the window.
+  const outline = roundRect(zc, (DOOR_SILL + top) / 2, (e1 - e0) / 2, (top - DOOR_SILL) / 2 - 0.02, 0.014, 3);
+  const line = roundRect(win.z, win.y, win.w / 2, win.h / 2, 0.05, 8);
+  slab(l.locker, s, lx0, 0.045, pointsOf(outline), [pointsOf(line, 0.004)]);
+  const [pad0, pad1] = [DOOR_SILL + 0.12, wy0 - 0.12];
+  soft(l.quilt, 0.036, pad1 - pad0, e1 - e0 - 0.16, s * lx0, (pad0 + pad1) / 2, zc, 0.017);
+  moulding(l.shield, line, [[0, 0.034], [0.008, 0.034], [0.015, 0.029], [0.019, 0.02], [0.018, 0.01], [0.012, 0.002], [0.004, -0.003], [-0.02, -0.003]], (z, y, t) => [s * (lx0 - t), y, z]);
   // The latch near the edge the leaf leads with, the grip by it, the placard under the latch.
   const edge = door.way > 0 ? e1 - 0.12 : e0 + 0.12;
-  rod(l.tube, [s * (lx0 - 0.002), 1.02, edge], [s * (lx0 - 0.04), 1.02, edge], 0.025, 10);
-  cube(l.red, 0.03, 0.03, 0.2, s * (lx0 - 0.05), 1.02, edge - door.way * 0.08);
-  pipe(l.tube, [[s * lx0, 1.2, edge], [s * (lx0 - 0.05), 1.22, edge], [s * (lx0 - 0.05), 1.52, edge], [s * lx0, 1.54, edge]], 0.012, 6);
-  placard(l.labels, `${name}leaf`, [s * (lx0 - 0.004), 0.75, edge - door.way * 0.08], 0.2, 0.108, [-s, 0, 0]);
+  turned(l.tube, [s * lx0, 1.02, edge], [0, 1.02, edge], [[0, 0.044], [0.02, 0.044], [0.025, 0.04], [0.027, 0.026], [0.045, 0.024], [0.06, 0.024], [0.066, 0.02], [0.068, 0]], 20);
+  soft(l.red, 0.028, 0.034, 0.2, s * (lx0 - 0.052), 1.02, edge - door.way * 0.08, 0.013);
+  tube(l.tube, [[s * lx0, 1.21, edge], [s * (lx0 - 0.05), 1.215, edge], [s * (lx0 - 0.05), 1.525, edge], [s * lx0, 1.53, edge]], 0.012, 14, 0.035);
+  for (const y of [1.21, 1.53]) flange(l.tube, [s * lx0, y, edge], [0, y, edge], 0.022, 0.008);
+  placard(l.labels, `${name}leaf`, [s * (lx0 - 0.0275), 0.75, edge - door.way * 0.08], 0.2, 0.108, [-s, 0, 0], l.shield);
   for (const [key, into] of Object.entries(l)) mesh(leaf, into, key === 'labels' ? lettering().material : shared[key], `anvil-bay-${name}door-leaf-${key}`);
   const glass = pane(leaf, `anvil-window-${name}door`, [[s * (lx0 + 0.02), wy0, wz0], [s * (lx0 + 0.02), wy0, wz1], [s * (lx0 + 0.02), wy1, wz1], [s * (lx0 + 0.02), wy1, wz0]], [-s, 0, 0]);
   // Past the leaf, the doorway on the world outside, shown only while the door stands open.
@@ -1254,14 +1478,15 @@ function buildStair(zone) {
   // A mid rail each side; the rails' feet bolted to the floor.
   for (const s of [1, -1]) {
     const x = s * ST.rail;
-    rod(h.rail, [x, 0.48, ST.foot], [x, UP + 0.48, ST.head - 0.02], 0.016, 8);
+    drum(h.rail, [x, 0.48, ST.foot], [x, UP + 0.48, ST.head - 0.02], 0.016, 0.01, 14);
     cube(h.stringer, 0.08, 0.012, 0.08, x, 0.006, ST.foot);
   }
   // Grab handles beside the hatch, and its frame: padded jambs and FLIGHT DECK over it.
   for (const s of [1, -1]) {
-    pipe(h.rail, [[s * 0.57, UP + 0.2, FACE_Z], [s * 0.57, UP + 0.22, FACE_Z - 0.06], [s * 0.57, UP + 1.18, FACE_Z - 0.06], [s * 0.57, UP + 1.2, FACE_Z]], 0.016, 8);
-    cube(h.frame, 0.07, 1.95, 0.05, s * 0.485, UP + 0.975, FACE_Z - 0.025);
-    cube(h.cushion, 0.03, 1.2, 0.04, s * 0.465, UP + 1.0, FACE_Z - 0.06);
+    tube(h.rail, [[s * 0.57, UP + 0.21, FACE_Z], [s * 0.57, UP + 0.215, FACE_Z - 0.06], [s * 0.57, UP + 1.185, FACE_Z - 0.06], [s * 0.57, UP + 1.19, FACE_Z]], 0.016, 16, 0.04);
+    for (const y of [0.21, 1.19]) flange(h.rail, [s * 0.57, UP + y, FACE_Z], [s * 0.57, UP + y, 0], 0.03);
+    soft(h.frame, 0.07, 1.95, 0.05, s * 0.485, UP + 0.975, FACE_Z - 0.025, 0.016, 3);
+    soft(h.cushion, 0.034, 1.2, 0.046, s * 0.466, UP + 1.0, FACE_Z - 0.06, 0.015, 3);
     quad(h.frame, [[s * 0.45, UP, FACE_Z], [s * 0.45, UP, FORE + 0.05], [s * 0.45, UP + 1.95, FORE + 0.05], [s * 0.45, UP + 1.95, FACE_Z]], [-s, 0, 0]);
   }
   quad(h.frame, [[-0.45, UP + 1.95, FACE_Z], [0.45, UP + 1.95, FACE_Z], [0.45, UP + 1.95, FORE + 0.05], [-0.45, UP + 1.95, FORE + 0.05]], [0, -1, 0]);
@@ -1271,11 +1496,14 @@ function buildStair(zone) {
   // Stowage under the stair: a locker against the bulkhead under the upper treads, a duffel bag
   // under the second tread; a caution stencil on the bulkhead under the hatch.
   const [sz0, sz1] = [ST.foot + going * 2.3, FACE_Z];
-  cube(h.locker, 0.84, 0.8, sz1 - sz0, 0, 0.4, (sz0 + sz1) / 2, ['+w']);
-  placard(h.labels, 'stowage', [0, 0.4, sz0 - 0.001], 0.84, 0.8, [0, 0, -1]);
-  for (const x of [-0.12, 0.12]) rod(h.tube, [x, 0.58, sz0 - 0.002], [x, 0.58, sz0 - 0.03], 0.01, 6);
-  rod(h.strap, [-0.32, 0.15, ST.foot + going * 1.6], [0.3, 0.15, ST.foot + going * 1.6], 0.15, 12);
-  for (const x of [-0.15, 0.12]) rod(h.yellow, [x - 0.02, 0.15, ST.foot + going * 1.6], [x + 0.02, 0.15, ST.foot + going * 1.6], 0.153, 12);
+  soft(h.locker, 0.84, 0.8, sz1 - sz0, 0, 0.4, (sz0 + sz1) / 2, 0.014, 3);
+  placard(h.labels, 'stowage', [0, 0.4, sz0 - 0.001], 0.81, 0.77, [0, 0, -1]);
+  for (const x of [-0.05, 0.05]) tube(h.tube, [[x, 0.66, sz0], [x, 0.655, sz0 - 0.034], [x, 0.545, sz0 - 0.034], [x, 0.54, sz0]], 0.009, 12, 0.022);
+  // The duffel: stuffed round, drawn in where its straps go round it, a handle between them.
+  const [bagZ, waist] = [ST.foot + going * 1.6, 0.144];
+  turned(h.strap, [-0.33, 0.15, bagZ], [1, 0.15, bagZ], [[0, 0], [0.004, 0.06], [0.016, 0.104], [0.042, 0.134], [0.09, 0.147], [0.16, 0.146], [0.18, waist], [0.2, 0.146], [0.32, 0.15], [0.43, 0.146], [0.45, waist], [0.47, 0.146], [0.55, 0.147], [0.6, 0.134], [0.624, 0.104], [0.636, 0.06], [0.64, 0]], 32, 1.2);
+  for (const x of [-0.15, 0.12]) turned(h.yellow, [x - 0.022, 0.15, bagZ], [1, 0.15, bagZ], [[0, 0.143], [0.002, 0.148], [0.042, 0.148], [0.044, 0.143]], 32);
+  tube(h.yellow, [[-0.15, 0.27, bagZ - 0.085], [-0.1, 0.32, bagZ - 0.1], [0.07, 0.32, bagZ - 0.1], [0.12, 0.27, bagZ - 0.085]], 0.009, 10, 0.05);
   placard(h.labels, 'staircaution', [0, 0.95, FACE_Z - 0.002], 0.6, 0.07, [0, 0, -1]);
   meshes(zone, h, { ...shared, labels: lettering().material }, 'stair');
 }
