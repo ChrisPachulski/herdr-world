@@ -21,14 +21,16 @@
 //
 // deck.js builds the gallery with the terrace whenever the fleet is laid out again, so the
 // module keeps what it built last, for the doors and the consoles.
-import { THREE, std, basic, box, cyl, canvasTex, text, fitFont } from '../storyboard/rig.js';
+import { THREE, basic, box, cyl, canvasTex, text, fitFont } from '../storyboard/rig.js';
 import { BAY, BAY_WORK, CZ, DOOR_H, STREET, at, baysOf, galleryOf, laneDoorOf, inBay, doorId } from './bowl.js';
 import { T, FACE } from './deck.js';
 import { STATE_LABEL, nameOf, roster, sinceShort } from './words.js';
 import { mirrorMaterials, mirrorGlass, tickMirror } from './mirror.js';
 import { bannerMaterial } from './upright.js';
-import { CRATE_CELL, HAZARD, WALL_TEX, ceilingPanels, crateNumbers, dataPlate, floorPlates, hazard, merge, pegboard, plate, pool, readout, ringPiece, seeded, stencil, wallBand, wallPanels } from './baykit.js';
+import { CRATE_CELL, HAZARD, WALL_TEX, bar, ceilingPanels, crateNumbers, dataPlate, dyed, floorPlates, hazard, merge, pegboard, plate, pool, readout, ringPiece, seeded, stencil, wallBand, wallPanels } from './baykit.js';
 import { finish, paint as painted, piece } from './blender/models.js';
+import { wear, relief } from '../storyboard/wear/wear.js';
+import { roundedBox } from '../storyboard/wear/round.js';
 
 const TAU = Math.PI * 2;
 export const GLASS_TOP = 5.6;                       // metres: the glass's head; the terrace's face runs over it
@@ -270,18 +272,18 @@ function doorway(parent, line, s, mats, inside, curved, glass) {
     pivot.add(holder);
     const parts = new THREE.Group();
     holder.add(parts);
-    for (const y of [0.05, DOOR_H - 0.05]) box(parts, LEAF - 0.02, 0.1, 0.06, mats.frame, 0, y, 0.17, false);
-    box(parts, 0.05, DOOR_H - 0.1, 0.06, mats.frame, k * (LEAF / 2 - 0.035), DOOR_H / 2, 0.17, false);
+    for (const y of [0.05, DOOR_H - 0.05]) rail(parts, LEAF - 0.02, 0.1, 0.06, 'x', 0.015, mats.frame, 0, y, 0.17);
+    rail(parts, 0.05, DOOR_H - 0.1, 0.06, 'y', 0.015, mats.frame, k * (LEAF / 2 - 0.035), DOOR_H / 2, 0.17);
     box(parts, 0.04, DOOR_H - 0.1, 0.05, mats.accent, -k * (LEAF / 2 - 0.03), DOOR_H / 2, 0.14, false);
-    box(parts, 0.025, 0.7, 0.025, mats.tool, -k * (LEAF / 2 - 0.14), 1.15, 0.24, false);   // the pull, inside
+    rail(parts, 0.025, 0.7, 0.025, 'y', 0.0125, mats.tool, -k * (LEAF / 2 - 0.14), 1.15, 0.24);   // the pull, inside
     for (const y of [0.85, 1.45]) box(parts, 0.025, 0.025, 0.05, mats.tool, -k * (LEAF / 2 - 0.14), y, 0.22, false);
     merge(parts);
     const [tx, tz] = [-nz, nx];                       // the way along the line, for a straight end
     return curved ? (shift) => { pivot.rotation.y = shift / line.R; } : (shift) => { pivot.position.set(tx * shift, 0, tz * shift); };
   });
-  for (const u of [-LEAF - 0.08, LEAF + 0.08]) box(g, 0.18, GLASS_TOP, 0.36, mats.frame, u, GLASS_TOP / 2, 0.22, false);
-  box(g, BAY.door + 0.36, 0.16, 0.36, mats.frame, 0, DOOR_H + 0.03, 0.22, false);
-  box(g, BAY.door + 0.36, 0.12, 0.36, mats.frame, 0, GLASS_TOP - 0.06, 0.22, false);
+  for (const u of [-LEAF - 0.08, LEAF + 0.08]) rail(g, 0.18, GLASS_TOP, 0.36, 'y', 0.035, mats.frame, u, GLASS_TOP / 2, 0.22);
+  rail(g, BAY.door + 0.36, 0.16, 0.36, 'x', 0.035, mats.frame, 0, DOOR_H + 0.03, 0.22);
+  rail(g, BAY.door + 0.36, 0.12, 0.36, 'x', 0.035, mats.frame, 0, GLASS_TOP - 0.06, 0.22);
   flat(g, BAY.door + 0.2, 0.5, mats.hazard, 0, 0.018, -0.45, { repeat: 0.5 });
   flat(g, BAY.door + 0.2, 0.5, mats.hazard, 0, 0.018, 0.95, { repeat: 0.5 });
   flat(g, BAY.door + 0.2, 0.5, mats.dark, 0, 0.016, 0.25);
@@ -396,7 +398,7 @@ function cradle(g, part, mats, v, signTex, screen) {
   face(g, 1.5, 0.1, signTex, -0.5, 0.09, -D / 2 - 0.002, Math.PI);
   face(g, 0.36, 0.22, screen, -W / 2 + 0.3, 0.68, -D / 2 + 0.085).rotation.x = 0.35;
   face(g, 0.22, 0.1, mats.dataPlate, -0.98, 1.466, -0.549).rotation.x = Math.PI / 6;
-  box(g, 0.9, 0.04, 0.6, mats.models.hull, 0.2, 0.35, -(part.hv - 0.05), false).rotation.x = 0.2;   // the service panel, off
+  block(g, 0.9, 0.04, 0.6, 0.015, mats.models.hull, 0.2, 0.35, -(part.hv - 0.05)).rotation.x = 0.2;   // the service panel, off
   const run = BAY.d - 0.9;
   const mid = BAY.d / 2 - v + 0.15;
   for (const s of [-1, 1]) face(g, 0.5, 0.12, mats.hoistTag, s * 0.016, HOIST_Y, mid - run / 2 + 1.2, s > 0 ? Math.PI / 2 : -Math.PI / 2);
@@ -459,20 +461,63 @@ function paintScreen(g, w, h, name, rows, accent) {
   text(g, 'F  OPENS THE FIRST', w - 28, h - 26, { font: `700 24px ${FACE}`, color: T.wallSub, align: 'right', track: '3px' });
 }
 
-// What the whole gallery is made of; each bay adds its machine's colour and its own signs.
-function materials(shine) {
-  const steel = (color, rough = 0.5, metal = 0.55, side = THREE.FrontSide) => {
-    const m = std(color, { rough, metal, side });
-    m.envMap = shine;
-    m.envMapIntensity = 0.7;
+// A part of the gallery with its edges rounded, set down as box() sets one: a rod or a post along
+// one axis, its ends flat (rail), or a case standing free, rounded all over (block).
+function rail(parent, w, h, d, along, r, material, x, y, z) {
+  const mesh = new THREE.Mesh(bar(w, h, d, along, r), material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+function block(parent, w, h, d, r, material, x, y, z, steps = 1) {
+  const mesh = new THREE.Mesh(roundedBox(w, h, d, r, steps), material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+
+// What the gallery's ordinary surfaces are made of, worn (storyboard/wear/wear.js) under the
+// hangar's own name, as the grand ramps are (deck.js): scuffed painted steel, bare brushed metal,
+// enamel, dark fittings and webbing, each one material whatever the colour (baykit.js dyed), and
+// the back wall's plating, whose drawn seams, fixings and grilles are cut into it. Made once and
+// kept however often the gallery is laid out again, so no layout compiles them anew.
+const HANGAR_WEAR = { ship: 'hangar', ahead: 0, chips: 0, mirror: 0, dirt: '#15181D', bare: '#8A929C' };
+let kept = null;
+function surfaces(shine) {
+  if (kept?.shine === shine) return kept;
+  const surface = (rough, metal, shown, how) => {
+    const m = wear(new THREE.MeshStandardMaterial({ color: '#FFFFFF', vertexColors: true, roughness: rough, metalness: metal, envMap: shine, envMapIntensity: shown }), { ...HANGAR_WEAR, ...how });
+    m.userData.keep = true;
     return m;
   };
-  const smooth = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.6, envMap: shine, envMapIntensity: 0.8, ...o });
+  const wallMap = wallPanels();
+  wallMap.repeat.set(1 / WALL_TEX.w, 1 / WALL_TEX.h);
+  const cut = relief(wallMap.image, { strength: 5, wrap: true });
+  if (cut) {
+    cut.wrapS = cut.wrapT = THREE.RepeatWrapping;
+    cut.repeat.copy(wallMap.repeat);
+  }
+  const wall = new THREE.MeshStandardMaterial({ map: wallMap, normalMap: cut, color: new THREE.Color(1, 1.08, 1.22), roughness: 0.62, metalness: 0.4, envMap: shine, envMapIntensity: 0.45 });
+  wear(wall, { ...HANGAR_WEAR, scale: 0.4, grime: 0.3, relief: 0.08, spread: 0.3, fill: 1.6, set: 'steel', setScale: 2.6, setStrength: [1.1, 0.8, 1.2] });
+  wall.userData.keep = true;
+  kept = {
+    shine,
+    wall,
+    steel: surface(0.5, 0.5, 0.7, { scale: 0.7, grime: 0.35, relief: 0.12, spread: 0.3, fill: 1.6, set: 'steel', setScale: 1.6, setStrength: [1.3, 1, 1.2] }),
+    bare: surface(0.36, 0.85, 0.95, { scale: 1, grime: 0.25, relief: 0.1, spread: 0.2, set: 'metal', setScale: 0.6, setStrength: [1, 0.7, 1] }),
+    enamel: surface(0.5, 0.2, 0.8, { scale: 1, grime: 0.3, relief: 0.15, spread: 0.25, set: 'steel', setScale: 1.2, setStrength: [0.45, 0.6, 0.9] }),
+    dark: surface(0.7, 0.2, 0.5, { scale: 1.5, grime: 0.25, relief: 0.1, spread: 0.2, set: 'plastic', setScale: 0.5, setStrength: [1, 0.8, 1] }),
+    web: surface(0.8, 0.05, 0.4, { scale: 1.5, grime: 0.3, relief: 0, spread: 0.1, set: 'canvas', setScale: 0.3, setStrength: [0.8, 1, 1] }),
+  };
+  return kept;
+}
+
+// What the whole gallery is made of; each bay adds its machine's colour and its own signs.
+function materials(shine) {
+  const worn = surfaces(shine);
   const floorMap = floorPlates();
   floorMap.repeat.set(1 / 2.4, 1 / 2.4);
   floorMap.userData.rough.repeat.copy(floorMap.repeat);
-  const wallMap = wallPanels();
-  wallMap.repeat.set(1 / WALL_TEX.w, 1 / WALL_TEX.h);
   const ceilingMap = ceilingPanels();
   ceilingMap.repeat.set(1 / RIB, 1 / 3);
   const glass = mirrorMaterials(shine);
@@ -487,46 +532,44 @@ function materials(shine) {
     // bay.glb's paints by name (bay/measures.py PAINTS), as the gallery's own where it has the same
     // thing; its accent and its lit paints are each bay's and each thing's (bench, cradle, console).
     models: {
-      body: model('#2A313B', 0.55, 0.5, { mirror: 0.7 }),
-      frame: model('#3A424D', 0.45, 0.65),
-      case: model('#4A525E', 0.45, 0.5),
-      top: model('#6E7682', 0.35, 0.7, { tile: 0.35 }),
-      wiped: model('#343A42', 0.55, 0.6, { plain: true, mirror: 0.6 }),   // the console's top, kept clean
-      dark: model('#15191F', 0.7, 0.3, { plain: true }),
-      steel: model('#A7B0BB', 0.3, 1, { mirror: 1.2 }),
-      brass: model('#C08A3A', 0.35, 1),
-      yellow: model(HAZARD, 0.5, 0.2),
-      blue: model('#3D5A78', 0.45, 0.5),
-      rubber: model('#141619', 0.9, 0, { plain: true }),
-      strap: model('#D9781E', 0.8, 0.05),
-      sling: model('#2F8C48', 0.8, 0.05),
-      hull: model('#DDE1E6', 0.42, 0.35),
+      body: dyed(worn.steel, '#323B47'),
+      frame: dyed(worn.steel, '#444E5B'),
+      case: dyed(worn.steel, '#525C69'),
+      top: dyed(worn.bare, '#7C8591'),
+      wiped: dyed(worn.steel, '#3C444E'),            // the console's top
+      dark: dyed(worn.dark, '#1B2026'),
+      steel: dyed(worn.bare, '#A7B0BB'),
+      brass: dyed(worn.bare, '#C08A3A'),
+      yellow: dyed(worn.enamel, HAZARD),
+      blue: dyed(worn.enamel, '#3D5A78'),
+      rubber: dyed(worn.dark, '#17191C'),
+      strap: dyed(worn.web, '#D9781E'),
+      sling: dyed(worn.web, '#2F8C48'),
+      hull: dyed(worn.enamel, '#D3D7DC'),
       heat,
       glass: model('#05070A', 0.05, 0, { mirror: 1.4, plain: true }),
-      crate_grey: model('#7D8796', 0.6, 0.25),
-      crate_green: model('#6F7D62', 0.6, 0.15),
-      crate_tan: model('#B88A48', 0.6, 0.1),
-      crate_blue: model('#3E6A8E', 0.55, 0.15),
-      label: model('#9AA3AE', 0.6, 0.1),
-      chain: model('#4B5058', 0.45, 0.9, { mirror: 0.8 }),
+      crate_grey: dyed(worn.enamel, '#7D8796'),
+      crate_green: dyed(worn.enamel, '#6F7D62'),
+      crate_tan: dyed(worn.enamel, '#B88A48'),
+      crate_blue: dyed(worn.enamel, '#3E6A8E'),
+      label: dyed(worn.enamel, '#9AA3AE'),
+      chain: dyed(worn.bare, '#5A6069'),
     },
     crateNumbers: new THREE.MeshStandardMaterial({ map: crateNumbers(), transparent: true, depthWrite: false, roughness: 0.8, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1 }),
     dataPlate: new THREE.MeshStandardMaterial({ map: dataPlate(), roughness: 0.5, metalness: 0.4, envMap: shine, envMapIntensity: 0.6 }),
     mirror: glass.outer,
     clear: glass.inner,
-    wall: steel('#1F252E', 0.6, 0.45, THREE.DoubleSide),
-    wallIn: new THREE.MeshStandardMaterial({ map: wallMap, roughness: 0.68, metalness: 0.4, envMap: shine, envMapIntensity: 0.45 }),
+    wallIn: worn.wall,
     floor: new THREE.MeshStandardMaterial({ map: floorMap, roughnessMap: floorMap.userData.rough, color: '#E2E8F0', roughness: 0.95, metalness: 0.45, envMap: shine, envMapIntensity: 0.55 }),
     ceiling: new THREE.MeshStandardMaterial({ map: ceilingMap, roughness: 0.85, metalness: 0.3 }),
-    frame: steel('#2E3640', 0.4, 0.7),
-    post: smooth('#39424E', { roughness: 0.3, metalness: 0.8 }),
-    deck: steel('#2C333C', 0.5, 0.6),
-    body: steel('#2A313B', 0.55, 0.5),
-    dark: steel('#14181E', 0.6, 0.5),
-    tool: steel('#8FA0B4', 0.35, 0.8),
-    case: steel('#3C4450', 0.5, 0.5),
-    cable: steel('#1A1D22', 0.7, 0.1),
-    cableBlue: steel('#2F5F8F', 0.6, 0.1),
+    frame: dyed(worn.steel, '#3A4450'),
+    deck: dyed(worn.steel, '#343C47'),
+    body: dyed(worn.steel, '#343D49'),
+    dark: dyed(worn.steel, '#1A1F27'),
+    tool: dyed(worn.bare, '#8FA0B4'),
+    case: dyed(worn.steel, '#465060'),
+    cable: dyed(worn.dark, '#1E2126'),
+    cableBlue: dyed(worn.dark, '#2F5F8F'),
     pegboard: new THREE.MeshStandardMaterial({ map: pegboard(), roughness: 0.75, metalness: 0.3 }),
     hazard: new THREE.MeshStandardMaterial({ map: hazard(), roughness: 0.7, metalness: 0.15, polygonOffset: true, polygonOffsetFactor: -1 }),
     hoistTag: lit(plate('swl', 512, 128, HAZARD, [['SWL 2 T  ·  HOIST 1', 72, '#F2F5F8', 'center']], { bar: 'under' })),
@@ -543,7 +586,7 @@ function materials(shine) {
     coolPoolDim: light(COOL, 0.06),
     led: basic('#6DFFA8', { fog: false }),
     ledWarm: basic('#FFB627', { fog: false }),
-    fire: steel('#A3231B', 0.5, 0.3),
+    fire: dyed(worn.enamel, '#A3231B'),
   };
 }
 
@@ -686,8 +729,8 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
   const ladderR = r0 + 1.4;
   ribs.forEach((a, i) => {
     const g = onRing(all, a, r1);
-    box(g, 0.3, BAY.h, 0.14, base.frame, 0, BAY.h / 2, -0.07, false);
-    box(g, 0.34, 0.3, 0.18, base.dark, 0, 0.15, -0.09, false);
+    rail(g, 0.3, BAY.h, 0.14, 'y', 0.035, base.frame, 0, BAY.h / 2, -0.07);
+    block(g, 0.34, 0.3, 0.18, 0.03, base.dark, 0, 0.15, -0.09);
     box(g, 0.06, BAY.h - 0.6, 0.02, base.dark, 0, BAY.h / 2, -0.15, false);
     if (i % 3 === 0) numberPlate(g, (i / 3) % 100, 0, 3.2, -0.165, Math.PI);
     box(g, 0.05, 0.05, 0.48, base.frame, 0, TRAY_Y - 0.06, -0.38, false);
@@ -696,7 +739,7 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
     beam.position.copy(g.position);
     beam.rotation.copy(g.rotation);
     all.add(beam);
-    box(beam, 0.2, 0.34, r1 - r0 - 0.3, base.frame, 0, BAY.h - 0.17, -(r1 - r0) / 2 - 0.1, false);
+    rail(beam, 0.2, 0.34, r1 - r0 - 0.3, 'z', 0.03, base.frame, 0, BAY.h - 0.17, -(r1 - r0) / 2 - 0.1);
     box(beam, 0.24, 0.03, r1 - r0 - 0.3, base.dark, 0, BAY.h - 0.35, -(r1 - r0) / 2 - 0.1, false);
     cyl(beam, 0.012, 0.012, 0.42, base.frame, 0, BAY.h - 0.55, -(r1 - lampR), 6, false);
     cyl(beam, 0.012, 0.012, 0.5, base.frame, 0, BAY.h - 0.6, -(r1 - ladderR) - 0.2, 6, false);
@@ -770,7 +813,7 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
     }
     return bend;
   };
-  const inside = (s0, s1, offAt, y, deepAt, high, material, tight = [offAt, deepAt]) => {
+  const inside = (s0, s1, offAt, y, deepAt, high, material, tight = [offAt, deepAt], r = 0) => {
     const marks = [s0, ...line.pieces.map((piece) => piece.s0).filter((s) => s > s0 && s < s1), s1];
     for (let k = 0; k + 1 < marks.length; k += 1) {
       const [a, b] = [marks[k], marks[k + 1]];
@@ -781,7 +824,8 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
         const [x0, z0, ax, az] = line.at(a + ((b - a) * i) / n);
         const [x1, z1, bx, bz] = line.at(a + ((b - a) * (i + 1)) / n);
         const [p0, p1] = [[x0 - off * ax, z0 - off * az], [x1 - off * bx, z1 - off * bz]];
-        const piece = box(all, Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + 0.01, high, deep, material, (p0[0] + p1[0]) / 2, y, (p0[1] + p1[1]) / 2, false);
+        const [long, x, z] = [Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + 0.01, (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+        const piece = r ? rail(all, long, high, deep, 'x', r, material, x, y, z) : box(all, long, high, deep, material, x, y, z, false);
         piece.rotation.y = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]) - Math.PI / 2;
       }
     }
@@ -790,9 +834,9 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
   let at0 = 0;
   for (const [a, c] of [...open, [line.length, line.length]]) {
     if (a > at0 + 0.05) {
-      inside(at0, a, 0.2, 0.08, 0.36, 0.16, base.frame, [0.13, 0.22]);
+      inside(at0, a, 0.2, 0.08, 0.36, 0.16, base.frame, [0.13, 0.22], 0.03);
       inside(at0, a, 0.32, 0.165, 0.02, 0.012, base.strip, [0.2, 0.02]);
-      inside(at0, a, 0.15, GLASS_TOP - 0.08, 0.28, 0.16, base.frame);
+      inside(at0, a, 0.15, GLASS_TOP - 0.08, 0.28, 0.16, base.frame, [0.15, 0.28], 0.03);
     }
     at0 = Math.max(at0, c);
   }
@@ -847,7 +891,7 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
     const wide = 3.4;
     const wallName = face(wallSign, wide, tall, bannerMaterial([wide, tall], 200, { name: name.toUpperCase(), under: `BAY ${String(index + 1).padStart(2, '0')}`, accent }, { onTop: false, side: THREE.FrontSide }), 0, WALL_NAME.foot + tall / 2, 0);
     wallName.userData.keep = true;
-    box(wallSign, wide + 0.1, tall + 0.1, 0.05, base.dark, 0, WALL_NAME.foot + tall / 2, 0.03, false);
+    block(wallSign, wide + 0.1, tall + 0.1, 0.05, 0.015, base.dark, 0, WALL_NAME.foot + tall / 2, 0.03);
     // Where the droids work, and the walk's line past the door.
     for (const work of BAY_WORK) station(all, bay, work, mats);
     merge(things);
@@ -882,15 +926,15 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
     const kind = kinds[unit % kinds.length];
     unit += 1;
     if (kind === 'panel') {
-      box(g, 0.75, 1.05, 0.16, base.case, 0, 1.55, -0.08, false);
+      block(g, 0.75, 1.05, 0.16, 0.025, base.case, 0, 1.55, -0.08, 2);
       box(g, 0.7, 0.012, 0.01, base.dark, 0, 1.55, -0.165, false);
-      box(g, 0.02, 0.18, 0.03, base.tool, 0.3, 1.55, -0.175, false);
+      block(g, 0.02, 0.18, 0.03, 0.008, base.tool, 0.3, 1.55, -0.175);
       box(g, 0.05, 0.03, 0.01, base.led, -0.25, 1.98, -0.165, false);
       box(g, 0.05, 0.03, 0.01, base.ledWarm, -0.17, 1.98, -0.165, false);
       face(g, 0.18, 0.16, base.yellow, 0, 1.85, -0.162);
       cyl(g, 0.04, 0.04, TRAY_Y - 2.1, base.case, 0.2, (TRAY_Y + 2.1) / 2, -0.1, 8, false);
     } else if (kind === 'dock') {
-      box(g, 0.9, 1.5, 0.12, base.body, 0, 0.75, -0.06, false);
+      block(g, 0.9, 1.5, 0.12, 0.03, base.body, 0, 0.75, -0.06, 2);
       const halo = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.02, 6, 28), base.glow);
       halo.position.set(0, 0.95, -0.125);
       g.add(halo);
@@ -899,7 +943,7 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
       for (const s of [-1, 1]) flat(g, 0.06, 0.7, base.yellow, s * 0.55, 0.021, -0.5);
       floorStencil(g, 'CHARGE', 0.18, '#D8DEE6', 0, -0.95);
     } else {
-      box(g, 0.5, 0.85, 0.18, base.fire, 0, 1.2, -0.09, false);
+      block(g, 0.5, 0.85, 0.18, 0.03, base.fire, 0, 1.2, -0.09, 2);
       box(g, 0.42, 0.6, 0.01, base.dark, 0, 1.22, -0.185, false);
       face(g, 0.5, 0.16, base.plate('FIRE POINT'), 0, 1.8, -0.02);
     }
