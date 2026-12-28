@@ -393,5 +393,5 @@ export const BUDGET = {
   cockpit: 44000,                                   // tub, panel, yokes, seats, pedestal, consoles, canopy, windows
   hold: 76500,                                      // bulkhead both faces, lockers, ribs, rails, floor, cargo, door
   entry: 600,                                       // what is built round the hull outside while boarding
-  seen: 108000,
+  seen: 124000,
 };
