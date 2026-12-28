@@ -354,7 +354,7 @@ export const LOUNGE = {
   id: 'lounge',
   name: 'Game room',
   zone: 'lounge',
-  budget: 21500,
+  budget: 43000,
   lights: 2,
   spawn: { at: [1.25, 0, 2.5], facing: -Math.PI / 2 },
   shapes: [
@@ -380,7 +380,7 @@ export const GALLEY = {
   id: 'galley',
   name: 'Galley',
   zone: 'galley',
-  budget: 7000,
+  budget: 17500,
   lights: 1,
   spawn: { at: [1.3, 0, 5.3], facing: -Math.PI / 2 },
   shapes: [
@@ -402,7 +402,7 @@ export const QUARTERS = {
   id: 'quarters',
   name: 'Crew quarters',
   zone: 'quarters',
-  budget: 6500,
+  budget: 19500,
   lights: 1,
   spawn: { at: [-1.5, 0, -4.1], facing: Math.PI / 2 },
   shapes: [
@@ -426,7 +426,7 @@ export const CLOSET = {
   id: 'closet',
   name: 'Supply closet',
   zone: 'closet',
-  budget: 6000,
+  budget: 18000,
   lights: 1,
   spawn: { at: [1.55, 0, -4.1], facing: -Math.PI / 2 },
   shapes: [
@@ -552,9 +552,9 @@ export const BUDGET = {
   bridge: 58000,                                    // bridge.js: the rest of the bridge
   hold: 21000,                                      // hold.js: the cargo hold, the companionway and the hatch room
   corridor: 51000,                                  // corridor.js: the hall, the passage and the engine room
-  lounge: 39500,                                    // lounge.js: the game room, the galley, the crew quarters and the supply closet
+  lounge: 97000,                                    // lounge.js: the game room, the galley, the crew quarters and the supply closet
   entry: 1500,                                      // what is built round the hull outside while boarding
-  seen: 122500,
+  seen: 140000,
 };
 
 export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };
