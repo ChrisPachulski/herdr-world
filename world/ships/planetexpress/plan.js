@@ -554,7 +554,7 @@ export const BUDGET = {
   corridor: 51000,                                  // corridor.js: the hall, the passage and the engine room
   lounge: 39500,                                    // lounge.js: the game room, the galley, the crew quarters and the supply closet
   entry: 1500,                                      // what is built round the hull outside while boarding
-  seen: 118000,
+  seen: 122500,
 };
 
 export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };
