@@ -580,7 +580,7 @@ export const BUDGET = {
   quarters: 54000,                                  // the companion, the quarters and the airlock with both hatches
   hold: 24000,                                      // the hold, its cargo, the ramp's inner face and the net
   entry: 800,                                       // what is built round the hull outside while boarding
-  seen: 78000,
+  seen: 100000,
 };
 export const HULL_BUDGET = {
   hull: 6700,                                       // skin, hump, beak, intakes, nacelles, jet pipes, fins, ramp, lamps, markings
