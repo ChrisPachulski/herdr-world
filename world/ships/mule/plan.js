@@ -339,7 +339,7 @@ export const CREW = {
   id: 'crew',
   name: 'Crew room',
   zone: 'crew',
-  budget: 10000,
+  budget: 28000,
   lights: 2,
   spawn: { at: [-0.2, FLOOR.crew, 7.0], facing: 0 },
   shapes: [
@@ -366,7 +366,7 @@ export const BAY = {
   id: 'lower',
   name: 'Load station',
   zone: 'lower',
-  budget: 14000,
+  budget: 41500,
   lights: 2,
   spawn: { at: LADDERS.lower.bottom, facing: 0 },                                                        // at the ladder's foot, facing it
   shapes: [
@@ -538,8 +538,8 @@ export const HULL_BUDGET = { hull: 5600, cargo: 4600, stair: 1800 };
 export const BUDGET = {
   stair: 4000,                                      // stair.js: the landing, the shaft's room side, the cubbies
   cab: 26000,                                       // cab.js: the flight deck
-  crew: 24000,                                      // crew.js: the crew room (10,000) and the lower bay (14,000)
+  crew: 69500,                                      // crew.js: the crew room (28,000) and the lower bay (41,500)
   hold: 56200,                                      // hold.js: the spine passage (34,400), P1 (13,200), the engine bay (8,700)
   entry: 2500,                                      // what is built round the hull outside while boarding
-  seen: 84500,
+  seen: 126000,
 };
