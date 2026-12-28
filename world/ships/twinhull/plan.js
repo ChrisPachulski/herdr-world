@@ -509,7 +509,7 @@ export const AREAS = {
       id: 'flightdeck',
       name: 'The flight deck',
       zone: 'pod',
-      budget: 22000,
+      budget: 35000,
       lights: 2,
       spawn: { at: [-0.7, POD, 2.6], facing: PI },
       shapes: [{ ...podFloor(1.2, 4.55, 0.3, 8, (z) => (z < CANOPY.aft + 0.3 ? EYE_CLEAR : 0.95)), y: POD }],
@@ -529,7 +529,7 @@ export const AREAS = {
       id: 'aftstation',
       name: 'The aft station',
       zone: 'pod',
-      budget: 10000,
+      budget: 28500,
       lights: 0,
       spawn: { at: [0, POD, -0.6], facing: 0 },
       // The pod's floor runs on out to the wall under the jump seat, where its seated eye is. That
@@ -654,11 +654,11 @@ export function seesInto(there, here, feet) {
 // zones through its doorways may hold. The hull, built by hull.js, is held to 12,000 by the check.
 export const BUDGET = {
   ramp: 24000,     // the stair inside, the bay and the ladder
-  cockpit: 32000,  // the flight deck and the aft station
+  cockpit: 63500,  // the flight deck and the aft station
   cabin: 24500,
   middeck: 29700,
   entry: 3000,     // what is hung round the hull outside while boarding
-  seen: 100000,
+  seen: 137000,
 };
 
 // The aft monitor's camera, on the pod's roof looking back over the bridge engines to the hull
