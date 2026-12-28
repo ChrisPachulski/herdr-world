@@ -433,7 +433,7 @@ export const PORCH = {
 // round the hull while boarding; and the most any zone with the zones through its doorways may hold.
 export const BUDGET = {
   cockpit: 66500,                                  // the tub, the panel, the consoles, the controls, the canopy and windscreen inside, the HUD
-  seat: 6700,                                      // the ejection seat, its harness and handles, the pilot's own things
+  seat: 18200,                                     // the ejection seat, its harness and handles, the pilot's own things
   entry: 600,                                      // what is built round the hull outside while boarding
   seen: 73500,
 };
