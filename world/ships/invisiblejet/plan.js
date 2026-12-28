@@ -311,5 +311,5 @@ export const BUDGET = {
   cockpit: 51000,                                   // the tub, the seats, the column, the bulkhead, the canopy and its frame
   panel: 43000,                                     // the panel and hoods, the scopes and instruments, the consoles, the throttles and the stick
   entry: 1500,                                      // what is built round the hull outside while boarding
-  seen: 68300,
+  seen: 94500,
 };
