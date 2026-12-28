@@ -392,7 +392,7 @@ export const AREAS = {
     {
       id: 'airlock',
       name: ROOMS.airlock.name,
-      budget: 7000,
+      budget: 8200,
       lights: 1,
       spawn: { at: [0, CRAFT, 1.2], facing: PI },
       shapes: [
@@ -407,7 +407,7 @@ export const AREAS = {
     {
       id: 'cockpit',
       name: ROOMS.cockpit.name,
-      budget: 24000,
+      budget: 24700,
       lights: 2,
       spawn: { at: [2.2, CRAFT, 1.2], facing: -PI / 2 },
       shapes: deck('cockpit', [['-x', 1.2, DOOR.pass]]),
@@ -596,7 +596,7 @@ export const PORCH = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  command: 31000,  // the airlock and the cockpit
+  command: 32900,  // the airlock and the cockpit
   dock: 84500,     // the docking tube, the supply module, the tunnel and the corridor
   hab: 42100,      // the cryo-lab and the crew quarters
   lab: 31000,      // the command module's flight deck and comms room
