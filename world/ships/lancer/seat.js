@@ -59,6 +59,7 @@ const TONE = {
   headbox: '#4C5258',
   pack: '#6F6649',
   pad: '#2A2D26',
+  band: '#5A5440',
   cord: '#3A4E7A',
   tag: '#C8231E',
   helmet: '#D9DCDF',
@@ -87,6 +88,7 @@ const GRAIN = {
   cushion: CLOTH,
   pack: { ...CLOTH, grime: 0.3 },
   pad: HIDE,
+  band: WEBBING,
   harness: WEBBING,
   metal: BRUSHED,
   yellow: { ...ENAMEL, fill: 1 },
@@ -109,7 +111,8 @@ function materials() {
     headbox: std(TONE.headbox, { rough: 0.5, metal: 0.3, flat: false }),
     cushion: std(new THREE.Color(PAL.cushion).multiplyScalar(0.68), { rough: 0.95, flat: false }),   // a close weave holds shade between its threads
     pack: new THREE.MeshStandardMaterial({ map: packFace(), roughness: 0.95 }),
-    pad: std(TONE.pad, { rough: 0.8, flat: false }),
+    pad: std(new THREE.Color(TONE.pad).multiplyScalar(0.5), { rough: 0.8, flat: false }),   // the one lamp hangs a hand's breadth in front of it
+    band: std(TONE.band, { rough: 0.9, flat: false }),
     harness: std(PAL.harness, { rough: 0.9, flat: false }),
     metal: std(PAL.metal, { rough: 0.3, metal: 0.75, flat: false }),
     yellow: std(PAL.hazard, { rough: 0.45, flat: false }),
@@ -127,8 +130,10 @@ function materials() {
 
 // A stuffed or a moulded part: w across, h along, d thick, centred on its middle, its thickness
 // along z and its face to +z. Its corners are rounded r and its edges roll over by `edge`; its face
-// stands `crown` higher in the middle than at its edge, and `seam` sews a groove round it. Its
-// picture, if it wears one, is laid by [x, y].
+// stands `crown` higher in the middle than at its edge, and `seam` sews a groove round it, or with
+// 'piped' a corded welt between two grooves. Its picture, if it wears one, is laid by [x, y].
+const GROOVE = [[0.005, 0], [0.008, 0.003], [0.011, 0]];
+const PIPED = [[0.003, 0], [0.005, 0.0025], [0.0062, 0], [0.008, -0.0018], [0.01, -0.0024], [0.012, -0.0018], [0.0138, 0], [0.015, 0.0025], [0.018, 0]];
 const TURNS = 5;   // the faces round one corner
 function pillow(w, h, d, r = 0.05, edge = 0.015, { crown = 0, seam = false } = {}) {
   const outline = (inset, z) => {
@@ -143,7 +148,7 @@ function pillow(w, h, d, r = 0.05, edge = 0.015, { crown = 0, seam = false } = {
   const roll = (turn, z) => outline(edge * (1 - Math.cos(turn)), z + edge * Math.sin(turn));
   const rings = [-1, -0.5, 0].map((k) => roll((k * Math.PI) / 2, edge - d / 2));
   for (const k of [0, 0.25, 0.5, 0.75, 1]) rings.push(roll((k * Math.PI) / 2, face - edge));
-  if (seam) for (const [inset, down] of [[0.005, 0], [0.008, 0.003], [0.011, 0]]) rings.push(outline(edge + inset, face - down));
+  if (seam) for (const [inset, down] of seam === 'piped' ? PIPED : GROOVE) rings.push(outline(edge + inset, face - down));
   const rim = rings[rings.length - 1];
   if (crown) for (const t of [0.25, 0.55]) rings.push(rim.map(([x, y]) => [x * (1 - t), y * (1 - t), face + crown * (1 - (1 - t) ** 2)]));
   const points = [];
@@ -580,7 +585,13 @@ export function build({ zones }) {
   const boxLong = TOP - BOX.from;
   const boxMid = [BOX.from + boxLong / 2, -0.03 - (BOX.deep - 0.03) / 2];
   b.put(pillow(BOX.half * 2, boxLong, BOX.deep - 0.03, 0.05, 0.02), M.headbox, onBack(0, ...boxMid));
-  b.put(pillow(0.22, 0.20, 0.035, 0.05, 0.014, { crown: 0.006, seam: true }), M.pad, onBack(0, 1.06, -0.0175));
+  // Its face is a pressed cover on a joint line, held by a screw in each corner and one half way up
+  // each side; the head pad on it is stuffed leather, its edge piped.
+  b.put(pillow(BOX.half * 2 - 0.05, boxLong - 0.05, 0.006, 0.034, 0.0022), M.headbox, onBack(0, boxMid[0], -0.0295));
+  for (const side of [-1, 1]) {
+    for (const k of [-1, 0, 1]) b.put(drum(0.0065, 0.003, 0.001, 16).rotateX(Math.PI / 2), M.metal, onBack(side * (BOX.half - 0.04), boxMid[0] + k * (boxLong / 2 - 0.043), -0.0258));
+  }
+  b.put(pillow(0.22, 0.20, 0.035, 0.05, 0.014, { crown: 0.009, seam: 'piped' }), M.pad, onBack(0, 1.06, -0.0175));
   b.tube(back(DROGUE.x, DROGUE.from, DROGUE.out), back(DROGUE.x, DROGUE.to, DROGUE.out), 0.018, M.metal, 18);
   b.tube(back(DROGUE.x, DROGUE.from - 0.02, DROGUE.out), back(DROGUE.x, DROGUE.from + 0.05, DROGUE.out), 0.021, M.yellow, 18);
   b.tube(back(DROGUE.x, 0.76, DROGUE.out), back(DROGUE.x, 0.80, DROGUE.out), 0.0205, M.black, 18);
@@ -601,6 +612,11 @@ export function build({ zones }) {
   const [cushion] = soft.done(zone, false);
   cushion.name = 'lancer-seat';
   b.put(pillow(0.40, PACK[1] - PACK[0], 0.08, 0.05, 0.022, { crown: 0.01 }), M.pack, onBack(0, (PACK[0] + PACK[1]) / 2, -0.04));
+  // The two bands of webbing that hold the pack shut, over its face and round its sides, where they are drawn on it.
+  const lie = [[0.2015, -0.04], [0.2, -0.018], [0.18, -0.0075], [0.13, -0.004], [0.07, -0.0003]];
+  for (const along of [0.26, 0.74].map((k) => PACK[1] - k * (PACK[1] - PACK[0]))) {
+    strap(b, [...lie.map(([x, out]) => back(-x, along, out)), ...lie.map(([x, out]) => back(x, along, out)).reverse()], 0.03, 0.003, M.band, [0, COS, -SIN]);
+  }
 
   // The harness lying slack: the shoulder straps, in one length from over the headbox's top down
   // its face, the pack and the cushion and over the pan,

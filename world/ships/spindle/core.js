@@ -73,7 +73,7 @@ const DIALS = [[0.52, F + 1.55, 'ENG 1'], [1.25, F + 1.2, 'ENG 2'], [-1.25, F + 
 // Shapes
 ///////////////
 
-const CURVE = 10;                                   // the straight pieces a round corner is drawn in
+const CURVE = 16;                                   // the straight pieces a round corner is drawn in
 
 // A rectangle from x0 to x1 and y0 to y1 with its top corners rounded by `top` and its foot's by
 // `foot`, as [x, y, the angle it faces] corners going round counter-clockwise; the top corners in
@@ -92,14 +92,14 @@ function rounded(x0, x1, y0, y1, top, foot = top, seg = CURVE, low = seg) {
 }
 
 // The opening's outline grown by g all round.
-const opening = (g = 0, seg = 9) => rounded(-H.half - g, H.half + g, F - g, F + H.high + g, 0.2 + g, 0.06 + g, seg, 2);
+const opening = (g = 0, seg = 18) => rounded(-H.half - g, H.half + g, F - g, F + H.high + g, 0.2 + g, 0.06 + g, seg, 2);
 
 // A circle of radius r about [x, y], counter-clockwise.
-const ring = (r, [x, y], sides = 40) => circle(r, sides).map(([u, v]) => [x + u, y + v]).reverse();
+const ring = (r, [x, y], sides = 56) => circle(r, sides).map(([u, v]) => [x + u, y + v]).reverse();
 
 // The spine's cross-section above the height y0 at radius r: the arc over the crown and the chord
 // across at y0, counter-clockwise.
-function section2d(y0, r = LINING + 0.02, sides = 36) {
+function section2d(y0, r = LINING + 0.02, sides = 112) {
   const reach = Math.acos(clamp((y0 - AXIS) / r, -1, 1));
   return Array.from({ length: sides + 1 }, (_, k) => {
     const a = reach - (2 * reach * k) / sides;
@@ -199,6 +199,19 @@ function eased(corners, ease, steps) {
   return out;
 }
 
+// A rounded block drawn in toward its +z face, `lean` metres a side for each metre along z: its sides
+// then look away from what it stands on, and a lamp behind it never grazes them.
+function drawn(geometry, lean) {
+  const { position, normal } = geometry.attributes;
+  for (let i = 0; i < position.count; i += 1) {
+    const x = position.getX(i);
+    position.setX(i, x - Math.sign(x) * lean * (position.getZ(i) + 0.03));
+    const n = unit([normal.getX(i), normal.getY(i), normal.getZ(i) + lean * Math.abs(normal.getX(i))]);
+    normal.setXYZ(i, ...n);
+  }
+  return geometry;
+}
+
 // A part turned on a lathe about y: `corners` are [radius, y] up its outside, eased.
 function turned(corners, { ease = 0.008, steps = 1, sides = 16 } = {}) {
   return skin(eased(corners, ease, steps).map(([r, y, nr, ny]) => Array.from({ length: sides + 1 }, (_, k) => {
@@ -225,10 +238,10 @@ function moulding(into, outline, corners, { ease = 0.008, steps = 1, skip = () =
 }
 
 // A raised frame round a card `w` by `h`, `wide` across and standing `proud` of what it is on.
-const framed = (into, w, h, wide, proud, where) => moulding(into, (g) => rounded(-w / 2 - g, w / 2 + g, -h / 2 - g, h / 2 + g, 0.014 + g, 0.014 + g, 3), [[wide, 0], [wide, proud], [0, proud], [-0.003, 0]], { ease: proud * 0.45, ...where });
+const framed = (into, w, h, wide, proud, where) => moulding(into, (g) => rounded(-w / 2 - g, w / 2 + g, -h / 2 - g, h / 2 + g, 0.014 + g, 0.014 + g, 5), [[wide, 0], [wide, proud], [0, proud], [-0.003, 0]], { ease: proud * 0.45, ...where });
 
 // A bolt's domed head standing on a face, in `sides` faces.
-const bolt = (into, r, high, where, sides = 8) => absorb(into, turned([[r, 0], [r, high], [0, high]], { ease: high, sides }), where);
+const bolt = (into, r, high, where, sides = 12) => absorb(into, turned([[r, 0], [r, high], [0, high]], { ease: high, sides }), where);
 
 // A pipe through `points`, drawn round its bends.
 function bent(into, points, radius, bend = 0.07, sides = 12) {
@@ -265,7 +278,7 @@ function absorb(into, geometry, { at = [0, 0, 0], turn = [0, 0, 0], scale = [1, 
 // A card cut to round corners of radius r, its drawing left the size it was: `keep` is how much of
 // the card's width and height is left.
 function softened(made, w, h, r, [kw, kh] = [w, h]) {
-  const cut = new THREE.ShapeGeometry(new THREE.Shape(rounded(-kw / 2, kw / 2, -kh / 2, kh / 2, r, r, r > 0.03 ? 6 : 3).map(([x, y]) => new THREE.Vector2(x, y))));
+  const cut = new THREE.ShapeGeometry(new THREE.Shape(rounded(-kw / 2, kw / 2, -kh / 2, kh / 2, r, r, r > 0.03 ? 12 : 5).map(([x, y]) => new THREE.Vector2(x, y))));
   const { position, uv } = cut.attributes;
   for (let i = 0; i < position.count; i += 1) uv.setXY(i, position.getX(i) / w + 0.5, position.getY(i) / h + 0.5);
   made.geometry.dispose();
@@ -274,7 +287,9 @@ function softened(made, w, h, r, [kw, kh] = [w, h]) {
 }
 
 // What the room's own surfaces are made of, worn as the kit's are (kit.js, KEPT): painted plates,
-// and the black rubber of seals, clamps and grips.
+// and the black rubber of seals, clamps and grips. The rubber's relief is left out: it is laid from the
+// side a face looks to, and where that changes, halfway round a clamp's rolled edge, it tipped the
+// light into a hairline of bright specks.
 const WORN = { ship: 'spindle', room: 'room', ahead: 0, scale: 1.4, grime: 0.2, chips: 0, relief: 0.1, spread: 0.12, dirt: '#2E2A26' };
 const PAINT = { ...WORN, set: 'plastic', setScale: 0.6, setStrength: [1.2, 1.6, 1.2], mirror: 0.1 };
 function paint(map, rough = 0.6) {
@@ -284,7 +299,7 @@ function paint(map, rough = 0.6) {
 }
 let seal = null;
 const fabric = () => {
-  seal ??= wear(std(COLOURS.dark, { rough: 0.85, flat: false }), { ...WORN, set: 'rubber', setScale: 0.5, setStrength: [0.5, 0.5, 1] });
+  seal ??= wear(std(COLOURS.dark, { rough: 0.85, flat: false }), { ...WORN, relief: 0, set: 'rubber', setScale: 0.5, setStrength: [0.5, 0, 1] });
   return { ...surfaces(), rubber: seal };
 };
 
@@ -768,7 +783,7 @@ function bulkhead(zones, own) {
     face(glow, opening(0.035), [opening(0.014)], z + s * (PROUD + 0.002), s);
     face(glow, opening(RIM + 0.045), [opening(RIM)], z + s * 0.003, s);
     opening(RIM - 0.035, 5).forEach(([x, y], i) => {
-      if (i % 2 === 0 && y > F + 0.05) bolt(into.dark, 0.011, 0.009, { at: [x, y, z + s * PROUD], turn: [s * (PI / 2), 0, 0] }, 5);
+      if (i % 2 === 0 && y > F + 0.05) bolt(into.dark, 0.011, 0.009, { at: [x, y, z + s * PROUD], turn: [s * (PI / 2), 0, 0] });
     });
     meshes(zone, into, fabric(), s > 0 ? 'core-hatch-fore' : 'core-hatch-aft');
     mesh(zone, glow, own.frame, `sp-core-hatch-frame-${s > 0 ? 'fore' : 'aft'}`);
@@ -791,26 +806,26 @@ function leaf(zone, own) {
   zone.add(group);
   const { w, h, thick, foot } = LEAF;
   const t = thick / 2;
-  const shape = (g) => rounded(-g, w + g, foot - g, h + g, 0.22 + g, 0.08 + g, 8, 3);
+  const shape = (g) => rounded(-g, w + g, foot - g, h + g, 0.22 + g, 0.08 + g, 18, 8);
   const win = { at: [w * 0.5, 1.3], r: 0.08 };
-  const hole = ring(win.r, win.at, 20);
+  const hole = ring(win.r, win.at);
   const into = { rib: bin(), dark: bin(), steel: bin(), rubber: bin() };
   moulding(into.rubber, shape, [[-0.012, -t], [0, -t], [0, t], [-0.012, t]], { ease: 0.012 });
   band(into.dark, hole, -t, t);
   for (const s of [1, -1]) {
     face(into.rib, shape(-0.012), [hole], s * t, s);
     const turn = [s * (PI / 2), 0, 0];
-    absorb(into.dark, turned([[win.r + 0.045, 0], [win.r + 0.045, 0.014], [win.r, 0.014]], { ease: 0.007, sides: 20 }), { at: [...win.at, s * t], turn });
+    absorb(into.dark, turned([[win.r + 0.045, 0], [win.r + 0.045, 0.014], [win.r, 0.014]], { ease: 0.007, steps: 2, sides: 56 }), { at: [...win.at, s * t], turn });
     for (let k = 0; k < 6; k += 1) {
       const a = (k / 6) * TAU;
-      bolt(into.steel, 0.008, 0.006, { at: [win.at[0] + Math.cos(a) * (win.r + 0.023), win.at[1] + Math.sin(a) * (win.r + 0.023), s * (t + 0.014)], turn }, 5);
+      bolt(into.steel, 0.008, 0.006, { at: [win.at[0] + Math.cos(a) * (win.r + 0.023), win.at[1] + Math.sin(a) * (win.r + 0.023), s * (t + 0.014)], turn });
     }
     for (const y of [0.55, 1.82]) cube(into.rib, w - 0.3, 0.035, 0.024, w / 2, y, s * (t + 0.004), [s > 0 ? '-w' : '+w']);
   }
-  absorb(into.dark, turned([[0.05, 0], [0.05, 0.05], [0, 0.05]], { sides: 12 }), { at: [0.36, 0.42, t], turn: [PI / 2, 0, 0] });
-  absorb(into.steel, turned([[0.04, 0], [0.035, 0.03], [0, 0.03]], { sides: 12 }), { at: [0.36, 0.42, t + 0.045], turn: [PI / 2, 0, 0] });
+  absorb(into.dark, turned([[0.05, 0], [0.05, 0.05], [0, 0.05]], { sides: 28 }), { at: [0.36, 0.42, t], turn: [PI / 2, 0, 0] });
+  absorb(into.steel, turned([[0.04, 0], [0.035, 0.03], [0, 0.03]], { sides: 28 }), { at: [0.36, 0.42, t + 0.045], turn: [PI / 2, 0, 0] });
   meshes(group, into, fabric(), 'core-leaf');
-  const glass = new THREE.Mesh(new THREE.CircleGeometry(win.r, 20), basic('#2A2450', { opacity: 0.55, side: THREE.DoubleSide }));
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(win.r, 56), basic('#2A2450', { opacity: 0.55, side: THREE.DoubleSide }));
   glass.position.set(win.at[0], win.at[1], 0);
   group.add(glass);
   // A lever on each face, on its hub by the leaf's free edge: an arm toward the hinge with a grip
@@ -820,9 +835,9 @@ function leaf(zone, own) {
     hub.position.set(w - 0.22, 1.0, s * (t + 0.03));
     group.add(hub);
     const arm = { steel: bin(), rubber: bin() };
-    absorb(arm.steel, turned([[0.055, -0.02], [0.05, 0.02], [0, 0.02]], { sides: 14 }), { turn: [s * (PI / 2), 0, 0] });
-    absorb(arm.steel, roundedBox(0.26, 0.032, 0.022, 0.01, 1), { at: [-0.13, 0, s * 0.025] });
-    absorb(arm.rubber, new THREE.CapsuleGeometry(0.02, 0.1, 2, 7), { at: [-0.25, -0.06, s * 0.03] });
+    absorb(arm.steel, turned([[0.055, -0.02], [0.05, 0.02], [0, 0.02]], { sides: 28 }), { turn: [s * (PI / 2), 0, 0] });
+    absorb(arm.steel, roundedBox(0.26, 0.032, 0.022, 0.01, 2), { at: [-0.13, 0, s * 0.025] });
+    absorb(arm.rubber, new THREE.CapsuleGeometry(0.02, 0.1, 5, 16), { at: [-0.25, -0.06, s * 0.03] });
     meshes(hub, arm, fabric(), 'core-lever');
     return hub;
   });
@@ -834,7 +849,7 @@ function leaf(zone, own) {
   own.leaf = group;
   const knuckles = { steel: bin() };
   for (const y of [0.35, 1.62]) {
-    absorb(knuckles.steel, turned([[0, -0.1], [0.03, -0.1], [0.03, 0.1], [0, 0.1]], { sides: 8 }), { at: [HINGE[0], F + y, HINGE[1]] });
+    absorb(knuckles.steel, turned([[0, -0.1], [0.03, -0.1], [0.03, 0.1], [0, 0.1]], { sides: 18 }), { at: [HINGE[0], F + y, HINGE[1]] });
     cube(knuckles.steel, 0.09, 0.16, 0.03, HINGE[0] - 0.04, F + y, H.z - WALL - PROUD - 0.015);
   }
   meshes(zone, knuckles, surfaces(), 'core-hinge');
@@ -848,27 +863,27 @@ function leaf(zone, own) {
 function column(zone, own) {
   const into = { dark: bin(), steel: bin(), rib: bin(), rail: bin(), white: bin(), rubber: bin() };
   const at = (y) => [CX, y, CZ];
-  absorb(into.dark, turned([[0.57, 0], [0.55, 0.14], [0, 0.14]], { ease: 0.025, steps: 3, sides: 60 }), { at: at(F) });
+  absorb(into.dark, turned([[0.57, 0], [0.55, 0.14], [0, 0.14]], { ease: 0.025, steps: 3, sides: 96 }), { at: at(F) });
   for (let k = 0; k < 12; k += 1) {
     const a = (k / 12) * TAU;
     bolt(into.steel, 0.02, 0.018, { at: [CX + Math.sin(a) * 0.49, F + 0.14, CZ + Math.cos(a) * 0.49] });
   }
   for (const [y0, y1] of [[F + 0.14, GLASS[0]], [GLASS[1], GLASS[1] + 0.2]]) {
-    absorb(into.steel, turned([[0, y0], [0.42, y0], [0.42, y1], [0, y1]], { ease: 0.014, steps: 2, sides: 60 }), { at: at(0) });
+    absorb(into.steel, turned([[0, y0], [0.42, y0], [0.42, y1], [0, y1]], { ease: 0.014, steps: 2, sides: 96 }), { at: at(0) });
     for (let k = 0; k < 12; k += 1) {
       const a = (k / 12) * TAU;
-      absorb(into.rubber, roundedBox(0.03, y1 - y0 - 0.02, 0.06, 0.011, 1), { at: [CX + Math.sin(a) * 0.43, (y0 + y1) / 2, CZ + Math.cos(a) * 0.43], turn: [0, a, 0] });
+      absorb(into.rubber, drawn(roundedBox(0.03, y1 - y0 - 0.02, 0.06, 0.011, 2), 0.1), { at: [CX + Math.sin(a) * 0.43, (y0 + y1) / 2, CZ + Math.cos(a) * 0.43], turn: [0, a, 0] });
     }
   }
   const top = GLASS[1] + 0.2;
-  absorb(into.dark, turned([[0.355, top], [0.46, top], [0.5, CROWN + 0.06]], { ease: 0.02, steps: 2, sides: 60 }), { at: at(0) });
-  absorb(into.white, turned([[0.46, -0.015], [0.505, -0.015], [0.505, 0.015], [0.46, 0.015]], { ease: 0.01, sides: 60 }), { at: at(top + 0.06) });
+  absorb(into.dark, turned([[0.355, top], [0.46, top], [0.5, CROWN + 0.06]], { ease: 0.02, steps: 2, sides: 96 }), { at: at(0) });
+  absorb(into.white, turned([[0.46, -0.015], [0.505, -0.015], [0.505, 0.015], [0.46, 0.015]], { ease: 0.01, sides: 96 }), { at: at(top + 0.06) });
   for (let k = 0; k < 8; k += 1) {
     const a = (k / 8) * TAU + PI / 8;
     const [x, z] = [CX + Math.sin(a) * (CR + 0.03), CZ + Math.cos(a) * (CR + 0.03)];
-    rod(into.rib, [x, GLASS[0], z], [x, GLASS[1], z], 0.014, 6);
+    rod(into.rib, [x, GLASS[0], z], [x, GLASS[1], z], 0.014, 14);
   }
-  for (let k = 1; k <= 5; k += 1) absorb(into.rib, new THREE.TorusGeometry(CR + 0.03, 0.012, 6, 48), { at: at(GLASS[0] + ((GLASS[1] - GLASS[0]) * k) / 6), turn: [PI / 2, 0, 0] });
+  for (let k = 1; k <= 5; k += 1) absorb(into.rib, new THREE.TorusGeometry(CR + 0.03, 0.012, 8, 64), { at: at(GLASS[0] + ((GLASS[1] - GLASS[0]) * k) / 6), turn: [PI / 2, 0, 0] });
   const segs = 28;
   for (let i = 0; i < segs; i += 1) {
     const [a0, a1] = [(i / segs) * TAU, ((i + 1) / segs) * TAU];
@@ -879,9 +894,12 @@ function column(zone, own) {
     }
   }
   meshes(zone, into, fabric(), 'core-column');
-  // The conduit's light down the housing's forward face, where it comes down out of the crown.
+  // The conduit's light down the housing's forward face, bent round it, where it comes down out of the crown.
   const trough = bin();
-  quad(trough, [[CX - 0.16, top + 0.08, CZ + 0.5], [CX + 0.16, top + 0.08, CZ + 0.5], [CX + 0.16, CROWN - 0.04, CZ + 0.5], [CX - 0.16, CROWN - 0.04, CZ + 0.5]], [0, 0, 1]);
+  for (let k = -10; k < 10; k += 1) {
+    const [[x0, z0], [x1, z1]] = [k, k + 1].map((i) => [CX + i * 0.02, CZ + Math.sqrt(0.503 ** 2 - (i * 0.02) ** 2)]);
+    quad(trough, [[x0, top + 0.08, z0], [x1, top + 0.08, z1], [x1, CROWN - 0.04, z1], [x0, CROWN - 0.04, z0]], [0, 0, 1]);
+  }
   own.trough = basic(LAMPS.core, { fog: false });
   mesh(zone, trough, own.trough, 'sp-core-trough');
   // Inside the glass: the bright rod, and the light graded across the column from white at the rod
@@ -906,7 +924,7 @@ function column(zone, own) {
     zone.add(made);
     return made;
   });
-  const pane = new THREE.Mesh(new THREE.CylinderGeometry(CR, CR, tall, 72, 1, true), new THREE.MeshStandardMaterial({ color: '#B8C4FF', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }));
+  const pane = new THREE.Mesh(new THREE.CylinderGeometry(CR, CR, tall, 96, 1, true), new THREE.MeshStandardMaterial({ color: '#B8C4FF', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }));
   pane.position.set(CX, mid, CZ);
   pane.renderOrder = 3;
   zone.add(pane);

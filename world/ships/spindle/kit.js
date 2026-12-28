@@ -165,12 +165,12 @@ export function block(into, c, axes, half, skip = []) {
 export const cube = (into, w, h, d, x, y, z, skip = []) => block(into, [x, y, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [w / 2, h / 2, d / 2], skip);
 
 // A round rod from a to b, with at least `sides` faces: a pipe, a rail, a thread. One thick enough for
-// its outline to be seen takes ten; all are lit as round.
+// its outline to be seen takes twelve, a thicker one sixteen; all are lit as round.
 export function rod(into, a, b, radius, sides = 6) {
   const axis = unit(sub(b, a));
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
   const up = cross(side, axis);
-  const faces = radius >= 0.012 ? Math.max(sides, 10) : sides;
+  const faces = Math.max(sides, radius >= 0.02 ? 16 : radius >= 0.012 ? 12 : 0);
   for (let k = 0; k < faces; k += 1) {
     const ring = [k, k + 1].map((i) => {
       const t = (i / faces) * TAU;
@@ -270,7 +270,7 @@ const FINISH = {
   deck: { set: 'grit', setScale: 0.7, setStrength: [1, 2, 1], grime: 0.35, mirror: 0.1 },
   carpet: { set: 'carpet', setScale: 0.6, setStrength: [1.2, 2.5, 1], grime: 0.3, relief: 0 },
   leather: { set: 'leather', setScale: 0.45, setStrength: [1.1, 7, 3], mirror: 0.2 },
-  cloth: { set: 'canvas', setScale: 0.2, setStrength: [0.6, 0.6, 0.8], relief: 0 },
+  cloth: { set: 'canvas', setScale: 0.2, setStrength: [0.4, 0.4, 0.6], relief: 0 },
 };
 // A finish is kept by name, so parts joined into one mesh (merge, below) are joined with their like.
 function finish(material, name) {
@@ -474,6 +474,10 @@ export function merge(zone, statics) {
 // The spine's inside
 ///////////////
 
+// How many pieces the round wall is drawn in, from the crown down to a floor: enough that neither its
+// outline nor the seams that run round it turn in straight lengths.
+const ROUND = 56;
+
 // The lining round the spine's inside between z0 and z1: an arc of the round wall from the height
 // `from` on the starboard side over the crown to the same height on the port side, `sides` facets,
 // facing the axis. `gaps` are [a0, a1] angles (0 the crown, positive toward port) left open: a
@@ -481,7 +485,7 @@ export function merge(zone, statics) {
 // The panels stand upright on the wall: their width along z, their height round the arc, and the
 // stencils on them read the right way round from inside on both sides (u runs toward the nose on
 // the port wall and toward the tail on the starboard wall, v up toward the crown).
-export function lining(into, z0, z1, { from, up = null, sides = 20, gaps = [] } = {}) {
+export function lining(into, z0, z1, { from, up = null, sides = ROUND, gaps = [] } = {}) {
   const r = LINING;
   const reach = Math.acos(Math.max(-1, Math.min(1, (from - AXIS) / r)));
   const stop = up === null ? 0 : Math.acos(Math.max(-1, Math.min(1, (up - AXIS) / r)));
@@ -505,7 +509,7 @@ export function lining(into, z0, z1, { from, up = null, sides = 20, gaps = [] } 
 // A ring frame across the spine at z: a band `deep` along z standing proud of the lining by
 // `proud`, from the floor at `from` over the crown, with a rectangular opening `half` wide either
 // side of the middle and `high` over `from` (the doorway through it). Built of facets as the lining.
-export function ringFrame(into, z, { from, half = 0.6, high = 2.1, deep = 0.12, proud = 0.12, sides = 20 } = {}) {
+export function ringFrame(into, z, { from, half = 0.6, high = 2.1, deep = 0.12, proud = 0.12, sides = ROUND } = {}) {
   const outer = LINING + 0.02;
   const inner = LINING - proud;
   const reach = Math.acos(Math.max(-1, Math.min(1, (from - AXIS) / outer)));
@@ -565,7 +569,7 @@ export function conduit(bins, z0, z1, { y = LAYOUT.conduit.y, half = LAYOUT.cond
 // the canopy), and the core's conduit along the crown. Built into `zone` in the shared materials,
 // ready to be joined with the rest of the zone. The plainest a stretch can be: a part file builds
 // its own fittings over it.
-export function section(zone, z0, z1, { y = F, runner = 1.0, holes = [], up = null, crown = true, sides = 20 } = {}) {
+export function section(zone, z0, z1, { y = F, runner = 1.0, holes = [], up = null, crown = true, sides = ROUND } = {}) {
   const bins = { floor: bin(), carpet: bin(), lining: bin(), rib: bin(), core: bin() };
   floor(bins, z0, z1, y, { runner, holes });
   lining(bins.lining, z0, z1, { from: y, up, sides });

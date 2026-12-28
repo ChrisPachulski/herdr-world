@@ -29,7 +29,7 @@
 // ceiling, and the relief of what is painted.
 import { THREE, std, box, cyl, ball, canvasTex } from '../../../storyboard/rig.js';
 import { relief, roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
-import { PAL, lit, chequer, chevrons, stencil, bar, tube, rail, lamp, pane, gather, compact } from './kit.js';
+import { PAL, lit, chequer, chevrons, stencil, bar, tube, lamp, pane, gather, compact } from './kit.js';
 import { PORTS } from './hull.js';
 import { LEVEL, DECKHOUSE, BULKHEAD, HATCH, LADDER, ladderY, MESS, BUNKS, STAIRHEAD, DOORWAYS as ALL } from './plan.js';
 
@@ -653,6 +653,61 @@ const soft = (parent, x0, x1, y0, y1, z0, z1, r, material, steps = 2) => put(par
 // points; an outline standing `deep` off a face, with its edges turned to r beyond that.
 const turned = (parent, material, points, at, sides = 20) => put(parent, smoothed(new THREE.LatheGeometry(points.map((p) => new THREE.Vector2(...p)), sides), 0.75), material, ...at);
 const bent = (parent, material, points, r, segments = 16, sides = 8, closed = false) => put(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), closed), segments, r, sides, closed), material);
+// A run of round bar through `points`, lying within them: its corners bent to `bend` (less where
+// there is no room for it) and its ends rounded over, but for one said to be `fast` in another part.
+function rod(parent, material, points, r, { bend = 0.07, sides = 14, fast = [false, false] } = {}) {
+  const run = points.map((p) => new THREE.Vector3(...p));
+  const last = run.length - 1;
+  const rings = [];                                 // [centre, the way along, the ring's radius, how far its normals lean along]
+  const ending = (end, way, from, s) => {
+    const turns = fast[from] ? [0] : [0, 0.5, 1.05, Math.PI / 2];
+    const back = fast[from] ? 0 : r;
+    const made = turns.map((a) => [end.clone().addScaledVector(way, s * (back - r * Math.sin(a))), way, a > 1.5 ? 0 : r * Math.cos(a), -s * Math.sin(a)]);
+    return s > 0 ? made.reverse() : made;
+  };
+  for (let i = 0; i <= last; i += 1) {
+    const on = i < last ? run[i + 1].clone().sub(run[i]) : null;
+    const by = i > 0 ? run[i].clone().sub(run[i - 1]) : null;
+    if (!by) rings.push(...ending(run[i], on.clone().normalize(), 0, 1));
+    else if (!on) rings.push(...ending(run[i], by.clone().normalize(), 1, -1));
+    else {
+      const [a, b] = [by.clone().normalize(), on.clone().normalize()];
+      const cut = Math.min(bend * Math.tan(a.angleTo(b) / 2), by.length() * 0.48, on.length() * 0.48);
+      const [from, to] = [run[i].clone().addScaledVector(a, -cut), run[i].clone().addScaledVector(b, cut)];
+      const steps = Math.max(1, Math.ceil(a.angleTo(b) / 0.26));
+      for (let k = 0; k <= steps; k += 1) {
+        const t = k / steps;
+        const at = from.clone().multiplyScalar((1 - t) ** 2).addScaledVector(run[i], 2 * t * (1 - t)).addScaledVector(to, t * t);
+        rings.push([at, a.clone().multiplyScalar(1 - t).addScaledVector(b, t).normalize(), r, 0]);
+      }
+    }
+  }
+  const position = [];
+  const normal = [];
+  const index = [];
+  const side = Math.abs(rings[0][1].y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  rings.forEach(([at, way, wide, lean], i) => {
+    side.addScaledVector(way, -side.dot(way)).normalize();    // carried on square to the way, so the bar never twists
+    const up = way.clone().cross(side);
+    for (let k = 0; k < sides; k += 1) {
+      const a = (k / sides) * Math.PI * 2;
+      const out = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a));
+      position.push(...at.clone().addScaledVector(out, wide).toArray());
+      normal.push(...out.multiplyScalar(Math.sqrt(1 - lean * lean)).addScaledVector(way, lean).toArray());
+      if (i === 0) continue;
+      const [p, q] = [i * sides + k, i * sides + ((k + 1) % sides)];
+      if (rings[i - 1][2] > 0) index.push(p - sides, q - sides, p);
+      if (wide > 0) index.push(q - sides, q, p);
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((position.length / 3) * 2), 2));
+  return put(parent, geometry.setIndex(index), material);
+}
+// The foot a rail stands on or holds to a wall by: a disc round it, its edge eased, on the face it looks from.
+const footing = (parent, face, at, r, material) => turned(mount(parent, face, at), material, [[r + 0.026, 0], [r + 0.026, 0.007], [r + 0.021, 0.012], [r - 0.002, 0.012]], [0, 0, 0], 16).rotateX(Math.PI / 2);
 const cutOut = (parent, face, at, shape, deep, r, material) => put(mount(parent, face, at), smoothed(new THREE.ExtrudeGeometry(shape, { depth: deep, curveSegments: 3, bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelOffset: -r, bevelSegments: 2 }), 0.75), material);
 
 // A stuffed pad w by h, `d` thick at its middle: full nearly to its edges, drawn round to a seam
@@ -1390,8 +1445,9 @@ function bunkRoom(g, kit, zone) {
 // The companionway
 ///////////////
 
-// The stair down: open grating treads with yellow nosings between yellow stringers, a handrail
-// and a mid-rail both sides from the head to the engine room's floor.
+// The stair down: open grating treads with yellow nosings between yellow stringers, a round handrail
+// and mid-rail both sides from the head to the engine room's floor, and round the well at the head
+// the guard rail, which is one bar with the outboard handrail.
 function stair(g, kit) {
   const { m } = kit;
   const mid = (LADDER.x0 + LADDER.x1) / 2;
@@ -1400,22 +1456,30 @@ function stair(g, kit) {
     slab(g, LADDER.x0 - 0.003, LADDER.x1 + 0.003, y - 0.043, y + 0.004, z0 - 0.003, z0 + 0.045, m.yellow);   // proud of the tread on every face it shares
   }
   const foot = LADDER.foot + 0.12;
+  const [HAND, POST, MIDDLE] = [0.0225, 0.02, 0.0175];              // the bars' radii
   const rails = [];
   for (const x of [LADDER.x0 - 0.035, LADDER.x1 + 0.035]) {
     bar(g, [x, nosing(foot) - 0.14, foot], [x, nosing(LADDER.top) - 0.14, LADDER.top], 0.05, m.yellow, 0.28);
     const r = x - Math.sign(mid - x) * 0.015;
     rails.push(r);
-    bar(g, [r, nosing(foot) + 0.92, foot], [r, nosing(LADDER.top) + 0.92, LADDER.top], 0.045, m.yellow);
-    bar(g, [r, nosing(foot) + 0.48, foot], [r, nosing(LADDER.top) + 0.48, LADDER.top], 0.035, m.yellow);
-    for (const z of [foot + 0.05, -2.6, LADDER.top - 0.04]) slab(g, r - 0.022, r + 0.022, nosing(z) - 0.02, nosing(z) + 0.92, z - 0.022, z + 0.022, m.yellow);
+    rod(g, m.yellow, [[r, nosing(foot) + 0.48, foot], [r, nosing(LADDER.top) + 0.48, LADDER.top]], MIDDLE);
+    for (const z of [foot + 0.05, -2.6, LADDER.top - 0.04]) rod(g, m.yellow, [[r, nosing(z) - 0.1, z], [r, nosing(z) + 0.92, z]], POST, { fast: [false, true] });
   }
-  // At the head the inboard handrail turns level into the wall and the outboard one meets the
-  // well's guard rail; a yellow nosing on the floor's edge.
+  // At the head the inboard handrail turns level into the wall, and the outboard one turns back
+  // over the well's edge as its guard rail and down to the floor by the aft wall; a yellow nosing on
+  // the floor's edge.
   const [outboard, inboard] = rails;
   const top = FLOOR + 0.92;
-  bar(g, [inboard, top, LADDER.top], [inboard, top, LADDER.top + 0.22], 0.045, m.yellow);
-  bar(g, [inboard, top, LADDER.top + 0.22], [IN, top, LADDER.top + 0.22], 0.045, m.yellow);
-  bar(g, [outboard, top, LADDER.top], [WELL.x0 - 0.05, FLOOR + 1.0, LADDER.top], 0.045, m.yellow);
+  const low = nosing(foot) + 0.92;
+  rod(g, m.yellow, [[inboard, low, foot], [inboard, top, LADDER.top], [inboard, top, LADDER.top + 0.22], [IN, top, LADDER.top + 0.22]], HAND, { fast: [false, true] });
+  footing(g, '-x', [IN, top, LADDER.top + 0.22], HAND, m.yellow);
+  const edge = WELL.x0 - 0.05;
+  const [aft, fore] = [ROOM.stair.z0 + 0.05, WELL.z1 - 0.08];
+  rod(g, m.yellow, [[outboard, low, foot], [outboard, top, LADDER.top], [edge, FLOOR + 1.0, LADDER.top], [edge, FLOOR + 1.0, aft], [edge, FLOOR, aft]], HAND, { fast: [false, true] });
+  for (const z of [(aft + fore) / 2, fore]) rod(g, m.yellow, [[edge, FLOOR, z], [edge, FLOOR + 1.0, z]], HAND, { fast: [true, true] });
+  for (const z of [aft, (aft + fore) / 2, fore]) footing(g, '+y', [edge, FLOOR, z], HAND, m.yellow);
+  rod(g, m.yellow, [[edge, FLOOR + 0.5, aft], [edge, FLOOR + 0.5, fore]], MIDDLE, { fast: [true, true] });
+  bar(g, [edge, FLOOR + 0.05, ROOM.stair.z0 + 0.03], [edge, FLOOR + 0.05, WELL.z1], 0.012, m.yellow, 0.1);
   slab(g, WELL.x0, WELL.x1, FLOOR - 0.04, FLOOR + 0.004, LADDER.top - 0.045, LADDER.top, m.yellow);
 }
 
@@ -1554,12 +1618,14 @@ function companionway(g, kit, zone) {
   decal(g, kit, 'lintel', [(WELL.x0 + WELL.x1) / 2, LINTEL + DECALS.lintel[1] / 2, z0 + 0.006], '+z');
   bulkhead(g, kit, z1, -1, m.landWall);
 
-  // The stair, its well and hatch, the guard rail round the well, a handrail on the inboard wall.
+  // The stair with its rails, its well and hatch, and a handrail on the inboard wall, turned in to
+  // the wall at both ends and held by an arm at its middle.
   stair(g, kit);
   well(g, kit);
-  rail(g, [[WELL.x0 - 0.05, FLOOR, z0 + 0.03], [WELL.x0 - 0.05, FLOOR, WELL.z1]], m.yellow, { high: 1.0, mid: 0.5, every: 0.9, toe: m.yellow });
-  tube(g, [IN - 0.07, 6.4, z0 + 0.12], [IN - 0.07, 6.4, WELL.z1 + 0.05], 0.02, m.yellow, 6);
-  for (const z of [z0 + 0.15, -2.2, WELL.z1 + 0.02]) slab(g, IN - 0.07, IN, 6.39, 6.41, z - 0.012, z + 0.012, m.yellow);
+  const [from, to] = [z0 + 0.12, WELL.z1 + 0.05];
+  rod(g, m.yellow, [[IN, 6.4, from], [IN - 0.07, 6.4, from], [IN - 0.07, 6.4, to], [IN, 6.4, to]], 0.02, { bend: 0.045, fast: [true, true] });
+  rod(g, m.yellow, [[IN, 6.35, -2.2], [IN - 0.07, 6.35, -2.2], [IN - 0.07, 6.39, -2.2]], 0.009, { bend: 0.03, sides: 10, fast: [true, true] });
+  for (const [y, z, r] of [[6.4, from, 0.02], [6.4, to, 0.02], [6.35, -2.2, 0.012]]) footing(g, '-x', [IN, y, z], r, m.yellow);
 
   // The suit locker, the watertight door, the lifebuoy, first aid and an extinguisher.
   const locker = suitLocker(g, kit, zone);

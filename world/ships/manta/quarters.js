@@ -32,7 +32,7 @@
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
 import { roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { AREAS as PLAN, DOORWAYS as WAYS, COMPANION, QUARTERS, AIRLOCK, DECK, WELL, HATCH, PORTS, skinTop } from './plan.js';
-import { LAMPS, QUARTERS as TONE, STENCIL, FACE, roomSurfaces, painted, lockerFace, hash, blink, bin, quad, block, cube, rod, bar, mesh, sheet, hitBox, unit } from './kit.js';
+import { LAMPS, QUARTERS as TONE, STENCIL, FACE, roomSurfaces, painted, lockerFace, hash, blink, bin, quad, tri, block, cube, rod, bar, mesh, sheet, hitBox, unit } from './kit.js';
 
 export const AREAS = [PLAN.companion, PLAN.quarters, PLAN.airlock];
 export const DOORWAYS = [WAYS.hatch, WAYS.companion, WAYS.inner];
@@ -95,7 +95,8 @@ const FACES = {
 
 // A stadium standing upright about its middle: round ends of radius a, the straight 2h long, as
 // [x, y] points anticlockwise from the right end of the top arc.
-const ARC = 20;                                     // the faces round each of a hatch's round ends
+const ARC = 30;                                     // the faces round each of a hatch's round ends
+const MARKS = 20;                                   // and the steps its latches are set out by
 function stadium(a, h, n = 12) {
   const points = [];
   for (const [from, y] of [[0, h], [Math.PI, -h]]) {
@@ -163,7 +164,7 @@ const cushion = (into, xs, ys, zs, b, steps = 2) => soft(into, [xs, ys, zs].map(
 
 // A stuffed bag filling the box x, y, z ([low, high] each): full in the middle of every side and
 // drawn in at its corners. `hide` is the side against the wall or the deck, left off.
-const PUFF = [-1, -0.78, -0.36, 0.36, 0.78, 1];
+const PUFF = [-1, -0.88, -0.7, -0.36, 0.36, 0.7, 0.88, 1];
 function sack(into, xs, ys, zs, hide = '-y', power = 5) {
   const mid = [xs, ys, zs].map(([a, b]) => (a + b) / 2);
   const half = [xs, ys, zs].map(([a, b]) => (b - a) / 2);
@@ -212,8 +213,8 @@ function bent(points, turn, n = 5) {
   return out;
 }
 
-// A round pipe along a line of points, shaded as one curve: a handrail, a grab handle, a cable.
-// `closed` joins its end to its start.
+// A round pipe along a line of points, shaded as one curve: a handrail, a grab handle, a cable, its
+// ends domed over. `closed` joins its end to its start.
 function pipe(into, points, r, sides = 8, closed = false) {
   const n = points.length;
   let side = null;
@@ -234,6 +235,15 @@ function pipe(into, points, r, sides = 8, closed = false) {
       const l = (k + 1) % sides;
       const four = [rings[i][k], next[k], next[l], rings[i][l]];
       quad(into, four.map(([p]) => p), unit(rings[i][k][1].map((value, d) => value + rings[i][l][1][d])), undefined, four.map(([, out]) => out));
+    }
+  }
+  if (closed) return;
+  for (const [end, before] of [[0, 1], [n - 1, n - 2]]) {
+    const way = unit(sub(points[end], points[before]));
+    const tip = points[end].map((value, d) => value + way[d] * r * 0.5);
+    for (let k = 0; k < sides; k += 1) {
+      const [[p, out], [p2, out2]] = [rings[end][k], rings[end][(k + 1) % sides]];
+      tri(into, tip, p, p2, way, [way, out, out2]);
     }
   }
 }
@@ -357,7 +367,7 @@ function heaps() {
   const view = (name) => {
     const t = own(FINISH[name] ?? 'plates');
     const [u, v] = swatchUV(name);
-    return { position: t.position, normal: t.normal, uv: { push: (...rest) => { for (let i = 0; i < rest.length; i += 2) t.uv.push(u, v); } } };
+    return { position: t.position, normal: t.normal, ends: t.ends, uv: { push: (...rest) => { for (let i = 0; i < rest.length; i += 2) t.uv.push(u, v); } } };
   };
   return {
     of: (name) => (name in SWATCH ? (views[name] ??= view(name)) : own(name)),
@@ -822,7 +832,6 @@ function surfaces() {
 function ringFrame(h, zc) {
   const inner = stadium(OPEN.a, OPEN.h, ARC);
   const outer = stadium(RIM, OPEN.h, ARC);
-  const n = inner.length;
   const at = ([x, y], z) => [x, CY + y, z];
   const face = BULK / 2 + 0.02;
   const ease = 0.012;                               // its edges are rolled by this much
@@ -841,9 +850,11 @@ function ringFrame(h, zc) {
   }
   band(steel, at, [inner, zc - face + ease, toAxis], [inner, zc + face - ease, toAxis]);
   // Latch receivers round the frame, both faces.
+  const [out, bore] = [stadium(RIM, OPEN.h, MARKS), stadium(OPEN.a, OPEN.h, MARKS)];
+  const n = out.length;
   for (let k = 0; k < 8; k += 1) {
-    const p = outer[Math.round((k * (n - 1)) / 8 + n / 16) % n];
-    const q = inner[Math.round((k * (n - 1)) / 8 + n / 16) % n];
+    const p = out[Math.round((k * (n - 1)) / 8 + n / 16) % n];
+    const q = bore[Math.round((k * (n - 1)) / 8 + n / 16) % n];
     const c = [(p[0] + q[0]) / 2, CY + (p[1] + q[1]) / 2];
     for (const s of [1, -1]) cube(h.of('steel'), 0.05, 0.05, 0.025, c[0], c[1], zc + s * (face + 0.012));
   }
@@ -877,22 +888,23 @@ function leaf(parent, m, side, dialUV) {
   moulding(h.of('steel'), at, [LEAF.a - 0.052, LEAF.a - 0.018], LEAF.h, -t, -1, 0.008);
   // Latch dogs round the rim and the linkage that throws them together.
   const path = stadium(LEAF.a - 0.08, LEAF.h, ARC);
+  const marks = stadium(LEAF.a - 0.08, LEAF.h, MARKS);
   for (let k = 0; k < 8; k += 1) {
-    const p = path[Math.round((k * n) / 8 + 4.75) % n];
+    const p = marks[Math.round((k * marks.length) / 8 + 4.75) % marks.length];
     const out = inward(p, LEAF.h).map((v) => -v);
     const c = [cx + p[0], p[1], -t - 0.022];
     block(h.of('steel'), c, [out, [-out[1], out[0], 0], [0, 0, 1]], [0.035, 0.026, 0.02]);
   }
-  pipe(h.of('link'), path.map((p) => at(p, -t - 0.03)), 0.009, 6, true);
+  pipe(h.of('link'), path.map((p) => at(p, -t - 0.03)), 0.009, 8, true);
   // The viewport, its ring and dark glass.
   const vy = 0.62;
-  copyInto(h.of('steel'), new THREE.TorusGeometry(0.085, 0.014, 6, 24), [cx, vy, -t - 0.01]);
-  disc(h.of('port'), [cx, vy, -t - 0.004], [-1, 0, 0], [0, 1, 0], 0.076, [0, 0, 1, 1], 24);
+  copyInto(h.of('steel'), new THREE.TorusGeometry(0.085, 0.014, 10, 40), [cx, vy, -t - 0.01]);
+  disc(h.of('port'), [cx, vy, -t - 0.004], [-1, 0, 0], [0, 1, 0], 0.076, [0, 0, 1, 1], 40);
   // A small gauge beside the viewport, as frame 39 has.
   const gx = cx + 0.24;
-  rod(h.of('grey'), [gx, vy, -t], [gx, vy, -t - 0.03], 0.048, 10);
-  disc(h.of('plates'), [gx, vy, -t - 0.031], [-1, 0, 0], [0, 1, 0], 0.042, dialUV, 20);
-  copyInto(h.of('grey'), new THREE.TorusGeometry(0.044, 0.005, 6, 20), [gx, vy, -t - 0.03]);
+  rod(h.of('grey'), [gx, vy, -t], [gx, vy, -t - 0.03], 0.048, 24);
+  disc(h.of('plates'), [gx, vy, -t - 0.031], [-1, 0, 0], [0, 1, 0], 0.042, dialUV, 24);
+  copyInto(h.of('grey'), new THREE.TorusGeometry(0.044, 0.005, 8, 24), [gx, vy, -t - 0.03]);
   // Two grab handles, bent out from the face, either side of the wheel.
   for (const s of [-1, 1]) {
     const x = cx + s * 0.27;
@@ -900,7 +912,7 @@ function leaf(parent, m, side, dialUV) {
     pipe(h.of('steel'), bent([[x, -0.28, -t], [x, -0.28, lift], [x, 0.5, lift], [x, 0.5, -t]], 0.045), 0.015, 10);
   }
   // The hinge's knuckles.
-  for (const y of [-0.6, 0.6]) rod(h.of('steel'), [0, y - 0.1, 0], [0, y + 0.1, 0], 0.028, 8);
+  for (const y of [-0.6, 0.6]) rod(h.of('steel'), [0, y - 0.1, 0], [0, y + 0.1, 0], 0.028, 18, true);
   h.lay(g, m);
   // The wheel: a rim on three spokes and a hub, with a spinner knob, turning about its hub.
   const wheel = new THREE.Group();
@@ -908,13 +920,13 @@ function leaf(parent, m, side, dialUV) {
   g.add(wheel);
   const w = heaps();
   const R = 0.15;
-  copyInto(w.of('rubber'), new THREE.TorusGeometry(R, 0.014, 8, 26), [0, 0, 0]);
+  copyInto(w.of('rubber'), new THREE.TorusGeometry(R, 0.014, 10, 40), [0, 0, 0]);
   for (let k = 0; k < 3; k += 1) {
     const a = (k / 3) * TAU + Math.PI / 2;
     bar(w.of('steel'), [0.03 * Math.cos(a), 0.03 * Math.sin(a), 0.02], [R * Math.cos(a), R * Math.sin(a), 0], 0.022, 0.016, [0, 0, -1]);
   }
-  rod(w.of('steel'), [0, 0, 0.075], [0, 0, -0.015], 0.036, 8);
-  rod(w.of('red'), [R, 0, 0], [R, 0, -0.06], 0.012, 6);
+  rod(w.of('steel'), [0, 0, 0.075], [0, 0, -0.015], 0.036, 20, true);
+  rod(w.of('red'), [R, 0, 0], [R, 0, -0.06], 0.013, 12, true);
   w.lay(wheel, m);
   return { group: g, wheel };
 }
@@ -1006,6 +1018,7 @@ function shellOfQuarters(parent, h, m) {
   quad(h.of('dark'), [[POCKET, DECK, z0], [POCKET, DECK, z0 + 0.1], [POCKET, 3.05, z0 + 0.1], [POCKET, 3.05, z0]], [1, 0, 0]);
   quad(h.of('dark'), [[POCKET, DECK, z0 + 0.1], [x0, DECK, z0 + 0.1], [x0, 3.05, z0 + 0.1], [POCKET, 3.05, z0 + 0.1]], [0, 0, -1]);
   quad(h.of('dark'), [[POCKET, 3.05, z0], [x0, 3.05, z0], [x0, 3.05, z0 + 0.1], [POCKET, 3.05, z0 + 0.1]], [0, -1, 0]);
+  quad(h.of('lining'), [[x0, 3.05, z0], [x0, 3.05, z0 + 0.1], [x0, TOP, z0 + 0.1], [x0, TOP, z0]], [1, 0, 0]);   // the wall on over the pocket's head
   // The aft bulkhead, the inner hatch's frame cut through it.
   bulkhead(parent, m.lining, [POCKET, x1], [DECK - 0.15, TOP], z0);
   // The extinguisher on its bracket by the companion's foot, port side.
@@ -1043,7 +1056,7 @@ function window_(parent, h, m) {
     quad(h.of('lining'), [mouth[i], mouth[j], lip[j], lip[i]], unit(sub(axis, mid)));
     bar(h.of('rubber'), lip[i], lip[j], 0.03, 0.02, unit([0.5, -1, 0]));
   }
-  for (const z of [0.45, 0.6, 0.75]) rod(h.of('frameDark'), [HOLE.x[0], TOP - 0.03, z], [HOLE.x[1], TOP - 0.03, z], 0.011, 5);
+  for (const z of [0.45, 0.6, 0.75]) rod(h.of('frameDark'), [HOLE.x[0], TOP - 0.03, z], [HOLE.x[1], TOP - 0.03, z], 0.011, 8);
   bar(h.of('frameDark'), [HOLE.x[1], TOP - 0.03, HOLE.z[0]], [HOLE.x[1], TOP - 0.03, HOLE.z[1]], 0.03, 0.03);
 }
 
@@ -1084,7 +1097,7 @@ function bunk(parent, h, m, own) {
   cube(h.of('tape'), 0.006, 0.34, 0.07, xm + 0.185, DECK + 0.17, z0 + 0.32);
   // The shelf, cup, book and mirror at the head, on the forward bulkhead.
   const fwd = QUARTERS.z[1];
-  soft(h.of('frameDark'), [0.6, 0.025, 0.14], [xm, B.top + 0.13, fwd - 0.07], 0.009);
+  soft(h.of('frameDark'), [0.6, 0.025, 0.14], [xm, B.top + 0.13, fwd - 0.07], 0.012, '+z', 2);
   mug(h.of('cup'), [xm + 0.15, B.top + 0.142, fwd - 0.07], 0.035, 0.098);
   soft(h.of('book'), [0.17, 0.035, 0.12], [xm - 0.12, B.top + 0.16, fwd - 0.07], 0.006);
   soft(h.of('frameDark'), [0.3, 0.36, 0.02], [xm, B.top + 0.62, fwd - 0.01], 0.008, '+z');
@@ -1100,7 +1113,7 @@ function bunk(parent, h, m, own) {
   cube(h.of('red'), 0.012, 0.02, 0.02, x0 + 0.072, B.top + 0.86, 0.98);
   hitBox(parent, 'quarters-lamp', 0.24, 0.16, 0.2, lampAt[0], lampAt[1], lampAt[2]);
   // The curtain's rail under the lining, its brackets, and the curtain gathered at the head.
-  rod(h.of('steel'), [x1 + 0.02, TOP - 0.06, z0 - 0.03], [x1 + 0.02, TOP - 0.06, z1 + 0.03], 0.012, 6);
+  rod(h.of('steel'), [x1 + 0.02, TOP - 0.06, z0 - 0.03], [x1 + 0.02, TOP - 0.06, z1 + 0.03], 0.012, 10, true);
   for (const z of [z0 - 0.02, z1 + 0.02]) cube(h.of('steel'), 0.02, 0.06, 0.02, x1 + 0.02, TOP - 0.03, z);
   const curtain = new THREE.Group();
   curtain.position.set(x1 + 0.02, 0, z1);
@@ -1134,7 +1147,27 @@ const drawCurtain = (own) => {
 function lockerFront(h, i, x, y, z, w, t) {
   soft(h.of('white'), [0.02, t, w], [x + 0.01, y, z], 0.009, '+x');
   plate(h.of('plates'), [x - 0.0006, y, z], ...FACES['-x'], w - 0.024, t - 0.024, trim(uvOf(CELLS[`locker${i}`]), w, t, 0.012));
-  soft(h.of('steel'), [0.012, 0.03, 0.06], [x - 0.006, y + t / 2 - 0.04, z], 0.0055, '+x');
+  const latch = [x - 0.001, y + t / 2 - 0.04, z];
+  pill(h.of('frameDark'), latch, 0.018, 0.019, 0.002, 0.001);   // the dished plate behind it
+  pill(h.of('steel'), latch, 0.0145, 0.0165, 0.012, 0.005);
+}
+// A round-ended paddle lying along z on the port side, facing -x from `at`: `a` its ends' radius, 2`h`
+// its straight, `lift` how far it stands out, its rim rolled by `r`.
+function pill(into, at, a, h, lift, r) {
+  const n = 7;
+  const place = ([p, q], out) => [at[0] - out, at[1] + p, at[2] + q];
+  const way = (p) => { const [i, j] = inward(p, h); return [0, -i, -j]; };
+  const [rim, top] = [stadium(a, h, n), stadium(a - r, h, n)];
+  const front = () => [-1, 0, 0];
+  for (const [p, up, one, q, high, other] of [[rim, 0, way, rim, lift - r, way], [rim, lift - r, way, top, lift, front]]) {
+    if (p === q && high - up < 0.002) continue;
+    for (let i = 0; i < p.length; i += 1) {
+      const j = (i + 1) % p.length;
+      const normals = [one(p[i]), one(p[j]), other(q[j]), other(q[i])];
+      quad(into, [place(p[i], up), place(p[j], up), place(q[j], high), place(q[i], high)], unit([0, 1, 2].map((k) => normals.reduce((sum, m) => sum + m[k], 0))), undefined, normals);
+    }
+  }
+  for (let i = 1; i < top.length - 1; i += 1) tri(into, place(top[0], lift), place(top[i], lift), place(top[i + 1], lift), [-1, 0, 0]);
 }
 // A drawer's pull across the way: a bent bar standing `out` from its front (below 0 toward -x).
 const pull = (h, [x, y, z], out) => pipe(h.of('steel'), bent([[x, y, z - 0.07], [x + out, y, z - 0.07], [x + out, y, z + 0.07], [x, y, z + 0.07]], 0.014, 4), 0.006);
@@ -1225,7 +1258,7 @@ function galley(parent, h, m, own) {
   const led = bin();
   cube(led, 0.01, 0.018, 0.018, DISP.x[0] - 0.005, DISP.y[0] + dh * 0.815, DISP.z[0] + dw * 0.92);
   const lit = mesh(parent, led, basic('#1E3A4A', { fog: false }));
-  rod(h.of('steel'), [CUP[0], DISP.y[0] + 0.05, CUP[2]], [CUP[0], DISP.y[0] - 0.05, CUP[2]], 0.011, 6);
+  rod(h.of('steel'), [CUP[0], DISP.y[0] + 0.05, CUP[2]], [CUP[0], DISP.y[0] - 0.05, CUP[2]], 0.011, 10);
   cube(h.of('dark'), 0.14, 0.015, 0.18, CUP[0] + 0.01, G.top + 0.0075, CUP[2]);
   mug(h.of('cup'), [CUP[0], G.top + 0.015, CUP[2]], 0.036, 0.085);
   const flow = bin();
@@ -1254,6 +1287,7 @@ function galley(parent, h, m, own) {
   for (let s = 0; s < 3; s += 1) {
     const y = RACK.y[0] + 0.02 + s * 0.12;
     cube(h.of('steel'), RACK.x[1] - RACK.x[0], 0.008, rw, (RACK.x[0] + RACK.x[1]) / 2, y, rz);
+    rod(h.of('steel'), [RACK.x[0], y, RACK.z[0]], [RACK.x[0], y, RACK.z[1]], 0.0075, 12);   // its front edge rolled over
     for (let k = 0; k < 3; k += 1) {
       const z = RACK.z[0] + rw * ((k + 0.5) / 3);
       const out = 0.02 * hash(s * 3 + k + 50);
@@ -1270,7 +1304,7 @@ function galley(parent, h, m, own) {
   parent.add(hinge);
   const t = heaps();
   soft(t.of('tray'), [0.42, 0.028, 0.6], [-0.21, -0.014, 0], 0.012, '', 2);
-  for (const s of [-1, 1]) rod(t.of('steel'), [-0.28, -0.028, s * 0.25], [0.0, -0.34, s * 0.25], 0.009, 5);
+  for (const s of [-1, 1]) rod(t.of('steel'), [-0.28, -0.028, s * 0.25], [0.0, -0.34, s * 0.25], 0.009, 8, true);
   t.lay(hinge, m);
   const items = new THREE.Group();
   hinge.add(items);
@@ -1342,9 +1376,9 @@ function rail(h, w, [u0, y0], [u1, y1], d = 0.065) {
 function loom(h, w, us, y, sag, radius = 0.009) {
   const pts = [];
   for (let i = 0; i < us.length - 1; i += 1) {
-    for (let k = 0; k < 6; k += 1) {
-      const f = k / 6;
-      pts.push(onWall(w, us[i] + (us[i + 1] - us[i]) * f, y - sag * Math.sin(Math.PI * f), 0.03));
+    for (let k = 0; k < 9; k += 1) {
+      const f = k / 9;
+      pts.push(onWall(w, us[i] + (us[i + 1] - us[i]) * f, y - sag * (1 - Math.abs(2 * f - 1) ** 1.9) * Math.sin(Math.PI * f) ** 0.6, 0.03));
     }
   }
   pts.push(onWall(w, us[us.length - 1], y, 0.03));
@@ -1479,8 +1513,8 @@ function chamber(parent, h, m, own) {
   hitBox(parent, 'airlock-gauge', 0.22, py1 - py0, 0.1, pc[0], pc[1], zb - 0.04);
   // The equalizing valve on the outer bulkhead, starboard of the hatch, and its placard.
   const vx = -0.665;
-  rod(h.of('steel'), [vx, DECK + 0.72, za + 0.001], [vx, DECK + 0.72, za + 0.06], 0.035, 8);
-  bar(h.of('red'), [vx - 0.07, DECK + 0.72, za + 0.07], [vx + 0.07, DECK + 0.72, za + 0.07], 0.025, 0.02);
+  rod(h.of('steel'), [vx, DECK + 0.72, za + 0.001], [vx, DECK + 0.72, za + 0.06], 0.035, 18, true);
+  rod(h.of('red'), [vx - 0.07, DECK + 0.72, za + 0.07], [vx + 0.07, DECK + 0.72, za + 0.07], 0.012, 12, true);
   plate(h.of('plates'), [vx, DECK + 0.88, za + 0.002], ...FACES['+z'], 0.18, 0.048, uvOf(CELLS.equalize));
   // Grab handles beside each hatch.
   for (const [gx, z, s] of [[0.63, zb, -1], [-0.63, za, 1]]) {

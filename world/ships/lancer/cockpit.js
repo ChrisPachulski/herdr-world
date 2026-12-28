@@ -31,7 +31,7 @@ import {
   CANOPY_HANDLE, GRAB, HANDLE, STATUS, LANDING, LAMP, GEAR_LEVER, MIRRORS, SILL, CANOPY, LADDER,
 } from './plan.js';
 import {
-  PAL, FACE, STENCIL, CODE, lit, batch, hash, glassShape, canopyRows, screenRows, canopyFrame, screenFrame, hazard, badge,
+  PAL, FACE, STENCIL, CODE, batch, hash, glassShape, canopyRows, screenRows, canopyFrame, screenFrame, hazard, badge,
 } from './kit.js';
 import { shine, SECONDS } from './burn.js';
 
@@ -95,12 +95,15 @@ const UP = [-Math.PI / 2, Math.PI];
 // right one is the room's monitor (plan.js STATUS); the gear lever stands on the left wing outboard.
 const BEZEL = { w: 0.195, h: 0.21, deep: 0.02 };
 const DISPLAY = { size: 0.145, rise: 0.012, px: 320 };
+// `keys` are the legends of its soft keys, read from the top and from the left: one down the left
+// side, one down the right, one along the foot, and so on.
 const SCREENS = [
-  { id: 'systems', x: 0.2025, glow: GLOW.blue },
-  { id: 'radar', x: 0, glow: GLOW.amber },
-  { id: 'sessions', x: -0.2025, glow: GLOW.green },
+  { id: 'systems', x: 0.2025, glow: GLOW.blue, keys: ['RPM', 'FUL', 'ENG', 'EGT', 'OXY', 'HYD', 'OIL', 'BAT', 'ELE', 'NOZ', 'AIR', 'GER', 'FLT', 'TST', 'CHK'] },
+  { id: 'radar', x: 0, glow: GLOW.amber, keys: ['SRC', '10', 'AZ', 'TRK', '20', 'EL', 'ACM', '40', 'STB', 'GND', '80', 'FRZ', 'SIL', '160', 'CLR'] },
+  { id: 'sessions', x: -0.2025, glow: GLOW.green, keys: ['1', '6', 'MSG', '2', '7', 'NET', '3', '8', 'LOG', '4', '9', 'ACK', '5', '10', 'ALL'] },
 ];
 const KEY = 0.017;                                  // a soft key's face
+const CAP = '#1E2A24';                              // the paint of every key's cap
 const PITCH = 0.027;                                // soft keys' spacing
 
 // The throttle's travel along its slot from idle: military power, the burner gate, full burner.
@@ -630,7 +633,8 @@ const GRAIN = {
   panel: { ...ENAMEL, fill: 2.2 },
   floor: { set: 'plate', setScale: 0.4, setStrength: [1, 2, 1], grime: 0.45 },
   bezel: { ...ENAMEL, mirror: 0.3 },
-  glare: { set: 'canvas', setScale: 0.16, setStrength: [1.2, 2.4, 1], grime: 0.2, fill: 2 },
+  glare: { set: 'canvas', setScale: 0.13, setStrength: [3.4, 7, 1], grime: 0.3, fill: 6 },
+  key: { ...ENAMEL, fill: 2.2 },
   grip: { ...ENAMEL, setScale: 0.12, mirror: 0.35, grime: 0.15 },
   leather: { set: 'leather', setScale: 0.3, setStrength: [1, 5, 2], mirror: 0.2 },
   chrome: BRUSHED,
@@ -668,12 +672,77 @@ function colours() {
     knob: std('#141618', { rough: 0.4, metal: 0.1, flat: false }),
     white: std('#E6E9EB', { rough: 0.5, flat: false }),
     red: std(PAL.accent, { rough: 0.5, flat: false }),
-    key: std('#1E2A24', { rough: 0.45, metal: 0.1, emissive: '#2EB46C', ei: 0.42, flat: false }),
-    keyDark: std('#22272C', { rough: 0.45, metal: 0.1, emissive: '#8FD8B0', ei: 0.08, flat: false }),
+    key: std(CAP, { rough: 0.45, metal: 0.1, flat: false }),
     striped,
     glass,
+    lenses: new Map(),
   };
 }
+
+// A lamp's lens: coloured glass that is dark until lit, brightest where it faces the eye and dimmer
+// round its rim, as a bulb behind a moulded cap is.
+function glassLamp() {
+  const material = std('#000000', { rough: 0.16, flat: false });
+  material.fog = false;
+  wear(material, { ...KEPT, grime: 0.05, relief: 0, spread: 0.05, mirror: 0.5, fill: 1 });
+  const { onBeforeCompile: worn, customProgramCacheKey: key } = material;
+  material.onBeforeCompile = (shader, renderer) => {
+    worn.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance *= 0.3 + 1.2 * pow(clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 5.0);`);
+  };
+  material.customProgramCacheKey = () => `${key.call(material)}-lancer-lens`;
+  return material;
+}
+
+// A lens that stays as it is made: lit in a bright colour, dark glass in a dim one. One to a colour.
+function lens(R, color) {
+  if (!R.lenses.has(color)) {
+    const material = glassLamp();
+    const lit = Math.max(...new THREE.Color(color).toArray()) > 0.3;
+    material.color.set(color).multiplyScalar(lit ? 0.3 : 1);
+    if (lit) material.emissive.set(color);
+    R.lenses.set(color, material);
+  }
+  return R.lenses.get(color);
+}
+
+// A lens's glass, w by h with its corners rounded r, its foot at z 0 and domed `rise` toward +z.
+function dome(w, h, r, rise) {
+  const rim = [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sx, sy], quarter) => [0, 1, 2, 3, 4].map((k) => {
+    const angle = (quarter + k / 5) * (Math.PI / 2);
+    return [sx * (w / 2 - r) + r * Math.cos(angle), sy * (h / 2 - r) + r * Math.sin(angle)];
+  }));
+  const rings = [[1, 0], [1, 0.4], [0.9, 0.7], [0.6, 0.94]].map(([size, k]) => rim.map(([x, y]) => [x * size, y * size, rise * k]));
+  const points = [];
+  rim.forEach((_, i) => {
+    const j = (i + 1) % rim.length;
+    for (let k = 0; k + 1 < rings.length; k += 1) {
+      const [p, q, s, u] = [rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]];
+      points.push(...p, ...q, ...s, ...p, ...s, ...u);
+    }
+    points.push(0, 0, rise, ...rings[3][i], ...rings[3][j]);
+  });
+  return smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)), 1.2);
+}
+
+// A small round lamp: its lens and the collar that holds it, both facing +z.
+const LENS = 0.0048;
+const roundLens = () => dome(LENS * 2, LENS * 2, LENS, 0.0042);
+const collar = () => new THREE.LatheGeometry([[0.0072, 0], [0.007, 0.0022], [0.0062, 0.003], [0.0054, 0.0028], [LENS, 0.0014]].map(([r, y]) => new THREE.Vector2(r, y)), 20).rotateX(Math.PI / 2);
+
+// The top of a key's cap: its legend lit in `ink`, or with none a bar across it, lit or dark.
+function capFace(words, ink) {
+  return (pen, w, h) => {
+    pen.fillStyle = CAP;
+    pen.fillRect(0, 0, w, h);
+    if (words) return legend(pen, words, w / 2, h * 0.54, h * 0.62, w * 0.92, ink);
+    pen.fillStyle = ink;
+    pen.fillRect(w * 0.14, h * 0.36, w * 0.72, h * 0.26);
+    return undefined;
+  };
+}
+const capTop = (A, words, ink) => A.plate(KEY - 0.0044, KEY - 0.0044, capFace(words, ink), 2200);
 
 // A plate from the atlas put into the batch, w by h metres, placed by a matrix.
 function laid(b, A, w, h, draw, placed, ppm, rim) {
@@ -712,11 +781,12 @@ function bent(b, points, r, material, along = 24, sides = 12) {
 }
 
 // What stands on a console or a panel, from a plate's items [kind, u, v, colour]: a toggle on its
-// bushing, a guarded toggle under its red cover, a knob with its skirt and pointer, a lit key, a small
-// lamp, a striped pull handle. `where(u, v, lift, rx)` places a part `lift` proud of the face, its
+// bushing, a guarded toggle under its red cover, a knob with its skirt and pointer, a key with a lit or
+// a dark bar, a keypad's key with its own legend on it, a small lamp, a striped pull handle. `where(u, v, lift, rx)` places a part `lift` proud of the face, its
 // own y standing out of it.
-function fittings(b, R, items, where) {
-  for (const [kind, u, v, color] of items) {
+function fittings(b, R, A, items, where) {
+  const facing = at(0, 0, 0, ...UP);                // turns a part that faces +z to stand out of the plate
+  for (const [kind, u, v, color, name] of items) {
     if (kind === 'toggle' || kind === 'guard') {
       b.put(new THREE.CylinderGeometry(0.0044, 0.0052, 0.006, 14), R.chrome, where(u, v, 0.003));
       b.put(new THREE.CylinderGeometry(0.0017, 0.0024, 0.02, 10), R.chrome, where(u, v, 0.014, 0.35));
@@ -727,10 +797,13 @@ function fittings(b, R, items, where) {
       b.put(new THREE.CylinderGeometry(0.0085, 0.0095, 0.012, 20), R.knob, where(u, v, 0.0085));
       b.put(new THREE.CylinderGeometry(0.0072, 0.0085, 0.001, 20), R.knob, where(u, v, 0.015));
       b.put(new THREE.BoxGeometry(0.0022, 0.0015, 0.008), R.white, where(u, v + 0.003, 0.0158));
-    } else if (kind === 'key') {
-      b.put(new THREE.BoxGeometry(KEY, 0.007, KEY), color === 'dark' ? R.keyDark : R.key, where(u, v, 0.0035));
+    } else if (kind === 'key' || kind === 'pad') {
+      b.put(new THREE.BoxGeometry(KEY, 0.007, KEY), R.key, where(u, v, 0.0035));
+      const top = kind === 'pad' ? capTop(A, name, TONE.ink) : capTop(A, '', color === 'dark' ? '#46564D' : PAL.green);
+      b.put(top, A.material, where(u, v, 0.0074).multiply(facing));
     } else if (kind === 'lamp') {
-      b.put(new THREE.BoxGeometry(0.011, 0.004, 0.008), lit(color ?? PAL.green), where(u, v, 0.002));
+      b.put(collar(), R.bezel, where(u, v, 0).multiply(facing));
+      b.put(roundLens(), lens(R, color ?? PAL.green), where(u, v, 0.001).multiply(facing));
     } else if (kind === 'stripe') {
       b.put(pictured(0.02, 0.012, 0.05, 0.004), R.striped, where(u, v, 0.006));
     }
@@ -760,14 +833,14 @@ function marks(pen, items, toPx, s) {
         pen.lineTo(x + Math.cos(a) * 0.019 * s, y + Math.sin(a) * 0.019 * s);
         pen.stroke();
       }
-    } else if (kind === 'key') {
+    } else if (kind === 'key' || kind === 'pad') {
       pen.fillStyle = '#16191C';
       pen.fillRect(x - 0.011 * s, y - 0.011 * s, 0.022 * s, 0.022 * s);
     } else if (kind === 'stripe') {
       hazard(pen, x - 0.014 * s, y - 0.03 * s, 0.028 * s, 0.06 * s, 5);
     }
     const above = kind === 'knob' ? 0.026 : kind === 'guard' ? 0.028 : 0.019;
-    if (name) legend(pen, name, x, y - above * s, 0.0085 * s, 0.048 * s);
+    if (name && kind !== 'pad') legend(pen, name, x, y - above * s, 0.0085 * s, 0.048 * s);
   }
 }
 
@@ -863,7 +936,7 @@ function sideConsole(b, R, A, side) {
       }
       marks(pen, plate.items, toPx, ppm);
     }, at(cx, CONSOLE.top + 0.0005, cz, ...UP), ppm, 0.0035);
-    fittings(b, R, plate.items, (x, z, lift = 0, rx = 0) => at(x, CONSOLE.top + lift, z, rx));
+    fittings(b, R, A, plate.items, (x, z, lift = 0, rx = 0) => at(x, CONSOLE.top + lift, z, rx));
   }
 }
 
@@ -967,7 +1040,7 @@ function sidePanels(b, R, A) {
       plateFace(pen, pw, ph, side > 0 ? 'ENG' : 'ECS');
       marks(pen, items, toPx, ppm);
     }, at(cx, (SIDE.top + SIDE.low) / 2, SIDE.z - 0.0005, 0, Math.PI), ppm, 0.0045);
-    fittings(b, R, items, (x, y, lift = 0, rx = 0) => at(x, y, SIDE.z - lift, rx - Math.PI / 2));
+    fittings(b, R, A, items, (x, y, lift = 0, rx = 0) => at(x, y, SIDE.z - lift, rx - Math.PI / 2));
   }
 }
 
@@ -982,9 +1055,7 @@ function mainPanel(b, R, A) {
   const toPx = (x, y) => [(0.5 - x / w) * w * ppm, (FACE_HIGH - y) * ppm];
   b.put(new THREE.BoxGeometry(w + 0.02, high + 0.01, 0.06), R.bezel, onFace(0, 0, -0.031));
   const top = [
-    ['key', 0.32, 0.2, 'dark', '1'], ['key', 0.295, 0.2, 'dark', '2'], ['key', 0.27, 0.2, 'dark', '3'], ['key', 0.245, 0.2, 'dark', 'ENT'],
-    ['key', 0.32, 0.168, 'dark', '4'], ['key', 0.295, 0.168, 'dark', '5'], ['key', 0.27, 0.168, 'dark', '6'], ['key', 0.245, 0.168, 'dark', 'CLR'],
-    ['key', 0.32, 0.136, 'dark', '7'], ['key', 0.295, 0.136, 'dark', '8'], ['key', 0.27, 0.136, 'dark', '9'], ['key', 0.245, 0.136, 'dark', '0'],
+    ...['1', '2', '3', 'ENT', '4', '5', '6', 'CLR', '7', '8', '9', '0'].map((name, i) => ['pad', 0.32 - (i % 4) * 0.025, 0.2 - Math.floor(i / 4) * 0.032, null, name]),
     ['knob', 0.07, 0.165, null, 'HUD'], ['knob', -0.07, 0.165, null, 'BARO'],
     ['lamp', -0.36, 0.2, '#FF3B2E', ''], ['lamp', -0.36, 0.175, PAL.green, ''],
   ];
@@ -1024,7 +1095,7 @@ function mainPanel(b, R, A) {
     legend(pen, 'CAUTION', mx, my, 0.0085 * ppm, 0.07 * ppm);
     marks(pen, [...top, ...low], toPx, ppm);
   }, ppm, 0.004), A.material, onFace(0, 0, 0.0005, 0, Math.PI));
-  fittings(b, R, [...top, ...low], (x, y, lift = 0, rx = 0) => onFace(x, y, lift, rx - Math.PI / 2));
+  fittings(b, R, A, [...top, ...low], (x, y, lift = 0, rx = 0) => onFace(x, y, lift, rx - Math.PI / 2));
   for (const [x, y] of [...dials, [-0.255, 0.165]]) b.put(new THREE.TorusGeometry(0.0415, 0.0042, 10, 36), R.bezel, onFace(x, y, 0.002));
   // The three bezels, their faces with the keys' wells and the screen's name, and the keys.
   for (const screen of SCREENS) {
@@ -1036,9 +1107,9 @@ function mainPanel(b, R, A) {
     }
     const keys = [];
     for (let k = -2; k <= 2; k += 1) {
-      keys.push([screen.x + DISPLAY.size / 2 + 0.0125, DISPLAY.rise + k * PITCH]);
-      keys.push([screen.x - DISPLAY.size / 2 - 0.0125, DISPLAY.rise + k * PITCH]);
-      keys.push([screen.x + k * PITCH, DISPLAY.rise - DISPLAY.size / 2 - 0.0125]);
+      keys.push([screen.x + DISPLAY.size / 2 + 0.0125, DISPLAY.rise - k * PITCH]);
+      keys.push([screen.x - DISPLAY.size / 2 - 0.0125, DISPLAY.rise - k * PITCH]);
+      keys.push([screen.x - k * PITCH, DISPLAY.rise - DISPLAY.size / 2 - 0.0125]);
     }
     const bppm = 1000;
     b.put(A.plate(BEZEL.w, BEZEL.h, (pen, pw, ph) => {
@@ -1062,7 +1133,10 @@ function mainPanel(b, R, A) {
       }
       legend(pen, screen.id.toUpperCase(), lx, ly, 0.0085 * bppm, 0.09 * bppm, '#AEB6BD');
     }, bppm, 0.004), A.material, onFace(screen.x, 0, BEZEL.deep + 0.0004, 0, Math.PI));
-    for (const [x, y] of keys) b.put(new THREE.BoxGeometry(KEY, KEY, 0.007), R.key, onFace(x, y, BEZEL.deep + 0.0035));
+    keys.forEach(([x, y], i) => {
+      b.put(new THREE.BoxGeometry(KEY, KEY, 0.007), R.key, onFace(x, y, BEZEL.deep + 0.0035));
+      b.put(capTop(A, screen.keys[i], '#7CFFA0'), A.material, onFace(x, y, BEZEL.deep + 0.0074, 0, Math.PI));
+    });
   }
   // The pedestal under the middle screen, between the knees down to the floor, its face of keys.
   const ped = { half: 0.08, top: PANEL.y[0] + 0.01, z: PANEL.face - 0.02, high: 0.16 };
@@ -1073,7 +1147,7 @@ function mainPanel(b, R, A) {
     plateFace(pen, pw, ph, 'DEFENSIVE');
     marks(pen, pedItems, toP, 900);
   }, at(0, ped.top - ped.high / 2, ped.z - 0.0005, 0, Math.PI), 900, 0.0045);
-  fittings(b, R, pedItems, (x, y, lift = 0, rx = 0) => at(x, y, ped.z - lift, rx - Math.PI / 2));
+  fittings(b, R, A, pedItems, (x, y, lift = 0, rx = 0) => at(x, y, ped.z - lift, rx - Math.PI / 2));
 }
 
 // The glare shield: the hood over the panel, its face under the padded lip with the annunciators, the
@@ -1090,6 +1164,11 @@ function glareShield(b, R, A) {
   b.add(moulded([...across.map((x) => [x, over(x) - 0.025]), ...across.reverse().map((x) => [x, over(x)])], deep, 0.008), R.glare, 0, 0, mid);
   b.add(new THREE.BoxGeometry(GLARE.half * 2, GLARE.top - LIP.low, 0.02), R.glare, 0, (GLARE.top + LIP.low) / 2, GLARE.lip + 0.01);
   bent(b, across.map((x) => [x, over(x) - 0.008, GLARE.lip + 0.004]), 0.016, R.leather, 56, 14);
+  // The seams the hood's cloth is sewn along, corded: two over the panel, one where each side begins
+  // to roll down and one half way down it.
+  for (const x of [0.19, level, 0.455]) {
+    for (const side of [-1, 1]) b.tube([side * x, over(x) + 0.0005, GLARE.lip + 0.012], [side * x, over(x) + 0.0005, GLARE.front - 0.006], 0.0028, R.leather, 10);
+  }
   const lamps = ['FUEL', 'HYD', 'OXY', 'GEN', 'FCS', 'CANOPY', 'BURN', 'READY'];
   lamps.forEach((name, i) => {
     const on = name === 'READY';
@@ -1150,19 +1229,37 @@ function sillStep(zone, R) {
   const fold = new THREE.Group();
   fold.position.set(TUB.wall, SILL, LADDER.mid);
   fold.rotation.z = Math.PI / 2;
-  // The board, its two free corners turned round, and the non-slip pad let into its top.
-  const outline = (w, d, r) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([sx, sy], quarter) => {
-    const c = sx < 0 ? r : 0.008;
+  // The tread, pressed from one sheet: its top flat out to a rolled nose, its two free corners turned
+  // round, its underside drawn in to a shallow pan so no edge of it stands thick.
+  const outline = (w, d, r, inset = 0) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([sx, sy], quarter) => {
+    const c = Math.max(0.003, (sx < 0 ? r : 0.008) - inset);
     return [0, 1, 2, 3, 4, 5].map((k) => {
       const angle = Math.PI + (quarter + k / 5) * (Math.PI / 2);
-      return [sx * (w / 2 - c) + c * Math.cos(angle), sy * (d / 2 - c) + c * Math.sin(angle)];
+      return [sx * (w / 2 - inset - c) + c * Math.cos(angle), sy * (d / 2 - inset - c) + c * Math.sin(angle)];
     });
   });
-  for (const [w, d, r, thick, soft, material, top] of [[0.44, 0.24, 0.032, 0.03, 0.009, R.step, 0], [0.37, 0.19, 0.022, 0.006, 0.0014, R.tread, 0.0014]]) {
-    const part = new THREE.Mesh(moulded(outline(w, d, r), thick, soft).rotateX(Math.PI / 2), material);
-    part.position.set(-0.22, top - thick / 2, 0);
-    fold.add(part);
+  const rings = [[0.009, 0], [0.0045, -0.001], [0.0015, -0.0035], [0, -0.007], [0.0015, -0.0105], [0.006, -0.0135], [0.03, -0.024], [0.045, -0.03]]
+    .map(([inset, y]) => outline(0.44, 0.24, 0.032, inset).map(([x, z]) => [x, y, z]));
+  const points = [];
+  const last = rings.length - 1;
+  rings[0].forEach((_, i) => {
+    const j = (i + 1) % rings[0].length;
+    points.push(0, 0, 0, ...rings[0][j], ...rings[0][i], 0, -0.03, 0, ...rings[last][i], ...rings[last][j]);
+    for (let k = 0; k < last; k += 1) {
+      const [p, q, s, u] = [rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]];
+      points.push(...p, ...q, ...s, ...p, ...s, ...u);
+    }
+  });
+  const tread = smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)), 0.8);
+  // The non-slip pad let into its top, the screws round it and the two knuckles it hinges on.
+  const b = batch();
+  b.add(tread, R.step, -0.22);
+  b.add(moulded(outline(0.37, 0.19, 0.022), 0.006, 0.0014).rotateX(Math.PI / 2), R.tread, -0.22, -0.0016);
+  for (const x of [-0.42, -0.22, -0.02]) {
+    for (const z of [-0.106, 0.106]) b.add(new THREE.CylinderGeometry(0.0034, 0.0042, 0.0016, 14), R.rib, x, 0.0002, z * (x === -0.22 ? 1 : 0.94));
   }
+  for (const z of [-0.075, 0.075]) b.add(new THREE.CylinderGeometry(0.0075, 0.0075, 0.05, 16), R.chrome, -0.002, -0.011, z, 0, Math.PI / 2);
+  b.done(fold, false);
   zone.add(fold);
   return fold;
 }
@@ -1273,17 +1370,21 @@ function gearLever(zone, R) {
   holder.add(pivot);
   const b = batch();
   b.add(new THREE.BoxGeometry(0.01, 0.01, 0.05), R.chrome, 0, 0, -0.025);
-  b.add(new THREE.CylinderGeometry(0.0165, 0.0165, 0.012, 28), R.white, 0, 0, -0.055, 0, Math.PI / 2);
-  b.add(new THREE.CylinderGeometry(0.006, 0.006, 0.014, 18), lit('#FF3B2E'), 0, 0, -0.055, 0, Math.PI / 2);
+  const wheel = [[0.006, -0.006], [0.013, -0.006], [0.0156, -0.0048], [0.0165, -0.002], [0.0165, 0.002], [0.0156, 0.0048], [0.013, 0.006], [0.006, 0.006]];
+  b.add(new THREE.LatheGeometry(wheel.map(([r, y]) => new THREE.Vector2(r, y)), 28), R.white, 0, 0, -0.055, 0, Math.PI / 2);
+  b.add(dome(0.0124, 0.0124, 0.0062, 0.0045), lens(R, '#FF3B2E'), 0, 0, -0.0595, Math.PI);
   b.done(pivot, false);
-  const lamp = basic('#163A20', { fog: false });
+  // The lamps on the panel: each a lens in its collar, the three wheels' alike.
+  const fixed = batch();
+  const lamp = glassLamp();
   for (const y of [0.11, 0.087, 0.064]) {
-    const m = box(zone, 0.012, 0.012, 0.006, lamp, 0, 0, 0, false);
-    onFace(GEAR_LEVER[0] + 0.045, y, 0.003).decompose(m.position, m.quaternion, m.scale);
+    fixed.put(collar(), R.bezel, onFace(GEAR_LEVER[0] + 0.045, y, 0, 0, Math.PI));
+    fixed.put(roundLens(), lamp, onFace(GEAR_LEVER[0] + 0.045, y, 0.001, 0, Math.PI));
   }
-  const caution = basic('#4A3208', { fog: false });
-  const key = box(zone, 0.03, 0.022, 0.008, caution, 0, 0, 0, false);
-  onFace(-0.35, 0.09, 0.004).decompose(key.position, key.quaternion, key.scale);
+  const caution = glassLamp();
+  fixed.put(roundedBox(0.036, 0.028, 0.006, 0.002, 2), R.bezel, onFace(-0.35, 0.09, 0.003));
+  fixed.put(dome(0.03, 0.022, 0.004, 0.0034), caution, onFace(-0.35, 0.09, 0.0052, 0, Math.PI));
+  fixed.done(zone, false);
   return { pivot, lamp, caution };
 }
 
@@ -1458,6 +1559,12 @@ function state(phase, flight, t) {
   return { pitch: 0, speed: 0, alt: 0, rpm: 0, egt: 24, throttle: 0, gear: 1, mode: 'NAV', g: 1.0 };
 }
 
+// Give a lens (glassLamp) its light, black for none, and the colour of its glass.
+function shineLamp(material, glow, glass) {
+  material.emissive.set(glow);
+  material.color.set(glass);
+}
+
 export function idle(t, own, drive = {}) {
   if (!own?.throttle) return;
   const dt = own.last === null ? 0 : Math.min(0.1, Math.max(0, t - own.last));
@@ -1490,9 +1597,9 @@ export function idle(t, own, drive = {}) {
   // caution flashes while a session waits on the owner.
   own.gearDown += (now.gear - own.gearDown) * Math.min(1, dt * 1.6);
   own.gear.pivot.rotation.x = GEAR.up + (GEAR.down - GEAR.up) * own.gearDown;
-  own.gear.lamp.color.set(own.gearDown > 0.97 ? '#3CFF7A' : own.gearDown < 0.03 ? '#163A20' : '#FF3B2E');
+  shineLamp(own.gear.lamp, own.gearDown > 0.97 ? '#3CFF7A' : own.gearDown < 0.03 ? '#000000' : '#FF3B2E', '#163A20');
   const waits = !!drive.cloister;
-  own.gear.caution.color.set(waits && (t * 2.4) % 1 < 0.55 ? '#FFB627' : waits ? '#6A4610' : '#4A3208');
+  shineLamp(own.gear.caution, waits && (t * 2.4) % 1 < 0.55 ? '#FFB627' : waits ? '#3A2608' : '#000000', '#4A3208');
 
   // The pitch the HUD shows eases toward the phase's.
   own.pitch += (now.pitch - own.pitch) * Math.min(1, dt * 1.2);

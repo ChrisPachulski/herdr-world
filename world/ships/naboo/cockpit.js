@@ -1202,13 +1202,13 @@ function windscreen(zone, h) {
   const reveal = (pane, inset, grow) => pane.map(([x, y], i) => windAt(x + (i === 0 || i === 3 ? -grow : grow), y + (i < 2 ? -grow : grow), inset));
   for (const [i, pane] of PANES.entries()) {
     const back = reveal(pane, 0, 0);
-    const trim = reveal(pane, 0.062, 0.016);
+    const trim = reveal(pane, 0.046, 0.016);
     const loop = (points) => [...points, points[0]];
     ribbon(h.gasket, loop(back), loop(trim), () => IN);
     // The moulding round the pane: up from the seal, over a rounded lip and down to the frame, low
     // enough that from the pilot's seat the far panes are seen over it.
     const moulding = (steps) => steps.map(([inset, grow]) => loop(reveal(pane, inset, grow)));
-    const [seal, roll] = [moulding([[0.062, 0.016], [0.0647, 0.021], [0.0687, 0.029], [0.0715, 0.037]]), moulding([[0.0715, 0.037], [0.0705, 0.045], [0.066, 0.052], [0.055, 0.057], [0.007, 0.062]])];
+    const [seal, roll] = [moulding([[0.046, 0.016], [0.0485, 0.021], [0.0522, 0.029], [0.0545, 0.037]]), moulding([[0.0545, 0.037], [0.0535, 0.045], [0.049, 0.052], [0.039, 0.057], [0.007, 0.062]])];
     for (let k = 0; k < 4; k += 1) {
       sheet(h.edge, seal.map((row) => row.slice(k, k + 2)), () => IN);
       sheet(h.ivory, roll.map((row) => row.slice(k, k + 2)), () => IN);
@@ -1217,7 +1217,7 @@ function windscreen(zone, h) {
     quad(beam, back, IN);
     const opening = mesh(zone, beam, glass, `naboo-windscreen-${i}`);
     opening.userData.outside = 'window';
-    const [a, b] = [windAt(pane[0][0] + 0.015, 0.996, 0.066), windAt(pane[1][0] - 0.015, 0.996, 0.066)];
+    const [a, b] = [windAt(pane[0][0] + 0.015, 0.996, 0.049), windAt(pane[1][0] - 0.015, 0.996, 0.049)];
     rod(h.strip, a, b, 0.016, 8);
     if (i === PANES.length - 1) continue;
     const x = (pane[1][0] + PANES[i + 1][0][0]) / 2;
@@ -1230,14 +1230,14 @@ function windscreen(zone, h) {
 
   // Channeled spine in the set photo: recessed bands over the coaming and under the brow, kept
   // near enough the glass that from the pilot's seat it hides only the mullion it stands on.
-  const from = windAt(0, 1.03, 0.063);
-  const to = windAt(0, 2.52, 0.063);
+  const from = windAt(0, 1.03, 0.05);
+  const to = windAt(0, 2.52, 0.05);
   const along = unit(sub(to, from));
-  slab(h.ivory, lerp(from, to, 0.5), [RIGHT, along, IN], 0.16, Math.hypot(...sub(to, from)), 0.08, 0.035);
+  slab(h.ivory, lerp(from, to, 0.5), [RIGHT, along, IN], 0.13, Math.hypot(...sub(to, from)), 0.07, 0.035);
   for (const x of [-0.052, 0.052]) rod(h.trim, add(from, [x, 0, 0]), add(to, [x, 0, 0]), 0.012, 8);
   for (let i = 0; i < 6; i += 1) {
     const c = lerp(from, to, 0.15 + i * 0.055);
-    block(h.edge, add(c, scale(IN, 0.045)), [RIGHT, along, IN], [0.046, 0.010, 0.005]);
+    block(h.edge, add(c, scale(IN, 0.04)), [RIGHT, along, IN], [0.046, 0.010, 0.005]);
   }
 }
 
