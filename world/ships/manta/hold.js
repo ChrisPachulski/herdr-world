@@ -20,10 +20,11 @@
 // it while docked; off the berth the ramp is shut.
 //
 // Everything is in the hull's coordinates (plan.js), which are the room's.
-import { THREE, sign, fitFont, std, basic } from '../../../storyboard/rig.js';
+import { THREE, sign, fitFont, std, basic, canvasTex } from '../../../storyboard/rig.js';
+import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { hinge } from '../stock.js';
 import { AREAS as PLAN, DOORWAYS as WAYS, HOLD, RAMP, DECK, HATCH, rampTurn } from './plan.js';
-import { LAMPS, STENCIL, roomSurfaces, painted, quilt, bin, quad, tri, block, cube, rod, bar, mesh, unit, hitBox } from './kit.js';
+import { LAMPS, STENCIL, roomSurfaces, painted, bin, quad, tri, block, cube, rod, bar, mesh, unit, hitBox } from './kit.js';
 
 export const AREAS = [PLAN.hold];
 export const DOORWAYS = [WAYS.outer];
@@ -45,6 +46,18 @@ const LEVER = { at: [0.92, DECK + 0.92, Z1 - 0.07], up: 0.55, down: -0.55 };   /
 const PANE = { aft: -9.5, side: 1.13, top: 3.4, low: -0.1 };     // the window round the ramp's swing behind the opening
 const LAMP = { power: 2.1, reach: 4.6 };            // each of the three roof lamps
 const STITCH = 2.5;                                 // quilted squares to the lining's metre: about 10 cm diamonds, as frame 32's
+// What each surface here wears over its own colour (wear.js), the ship's fill and grime with a set of its own.
+const USED = { ship: 'manta', room: 'room', ahead: 0, scale: 1.4, grime: 0.25, chips: 0, relief: 0.15, spread: 0.15, dirt: '#24201B', contrast: 1.2 };
+const FINISH = {
+  quilt: { set: 'canvas', setScale: 0.16, setStrength: [0.7, 1.2, 1], grime: 0.4, low: 0.3 },
+  steel: { set: 'metal', setScale: 0.3, setStrength: [1.6, 1.8, 1.4], grime: 0.35, mirror: 0.4 },
+  chain: { set: 'steel', setScale: 0.25, setStrength: [1, 1.5, 1], grime: 0.45, mirror: 0.5 },
+  bag: { set: 'canvas', setScale: 0.2, setStrength: [1, 1.8, 1], grime: 0.4 },
+  bladder: { set: 'canvas', setScale: 0.14, setStrength: [0.7, 0.9, 0.8], grime: 0.4 },
+  web: { set: 'canvas', setScale: 0.12, setStrength: [1.2, 1.6, 1], grime: 0.5 },
+  net: { set: 'canvas', setScale: 0.09, setStrength: [0.8, 0.8, 0.6], grime: 0.4, relief: 0 },
+  placard: { set: 'plastic', setScale: 0.5, setStrength: [1, 1, 1.2], grime: 0.3 },
+};
 
 ///////////////
 // Small geometry
@@ -75,43 +88,86 @@ function tube(into, a, b, ra, rb, sides = 12) {
   }
 }
 
-// A flat round disc about c, facing `normal`; with `hole`, a ring.
-function disc(into, c, r, normal, sides = 12, hole = 0) {
+// A flat round disc about c, facing `normal`.
+function disc(into, c, r, normal, sides = 12) {
   const [side, up] = across(normal);
   const at = (i, radius) => {
     const t = (i / sides) * TAU;
     return add(c, add(scale(side, Math.cos(t) * radius), scale(up, Math.sin(t) * radius)));
   };
-  for (let i = 0; i < sides; i += 1) {
-    if (hole > 0) quad(into, [at(i, hole), at(i, r), at(i + 1, r), at(i + 1, hole)], normal);
-    else tri(into, c, at(i, r), at(i + 1, r), normal);
+  for (let i = 0; i < sides; i += 1) tri(into, c, at(i, r), at(i + 1, r), normal);
+}
+
+// Everything in `geometry` moved to `at` and put in a heap, its normals kept.
+function pour(into, geometry, at = [0, 0, 0]) {
+  const { position, normal } = geometry.attributes;
+  for (let i = 0; i < position.count; i += 1) {
+    into.position.push(position.getX(i) + at[0], position.getY(i) + at[1], position.getZ(i) + at[2]);
+    into.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+    into.uv.push(0, 0);
   }
 }
 
-// A soft bag: a box whose faces swell out between its edges, so it shades as a padded bag does.
-// `skip` leaves faces off ('-y' the one it sits on).
-function pillow(into, c, half, swell, skip = [], n = 3) {
-  const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  const names = ['x', 'y', 'z'];
+// A solid turned about `axis` from `c`: `line` its outline as [radius, distance along the axis], run
+// so that outside is on its left, shaded as one curve where the outline turns gently. With `flat` the
+// outline's first point is rolled into a flat end facing back along the axis.
+function turned(into, c, axis, line, sides, flat = false) {
+  const [side, up] = across(axis);
+  const legs = line.slice(1).map(([r, t], j) => unit([t - line[j][1], line[j][0] - r, 0]));
+  const meet = (a, b) => (a[0] * b[0] + a[1] * b[1] > 0.4 ? unit(add(a, b)) : null);
+  const ring = Array.from({ length: sides + 1 }, (_, i) => {
+    const t = (i / sides) * TAU;
+    return add(scale(side, Math.cos(t)), scale(up, Math.sin(t)));
+  });
+  legs.forEach((leg, j) => {
+    const first = j > 0 ? meet(legs[j - 1], leg) : flat ? [0, -1, 0] : null;
+    const last = j < legs.length - 1 ? meet(leg, legs[j + 1]) : null;
+    const ends = [[line[j], first ?? leg], [line[j + 1], last ?? leg]];
+    const at = (i, [[r, t]]) => add(c, add(scale(ring[i], r), scale(axis, t)));
+    const lit = (i, [, n]) => add(scale(ring[i], n[0]), scale(axis, n[1]));
+    for (let i = 0; i < sides; i += 1) {
+      const facing = add(scale(add(ring[i], ring[i + 1]), leg[0] / 2), scale(axis, leg[1]));
+      const round = [[i, ends[0]], [i, ends[1]], [i + 1, ends[1]], [i + 1, ends[0]]];
+      quad(into, round.map((p) => at(...p)), facing, undefined, round.map((p) => lit(...p)));
+    }
+  });
+}
+
+// A soft bag: a box with its edges rounded to `round` and its faces swelled out between them, shaded
+// as one skin. `skip` leaves faces off ('-y' the one it sits on); `bare` leaves off only their
+// middles, where another bag lies against them.
+const SOFT = [[-1, -1], [0, -1], [0, 0], [0, 1], [1, 1]];   // across a face: how far a line leans over the edge, and the side it is on
+function sack(into, c, half, swell, round, skip = [], bare = []) {
+  const position = [];
   for (let f = 0; f < 3; f += 1) {
+    const [u, v] = [(f + 1) % 3, (f + 2) % 3];
     for (const s of [-1, 1]) {
-      if (skip.includes(`${s < 0 ? '-' : '+'}${names[f]}`)) continue;
-      const normal = scale(axes[f], s);
-      const ua = axes[(f + 1) % 3];
-      const va = axes[(f + 2) % 3];
-      const at = (i, j) => {
-        const u = -1 + (2 * i) / n;
-        const v = -1 + (2 * j) / n;
-        const out = half[f] + swell * (1 - u * u) * (1 - v * v);
-        return add(c, add(scale(normal, out), add(scale(ua, u * half[(f + 1) % 3]), scale(va, v * half[(f + 2) % 3]))));
+      const name = `${s < 0 ? '-' : '+'}${'xyz'[f]}`;
+      if (skip.includes(name)) continue;
+      const at = ([tu, su], [tv, sv]) => {
+        const p = scale(unit([1, tu, tv]), round);
+        const flat = [su * (half[u] - round), sv * (half[v] - round)];
+        const out = tu || tv ? 0 : swell * (1 - (flat[0] / half[u]) ** 2) * (1 - (flat[1] / half[v]) ** 2);
+        const point = [0, 0, 0];
+        point[f] = s * (half[f] - round + p[0] + out);
+        point[u] = flat[0] + p[1];
+        point[v] = flat[1] + p[2];
+        return point;
       };
-      for (let i = 0; i < n; i += 1) for (let j = 0; j < n; j += 1) quad(into, [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)], normal);
+      for (let i = 0; i < 4; i += 1) {
+        for (let j = 0; j < 4; j += 1) {
+          if (bare.includes(name) && i % 3 && j % 3) continue;
+          const [p, q, r, t] = [at(SOFT[i], SOFT[j]), at(SOFT[i + 1], SOFT[j]), at(SOFT[i + 1], SOFT[j + 1]), at(SOFT[i], SOFT[j + 1])];
+          for (const k of s > 0 ? [p, q, r, p, r, t] : [p, r, q, p, t, r]) position.push(...k);
+        }
+      }
     }
   }
+  pour(into, smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(position, 3)), 1.2), c);
 }
 
 // A chain from a to b: links turned a quarter turn each from the last.
-function chain(into, a, b, link = 0.05) {
+function chain(into, a, b, link = 0.053) {
   const way = sub(b, a);
   const long = Math.hypot(...way);
   const axis = unit(way);
@@ -124,10 +180,31 @@ function chain(into, a, b, link = 0.05) {
   }
 }
 
-// A strap along the points, `wide` across, laid flat on faces with these outward normals (one for
-// each leg).
-function strap(into, points, normals, wide = 0.045, thick = 0.007) {
-  for (let i = 0; i < points.length - 1; i += 1) bar(into, points[i], points[i + 1], wide, thick, normals[i]);
+// A strap along the points, `wide` across, laid on faces with these outward normals (one for each
+// leg), bent round its corners over `bend` metres: its face and its two edges, as its back is never seen.
+function strap(into, points, normals, wide = 0.045, thick = 0.007, bend = 0.035) {
+  const legs = points.slice(1).map((p, i) => sub(p, points[i]));
+  const ways = legs.map(unit);
+  const outs = normals.map((n, i) => unit(sub(n, scale(ways[i], n[0] * ways[i][0] + n[1] * ways[i][1] + n[2] * ways[i][2]))));
+  const line = [[points[0], outs[0]]];
+  for (let i = 1; i < points.length - 1; i += 1) {
+    if (!bend) {
+      line.push([points[i], unit(add(outs[i - 1], outs[i]))]);
+      continue;
+    }
+    const d = Math.min(bend, Math.hypot(...legs[i - 1]) * 0.45, Math.hypot(...legs[i]) * 0.45);
+    const a = sub(points[i], scale(ways[i - 1], d));
+    const b = add(points[i], scale(ways[i], d));
+    line.push([a, outs[i - 1]], [lerp(lerp(a, b, 0.5), points[i], 0.5), unit(add(outs[i - 1], outs[i]))], [b, outs[i]]);
+  }
+  line.push([points.at(-1), outs.at(-1)]);
+  const side = unit(cross(ways[0], outs[0]));
+  const at = ([p, n], s, up) => add(p, add(scale(side, (s * wide) / 2), scale(n, up * thick)));
+  for (let i = 1; i < line.length; i += 1) {
+    const [a, b] = [line[i - 1], line[i]];
+    quad(into, [at(a, -1, 1), at(a, 1, 1), at(b, 1, 1), at(b, -1, 1)], add(a[1], b[1]), undefined, [a[1], a[1], b[1], b[1]]);
+    for (const s of [-1, 1]) quad(into, [at(a, s, -0.5), at(b, s, -0.5), at(b, s, 1), at(a, s, 1)], scale(side, s));
+  }
 }
 
 // A net of straps over a rectangle: from `o`, `w` along u and `h` along v, diamonds `cell` across,
@@ -165,14 +242,14 @@ function net(into, o, u, v, w, h, cell, wide, thick, normal, edge = wide) {
 // The hold's section as a line of points round it from the starboard foot of the wall, up, over the
 // roof and down to the port foot: [x, y] each, the inward normal of the stretch from each point to
 // the next (legs), and the inward normal at each point. Straight walls, rounded shoulders, a flat
-// roof. Points 0 to 3 are the starboard wall, 3 to 7 its shoulder, 8 the roof's middle, 9 to 13 the
-// port shoulder and 13 to 16 the port wall.
+// roof. Points 0 to 3 are the starboard wall, 3 to 11 its shoulder, 12 the roof's middle, 13 to 21 the
+// port shoulder and 21 to 24 the port wall.
 function section() {
   const points = [];
   for (const y of [DECK, DECK + 0.5, DECK + 1.0]) points.push([X0, y]);
   const arc = (cx, a0, a1) => {
-    for (let i = 0; i <= 4; i += 1) {
-      const a = a0 + ((a1 - a0) * i) / 4;
+    for (let i = 0; i <= 8; i += 1) {
+      const a = a0 + ((a1 - a0) * i) / 8;
       points.push([cx + CORNER * Math.cos(a), WALL_TOP + CORNER * Math.sin(a)]);
     }
   };
@@ -195,6 +272,10 @@ function section() {
 }
 const SECTION = section();
 const P = SECTION.points;
+// The points the lining and the hoops are drawn between: the walls and the roof each in one stretch.
+const DRAWN = P.map((_, i) => i).filter((i) => ![1, 2, 12, 22, 23].includes(i));
+// How far round the section each point is, in metres, so the lining's stitching runs on over the shoulders.
+const ROUND = P.reduce((far, p, i) => [...far, i ? far[i - 1] + Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : 0], []);
 // A point of the section at z, set in by `inset` along its normal.
 const onWall = (i, z, inset = 0, normal = SECTION.normals[i]) => [P[i][0] + normal[0] * inset, P[i][1] + normal[1] * inset, z];
 // The shut ramp's inner face at height y: its z.
@@ -229,6 +310,62 @@ function plate(lines, o = {}) {
       y += h * size * 0.6;
     }
   };
+}
+
+// The lining's quilting, one repeat of it: grey cushions stitched in diamonds.
+function quilting(pen, w, h) {
+  pen.fillStyle = '#A2A8A7';
+  pen.fillRect(0, 0, w, h);
+  for (const [wide, dark] of [[0.045, 0.09], [0.013, 0.32]]) {
+    pen.strokeStyle = `rgba(66, 72, 71, ${dark})`;
+    pen.lineWidth = w * wide;
+    for (let k = -w; k <= w * 2; k += w / 4) {
+      pen.beginPath();
+      pen.moveTo(k - w, -h);
+      pen.lineTo(k + w, h);
+      pen.moveTo(k - w, h * 2);
+      pen.lineTo(k + w, 0);
+      pen.stroke();
+    }
+  }
+}
+
+// The same repeat as a normal map: each diamond a cushion sinking to its stitches.
+function cushions(size = 128) {
+  const high = (x, y) => Math.sqrt(Math.abs(Math.sin(((x + y) / size) * 4 * Math.PI) * Math.sin(((x - y) / size) * 4 * Math.PI)) + 0.02);
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const n = unit([(high(x - 1, y) - high(x + 1, y)) * 1.7, (high(x, y - 1) - high(x, y + 1)) * 1.7, 1]);
+      data.set([...n.map((v) => Math.round(127.5 * (v + 1))), 255], (y * size + x) * 4);
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+// A strip lamp's lens: brightest along its middle, where the tube is, and falling off to its rim.
+function lens(pen, w, h) {
+  pen.fillStyle = '#C9BFA6';
+  pen.fillRect(0, 0, w, h);
+  for (const [inset, light] of [[0.08, '#DCD2BA'], [0.17, '#EDE4CE'], [0.27, '#FAF3E3'], [0.38, '#FFFDF6']]) {
+    pen.fillStyle = light;
+    pen.fillRect(w * inset * 0.22, h * inset, w * (1 - inset * 0.44), h * (1 - inset * 2));
+  }
+}
+
+// A sign that is a painted plate, not a lamp: lit by the room, with a plate's worn enamel.
+function plated(made) {
+  const { map } = made.material;
+  made.material.dispose();
+  made.material = wear(Object.assign(std('#FFFFFF', { rough: 0.6, flat: false }), { map }), { ...USED, ...FINISH.placard });
+  return made;
 }
 
 // A crate's stencils, dark on its boards: the registration, what is in it, and two arrows this
@@ -359,26 +496,37 @@ function shell(b) {
   const zs = [];
   for (let i = 0; i < rows.length - 1; i += 1) zs.push([rows[i], 0], [(rows[i] + rows[i + 1]) / 2, PILLOW]);
   zs.push([Z1, 0]);
-  for (let i = 0; i < P.length - 1; i += 1) {
+  for (let n = 1; n < DRAWN.length; n += 1) {
+    const [i, k] = [DRAWN[n - 1], DRAWN[n]];
     const leg = SECTION.legs[i];
     for (let j = 0; j < zs.length - 1; j += 1) {
       const [za, ia] = zs[j];
       const [zb, ib] = zs[j + 1];
-      quad(b.quilt, [onWall(i, za, ia), onWall(i + 1, za, ia), onWall(i + 1, zb, ib), onWall(i, zb, ib)], [leg[0], leg[1], 0]);
+      quad(b.quilt, [onWall(i, za, ia), onWall(k, za, ia), onWall(k, zb, ib), onWall(i, zb, ib)], [leg[0], leg[1], 0], [[za, ROUND[i]], [za, ROUND[k]], [zb, ROUND[k]], [zb, ROUND[i]]]);
     }
   }
-  // The hoops: a web standing off the lining and a wider flange on its inner edge. The aft one, at
-  // the ramp's opening, and the forward one, at the bulkhead, are heavier.
+  // The hoops: a web standing off the lining and a wider flange on its inner edge, its rims rounded,
+  // each run round the section in one piece. The aft one, at the ramp's opening, and the forward one,
+  // at the bulkhead, are heavier. The flange's back faces the lining and is never seen, so it is left off.
   for (const [z, k] of [...HOOPS.map((z) => [z, 1]), [Z0 + 0.05, 1.5], [Z1 - 0.05, 1.3]]) {
-    for (let i = 0; i < P.length - 1; i += 1) {
-      const leg = SECTION.legs[i];
-      const up = [leg[0], leg[1], 0];
-      const d = HOOP.deep * k;
-      bar(b.frame, onWall(i, z, d / 2, leg), onWall(i + 1, z, d / 2, leg), HOOP.wide, d, up);
-      bar(b.frame, onWall(i, z, d + 0.008, leg), onWall(i + 1, z, d + 0.008, leg), HOOP.flange * k, 0.016, up);
+    const d = HOOP.deep * k;
+    const [web, rim, top, r] = [HOOP.wide / 2, (HOOP.flange * k) / 2, d + 0.016, 0.011];
+    for (let n = 1; n < DRAWN.length; n += 1) {
+      const ends = [DRAWN[n - 1], DRAWN[n]];
+      const inward = ends.map((i) => [...SECTION.normals[i], 0]);
+      const strip = (from, to, lean, normals) => {
+        const corners = [onWall(ends[0], z + from[0], from[1]), onWall(ends[1], z + from[0], from[1]), onWall(ends[1], z + to[0], to[1]), onWall(ends[0], z + to[0], to[1])];
+        quad(b.frame, corners, add(scale(inward[0], lean[0]), [0, 0, lean[1]]), undefined, normals);
+      };
+      strip([-rim + r, top], [rim - r, top], [1, 0], [inward[0], inward[1], inward[1], inward[0]]);
+      for (const s of [-1, 1]) {
+        strip([s * web, 0], [s * web, d], [0, s]);
+        strip([s * rim, d], [s * rim, top - r], [0, s]);
+        strip([s * rim, top - r], [s * (rim - r), top], [1, s], [[0, 0, s], [0, 0, s], inward[1], inward[0]]);
+      }
     }
   }
-  for (const i of [1, 2, 3, 5, 7, 9, 11, 13, 14, 15]) bar(b.frame, onWall(i, Z0 + 0.02, 0.03), onWall(i, Z1 - 0.02, 0.03), 0.04, 0.05, [...SECTION.normals[i], 0]);
+  for (const i of [1, 2, 3, 7, 11, 13, 17, 21, 22, 23]) bar(b.frame, onWall(i, Z0 + 0.02, 0.03), onWall(i, Z1 - 0.02, 0.03), 0.04, 0.05, [...SECTION.normals[i], 0]);
   for (const side of [-1, 1]) cube(b.dark, 0.04, 0.12, Z1 - Z0, side * (X1 - 0.02), DECK + 0.06, (Z0 + Z1) / 2);
   const back = (y) => Math.min(Z0, shutZ(y) + 0.01);
   for (let i = 0; i < P.length - 1; i += 1) {
@@ -394,6 +542,11 @@ function shell(b) {
   }
 }
 
+// Whether the deck at z on `side`, out past the aisle, lies under cargo that hides it: the rings and
+// rollers there are left out.
+const COVERED = { '-1': [[-3.12, -2.33], [-4.5, -3.45], [-6.42, -4.82]], 1: [[-6.74, -4.45]] };
+const under = (side, z) => COVERED[side].some(([aft, fore]) => z > aft && z < fore);
+
 // The deck's fittings: the two roller tracks, the tie-down rings on the half-metre grid in their
 // round cups, the aisle's yellow edges, the red hinge line and corner marks at the ramp's foot,
 // and the hinge's fixed knuckles along the deck's aft edge.
@@ -403,13 +556,13 @@ function deck(b) {
     const x = side * TRACK;
     quad(b.channel, [[x - 0.065, y + 0.002, Z0 + 0.05], [x + 0.065, y + 0.002, Z0 + 0.05], [x + 0.065, y + 0.002, Z1 - 0.15], [x - 0.065, y + 0.002, Z1 - 0.15]], [0, 1, 0]);
     for (const dx of [-0.065, 0.065]) bar(b.steel, [x + dx, y + 0.017, Z0 + 0.05], [x + dx, y + 0.017, Z1 - 0.15], 0.018, 0.034);
-    for (let z = Z0 + 0.15; z < Z1 - 0.2; z += 0.2) rod(b.steel, [x - 0.055, y + 0.022, z], [x + 0.055, y + 0.022, z], 0.021, 6);
+    for (let z = Z0 + 0.15; z < Z1 - 0.2; z += 0.2) if (!under(side, z)) rod(b.steel, [x - 0.055, y + 0.022, z], [x + 0.055, y + 0.022, z], 0.021, 6);
   }
   for (const x of [-1.0, -0.5, 0, 0.5, 1.0]) {
     for (let z = -2.25; z > Z0 + 0.2; z -= 0.5) {
-      disc(b.dark, [x, y + 0.002, z], 0.06, [0, 1, 0], 8);
-      disc(b.ring, [x, y + 0.012, z], 0.045, [0, 1, 0], 8, 0.032);
-      tube(b.ring, [x, y + 0.002, z], [x, y + 0.012, z], 0.045, 0.045, 8);
+      if (Math.abs(x) === 1 && under(x, z)) continue;
+      disc(b.dark, [x, y + 0.002, z], 0.06, [0, 1, 0], 12);
+      turned(b.ring, [x, y, z], [0, 1, 0], [[0.047, 0.002], [0.041, 0.013], [0.032, 0.009]], 12);
     }
   }
   for (const side of [-1, 1]) {
@@ -435,7 +588,7 @@ function roof(b) {
   const bays = [Z1, ...HOOPS, Z0];
   for (let i = 0; i < bays.length - 1; i += 1) {
     const z = (bays[i] + bays[i + 1]) / 2;
-    for (const at of [6, 10]) {
+    for (const at of [9, 15]) {
       const n = SECTION.normals[at];
       const up = [n[0], n[1], 0];
       bar(b.frame, onWall(at, z - 0.22, 0.04), onWall(at, z + 0.22, 0.04), 0.1, 0.05, up);
@@ -443,14 +596,21 @@ function roof(b) {
     }
   }
   for (const x of [-0.3, 0.3]) {
-    bar(b.steel, [x, ROOF - 0.1, Z0 + 0.15], [x, ROOF - 0.1, Z1 - 0.1], 0.14, 0.02);
+    // A tray folded from sheet: its floor, a rounded bend each side and a lip standing up from it.
+    const tray = [[-0.07, 0.03], [-0.07, 0], [-0.058, -0.01], [0.058, -0.01], [0.07, 0], [0.07, 0.03]];
+    for (let i = 1; i < tray.length; i += 1) {
+      const [[xa, ya], [xb, yb]] = [tray[i - 1], tray[i]];
+      const at = ([dx, dy], z) => [x + dx, ROOF - 0.1 + dy, z];
+      const [na, nb] = [i === 2 ? [-1, 0, 0] : [0, -1, 0], i === 4 ? [1, 0, 0] : [0, -1, 0]];
+      quad(b.steel, [at([xa, ya], Z0 + 0.15), at([xb, yb], Z0 + 0.15), at([xb, yb], Z1 - 0.1), at([xa, ya], Z1 - 0.1)], [yb - ya, xa - xb, 0], undefined, i === 2 || i === 4 ? [na, nb, nb, na] : null);
+    }
     for (const dx of [-0.04, 0, 0.04]) rod(b.cable, [x + dx, ROOF - 0.075, Z0 + 0.15], [x + dx, ROOF - 0.075, Z1 - 0.1], 0.013, 5);
     for (const z of HOOPS) bar(b.steel, [x, ROOF - 0.1, z], [x, ROOF, z], 0.02, 0.02, [1, 0, 0]);
   }
   for (const [x, z] of [[X1, -2.5], [X1, -3.7], [X0, -4.7], [X1, -6.85], [X0, -6.85]]) {
     const s = Math.sign(x);
     cube(b.frame, 0.06, 0.1, 0.34, x - s * 0.07, DECK + 0.2, z);
-    quad(b.lamp, [[x - s * 0.101, DECK + 0.165, z - 0.15], [x - s * 0.101, DECK + 0.235, z - 0.15], [x - s * 0.101, DECK + 0.235, z + 0.15], [x - s * 0.101, DECK + 0.165, z + 0.15]], [-s, 0, 0]);
+    quad(b.lamp, [[x - s * 0.101, DECK + 0.165, z - 0.15], [x - s * 0.101, DECK + 0.165, z + 0.15], [x - s * 0.101, DECK + 0.235, z + 0.15], [x - s * 0.101, DECK + 0.235, z - 0.15]], [-s, 0, 0]);
   }
 }
 
@@ -472,7 +632,7 @@ function seats(b) {
     const za = z0 + each * i + 0.03;
     const zb = za + each - 0.06;
     const px = x - 0.07;
-    cube(b.web, 0.025, 0.4, zb - za, px, low + 0.22, (za + zb) / 2);
+    sack(b.web, [px, low + 0.22, (za + zb) / 2], [0.0125, 0.2, (zb - za) / 2], 0.016, 0.0124, ['+x']);
     rod(b.steel, [px - 0.02, low + 0.42, za], [px - 0.02, low + 0.42, zb], 0.014, 6);
     for (const z of [za, zb]) {
       rod(b.steel, [px - 0.02, low + 0.02, z], [px - 0.02, low + 0.42, z], 0.012, 6);
@@ -493,16 +653,20 @@ function bags(b, c, side, z0, rows, high) {
   const xc = side * (OUT - half[0]);
   const zEnd = z0 + rows * 0.42;
   cube(c.pallet, half[0] * 2 + 0.04, 0.06, zEnd - z0 + 0.04, xc, DECK + 0.03, (z0 + zEnd) / 2);
-  for (const dx of [-1, 1]) cube(c.pallet, 0.02, 0.03, zEnd - z0 + 0.06, xc + dx * (half[0] + 0.03), DECK + 0.075, (z0 + zEnd) / 2);
+  cube(c.pallet, 0.02, 0.03, zEnd - z0 + 0.06, xc - side * (half[0] + 0.03), DECK + 0.075, (z0 + zEnd) / 2);
   for (let r = 0; r < rows; r += 1) {
     for (let k = 0; k < high; k += 1) {
       const at = [xc, DECK + 0.06 + half[1] + k * 0.4, z0 + 0.21 + r * 0.42];
-      pillow(c.bag, at, half, 0.03, k === 0 ? ['-y'] : []);
-      const face = at[0] - side * (half[0] + 0.03);
-      strap(b.strap, [[face, at[1] - half[1], at[2] + 0.06], [face, at[1] + half[1], at[2] + 0.06]], [[-side, 0, 0]], 0.035, 0.008);
-      strap(b.strap, [[face, at[1] + 0.06, at[2] - half[2]], [face, at[1] + 0.06, at[2] + half[2]]], [[-side, 0, 0]], 0.035, 0.008);
-      cube(b.label, 0.005, 0.08, 0.1, face - side * 0.004, at[1] - 0.08, at[2] - 0.09);
-      cube(b.steel, 0.01, 0.035, 0.03, face - side * 0.006, at[1] + 0.06, at[2] + 0.06);
+      const hidden = [k > 0 && '-y', k < high - 1 && '+y', r > 0 && '-z', r < rows - 1 && '+z'].filter(Boolean);
+      sack(c.bag, at, half, 0.03, 0.05, [side < 0 ? '-x' : '+x', ...(k === 0 ? ['-y'] : [])], hidden);
+      // The handle straps lie on the bag's swell, [across the face, out from the bag's middle].
+      const lie = [[-0.187, 0.236], [-0.15, 0.262], [0, 0.275], [0.15, 0.262], [0.187, 0.236]];
+      const over = lie.map(([t, out]) => [at[0] - side * out, t]);
+      strap(b.strap, over.map(([x, t]) => [x, at[1] + t, at[2] + 0.06]), lie.slice(1).map(() => [-side, 0, 0]), 0.035, 0.006, 0);
+      strap(b.strap, over.map(([x, t]) => [x, at[1] + 0.06, at[2] + t]), lie.slice(1).map(() => [-side, 0, 0]), 0.035, 0.006, 0);
+      const face = at[0] - side * 0.272;
+      cube(b.label, 0.005, 0.08, 0.1, face, at[1] - 0.08, at[2] - 0.09);
+      cube(b.steel, 0.012, 0.035, 0.03, face - side * 0.01, at[1] + 0.06, at[2] + 0.06);
     }
   }
   const top = DECK + 0.06 + high * 0.4 + 0.035;
@@ -515,7 +679,7 @@ function bags(b, c, side, z0, rows, high) {
 }
 
 // A crate, w across the hold, h high, d along it, at [x, y, z] (y its foot): boards, a darker
-// batten along every edge, and its stencils on the aisle face.
+// batten along every edge but the hidden one at the wall's foot, and its stencils on the aisle face.
 function crate(b, c, zone, w, h, d, at, words, side) {
   const [x, y, z] = at;
   cube(c.crate, w, h, d, x, y + h / 2, z);
@@ -525,6 +689,7 @@ function crate(b, c, zone, w, h, d, at, words, side) {
     for (const q of [-1, 1]) {
       cube(b.batten, w + 2 * e, t, t, x, y + h / 2 + q * (h / 2 - t / 2 + e), z + s * (d / 2 - t / 2 + e));
       cube(b.batten, t, h + 2 * e, t, x + s * (w / 2 - t / 2 + e), y + h / 2, z + q * (d / 2 - t / 2 + e));
+      if (s === side && q < 0) continue;            // against the wall, where only the top one shows
       cube(b.batten, t, t, d + 2 * e, x + s * (w / 2 - t / 2 + e), y + h / 2 + q * (h / 2 - t / 2 + e), z);
     }
   }
@@ -536,13 +701,16 @@ function crate(b, c, zone, w, h, d, at, words, side) {
 function drum(b, c, zone, x, z, side, words) {
   const r = 0.27;
   const h = 0.88;
-  tube(c.drum, [x, DECK, z], [x, DECK + h, z], r, r, 16);
-  disc(c.drum, [x, DECK + h - 0.012, z], r - 0.01, [0, 1, 0], 16);
-  for (const k of [0.33, 0.66]) tube(b.drumRim, [x, DECK + h * k - 0.015, z], [x, DECK + h * k + 0.015, z], r + 0.012, r + 0.012, 16);
-  tube(b.drumRim, [x, DECK + h - 0.02, z], [x, DECK + h + 0.01, z], r + 0.005, r + 0.005, 16);
+  tube(c.drum, [x, DECK, z], [x, DECK + h, z], r, r, 24);
+  disc(c.drum, [x, DECK + h - 0.012, z], r - 0.01, [0, 1, 0], 24);
+  for (const k of [0.33, 0.66]) turned(b.drumRim, [x, DECK + h * k, z], [0, 1, 0], [[r - 0.001, -0.02], [r + 0.012, 0], [r - 0.001, 0.02]], 24);
+  turned(b.drumRim, [x, DECK + h, z], [0, 1, 0], [[r - 0.001, -0.022], [r + 0.007, -0.006], [r + 0.003, 0.01], [r - 0.012, -0.012]], 24);
   tube(b.steel, [x + 0.12, DECK + h - 0.012, z + 0.05], [x + 0.12, DECK + h + 0.008, z + 0.05], 0.03, 0.03, 8);
   disc(b.steel, [x + 0.12, DECK + h + 0.008, z + 0.05], 0.03, [0, 1, 0], 8);
-  sign(zone, 0.22, 0.14, drumLabel(words), { x: x - side * (r + 0.004), y: DECK + h * 0.5, z, ry: -side * Math.PI / 2, ppm: 600 });
+  const label = plated(sign(zone, 0.22, 0.14, drumLabel(words), { x: x - side * (r + 0.004), y: DECK + h * 0.5, z, ry: -side * Math.PI / 2, ppm: 600 }));
+  // The label bent round the drum it is stuck to.
+  label.geometry.dispose();
+  label.geometry = new THREE.CylinderGeometry(r + 0.002, r + 0.002, 0.14, 6, 1, true, -0.11 / r, 0.22 / r).translate(0, 0, -r - 0.002);
 }
 
 // A water bladder lying across the hold on the port side, its axis along x, at [y, z] of its
@@ -551,14 +719,13 @@ function drum(b, c, zone, x, z, side, words) {
 function bladder(b, c, zone, y, z) {
   const r = 0.36;
   const [xa, xb] = [OUT - 0.55, OUT];
-  tube(c.bladder, [xa + 0.06, y, z], [xb - 0.06, y, z], r, r, 18);
-  tube(c.bladder, [xa, y, z], [xa + 0.06, y, z], r - 0.06, r, 18);
-  tube(c.bladder, [xb - 0.06, y, z], [xb, y, z], r, r - 0.06, 18);
-  disc(c.bladder, [xa, y, z], r - 0.06, [-1, 0, 0], 18);
-  for (const x of [xa + 0.1, xb - 0.12]) tube(b.stain, [x, y, z], [x + 0.05, y, z], r + 0.004, r + 0.004, 18);
-  disc(b.hub, [xa - 0.006, y, z], 0.17, [-1, 0, 0], 16);
-  tube(b.hub, [xa - 0.05, y, z], [xa - 0.006, y, z], 0.055, 0.07, 10);
-  disc(b.steel, [xa - 0.05, y, z], 0.055, [-1, 0, 0], 10);
+  const long = xb - xa;
+  disc(c.bladder, [xa, y, z], 0.29, [-1, 0, 0], 28);
+  turned(c.bladder, [xa, y, z], [1, 0, 0], [[0.29, 0], [0.327, 0.012], [0.35, 0.036], [r, 0.08], [r, long - 0.07], [0.33, long]], 28, true);
+  for (const x of [xa + 0.1, xb - 0.12]) tube(b.stain, [x, y, z], [x + 0.05, y, z], r + 0.004, r + 0.004, 28);
+  disc(b.hub, [xa - 0.006, y, z], 0.17, [-1, 0, 0], 24);
+  turned(b.hub, [xa - 0.05, y, z], [1, 0, 0], [[0.05, 0], [0.058, 0.008], [0.07, 0.044]], 14);
+  disc(b.steel, [xa - 0.05, y, z], 0.05, [-1, 0, 0], 14);
   for (let i = 0; i < 8; i += 1) {
     const a = (i / 8) * TAU;
     cube(b.steel, 0.012, 0.022, 0.022, xa - 0.012, y + Math.cos(a) * 0.13, z + Math.sin(a) * 0.13);
@@ -607,15 +774,18 @@ function cargo(b, c, zone) {
   const dx = S * (OUT - 0.27);
   [-5.05, -5.62, -6.19].forEach((z, i) => drum(b, c, zone, dx, z, S, i === 1 ? ['COOLANT', 'MT-18  200 L'] : ['LUBE OIL', 'MT-18  200 L']));
   const band = DECK + 0.44;
-  strap(b.strap, [[dx - S * 0.285, band, -4.78], [dx - S * 0.285, band, -6.46]], [[-S, 0, 0]], 0.06, 0.01);
-  for (const z of [-4.78, -6.46]) strap(b.strap, [[dx - S * 0.285, band, z], [S * OUT, band, z]], [[0, 0, Math.sign(z + 5.62)]], 0.06, 0.01);
+  const front = dx - S * 0.285;
+  strap(b.strap, [[S * OUT, band, -4.78], [front, band, -4.78], [front, band, -6.46], [S * OUT, band, -6.46]], [[0, 0, 1], [-S, 0, 0], [0, 0, -1]], 0.06, 0.008, 0.14);
   cube(b.steel, 0.02, 0.1, 0.08, dx - S * 0.3, band, -5.34);
   for (const [z, ring] of [[-5.05, -4.75], [-6.19, -6.25]]) chainDown(b, [dx - S * 0.2, DECK + 0.88, z], [S * 0.5, DECK, ring]);
 
-  cube(c.kase, 0.32, 0.3, 0.46, 0.86, DECK + 0.15, -3.0);
+  // The yellow case: a moulded base and lid with the seam between them.
+  pour(c.kase, roundedBox(0.32, 0.198, 0.46, 0.028), [0.86, DECK + 0.099, -3.0]);
+  pour(c.kase, roundedBox(0.32, 0.098, 0.46, 0.028), [0.86, DECK + 0.251, -3.0]);
+  cube(b.dark, 0.29, 0.03, 0.43, 0.86, DECK + 0.2, -3.0, ['+v', '-v']);
   bar(b.dark, [0.69, DECK + 0.2, -3.12], [0.69, DECK + 0.2, -2.88], 0.03, 0.02, [-1, 0, 0]);
   for (const z of [-3.15, -2.85]) cube(b.steel, 0.012, 0.04, 0.04, 0.699, DECK + 0.25, z);
-  strap(b.strap, [[0.5, DECK + 0.012, -3.0], [0.69, DECK + 0.3, -3.0], [0.69, DECK + 0.31, -3.0], [1.04, DECK + 0.31, -3.0]], [[-1, 1, 0], [-1, 0, 0], [0, 1, 0]], 0.045, 0.008);
+  strap(b.strap, [[0.5, DECK + 0.012, -3.0], [0.68, DECK + 0.304, -3.0], [1.04, DECK + 0.304, -3.0]], [[-1, 1, 0], [0, 1, 0]], 0.045, 0.006);
   const hubs = [bladder(b, c, zone, DECK + 0.36, -4.75), bladder(b, c, zone, DECK + 0.36, -5.5), bladder(b, c, zone, DECK + 0.36 + 0.615, -5.125)];
   chainDown(b, hubs[0], [0.5, DECK, -4.25]);
   chainDown(b, hubs[1], [0.5, DECK, -6.25]);
@@ -651,7 +821,7 @@ function bulkhead(zone, b, r, lining, steel) {
   const [lx, ly, lz] = LEVER.at;
   cube(b.stripes, 0.3, 0.42, 0.012, lx, ly + 0.02, Z1 - 0.018);
   cube(b.dark, 0.24, 0.36, 0.04, lx, ly + 0.02, Z1 - 0.04);
-  sign(zone, 0.22, 0.32, leverPlate, { x: lx, y: ly + 0.02, z: Z1 - 0.061, ry: Math.PI, ppm: 500 });
+  plated(sign(zone, 0.22, 0.32, leverPlate, { x: lx, y: ly + 0.02, z: Z1 - 0.061, ry: Math.PI, ppm: 500 }));
   const lamps = {};
   for (const [name, color, dy] of [['shut', '#5BFF8E', 0.065], ['down', '#FFB22E', -0.095]]) {
     const lens = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.028, 0.016), basic(color, { fog: false }));
@@ -670,11 +840,10 @@ function bulkhead(zone, b, r, lining, steel) {
   disc(grip, [0.04, 0, -0.17], 0.02, [1, 0, 0], 10);
   mesh(lever, grip, r.red);
   hitBox(zone, 'hold-ramp-lever', 0.32, 0.46, 0.3, lx, ly + 0.02, Z1 - 0.15);
-  sign(zone, 0.42, 0.26, plate([['CARGO HOLD', 0.26, '#1E2226'], ['MAX FLOOR LOAD 1200 KG/M2', 0.12, '#1E2226'], ['TIE DOWN ALL CARGO', 0.12, '#C8261C']], { back: '#E9ECE6', edge: '#1E2226' }), { x: -0.88, y: DECK + 1.62, z: Z1 - 0.012, ry: Math.PI, ppm: 500 });
+  plated(sign(zone, 0.42, 0.26, plate([['CARGO HOLD', 0.26, '#1E2226'], ['MAX FLOOR LOAD 1200 KG/M2', 0.12, '#1E2226'], ['TIE DOWN ALL CARGO', 0.12, '#C8261C']], { back: '#E9ECE6', edge: '#1E2226' }), { x: -0.88, y: DECK + 1.62, z: Z1 - 0.012, ry: Math.PI, ppm: 500 }));
   const ex = -0.88;
   const ez = Z1 - 0.13;
-  tube(b.red, [ex, DECK + 0.45, ez], [ex, DECK + 0.98, ez], 0.075, 0.075, 12);
-  tube(b.red, [ex, DECK + 0.98, ez], [ex, DECK + 1.04, ez], 0.075, 0.04, 12);
+  turned(b.red, [ex, DECK + 0.45, ez], [0, 1, 0], [[0.062, 0], [0.075, 0.016], [0.075, 0.53], [0.064, 0.565], [0.032, 0.592]], 18);
   tube(b.dark, [ex, DECK + 1.04, ez], [ex, DECK + 1.1, ez], 0.03, 0.03, 8);
   bar(b.dark, [ex, DECK + 1.1, ez], [ex + 0.1, DECK + 1.12, ez], 0.025, 0.012, [0, 0, -1]);
   rod(b.dark, [ex - 0.02, DECK + 1.06, ez], [ex - 0.12, DECK + 0.62, Z1 - 0.2], 0.012, 6);
@@ -742,7 +911,7 @@ function cargoNet(b) {
 // The warning lamp over the ramp's opening: lit amber while the ramp is down, blinking as it moves.
 function beacon(zone, b) {
   cube(b.dark, 0.16, 0.06, 0.12, 0, ROOF - 0.04, Z0 + 0.12);
-  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.08, 12), basic('#FFB22E', { fog: false }));
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.08, 20), basic('#FFB22E', { fog: false }));
   lens.position.set(0, ROOF - 0.11, Z0 + 0.12);
   zone.add(lens);
   return { lens, color: new THREE.Color('#FFB22E'), dark: new THREE.Color('#4A3208') };
@@ -771,12 +940,15 @@ export function build({ zones }) {
   const r = roomSurfaces();
   // Bright metal lit by the room's lamps rather than by reflections the room does not have.
   const steel = std('#A3ABB0', { rough: 0.45, metal: 0.35 });
-  // The lining's quilting at its own, finer scale than the kit's metre.
-  const lining = painted(quilt, [128, 128], { rough: 0.95, metal: 0, metre: true });
+  // The lining's quilting, its stitching sunk in the cloth, at its own scale round the section.
+  const lining = painted(quilting, [256, 256], { rough: 0.95, metal: 0 });
   lining.map.repeat.set(STITCH, STITCH);
+  // The strip lamps' faces: the lamps' own light, drawn as a tube behind a lens.
+  const lamp = r.lit('#FFFFFF');
+  lamp.map = canvasTex(128, 32, lens);
   const materials = {
     deck: r.hdeck, quilt: lining, frame: r.frame, dark: r.dark, steel, ring: r.ring, chain: std('#A89C7E', { rough: 0.5, metal: 0.35 }),
-    strap: r.strap, web: r.web, aisle: r.aisle, red: r.red, lamp: r.lit(LAMPS.hold), stripes: r.stripes,
+    strap: r.strap, web: r.web, aisle: r.aisle, red: r.red, lamp, stripes: r.stripes,
     seal: std('#2A2F33', { rough: 0.8, metal: 0.2 }),
     cable: std('#2E3236', { rough: 0.7, metal: 0.1 }),
     belt: std('#C9BFA4', { rough: 0.95, metal: 0 }),
@@ -790,6 +962,12 @@ export function build({ zones }) {
   };
   // The cargo's own bodies, each heap a mesh named hold-cargo-<name>.
   const loads = { pallet: steel, bag: std('#CFCABA', { rough: 0.95, metal: 0 }), crate: r.crate, drum: r.drum, bladder: std('#DCD5C2', { rough: 0.9, metal: 0 }), kase: r.yellow };
+  for (const [name, material] of [['quilt', lining], ['steel', steel], ['chain', materials.chain], ['web', r.web], ['net', materials.net], ['bag', loads.bag], ['bladder', loads.bladder]]) wear(material, { ...USED, ...FINISH[name] });
+  // Where the wear is left off (the lowest graphics level, and under Node) so is the stitching's relief.
+  if (lining.userData.wear) {
+    lining.normalMap = cushions();
+    lining.normalMap.repeat.set(STITCH, STITCH);
+  }
   const b = Object.fromEntries(Object.keys(materials).map((name) => [name, bin()]));
   const c = Object.fromEntries(Object.keys(loads).map((name) => [name, bin()]));
   shell(b);
