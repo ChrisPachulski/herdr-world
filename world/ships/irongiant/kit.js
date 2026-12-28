@@ -362,20 +362,18 @@ export function ink(group, angle = 28, keep = () => true) {
 
 const named = (material, name) => Object.assign(material, { name });
 
-// The scrap's metals and rubber, each with a photographed set laid over its own colour (wear.js):
-// rust on the mound, the beams and the pipe, chipped paint over rust on the car bodies and drums,
-// bare mottled steel on the rail and the dark ironwork, brushed metal on the aerial and the
-// hubcap, grit on the tyres. It lies in the bay under the hangar's lights, so it takes no fill.
-const SCRAP = { ship: 'irongiant', fill: 0, ahead: 0, scale: 0.7, grime: 0.55, chips: 0, relief: 0.3, dirt: '#1E1512' };
-const RUSTED = { set: 'rust', setScale: 3, setStrength: [1.5, 3, 1.2], grime: 0.85, relief: 0.6 };
-const CHIPPED = { set: 'painted', setScale: 1.6, setStrength: [0.3, 1.4, 1], chips: 0.06, bare: PAL.rust, bareRough: 0.95, bareMetal: 0.1 };
-const BARE = { set: 'steel', setScale: 0.9, setStrength: [0.8, 1.2, 1] };
-const BRUSHED = { set: 'metal', setScale: 0.4, setStrength: [1.2, 1.5, 1.2], grime: 0.3 };
+// The scrap's metals and rubber in flat colour, like the film's inked Giant beside them: no
+// photographed set, grime or relief. It lies in the bay under the hangar's lights, so it takes no fill.
+const SCRAP = { ship: 'irongiant', fill: 0, ahead: 0, scale: 0.7, grime: 0, chips: 0, relief: 0, dirt: '#1E1512' };
+const RUSTED = {};
+const CHIPPED = {};
+const BARE = {};
+const BRUSHED = {};
 const YARD = {
-  rust: { ...RUSTED, setScale: 1.2 }, rust2: RUSTED,
+  rust: RUSTED, rust2: RUSTED,
   turq: CHIPPED, cream: CHIPPED, faded: CHIPPED, red: CHIPPED, drum: CHIPPED,
   steel: BARE, nozzle: BARE, chrome: BRUSHED, alu: BRUSHED,
-  tyre: { set: 'grit', setScale: 0.5, setStrength: [0.5, 1.2, 0.8] },
+  tyre: {},
 };
 
 // The materials the hull is built with besides the paint. Smooth for the round shapes the film draws
