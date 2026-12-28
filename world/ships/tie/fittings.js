@@ -16,7 +16,8 @@
 //   build({ zones })       builds into zones.cockpit and returns what idle moves
 //   idle(t, own, drive)    every frame aboard
 import { THREE, std, canvasTex, glow } from '../../../storyboard/rig.js';
-import { PAL, batch, surfaces, lit, facetAt, onFacet, shrink, glyphPanel, starPane, onBall } from './kit.js';
+import { relief, roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
+import { PAL, batch, surfaces, facetAt, onFacet, shrink, glyphPanel, starPane, onBall } from './kit.js';
 import { CY, RI, LINING, REAR, GLYPHS, CANISTERS, PANES, LAMPS, GAUGES, AMBER } from './plan.js';
 
 export const AREAS = [];
@@ -38,11 +39,14 @@ const GLYPH = { mid: [0.5, 0.505], half: [0.33, 0.245], margin: 0.015 };
 // at the end, as shares of a canister's).
 const CLUSTER = { lift: 0.095, pitch: 0.074, stagger: 0.022, lean: 0.24, cap: 0.025, capR: 1.13 };
 // The conduits: the coil's radius and pitch, the wire's radius, the hose inside the coil, and
-// points a turn.
-const CONDUIT = { coil: 0.019, pitch: 0.028, wire: 0.0055, hose: 0.016, turn: 5 };
+// points a turn, and how many faces round the wire and the hose have.
+const CONDUIT = { coil: 0.019, pitch: 0.028, wire: 0.0055, hose: 0.016, turn: 12, round: 7, hoseRound: 12 };
 // The cutouts in the shared aft bulkhead have dark metal reveals and recessed glazing.
 const STEP = Math.PI / 8;
 const REVEAL = 0.104;
+// How round the bulkhead is: the corners of its cutouts, the roll from its face into them, the
+// bends along its sill, and the faces each roll is made of.
+const EASE = { corner: 0.035, roll: 0.013, sill: 0.011, faces: 4 };
 const LAMP = { r: 0.039, bezel: 0.067, deep: 0.051, halo: 0.21 };
 // The gauges: the bezel behind the dial, its depth, and the pale ring.
 const DIAL = { bezel: 0.08, deep: 0.022, ring: 0.007 };
@@ -50,6 +54,27 @@ const DIAL = { bezel: 0.08, deep: 0.022, ring: 0.007 };
 const STUD = { r: 0.014, pitch: 0.042 };
 // The amber lamps: a lamp's width and height, and the dark strip they sit in.
 const AMBER_LAMP = { w: 0.034, h: 0.03, strip: 0.058 };
+
+///////////////
+// Surfaces
+///////////////
+
+// The photographed grain these parts wear over the colours they have (wear.js), kept as clean as the
+// kit's own: enamel on the bulkhead and the lamp mounts, brushed metal on the caps, trim and wire, and a
+// woven sleeve on the hose. `fill` gives each the room's dim light it used to make for itself.
+const WORN = { ship: 'tie', room: 'room', ahead: 0, scale: 1, grime: 0.2, chips: 0, relief: 0.1, spread: 0.12, dirt: '#15171A' };
+const ENAMEL = { set: 'plastic', setScale: 0.5, setStrength: [1, 3, 1.4], mirror: 0.25 };
+const BRUSHED = { set: 'metal', setScale: 0.3, setStrength: [1.3, 1.8, 1.1], mirror: 0.5 };
+const GRAIN = {
+  bulkhead: { ...ENAMEL, setStrength: [1, 2, 1.4], fill: 3 },
+  reveal: ENAMEL,
+  mount: ENAMEL,
+  rim: { ...BRUSHED, fill: 2 },
+  cap: { ...BRUSHED, setScale: 0.2, setStrength: [0.4, 0.4, 0.3], spread: 0.04, mirror: 0.8 },
+  wire: { ...BRUSHED, setScale: 0.2, fill: 1.5 },
+  hose: { set: 'canvas', setScale: 0.12, setStrength: [0.8, 1.5, 0.6] },
+  fluid: { grime: 0, relief: 0, mirror: 0.4, fill: 2 },
+};
 
 ///////////////
 // Placing
@@ -100,6 +125,52 @@ function face(points, uvs, normal) {
   return geometry;
 }
 
+// A closed outline of points (2D or 3D) with each corner turned on a curve that starts `r` short of
+// it, or a third of the way along the shorter side there, in `steps` pieces.
+function rounded(points, r, steps = 4) {
+  return points.flatMap((p, i) => {
+    const before = points[(i + points.length - 1) % points.length];
+    const after = points[(i + 1) % points.length];
+    const d = Math.min(r, p.distanceTo(before) / 3, p.distanceTo(after) / 3);
+    const from = p.clone().add(before.clone().sub(p).setLength(d));
+    const to = p.clone().add(after.clone().sub(p).setLength(d));
+    return Array.from({ length: steps + 1 }, (_, k) => {
+      const s = k / steps;
+      return from.clone().lerp(p, s).lerp(p.clone().lerp(to, s), s);
+    });
+  });
+}
+
+// A skin of plates and rolls in several materials, its normals smoothed across all of it, so that
+// light rolls over a join between two materials as it does over any other edge. `tri` and `quad`
+// take corners going round either way and turn them to face along `toward`.
+function skin() {
+  const at = [];
+  const of = [];
+  const tri = (a, b, c, material, toward) => {
+    const n = b.clone().sub(a).cross(c.clone().sub(a));
+    if (n.lengthSq() < 1e-16) return;
+    for (const p of n.dot(toward) < 0 ? [a, c, b] : [a, b, c]) at.push(p.x, p.y, p.z);
+    of.push(material);
+  };
+  const quad = (a, b, c, d, material, toward) => {
+    tri(a, b, c, material, toward);
+    tri(a, c, d, material, toward);
+  };
+  const done = (kit, crease) => {
+    const whole = smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3)), crease);
+    for (const material of new Set(of)) {
+      const part = new THREE.BufferGeometry();
+      for (const name of ['position', 'normal']) {
+        const { array } = whole.attributes[name];
+        part.setAttribute(name, new THREE.Float32BufferAttribute(of.flatMap((m, i) => (m === material ? [...array.subarray(i * 9, i * 9 + 9)] : [])), 3));
+      }
+      kit.put(part, material, new THREE.Matrix4());
+    }
+  };
+  return { tri, quad, done };
+}
+
 // A cylinder standing along its own z (out of a plate), r and h, `segments` round.
 function disc(r, h, segments, rBack = r, open = false) {
   return new THREE.CylinderGeometry(r, rBack, h, segments, 1, open).rotateX(Math.PI / 2);
@@ -133,6 +204,14 @@ function glyphSheet(glowOnly) {
       glyphPanel(pen, square, square, seed, glowOnly ? '#FFFFFF' : '#292A2E', glowOnly);
       pen.restore();
     });
+    // Each lit key is brightest along its middle and falls off to its edges, as a moulded lens does.
+    if (glowOnly) {
+      pen.globalCompositeOperation = 'multiply';
+      pen.filter = 'blur(5px)';
+      pen.drawImage(pen.canvas, 0, 0);
+      pen.filter = 'none';
+      pen.globalCompositeOperation = 'source-over';
+    }
   });
 }
 
@@ -288,8 +367,8 @@ function canisters(kit, m, cluster) {
   for (const s of [-0.07, 0.07]) {
     const [y, z] = axis(s);
     const back = CLUSTER.lift + z - r - 0.008;
-    kit.put(new THREE.BoxGeometry(wide, 0.03, 0.016), m.steel, within(frame, 0, y, back, lean));
-    for (const x of [-wide / 2 + 0.03, wide / 2 - 0.03]) kit.put(new THREE.BoxGeometry(0.026, 0.026, back), m.dark, within(frame, x, y, back / 2));
+    kit.put(roundedBox(wide, 0.03, 0.016, 0.006, 2), m.steel, within(frame, 0, y, back, lean));
+    for (const x of [-wide / 2 + 0.03, wide / 2 - 0.03]) kit.put(roundedBox(0.026, 0.026, back, 0.006), m.dark, within(frame, x, y, back / 2));
   }
   // The short U of conduit hangs under the carrier and turns up into its wall socket.
   const [ly, lz] = axis(-(long / 2 + CLUSTER.cap + 0.02));
@@ -317,8 +396,8 @@ function coil(kit, m, path) {
     const a = TAU * turns * s;
     wound.push(path.getPointAt(s).addScaledVector(normals[i], CONDUIT.coil * Math.cos(a)).addScaledVector(binormals[i], CONDUIT.coil * Math.sin(a)));
   }
-  kit.put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wound), n, CONDUIT.wire, 4, false), m.wire, new THREE.Matrix4());
-  kit.put(new THREE.TubeGeometry(path, 24, CONDUIT.hose, 5, false), m.hose, new THREE.Matrix4());
+  kit.put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wound), n, CONDUIT.wire, CONDUIT.round, false), m.wire, new THREE.Matrix4());
+  kit.put(new THREE.TubeGeometry(path, 40, CONDUIT.hose, CONDUIT.hoseRound, false), m.hose, new THREE.Matrix4());
 }
 
 // The upper bulkhead carries four recessed apertures in one surround. Its returns meet
@@ -327,11 +406,9 @@ function bulkhead(kit, night, m) {
   const last = LINING.rings.at(-2);
   const outer = (b) => new THREE.Vector3(...onBall(RI, last, b));
   const inner = (b) => new THREE.Vector3(...onBall(RI, LINING.rings.at(-1), b));
-  const blank = [[0, 0], [1, 0], [1, 1], [0, 1]];
-  const put = (points, material, uvs = blank) => {
-    const normal = points[1].clone().sub(points[0]).cross(points[2].clone().sub(points[0])).normalize();
-    kit.put(face(points, uvs, normal), material, new THREE.Matrix4());
-  };
+  const wall = skin();
+  const ahead = new THREE.Vector3(0, 0, 1);
+  const inward = (p) => new THREE.Vector3(0, CY, 0).sub(p);
   const at = (x, y, lift = 0) => {
     const returnDepth = 0.74 * Math.max(0, Math.abs(x) - 0.48);
     return new THREE.Vector3(x, CY + y, -0.997 + 0.148 * y + returnDepth + lift);
@@ -350,13 +427,25 @@ function bulkhead(kit, night, m) {
       : [[0.314, 0.732], [0.612, 0.577], [0.603, 0.243], [0.338, 0.347]];
     return slot.map(([x, y]) => new THREE.Vector2(sign * x, y));
   });
-  const xy = [...lip, ...holes.flat()].map(({ x, y }) => at(x, y));
-  for (const tris of THREE.ShapeUtils.triangulateShape(lip, holes)) {
-    put(tris.map((i) => xy[i]), m.bulkhead);
+  // Each cutout's edge with its corners turned, and the way out of the cutout at each of its points.
+  const mouths = holes.map((hole) => {
+    const middle = hole.reduce((sum, p) => sum.add(p), new THREE.Vector2()).multiplyScalar(0.25);
+    const line = rounded(hole, EASE.corner);
+    return line.map((p, i) => {
+      const along = line[(i + 1) % line.length].clone().sub(line[(i + line.length - 1) % line.length]);
+      const out = new THREE.Vector2(along.y, -along.x).normalize();
+      if (out.dot(p.clone().sub(middle)) < 0) out.negate();
+      return { p, out };
+    });
+  });
+  const cut = mouths.map((mouth) => mouth.map(({ p, out }) => p.clone().addScaledVector(out, EASE.roll)));
+  const xy = [...lip, ...cut.flat()].map(({ x, y }) => at(x, y));
+  for (const tris of THREE.ShapeUtils.triangulateShape(lip, cut)) {
+    wall.tri(...tris.map((i) => xy[i]), m.bulkhead, ahead);
   }
   outline.forEach((point, i) => {
     const next = (i + 1) % outline.length;
-    put([point, outline[next], xy[next], xy[i]], m.bulkhead);
+    wall.quad(point, outline[next], xy[next], xy[i], m.bulkhead, inward(point));
   });
   holes.forEach((hole, i) => {
     const mouth = hole.map(({ x, y }) => at(x, y));
@@ -364,39 +453,78 @@ function bulkhead(kit, night, m) {
     const back = mouth.map((point) => point.clone().lerp(center, 0.07).add(new THREE.Vector3(0, 0, -REVEAL)));
     const cell = [(i % 2) * 0.5, 1 - (Math.floor(i / 2) + 1) * 0.5];
     const uv = [[0.02, 0.98], [0.98, 0.98], [0.98, 0.02], [0.02, 0.02]].map(([u, v]) => [cell[0] + u * 0.5, cell[1] + v * 0.5]);
-    put(back, night, uv);
-    mouth.forEach((point, j) => {
-      const next = (j + 1) % mouth.length;
-      put([point, mouth[next], back[next], back[j]], m.reveal);
+    const facing = back[1].clone().sub(back[0]).cross(back[2].clone().sub(back[0])).normalize();
+    kit.put(face(back, uv, facing), night, new THREE.Matrix4());
+    // The wall rolls over into the cutout, and the reveal runs on back to the glass.
+    const rings = Array.from({ length: EASE.faces + 1 }, (_, n) => {
+      const turn = (Math.PI / 2) * (n / EASE.faces);
+      return mouths[i].map(({ p, out }) => {
+        const over = p.clone().addScaledVector(out, EASE.roll * (1 - Math.sin(turn)));
+        return at(over.x, over.y, -EASE.roll * (1 - Math.cos(turn)));
+      });
     });
+    rings.push(mouths[i].map(({ p }) => at(p.x, p.y).lerp(center, 0.07).add(new THREE.Vector3(0, 0, -REVEAL))));
+    for (let n = 1; n < rings.length; n += 1) {
+      const turn = (Math.PI / 2) * Math.min(1, (n - 0.5) / EASE.faces);
+      mouths[i].forEach(({ out }, j) => {
+        const next = (j + 1) % mouths[i].length;
+        const toward = new THREE.Vector3(-out.x * Math.sin(turn), -out.y * Math.sin(turn), Math.cos(turn));
+        wall.quad(rings[n - 1][j], rings[n - 1][next], rings[n][next], rings[n][j], n > EASE.faces ? m.reveal : m.bulkhead, toward);
+      });
+    }
   });
 
   // One curved sill carries the four panes down to the lamp mounts and behind the hatch flange.
   const sill = [[-0.88, 0.10], [-0.74, 0.16], [-0.59, 0.21], [-0.43, 0.275], [-0.28, 0.353],
     [-0.14, 0.401], [0, 0.408], [0.14, 0.401], [0.28, 0.353], [0.43, 0.275], [0.59, 0.21], [0.74, 0.16], [0.88, 0.10]];
-  for (let i = 1; i < sill.length; i += 1) {
-    const [x0, y0] = sill[i - 1];
-    const [x1, y1] = sill[i];
-    for (const [yA, zA, yB, zB, material] of [
-      [0.038, 0.008, 0.011, 0.068, m.rim], [0.011, 0.068, -0.096, 0.081, m.bulkhead],
-      [-0.096, 0.081, -0.140, 0.014, m.reveal],
-    ]) {
-      put([at(x1, y1 + yA, zA), at(x0, y0 + yA, zA), at(x0, y0 + yB, zB), at(x1, y1 + yB, zB)], material);
+  const run = new THREE.SplineCurve(sill.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(48);
+  // Its section, [up, out] from the line: a pale lip, the face, and the return under it.
+  const [top, brow, chin, under] = [[0.038, 0.004], [0.011, 0.068], [-0.096, 0.081], [-0.140, 0.014]].map((p) => new THREE.Vector2(...p));
+  const bends = rounded([top, brow, chin, under], EASE.sill);
+  const each = bends.length / 4;
+  const section = [top, ...bends.slice(each, 3 * each), under];
+  const core = new THREE.Vector2(-0.05, 0);
+  for (let j = 1; j < section.length; j += 1) {
+    const material = j <= each ? m.rim : j < section.length - 1 ? m.bulkhead : m.reveal;
+    const out = section[j - 1].clone().lerp(section[j], 0.5).sub(core);
+    const toward = new THREE.Vector3(0, out.x, out.y);
+    for (let i = 1; i < run.length; i += 1) {
+      const [p, q] = [run[i - 1], run[i]];
+      const [s, e] = [section[j - 1], section[j]];
+      wall.quad(at(q.x, q.y + s.x, s.y), at(p.x, p.y + s.x, s.y), at(p.x, p.y + e.x, e.y), at(q.x, q.y + e.x, e.y), material, toward);
     }
   }
   for (const [x, y] of [[0.54, 0.196], [0.58, 0.180], [-0.50, 0.212], [-0.56, 0.187]]) {
     const p = at(x, y, 0.081);
-    kit.add(dome(0.014, 8, 3), m.cap, p.x, p.y, p.z);
+    kit.add(dome(0.014, 16, 6), m.cap, p.x, p.y, p.z);
   }
 
   for (let k = 2; k < 6; k += 1) {
     const start = k * 2 * STEP;
     const end = start + 2 * STEP;
     const mid = outer(start).lerp(outer(end), 0.5);
-    put([outer(start), mid, inner(start + STEP), inner(start - STEP)], m.bulkhead);
-    put([mid, outer(end), inner(end + STEP), inner(start + STEP)], m.bulkhead);
+    wall.quad(outer(start), mid, inner(start + STEP), inner(start - STEP), m.bulkhead, inward(mid));
+    wall.quad(mid, outer(end), inner(end + STEP), inner(start + STEP), m.bulkhead, inward(mid));
   }
+  wall.done(kit, 0.75);
 }
+
+// A lamp's moulded glass: lit from behind, hottest at the crown and deeper in colour toward its rim,
+// with a gloss that takes the room's lights.
+function lens(color) {
+  const crown = canvasTex(4, 64, (pen, w, h) => {
+    const fade = pen.createLinearGradient(0, 0, 0, h);
+    fade.addColorStop(0, '#FFFFFF');
+    fade.addColorStop(0.45, '#D8D8D8');
+    fade.addColorStop(1, '#6C6C6C');
+    pen.fillStyle = fade;
+    pen.fillRect(0, 0, w, h);
+  });
+  const glass = std(new THREE.Color(color).multiplyScalar(0.3), { rough: 0.14, flat: false, emissive: color, ei: 1.05 });
+  glass.emissiveMap = crown;
+  return glass;
+}
+
 // The round lamps either side of the rear hatch, each a domed lens in a dark bezel with a pale
 // lip, and a soft glow before it.
 function lamps(kit, zone, m) {
@@ -407,18 +535,18 @@ function lamps(kit, zone, m) {
     const outline = i === 0
       ? [[-0.104, -0.064], [0.052, -0.082], [0.103, -0.022], [0.072, 0.095], [-0.080, 0.060]]
       : [[-0.083, -0.079], [0.082, -0.056], [0.101, 0.049], [0.031, 0.082], [-0.076, 0.052]];
-    const shoe = new THREE.Shape(outline.map(([u, v]) => new THREE.Vector2(u, v)));
+    const shoe = new THREE.Shape(rounded(outline.map(([u, v]) => new THREE.Vector2(u, v)), 0.024));
     const body = new THREE.ExtrudeGeometry(shoe, {
-      depth: 0.053, bevelEnabled: true, bevelThickness: 0.009, bevelSize: 0.009, bevelSegments: 1,
+      depth: 0.053, bevelEnabled: true, bevelThickness: 0.009, bevelSize: 0.009, bevelSegments: 3,
     });
     kit.put(body, m.mount, within(frame, 0, -0.008, 0.004, 0, side * 0.15));
-    kit.put(new THREE.BoxGeometry(0.14, 0.038, 0.021), m.rim, within(frame, side * -0.020, -0.05, 0.063, 0, side * 0.12));
+    kit.put(roundedBox(0.14, 0.038, 0.021, 0.008, 2), m.rim, within(frame, side * -0.020, -0.05, 0.063, 0, side * 0.12));
     for (const x of [-0.071, 0.072]) kit.put(disc(0.010, 0.009, 6), m.cap, within(frame, x, -0.052, 0.079));
     const frontZ = LAMP.deep + 0.035;
     kit.put(disc(LAMP.bezel, LAMP.deep, 16, LAMP.bezel + 0.008), m.dark, within(frame, 0, 0, frontZ - LAMP.deep / 2));
     kit.put(new THREE.TorusGeometry(LAMP.r + 0.01, 0.006, 4, 16), m.rim, within(frame, 0, 0, frontZ));
-    kit.put(dome(LAMP.r, 12, 5), lit(color), within(frame, 0, 0, frontZ - 0.012));
-    const front = new THREE.Vector3(0, 0, frontZ + 0.03).applyMatrix4(frame);
+    kit.put(dome(LAMP.r, 28, 8), lens(color), within(frame, 0, 0, frontZ - 0.012));
+    const front = new THREE.Vector3(0, 0, frontZ + 0.07).applyMatrix4(frame);
     const halo = glow(zone, color, LAMP.halo, front.x, front.y, front.z, 0.55);
     halo.renderOrder = 2;
   });
@@ -430,17 +558,17 @@ function gauges(kit, material, m) {
   GAUGES.forEach(({ a, b, r, studs }, i) => {
     const frame = within(on(facetAt(a, b)), i === 0 ? -0.036 : 0.036, 0.044, 0.042);
     kit.put(disc(DIAL.bezel, DIAL.deep, 20, DIAL.bezel + 0.006), m.dark, within(frame, 0, 0, DIAL.deep / 2));
-    const dial = new THREE.CircleGeometry(r, 24);
+    const dial = new THREE.CircleGeometry(r, 48);
     const uv = dial.attributes.uv;
     for (let k = 0; k < uv.count; k += 1) uv.setX(k, (uv.getX(k) + i) / 2);
     kit.put(dial, material, within(frame, 0, 0, DIAL.deep + 0.001));
-    kit.put(new THREE.TorusGeometry(r + DIAL.ring / 2, DIAL.ring, 4, 20), m.cap, within(frame, 0, 0, DIAL.deep + 0.002));
+    kit.put(new THREE.TorusGeometry(r + DIAL.ring / 2, DIAL.ring, 8, 40), m.cap, within(frame, 0, 0, DIAL.deep + 0.002));
     kit.put(disc(0.007, 0.01, 8), m.cap, within(frame, 0, 0, DIAL.deep + 0.005));
     const row = on(facetAt(studs.a, studs.b));
     for (let k = 0; k < studs.count; k += 1) {
       const x = (k - (studs.count - 1) / 2) * STUD.pitch;
       kit.put(disc(STUD.r + 0.007, 0.006, 8), m.dark, within(row, x, 0, 0.003));
-      kit.put(dome(STUD.r, 8, 3), m.cap, within(row, x, 0, 0.006));
+      kit.put(dome(STUD.r, 16, 5), m.cap, within(row, x, 0, 0.006));
     }
   });
 }
@@ -449,9 +577,9 @@ function gauges(kit, material, m) {
 function amber(kit, m) {
   const frame = on(facetAt(AMBER.a, AMBER.b));
   const { count, pitch } = AMBER;
-  kit.put(new THREE.BoxGeometry(AMBER_LAMP.strip, count * pitch + 0.03, 0.02), m.dark, within(frame, 0, 0, 0.01));
+  kit.put(roundedBox(AMBER_LAMP.strip, count * pitch + 0.03, 0.02, 0.008, 2), m.dark, within(frame, 0, 0, 0.01));
   for (let k = 0; k < count; k += 1) {
-    kit.put(new THREE.BoxGeometry(AMBER_LAMP.w, AMBER_LAMP.h, 0.008), lit('#8B4D15'), within(frame, 0, (k - (count - 1) / 2) * pitch, 0.024));
+    kit.put(roundedBox(AMBER_LAMP.w, AMBER_LAMP.h, 0.008, 0.004, 2), m.amber, within(frame, 0, (k - (count - 1) / 2) * pitch, 0.024));
   }
 }
 
@@ -463,21 +591,23 @@ export function build({ zones }) {
   const zone = zones.cockpit;
   const shared = surfaces();
   const m = {
-    fluid: std('#430A13', { rough: 0.2, metal: 0.12, flat: false, emissive: '#190407', ei: 0.65 }),
+    fluid: std('#430A13', { rough: 0.2, metal: 0.12, flat: false }),
     glass: new THREE.MeshPhysicalMaterial({
       color: '#7B2228', roughness: 0.16, metalness: 0.17, clearcoat: 0.85, clearcoatRoughness: 0.13,
       transparent: true, opacity: 0.69, depthWrite: false,
     }),
-    cap: std('#8996A8', { rough: 0.19, metal: 0.51, flat: false, emissive: '#181E25' }),
-    bulkhead: std('#30343B', { rough: 0.55, metal: 0.16, side: THREE.DoubleSide, emissive: '#101215' }),
+    cap: std('#8996A8', { rough: 0.17, metal: 0.8, flat: false }),
+    bulkhead: std('#30343B', { rough: 0.55, metal: 0.16, side: THREE.DoubleSide }),
     reveal: std('#13171C', { rough: 0.56, metal: 0.23, side: THREE.DoubleSide }),
     mount: std('#313238', { rough: 0.48, metal: 0.2 }),
     steel: shared.steel,
     dark: shared.console,
-    rim: std('#636B76', { rough: 0.38, metal: 0.37, emissive: '#1E2124' }),
-    wire: std('#53565E', { rough: 0.32, metal: 0.30, flat: false, emissive: '#111215' }),
+    rim: std('#636B76', { rough: 0.38, metal: 0.37 }),
+    wire: std('#53565E', { rough: 0.32, metal: 0.30, flat: false }),
+    amber: std('#8B4D15', { rough: 0.2, flat: false, emissive: '#8B4D15', ei: 0.9 }),
     hose: std('#121418', { rough: 0.8, metal: 0.1, flat: false }),
   };
+  for (const [name, grain] of Object.entries(GRAIN)) wear(m[name], { ...WORN, ...grain });
   const glyphs = new THREE.MeshStandardMaterial({
     name: 'tie-glyphs',
     map: glyphSheet(false),
@@ -488,6 +618,11 @@ export function build({ zones }) {
     metalness: 0.1,
     toneMapped: false,
   });
+  // The glyphs stand off their dark face as raised keys, and the face is moulded enamel.
+  const keys = canvasTex((SHEET.cols * SHEET.cell) / 2, (SHEET.rows * SHEET.cell) / 2, (pen, w, h) => pen.drawImage(glyphs.emissiveMap.image, 0, 0, w, h));
+  glyphs.normalMap = relief(keys.image, { strength: 2.4 });
+  keys.dispose();
+  wear(glyphs, { ...WORN, ...ENAMEL });
   const night = new THREE.MeshBasicMaterial({
     map: canvasTex(2 * PANE_CELL, 2 * PANE_CELL, paneSheet), color: '#747E8C', side: THREE.DoubleSide, toneMapped: false,
   });
