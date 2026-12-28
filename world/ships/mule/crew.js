@@ -25,6 +25,7 @@ import { THREE, box, cyl, sign, glow, text, fitFont } from '../../../storyboard/
 import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { CREW, BAY, DOORS, FLOOR, CEILING, LADDERS, LOWER, SEATS, CAB, NECK_STAIR, HOIST } from './plan.js';
 import { PAL, FACE, mats, lit, hash, tube, shell, seat, ladder, hatchFrame, lamp, stencil, hazard, gauge, toggles, bake } from './kit.js';
+import { lining, pared, screw } from './stair.js';
 
 export const AREAS = [CREW, BAY];
 export const DOORWAYS = DOORS.crew;
@@ -696,6 +697,50 @@ function door(g, cab, m, k) {
   box(cab, DOOR.half * 2, top - F - DOOR.high, 0.03, k.cream, 0, (F + DOOR.high + top) / 2, BULK + 0.015, false);
   box(cab, DOOR.half * 2 + 0.2, 0.1, 0.05, k.frame, 0, F + DOOR.high + 0.05, BULK + 0.04, false);
   stencil(cab, 'CREW ROOM', 0.07, { color: PAL.stencil, ground: '#E9E5D8', frame: '#2B2F33', at: { x: 0, y: F + DOOR.high + 0.22, z: BULK + 0.066 } });
+  bulkhead(cab, 1, m, k, 'PRESSURE DOOR\nKEEP CLEAR');
+  bulkhead(cab, -1, m, k, 'MIND THE SILL\nNO LOOSE GEAR');
+}
+
+// The bulkhead beside the door toward the landing, on the side `s`, fitted out as the shaft's walls
+// across from it are: screwed panels with a joint between them, a rubber rub strip at the same
+// height, beads pressed in the panel under it; by the door a grab handle and a placard, and in the
+// corner a conduit down from the roof's to a switch box.
+function bulkhead(cab, s, m, k, words) {
+  // A box on the wall, its middle at `z`, without the faces turned to the wall.
+  const on = (w, h, d, r, material, x, y, z, steps = 1) => put(cab, pared(roundedBox(w, h, d, r, steps), (at, n) => n[2] > -0.5 && at[2] + z > face - 0.001), material, x, y, z);
+  const wall = BULK + 0.03;
+  const face = wall + 0.01;                         // the panels' own, as far off the wall as the lining stands
+  const rub = F + 1.04;
+  const [near, seam, far] = [DOOR.half + 0.104, 1.12, 1.4];
+  const across = s > 0 ? [near, seam, far] : [-far, -seam, -near];
+  lining(cab, k.cream, m.trim, '+z', wall, across, [F + 0.1, rub, F + 1.74, CEILING.cab - 0.045], m.steel);
+  on(far - near, 0.055, 0.044, 0.014, m.rubber, (s * (near + far)) / 2, rub, face + 0.002);
+  for (const y of [0.4, 0.6, 0.8]) on(seam - near - 0.13, 0.05, 0.022, 0.0105, k.cream, (s * (near + seam)) / 2, F + y, face);
+  // The grab handle: a bent bar on two turned feet.
+  const [x, low, high, out] = [s * (near + 0.07), F + 1.2, F + 1.6, face + 0.055];
+  pipe(cab, [[x, low, face], [x, low, out], [x, high, out], [x, high, face]], 0.0125, m.steel, 0.035, 10);
+  for (const y of [low, high]) turned(cab, [[0.028, 0], [0.028, 0.005], [0.022, 0.009], [0, 0.01]], m.steel, x, y, face, 14).rotation.x = Math.PI / 2;
+  // The placard on its plate.
+  const [px, py] = [s * 0.89, F + 1.45];
+  on(0.36, 0.135, 0.016, 0.006, m.trim, px, py, face + 0.006);
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) screw(cab, m.steel, [px + sx * 0.169, py + sy * 0.0565, face + 0.014], [0, 0, 1], 0.006);
+  stencil(cab, words, 0.036, { color: PAL.stencil, ground: '#E8E4D6', w: 0.315, h: 0.112, ppm: 900, at: { x: px, y: py, z: face + 0.0155 } });
+  // The conduit out of a cast tee on the roof's, clipped down the wall to the box.
+  const [cx, cz, box0] = [s * 1.29, face + 0.02, F + 1.36];
+  on(0.05, 0.05, 0.07, 0.012, m.trim, cx, CEILING.cab - 0.055, cz + 0.012);
+  tube(cab, [cx, box0, cz], [cx, CEILING.cab - 0.06, cz], 0.014, m.trim, 12);
+  for (const y of [F + 1.64, F + 1.86]) {
+    box(cab, 0.075, 0.02, 0.008, m.steel, cx, y, face + 0.003, false);
+    tube(cab, [cx, y - 0.01, cz], [cx, y + 0.01, cz], 0.0185, m.steel, 12);
+  }
+  on(0.14, 0.18, 0.012, 0.005, m.trim, cx, box0 - 0.09, face + 0.005);
+  on(0.12, 0.16, 0.05, 0.013, m.console, cx, box0 - 0.09, face + 0.025, 2);
+  turned(cab, [[0.021, -0.012], [0.021, 0.012], [0.016, 0.018]], m.steel, cx, box0, cz, 12);
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) screw(cab, m.steel, [cx + sx * 0.046, box0 - 0.09 + sy * 0.066, face + 0.05], [0, 0, 1], 0.0055);
+  // Its switch: a guard ring, and the bat thrown up.
+  turned(cab, [[0.024, 0], [0.024, 0.006], [0.017, 0.009], [0.012, 0.004], [0, 0.004]], m.steel, cx, box0 - 0.09, face + 0.05, 12).rotation.x = Math.PI / 2;
+  const bat = put(cab, new THREE.CapsuleGeometry(0.0045, 0.024, 2, 6), m.steel, cx, box0 - 0.081, face + 0.064);
+  bat.rotation.x = 0.8;
 }
 
 ///////////////
