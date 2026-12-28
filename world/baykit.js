@@ -444,8 +444,56 @@ export function wallBand(r, a0, a1, y0, y1, { inward = true, segments = 240 } = 
   return geometry;
 }
 
+// A straight bar, w by h by d, its four long edges rounded to `r` in `steps` faces each with the
+// light rolling round them, its two ends cut flat (they stand against something): `along` is the
+// axis it runs, 'x', 'y' or 'z'. 48 triangles, where a box with every edge so rounded is 300.
+export function bar(w, h, d, along = 'x', r = 0.02, steps = 2) {
+  const size = [w, h, d];
+  const a = 'xyz'.indexOf(along);
+  const [u, v] = [(a + 1) % 3, (a + 2) % 3];
+  const [hu, hv, ha] = [size[u] / 2, size[v] / 2, size[a] / 2];
+  const round = Math.min(r, hu, hv);
+  const ring = [];                                  // round the bar: the place on its side, and the way it faces there
+  [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(([su, sv], k) => {
+    for (let i = 0; i <= steps; i += 1) {
+      const turn = (k + i / steps) * (Math.PI / 2);
+      const [c, s] = [Math.cos(turn), Math.sin(turn)];
+      ring.push([su * (hu - round) + round * c, sv * (hv - round) + round * s, c, s]);
+    }
+  });
+  const positions = [];
+  const normals = [];
+  const put = (pu, pv, pa, nu, nv, na) => {
+    const [p, n] = [[0, 0, 0], [0, 0, 0]];
+    [p[u], p[v], p[a], n[u], n[v], n[a]] = [pu, pv, pa, nu, nv, na];
+    positions.push(...p);
+    normals.push(...n);
+  };
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length];
+    for (const [[pu, pv, nu, nv], end] of [[p, -ha], [q, -ha], [q, ha], [p, -ha], [q, ha], [p, ha]]) put(pu, pv, end, nu, nv, 0);
+    for (const end of [-1, 1]) {
+      const [b, c] = end > 0 ? [p, q] : [q, p];
+      for (const [pu, pv] of [[0, 0], b, c]) put(pu, pv, end * ha, 0, 0, end);
+    }
+  });
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+}
+
+// A colour of a shared material: what is painted with it is laid by merge() into the one mesh of
+// `into` (a material that reads its corners' colours), its corners multiplied by the colour. So
+// paints that differ only in colour draw as one.
+export function dyed(into, color) {
+  const paint = new THREE.MeshBasicMaterial({ color });
+  paint.userData.into = into;
+  return paint;
+}
+
 // Turns every plain mesh under "root" into one mesh per material, in root's frame: the many
-// boxes of a bay draw as a handful of meshes. A mesh under anything marked userData.keep (a
+// boxes of a bay draw as a handful of meshes, and those of a colour of a shared material (dyed)
+// go with that material's. A mesh under anything marked userData.keep (a
 // door's leaves, a screen, a pane the mirror reads) is left as it is. The groups the merge leaves
 // empty go too: the renderer walks every object in the scene each frame, drawn or not.
 export function merge(root) {
@@ -470,8 +518,17 @@ export function merge(root) {
         }
       }
     }
-    if (!lists.has(object.material)) lists.set(object.material, { list: [], order: object.renderOrder, shadow: object.receiveShadow });
-    lists.get(object.material).list.push(geometry);
+    const { into } = object.material.userData;
+    if (into) {
+      const { count } = geometry.attributes.position;
+      const [shade, { r, g, b }] = [geometry.attributes.color, object.material.color];
+      const color = new Float32Array(count * 3);
+      for (let i = 0; i < count; i += 1) color.set([r * (shade ? shade.getX(i) : 1), g * (shade ? shade.getY(i) : 1), b * (shade ? shade.getZ(i) : 1)], i * 3);
+      geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    }
+    const material = into ?? object.material;
+    if (!lists.has(material)) lists.set(material, { list: [], order: object.renderOrder, shadow: object.receiveShadow });
+    lists.get(material).list.push(geometry);
     gone.push(object);
   });
   const emptied = new Set();
