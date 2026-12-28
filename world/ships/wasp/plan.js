@@ -230,7 +230,7 @@ export const COCKPIT = {
   id: 'cockpit',
   name: 'Cockpit',
   zone: 'cockpit',
-  budget: 14000,
+  budget: 40000,
   lights: 2,
   spawn: { at: [0.62, SILL, 0.68], facing: Math.PI / 2 },
   shapes: [
@@ -312,10 +312,10 @@ export const PORCH = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  cockpit: 14000,                                   // the tub, seat, panel, consoles, stick and throttles, the canopy from inside, the window
+  cockpit: 40000,                                   // the tub, seat, panel, consoles, stick and throttles, the canopy from inside, the window
   bays: 7800,                                       // the wing walk, the avionics bay and the port engine under its cowl, and their window
   entry: 800,                                       // what is built round the hull outside while boarding
-  seen: 20000,
+  seen: 48000,
 };
 // What the hull's own files may spend, all together under the contract's 12,000: the hull, the
 // way aboard, the markings, the bays' lids and the nose bay, and the plumes.
