@@ -612,10 +612,10 @@ function atlasFinishes() {
   };
   finishes = {
     atlas: finish(0.55, 0.06, { set: 'plastic', setScale: 0.45, setStrength: [0.7, 1.8, 1.2], mirror: 0.14 }),
-    fabric: finish(0.92, 0, { set: 'canvas', setScale: 0.18, setStrength: [0.8, 2.2, 0.8] }),
+    fabric: finish(0.92, 0, { set: 'canvas', setScale: 0.1, setStrength: [0.7, 1.3, 0.8] }),
     bright: finish(0.36, 0.65, { set: 'metal', setScale: 0.35, setStrength: [1.2, 1.6, 1], mirror: 0.5 }),
-    ceil: wear(std(COLOURS.panel, { rough: 0.6, metal: 0.05, flat: false }), { ...WORN, grime: 0.08, fill: 3, set: 'plastic', setScale: 0.6, setStrength: [0.4, 1.2, 0.8] }),
-    deck: wear(std(COLOURS.floor, { rough: 0.6, metal: 0.3, flat: false }), { ...WORN, grime: 0.35, fill: 1.4, set: 'plate', setScale: 0.7, setStrength: [0.7, 1.6, 1], mirror: 0.12 }),
+    ceil: wear(std(COLOURS.panel, { rough: 0.6, metal: 0.05, flat: false }), { ...WORN, grime: 0.08, fill: 9, set: 'plastic', setScale: 0.6, setStrength: [0.4, 1.2, 0.8] }),
+    deck: wear(std('#86857D', { rough: 0.6, metal: 0.15, flat: false }), { ...WORN, grime: 0.28, fill: 2, set: 'plate', setScale: 0.7, setStrength: [0.7, 1.6, 1], mirror: 0.12 }),
   };
   return finishes;
 }
@@ -1078,7 +1078,7 @@ function patchPanel(b) {
     [jack(2, 3), [-3.18, MAIN + 0.62, AFT + 0.12], [-2.98, MAIN + 0.7, AFT + 0.14], jack(6, 3), SW.white2],
   ];
   for (const [a, m1, m2, e, tone] of loops) {
-    tint(b.atlas, tone, () => pipe(b.atlas, smoothPath([a, out(a), m1, m2, out(e), e], 4), 0.008, 6));
+    tint(b.atlas, tone, () => pipe(b.atlas, smoothPath([a, out(a), m1, m2, out(e), e], 7), 0.008, 6));
     for (const p of [a, e]) capped(b.atlas, p, out(p), 0.014, SW.black, { dome: 0.006 });
   }
 }
