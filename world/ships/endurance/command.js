@@ -20,7 +20,7 @@ import { wear, roundedBox } from '../../../storyboard/shipkit.js';
 import { AREAS as ALL, DOORWAYS as WAYS, LAYOUT, HELM, COPILOT, ROOMS, DOOR, OPENINGS, HATCH, toRoom } from './plan.js';
 import {
   rounded, flat, bin, mesh, surfaces, gate, fill, lamp, quad, block, cube, rod, pipe, plate, wall, onWall, hatchHole,
-  openingHole, strip, bag, hitBox, hash, unit, painted, COLOURS, LAMPS, FACE,
+  openingHole, strip, fullBag, hitBox, hash, unit, painted, COLOURS, LAMPS, FACE,
 } from './kit.js';
 import { RPM, stage, shine, SECONDS as RUN } from './wormhole.js';
 
@@ -672,6 +672,28 @@ function casework(into, c, right, up, w, h, depth, corner = 0.02, steps = 2, { t
   }
 }
 
+// A soft pack strapped to a wall (kit.js, fullBag), as the crew quarters hang theirs but with
+// straps that turn finer, for they are seen closer: a moulded buckle on each strap with its dark slot,
+// and a pull tab. Returns the placing of the label sewn on it.
+function pack(b, c, size, facing) {
+  const [w, h] = size;
+  const on = fullBag(b.bag, b.strap, c, size, facing, { round: 20, domes: [1, 0.96, 0.84, 0.52], lift: 0.008 });
+  for (const x of [-0.28 * w, 0.28 * w]) {
+    const place = on(x, -h * 0.21);
+    sewn(b.satin, place, 0.06, 0.044, 0.013, 0.012, 0.01);
+    const slot = rounded(0, 0, 0.036, 0.016, 0.005, 1).map(([p, q]) => place(p, q, 0.0134));
+    for (let i = 1; i < slot.length - 2; i += 2) quad(b.dark, [slot[0], slot[i], slot[i + 1], slot[i + 2]], facing);
+  }
+  sewn(b.strap, on(0, h * 0.3), 0.062, 0.024, 0.009, 0.012, 0.008);
+  return on(0, h * 0.12);
+}
+
+// A small moulded plate, w by h, sewn on where `place` puts it, its face `proud` of the cloth.
+function sewn(into, place, w, h, proud, depth, corner) {
+  const c = place(0, 0, proud);
+  casework(into, c, sub(place(1, 0, proud), c), sub(place(0, 1, proud), c), w, h, depth, corner, 2, { turns: 1 });
+}
+
 // A small eased box about `c`, square to its parent, for what the hand works.
 function knob(into, w, h, d, r, [x, y, z]) {
   const { position, normal } = roundedBox(w, h, d, r).attributes;
@@ -991,11 +1013,13 @@ function buildAirlock(zone, s, look) {
   const inner = pressureLeaf(zone, look, y0);
   const hatchLamp = hatchSwitch(zone, b, look);
 
-  // The emergency bags (29): orange-red soft cases strapped to the outboard wall, a white label on
-  // each, the lower one smaller; and a cargo strap with its buckle run across the panels by them.
+  // The emergency bags (29): orange-red soft packs strapped to the outboard wall, a white label on
+  // each, the lower ones smaller; and a cargo strap with its buckle run across the panels by them.
   for (const [bz, by, bw, bh] of [[0.95, 1.18, 0.4, 0.44], [1.6, 0.6, 0.34, 0.36], [0.42, 0.5, 0.3, 0.32]]) {
-    bag(b.bag, b.strap, [x[0] + 0.08, by, bz], [bw, bh, 0.15], X);
-    face(b.panel, 'emergency', [x[0] + 0.157, by + bh * 0.12, bz], [0, 0, -1], Y, bw * 0.4, bw * 0.1, 0.001);
+    const label = pack(b, [x[0] + 0.08, by, bz], [bw, bh, 0.15], X);
+    sewn(b.frame, label, bw * 0.4, bw * 0.115, 0.004, 0.009, 0.01);
+    const print = label(0, 0, 0.004);
+    face(b.panel, 'emergency', print, sub(label(1, 0, 0.004), print), sub(label(0, 1, 0.004), print), bw * 0.36, bw * 0.09, 0.001);
   }
   const s0 = [x[0] + 0.004, 1.75, 0.2];
   const s1 = [x[0] + 0.004, 0.3, 1.15];
@@ -1281,8 +1305,11 @@ function buildCockpit(zone, s, look) {
   const port = sideInstrument(b, 1, z[0]);
   sideInstrument(b, -1, z[1]);
   // White cargo bags strapped to the co-pilot's side aft of the seats (36), and a white box.
-  bag(b.bag, b.strap, [1.65, 1.0, z[1] - 0.08], [0.42, 0.36, 0.14], [0, 0, -1]);
-  bag(b.bag, b.strap, [2.12, 0.96, z[1] - 0.07], [0.36, 0.42, 0.12], [0, 0, -1]);
+  for (const [c, [w, h, d]] of [[[1.65, 1.0, z[1] - 0.08], [0.42, 0.36, 0.14]], [[2.12, 0.96, z[1] - 0.07], [0.36, 0.42, 0.12]]]) {
+    const label = pack(b, c, [w, h, d], [0, 0, -1]);
+    sewn(b.satin, label, w * 0.28, h * 0.176, 0.003, 0.007, 0.01);
+    for (const q of [-0.02, 0.03]) quad(b.frame, [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => label(i * w * 0.1, h * q + j * h * 0.009, 0.0036)), [0, 0, -1]);
+  }
   cube(b.frame, 0.3, 0.22, 0.12, 1.9, 0.42, z[1] - 0.06);
 
   // ---- The seats, TARS's slot ----
