@@ -778,19 +778,19 @@ palette('planetexpress', {
   ahead: new THREE.Color('#000000'),
 });
 
-// The photographed sets aboard: how each is laid, and the colours of the room files that wear it. A
-// delivery ship in daily use, bright but handled: a little grime, hardly a chip. The rest is enamel.
-const WORN = { ship: 'planetexpress', room: 'room', ahead: 0, dirt: '#3B3A2C', scale: 1.4, grime: 0.08, chips: 0.002, relief: 0.12, spread: 0.2, mirror: 0 };
+// How rough or bright each kind of surface is, and the colours of the room files that are of that kind.
+// A cartoon ship: flat drawn colour, no photographed grain, no grime, no chips.
+const WORN = { ship: 'planetexpress', room: 'room', ahead: 0, dirt: '#3B3A2C', scale: 1.4, grime: 0, chips: 0, relief: 0, spread: 0.2, mirror: 0 };
 const GRAINS = {
-  enamel: { rough: 0.62, set: 'plastic', setScale: 0.6, setStrength: [0.6, 2.6, 1.4] },
-  plating: { rough: 0.72, set: 'steel', setScale: 1.5, setStrength: [0.4, 1.2, 0.7] },
-  metal: { rough: 0.42, set: 'metal', setScale: 0.4, setStrength: [1.4, 2, 1.2], mirror: 0.35 },
-  tread: { rough: 0.6, set: 'plate', setScale: 0.6, setStrength: [0.7, 1.4, 0.8], grime: 0.2 },
-  tiles: { rough: 0.75, set: 'rubber', setScale: 1.8, setStrength: [0.8, 1.4, 0.8], grime: 0.18 },
-  hide: { rough: 0.6, set: 'leather', setScale: 0.5, setStrength: [0.8, 5, 2], chips: 0 },
-  cloth: { rough: 0.9, set: 'canvas', setScale: 0.3, setStrength: [0.7, 1.6, 0.6], chips: 0, relief: 0 },
-  pile: { rough: 0.95, set: 'carpet', setScale: 0.6, setStrength: [0.6, 1.6, 0.6], chips: 0, relief: 0 },
-  wood: { rough: 0.7, set: 'veneer', setScale: 0.8, setStrength: [4, 1.4, 1.4], chips: 0 },
+  enamel: { rough: 0.62 },
+  plating: { rough: 0.72 },
+  metal: { rough: 0.42, mirror: 0.35 },
+  tread: { rough: 0.6 },
+  tiles: { rough: 0.75 },
+  hide: { rough: 0.6, chips: 0 },
+  cloth: { rough: 0.9, chips: 0, relief: 0 },
+  pile: { rough: 0.95, chips: 0, relief: 0 },
+  wood: { rough: 0.7, chips: 0 },
 };
 const GRAIN_OF = new Map(Object.entries({
   plating: '#FFFFFF #466955 #52745E #425C4E #4C6959 #447561 #4A4566 #49464C #6D6A86 #54526A #70847F #4F635E #6A7B74 #395B58 #3D6451 #84795C #625B49 #63392F #403C31 #827465 #4C6477 #86846A #354352 #485A65',
