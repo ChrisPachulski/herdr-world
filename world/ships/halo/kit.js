@@ -14,6 +14,7 @@
 // or numbers anywhere: the name is HALO, the registry RS-07, the roundel a blue ring round a white
 // point.
 import { THREE, std, basic, text, canvasTex } from '../../../storyboard/rig.js';
+import { palette, roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { AXIS } from './plan.js';
 
 export const PAL = {
@@ -68,9 +69,53 @@ export function hash(i) {
 // Materials
 ///////////////
 
+// The dim light between the lamps, on what is worn: the hangar's cool sky over the open tub, the
+// deck's grey from below. Kept low, for the hull outside wears the same surfaces.
+palette('halo', {
+  sky: new THREE.Color('#B9C6D6').multiplyScalar(0.3),
+  ground: new THREE.Color('#5E636B').multiplyScalar(0.2),
+  ahead: new THREE.Color('#000000'),
+});
+
+// The photographed grain each surface wears (wear.js) over the colour it has. A scout kept in good
+// order: moulded enamel on its paint, brushed metal, stitched-hide leather on the seat and a
+// non-slip coat on the graphite; little grime, no rust and no chips.
+const KEPT = { ship: 'halo', room: 'room', ahead: 0, scale: 1.2, grime: 0.12, chips: 0, relief: 0.1, spread: 0.12, dirt: '#1B1F26' };
+const ENAMEL = { set: 'plastic', setScale: 0.45, setStrength: [1.4, 4, 1.8], mirror: 0.2, fill: 0.6 };
+const BRUSHED = { set: 'metal', setScale: 0.3, setStrength: [1.4, 1.8, 1.2], mirror: 0.6 };
+const GRAIN = {
+  hull: ENAMEL,
+  plate: ENAMEL,
+  dark: { ...ENAMEL, fill: 3 },
+  graphite: { set: 'grit', setScale: 0.6, setStrength: [1.2, 2.4, 1], fill: 5 },
+  steel: BRUSHED,
+  gear: ENAMEL,
+  chrome: { ...BRUSHED, setStrength: [0.6, 0.8, 0.8], mirror: 0.9 },
+  red: ENAMEL,
+  yellow: ENAMEL,
+  tub: ENAMEL,
+  panel: ENAMEL,
+  cushion: { set: 'leather', setScale: 0.32, setStrength: [1.6, 9, 3], fill: 0.5 },
+};
+
+// A material worn as `how` says. A copy of it (the ring's and the coaming's are copies) is worn the
+// same way: the wear is in its shader, which a plain copy leaves behind.
+function worn(material, how) {
+  const plain = material.userData;
+  wear(material, how);
+  material.clone = () => {
+    const kept = material.userData;
+    material.userData = plain;
+    const copy = new material.constructor().copy(material);
+    material.userData = kept;
+    return worn(copy, how);
+  };
+  return material;
+}
+
 let shared = null;
-// The surfaces the ship is finished in, made once and shared by every part. Smooth-shaded where a
-// curve has to read round; `flat: false` throughout but for the panels.
+// The surfaces the ship is finished in, made once and shared by every part. Smooth-shaded
+// throughout, so that a rounded edge rolls the light.
 export function surfaces() {
   if (shared) return shared;
   shared = {
@@ -89,13 +134,14 @@ export function surfaces() {
     tyre: std(PAL.tyre, { rough: 0.9, flat: false }),
     red: std(PAL.red, { rough: 0.5, flat: false }),
     yellow: std(PAL.yellow, { rough: 0.5, flat: false }),
-    tub: std(PAL.tub, { rough: 0.7, metal: 0.1 }),
-    panel: std(PAL.panel, { rough: 0.6, metal: 0.05 }),
+    tub: std(PAL.tub, { rough: 0.7, metal: 0.1, flat: false }),
+    panel: std(PAL.panel, { rough: 0.6, metal: 0.05, flat: false }),
     cushion: std(PAL.cushion, { rough: 0.85, flat: false }),
     // The canopy's glazing from outside: a tinted pane the seat and headbox show through.
     glazing: std(PAL.glass, { rough: 0.08, metal: 0.4, opacity: 0.32, flat: false }),
   };
   shared.glazing.depthWrite = false;
+  for (const [name, grain] of Object.entries(GRAIN)) worn(shared[name], { ...KEPT, ...grain });
   return shared;
 }
 
@@ -111,11 +157,11 @@ export function lit(color, opacity) {
 // Shapes
 ///////////////
 
-// A round bar from point a to point b, `r` thick.
+// A round bar from point a to point b, `r` thick, in ten sides or more.
 export function rod(parent, a, b, r, material, sides = 8, shadow = false) {
   const from = new THREE.Vector3(...a);
   const run = new THREE.Vector3(...b).sub(from);
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, run.length(), sides, 1), material);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, run.length(), Math.max(10, sides), 1), material);
   mesh.position.copy(from).addScaledVector(run, 0.5);
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), run.normalize());
   mesh.castShadow = shadow;
@@ -123,11 +169,11 @@ export function rod(parent, a, b, r, material, sides = 8, shadow = false) {
   return mesh;
 }
 
-// A square bar from point a to point b, `w` wide and `h` deep.
+// A square bar from point a to point b, `w` wide and `h` deep, its edges rounded.
 export function bar(parent, a, b, w, h, material, shadow = false) {
   const from = new THREE.Vector3(...a);
   const run = new THREE.Vector3(...b).sub(from);
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, run.length()), material);
+  const mesh = new THREE.Mesh(roundedBox(w, h, run.length(), Math.min(0.012, Math.min(w, h) * 0.3)), material);
   mesh.position.copy(from).addScaledVector(run, 0.5);
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), run.normalize());
   mesh.castShadow = shadow;
@@ -201,10 +247,22 @@ export function loft(rings, material, { closed = true, caps = false } = {}) {
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
+  if (closed) joined(geometry.attributes.normal, rings.length, row);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
+}
+
+// The first and last point of each closed ring are one place with one normal between them, so no
+// crease shows along the join.
+function joined(normal, rings, row) {
+  const [first, last] = [new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < rings; i += 1) {
+    const [a, b] = [i * row, i * row + row - 1];
+    first.fromBufferAttribute(normal, a).add(last.fromBufferAttribute(normal, b)).normalize();
+    for (const at of [a, b]) normal.setXYZ(at, first.x, first.y, first.z);
+  }
 }
 
 // A ring of revolution round the spine's axis: the section `profile` is a list of [r, z] points
