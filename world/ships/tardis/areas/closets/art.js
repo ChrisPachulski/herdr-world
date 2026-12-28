@@ -55,7 +55,7 @@ const [LEFT, RIGHT, IN, BACK] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const HUNG = [
   { id: 'gallifrey', on: [CX, DEEP], out: BACK, y: 3.16, w: 4.92, h: 2.85, frame: 'banded' },
   { id: 'gold', on: [-3.18, DEEP], out: BACK, y: 2.75, w: 1.24, h: 1.77, frame: 'inlay' },
-  { id: 'sunflowers', on: [6.18, DEEP], out: BACK, y: 2.75, w: 1.36, h: 1.70, frame: 'plain' },
+  { id: 'sunflowers', on: [6.18, DEEP], out: BACK, y: 2.75, w: 1.36, h: 1.70, frame: 'ebony' },
   { id: 'canal', on: [X0, 3.28], out: LEFT, y: 4.17, w: 3.20, h: 1.20, frame: 'leaf' },
   { id: 'still', on: [X0, 2.18], out: LEFT, y: 2.21, w: 1.42, h: 1.065, frame: 'ebony' },
   { id: 'winter', on: [X0, 4.42], out: LEFT, y: 2.21, w: 1.46, h: 1.054, frame: 'plain' },
