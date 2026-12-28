@@ -7,7 +7,7 @@
 // metal, a grain of scuffs and grime over the paint, and the shade a thing casts on itself, which
 // Blender bakes onto every vertex (world/droids/kit.py shade_in). The droids' own two models are
 // read by world/droids/model.js, with the paints from here.
-import { bytesOf, modelOf } from './materials.js';
+import { bytesOf, modelOf, photograph, BAY_SURFACES } from './materials.js';
 export { seeded, bytesOf, modelOf, wear, finish, lamp } from './materials.js';
 
 // The sets, read as this module loads. One that is not there yet reads as null, and asking for
@@ -35,17 +35,20 @@ export function piece(set, name) {
   if (!found) throw new Error(set + '.glb has no ' + name);
   const copy = found.clone(true);
   copy.position.set(0, 0, 0);
+  copy.userData.set = set;
   return copy;
 }
 
 // Paints every mesh under root by its material's name; `other` paints a name that is not in paints.
+// The crew bays' things take the photographed surface their paint has (materials.js BAY_SURFACES).
 export function paint(root, paints, other = null) {
+  const surfaces = root.userData.set === 'bay' ? BAY_SURFACES : {};
   root.traverse((child) => {
     if (!child.isMesh) return;
     const name = child.material.name;
     const material = paints[name] ?? other;
     if (!material) throw new Error('no paint for ' + name);
-    child.material = material;
+    child.material = paints[name] && surfaces[name] ? photograph(material, surfaces[name]) : material;
   });
   return root;
 }
