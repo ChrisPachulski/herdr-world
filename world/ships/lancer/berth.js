@@ -17,7 +17,8 @@
 // What this file gives:
 //   outside(g, m)                   builds into the hull (in ground groups) and returns what idle moves
 //   idle(t, own, drive)             every frame aboard: the pulled things hide off the berth
-import { THREE, std, box, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { THREE, std, place, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { ground } from '../stock.js';
 import { GEAR, INTAKE, PITOT, BODY, onSkin } from './plan.js';
 import { PAL, STENCIL, CODE, mats, lit, batch, hash, hazard } from './kit.js';
@@ -249,6 +250,20 @@ function drawSwatches(pen) {
   }
 }
 
+// The photographed grain each of the berth's surfaces wears over the colour it has (wear.js): ground
+// equipment, so handled harder than the jet beside it, its paint knocked through here and there.
+const HANDLED = { ship: 'lancer', room: 'room', ahead: 0, scale: 1.1, grime: 0.4, chips: 0, relief: 0.15, spread: 0.2, dirt: '#1D1C18', fill: 0.6 };
+const ENAMEL = { set: 'plastic', setScale: 0.4, setStrength: [1.2, 3, 1.6] };
+const WORN = {
+  atlas: { ...ENAMEL, grime: 0.3, setStrength: [0.8, 2, 1.4] },
+  blank: { set: 'canvas', setScale: 0.16, setStrength: [0.8, 2, 1] },           // padded and covered in proofed cloth
+  cart: { ...ENAMEL, chips: 0.015 },
+  bottle: { ...ENAMEL, grime: 0.2, mirror: 0.3 },
+  pale: ENAMEL,
+  rope: { set: 'canvas', setScale: 0.06, setStrength: [1.2, 2, 1] },
+  cable: { set: 'grit', setScale: 0.3, setStrength: [1, 1.6, 1] },
+};
+
 // The berth's own materials, made once and shared by every Lancer built.
 let own = null;
 function materials() {
@@ -270,12 +285,13 @@ function materials() {
   own = {
     atlas,
     blank: std(RED, { rough: 0.8, flat: false }),
-    cart: std(OLIVE, { rough: 0.68, metal: 0.12 }),
+    cart: std(OLIVE, { rough: 0.68, metal: 0.12, flat: false }),
     bottle: std('#B8231C', { rough: 0.32, metal: 0.25, flat: false }),
-    pale: std('#D6D9DC', { rough: 0.6, metal: 0.1 }),
-    rope: std('#CFC6A8', { rough: 0.9 }),
+    pale: std('#D6D9DC', { rough: 0.6, metal: 0.1, flat: false }),
+    rope: std('#CFC6A8', { rough: 0.9, flat: false }),
     cable: std('#23262A', { rough: 0.6, flat: false }),
   };
+  for (const [name, grain] of Object.entries(WORN)) wear(own[name], { ...HANDLED, ...grain });
   return own;
 }
 
@@ -285,32 +301,62 @@ function materials() {
 
 const V = (a) => new THREE.Vector3(...a);
 
-// A convex solid: the polygon `poly` [[u, v], ...] stood `depth` deep, each corner put in the hull
-// by to(u, v, w) with w from -depth / 2 to depth / 2. Every face is wound outward.
-function solid(poly, depth, to) {
-  const near = poly.map(([u, v]) => V(to(u, v, -depth / 2)));
-  const far = poly.map(([u, v]) => V(to(u, v, depth / 2)));
-  const mid = [...near, ...far].reduce((s, p) => s.add(p), new THREE.Vector3()).multiplyScalar(1 / (near.length * 2));
+// The polygon `poly` with each corner cut back by up to `r` along both its edges.
+const cut = (poly, r) => poly.flatMap((at, i) => [poly[(i + poly.length - 1) % poly.length], poly[(i + 1) % poly.length]].map((to) => {
+  const long = Math.hypot(to[0] - at[0], to[1] - at[1]);
+  const share = Math.min(r, long * 0.4) / long;
+  return [at[0] + (to[0] - at[0]) * share, at[1] + (to[1] - at[1]) * share];
+}));
+
+// The convex polygon `poly` drawn in by `r` all round.
+function inset(poly, r) {
+  const area = poly.reduce((sum, [u, v], i) => sum + u * poly[(i + 1) % poly.length][1] - v * poly[(i + 1) % poly.length][0], 0);
+  const outward = poly.map(([u, v], i) => {
+    const [x, y] = poly[(i + 1) % poly.length];
+    const long = Math.hypot(x - u, y - v) * Math.sign(area);
+    return [(y - v) / long, (u - x) / long];
+  });
+  return poly.map(([u, v], i) => {
+    const [a, b] = [outward[(i + poly.length - 1) % poly.length], outward[i]];
+    const k = r / (1 + a[0] * b[0] + a[1] * b[1]);
+    return [u - (a[0] + b[0]) * k, v - (a[1] + b[1]) * k];
+  });
+}
+
+// A convex solid with its edges eased: the polygon `poly` [[u, v], ...] stood `depth` deep, each
+// corner put in the hull by to(u, v, w) with w from -depth / 2 to depth / 2. Every edge is cut back
+// by `r` and the light rolled round it, so it takes a dozen faces where a rounded box takes a
+// hundred; a polygon already drawn as a curve says so (`curved`) and only its two rims are eased.
+// Every face is wound outward.
+function moulded(poly, depth, to, r, curved = false) {
+  const full = curved ? poly : cut(poly, r);
+  const small = inset(full, r * 0.6);
+  const rings = [[small, -depth / 2], [full, -depth / 2 + r], [full, depth / 2 - r], [small, depth / 2]].map(([ring, w]) => ring.map(([u, v]) => V(to(u, v, w))));
+  const mid = rings.flat().reduce((s, p) => s.add(p), new THREE.Vector3()).multiplyScalar(1 / (full.length * 4));
   const points = [];
   const tri = (a, b, c) => {
     const n = b.clone().sub(a).cross(c.clone().sub(a));
     const out = a.clone().add(b).add(c).multiplyScalar(1 / 3).sub(mid);
     for (const p of n.dot(out) < 0 ? [a, c, b] : [a, b, c]) points.push(p.x, p.y, p.z);
   };
-  for (let i = 1; i + 1 < poly.length; i += 1) {
-    tri(near[0], near[i], near[i + 1]);
-    tri(far[0], far[i], far[i + 1]);
-  }
-  for (let i = 0; i < poly.length; i += 1) {
-    const j = (i + 1) % poly.length;
-    tri(near[i], near[j], far[j]);
-    tri(near[i], far[j], far[i]);
+  for (let i = 0; i < full.length; i += 1) {
+    const j = (i + 1) % full.length;
+    for (let k = 0; k < 3; k += 1) {
+      tri(rings[k][i], rings[k][j], rings[k + 1][j]);
+      tri(rings[k][i], rings[k + 1][j], rings[k + 1][i]);
+    }
+    if (i > 0 && j > 0) for (const end of [rings[0], rings[3]]) tri(end[0], end[i], end[j]);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  geometry.computeVertexNormals();
-  return geometry;
+  return smoothed(geometry, 1.15);
 }
+
+// A box w by h by d with its edges eased, for the many small fittings.
+const eased = (w, h, d, r = Math.min(w, h, d) * 0.25) => moulded([[w / 2, h / 2], [-w / 2, h / 2], [-w / 2, -h / 2], [w / 2, -h / 2]], d, (u, v, z) => [u, v, z], r);
+
+// A shape turned about the y axis from its profile [[r, y], ...], listed from the foot up.
+const turned = (profile, sides) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides);
 
 // A flat four-cornered face from the atlas: corners in order round it, uv [u0, v0, u1, v1] laid
 // from the first corner (u0, v0) to the third (u1, v1).
@@ -328,19 +374,31 @@ function paint(b, material, x0, z0, x1, z1, swatch, lift = 0) {
   quad(b, material, [[x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0]], uvOf(R[swatch], 8));
 }
 
-// A "remove before flight" streamer hanging from `top`, in two lengths that drift apart a little,
-// turned `yaw` about the vertical (0: its face to the sides, read from port or starboard).
+// A "remove before flight" streamer hanging from `top`, one length of webbing that drifts aside and
+// ripples as it falls, turned `yaw` about the vertical (0: its face to the sides, read from port or
+// starboard).
 function streamer(b, material, top, long, yaw, drift = [0.04, -0.03]) {
-  const across = [Math.sin(yaw) * TAG.wide / 2, 0, Math.cos(yaw) * TAG.wide / 2];
+  const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
   const [u0, v0, u1, v1] = uvOf(R.streamer);
-  const split = 0.55;
-  const p0 = top;
-  const p1 = [top[0] + drift[0], top[1] - long * split, top[2] + drift[1]];
-  const p2 = [p1[0] - drift[0] * 0.6, p1[1] - long * (1 - split), p1[2] + drift[1] * 0.4];
-  const edge = (p, s) => [p[0] + s * across[0], p[1], p[2] + s * across[2]];
-  const vMid = v1 - (v1 - v0) * split;
-  quad(b, material, [edge(p1, -1), edge(p1, 1), edge(p0, 1), edge(p0, -1)], [u0, vMid, u1, v1]);
-  quad(b, material, [edge(p2, -1), edge(p2, 1), edge(p1, 1), edge(p1, -1)], [u0, v0, u1, vMid]);
+  const lengths = 6;
+  const edge = (k, s) => {
+    const fall = k / lengths;
+    const aside = Math.sin(fall * Math.PI * 0.75);
+    const ripple = 0.012 * Math.sin(fall * Math.PI * 2.5) * fall;
+    return [top[0] + drift[0] * aside + s * sin * TAG.wide / 2 + ripple * cos, top[1] - long * fall, top[2] + drift[1] * (aside + fall * 0.4) + s * cos * TAG.wide / 2 - ripple * sin];
+  };
+  const positions = [];
+  const uvs = [];
+  for (let k = 0; k < lengths; k += 1) {
+    const [high, low] = [k, k + 1].map((at) => v1 - (v1 - v0) * at / lengths);
+    const [a, c, d, e] = [edge(k + 1, -1), edge(k + 1, 1), edge(k, 1), edge(k, -1)];
+    positions.push(...a, ...c, ...d, ...a, ...d, ...e);
+    uvs.push(u0, low, u1, low, u1, high, u0, low, u1, high, u0, high);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  b.add(smoothed(geometry), material);
 }
 
 // A cylinder of the atlas, its side mapped onto one region: the drum.
@@ -360,9 +418,9 @@ function wrapped(r, h, segments, region) {
 // the tyre's curve, the pair tied by a rope along the outboard side.
 function chocks(b, M, own, x, z, r, span, side) {
   const profile = [[0.52 * r, 0], [0.81 * r, 0.40 * r], [1.24 * r, 0.40 * r], [1.48 * r, 0]];
-  for (const dir of [-1, 1]) b.add(solid(profile, span, (u, v, w) => [x + w, v, z + dir * u]), M.ladder);
+  for (const dir of [-1, 1]) b.add(moulded(profile, span, (u, v, w) => [x + w, v, z + dir * u], 0.02), M.ladder);
   const outboard = x + side * (span / 2 + 0.02);
-  b.bar([outboard, 0.05, z - 1.2 * r], [outboard, 0.05, z + 1.2 * r], 0.022, 0.022, own.rope);
+  b.tube([outboard, 0.05, z - 1.2 * r], [outboard, 0.05, z + 1.2 * r], 0.011, own.rope);
 }
 
 // The ground power cart off the starboard nose: an olive box on four wheels with a sloped engine
@@ -372,24 +430,26 @@ function cart(b, M, own, stays) {
   const [cx, cz] = CART.at;
   const [hw, hl] = [CART.wide / 2, CART.long / 2];
   const r = CART.wheel;
-  b.add(new THREE.BoxGeometry(CART.wide, 0.12, CART.long), M.dark, cx, CART.deck - 0.06, cz);
+  b.add(eased(CART.wide, 0.12, CART.long), M.dark, cx, CART.deck - 0.06, cz);
   const back = cz - hl;
   const split = cz + hl - 0.45;
-  b.add(new THREE.BoxGeometry(CART.wide - 0.08, CART.top - CART.deck, split - back), own.cart, cx, (CART.top + CART.deck) / 2, (split + back) / 2);
+  b.add(roundedBox(CART.wide - 0.08, CART.top - CART.deck, split - back, 0.05), own.cart, cx, (CART.top + CART.deck) / 2, (split + back) / 2);
   // The engine cover, sloping down to the front.
   const cover = [[split, CART.deck], [cz + hl, CART.deck], [cz + hl, CART.deck + 0.34], [split + 0.12, CART.top - 0.08], [split, CART.top - 0.08]];
-  b.add(solid(cover, CART.wide - 0.12, (u, v, w) => [cx + w, v, u]), own.cart);
+  b.add(moulded(cover, CART.wide - 0.12, (u, v, w) => [cx + w, v, u], 0.04), own.cart);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const [wx, wz] = [cx + sx * (hw - 0.04), cz + sz * (hl - 0.3)];
-      b.add(new THREE.CylinderGeometry(r, r, 0.14, 8, 1, true), M.tyre, wx, r, wz, 0, 0, Math.PI / 2);
-      b.add(new THREE.CircleGeometry(r * 0.62, 8), M.metal, wx + sx * 0.071, r, wz, sx * Math.PI / 2);
+      // The tyre, its outer wall and shoulder turned, and the hub set in it.
+      const tyre = [[r * 0.6, 0.062], [r - 0.035, 0.07], [r, 0.045], [r, -0.07]];
+      b.add(turned(sx > 0 ? tyre.map(([a, y]) => [a, -y]) : tyre.reverse(), 14), M.tyre, wx, r, wz, 0, 0, Math.PI / 2);
+      b.add(new THREE.CircleGeometry(r * 0.61, 14), M.metal, wx + sx * 0.061, r, wz, sx * Math.PI / 2);
     }
   }
   // The tow bar, folded down ahead.
   const eye = [cx, 0.16, cz + hl + 0.95];
   for (const sx of [-1, 1]) b.bar([cx + sx * 0.32, CART.deck - 0.08, cz + hl - 0.05], eye, 0.05, 0.05, M.ladder);
-  b.add(new THREE.BoxGeometry(0.12, 0.05, 0.14), M.ladder, eye[0], eye[1], eye[2]);
+  b.add(eased(0.12, 0.05, 0.14), M.ladder, eye[0], eye[1], eye[2]);
   // The panel on the inboard side, the louvres on the outboard side.
   const [pz0, pz1, py0, py1] = [cz - 0.80, cz + 0.05, CART.deck + 0.12, CART.top - 0.06];
   const inX = cx + hw - 0.04 + 0.004;
@@ -399,8 +459,9 @@ function cart(b, M, own, stays) {
   // The cable's socket on the inboard side, aft of the panel.
   b.add(new THREE.BoxGeometry(0.08, 0.14, 0.14), M.dark, inX + 0.04, CART.deck + 0.2, back + 0.14);
   // The status lamp on its base on the roof, over the panel.
-  b.add(new THREE.BoxGeometry(0.14, 0.05, 0.14), M.dark, cx + hw - 0.16, CART.top + 0.025, cz - 0.38);
-  return box(stays, 0.08, 0.08, 0.08, lit(PAL.green), cx + hw - 0.16, CART.top + 0.09, cz - 0.38, false);
+  b.add(eased(0.14, 0.05, 0.14), M.dark, cx + hw - 0.16, CART.top + 0.025, cz - 0.38);
+  const dome = turned([[0.04, -0.04], [0.04, 0.012], [0.026, 0.034], [0, 0.04]], 10);
+  return place(stays, new THREE.Mesh(dome, lit(PAL.green)), cx + hw - 0.16, CART.top + 0.09, cz - 0.38, false);
 }
 
 // The tool drum by the starboard main leg (frame 13): squat, yellow and worn, on a dolly of three
@@ -408,18 +469,17 @@ function cart(b, M, own, stays) {
 function drum(b, M, own) {
   const [x, z] = DRUM.at;
   const h = DRUM.high - DRUM.low;
-  b.add(wrapped(DRUM.r, h, 12, R.drum), own.atlas, x, DRUM.low + h / 2, z, 2.2);
-  // The lid: a black band over the rim and its domed top.
-  b.add(new THREE.CylinderGeometry(DRUM.r * 1.03, DRUM.r * 1.03, 0.06, 12, 1, true), M.dark, x, DRUM.high, z);
-  b.add(new THREE.ConeGeometry(DRUM.r * 1.03, 0.07, 12, 1, true), M.dark, x, DRUM.high + 0.065, z);
-  b.add(new THREE.CylinderGeometry(DRUM.r * 0.9, DRUM.r * 0.9, 0.05, 10, 1, true), M.dark, x, DRUM.low - 0.02, z);
+  b.add(wrapped(DRUM.r, h, 20, R.drum), own.atlas, x, DRUM.low + h / 2, z, 2.2);
+  // The lid: a black band over the rim, rolled into its domed top.
+  b.add(turned([[DRUM.r * 1.03, -0.03], [DRUM.r * 1.03, 0.018], [DRUM.r * 0.96, 0.042], [0, 0.1]], 20), M.dark, x, DRUM.high, z);
+  b.add(new THREE.CylinderGeometry(DRUM.r * 0.9, DRUM.r * 0.9, 0.05, 12, 1, true), M.dark, x, DRUM.low - 0.02, z);
   for (let k = 0; k < 3; k += 1) {
     const a = 0.4 + (k * Math.PI * 2) / 3;
     b.add(new THREE.BoxGeometry(0.05, 0.09, 0.07), M.metal, x + Math.cos(a) * DRUM.r * 0.82, 0.045, z + Math.sin(a) * DRUM.r * 0.82, a);
   }
   const a = 2.2 - Math.PI / 2;
   const [hx, hz] = [x + Math.sin(a) * (DRUM.r + 0.03), z + Math.cos(a) * (DRUM.r + 0.03)];
-  b.bar([hx - Math.cos(a) * 0.12, DRUM.high - 0.12, hz + Math.sin(a) * 0.12], [hx + Math.cos(a) * 0.12, DRUM.high - 0.12, hz - Math.sin(a) * 0.12], 0.03, 0.03, M.dark);
+  b.tube([hx - Math.cos(a) * 0.12, DRUM.high - 0.12, hz + Math.sin(a) * 0.12], [hx + Math.cos(a) * 0.12, DRUM.high - 0.12, hz - Math.sin(a) * 0.12], 0.015, M.dark);
 }
 
 // The extinguisher on its stand ahead of the starboard wing: a base plate, a post with the red
@@ -429,20 +489,19 @@ function extinguisher(b, M, own) {
   const yaw = BOTTLE.yaw;
   const at = (dx, y, dz) => [x0 + dx * Math.cos(yaw) + dz * Math.sin(yaw), y, z0 - dx * Math.sin(yaw) + dz * Math.cos(yaw)];
   const put = (geometry, material, p, rx = 0, rz = 0) => b.add(geometry, material, p[0], p[1], p[2], yaw, rx, rz);
-  put(new THREE.BoxGeometry(0.46, 0.04, 0.36), M.dark, at(0, 0.02, 0));
-  put(new THREE.BoxGeometry(0.06, 1.36, 0.06), own.pale, at(0, 0.72, -0.13));
-  put(new THREE.BoxGeometry(0.30, 0.40, 0.03), own.pale, at(0, 1.56, -0.12));
+  put(eased(0.46, 0.04, 0.36), M.dark, at(0, 0.02, 0));
+  put(eased(0.06, 1.36, 0.06), own.pale, at(0, 0.72, -0.13));
+  put(eased(0.30, 0.40, 0.03), own.pale, at(0, 1.56, -0.12));
   const [fl, fr] = [at(-0.13, 1.38, -0.1), at(0.13, 1.38, -0.1)];
   const [tr, tl] = [at(0.13, 1.74, -0.1), at(-0.13, 1.74, -0.1)];
   quad(b, own.atlas, [fl, fr, tr, tl], uvOf(R.fire));
   // The bottle, its shoulder, its strap, the valve and the hose down to the horn.
-  put(new THREE.CylinderGeometry(0.11, 0.11, 0.62, 10, 1, true), own.bottle, at(0, 0.36, 0.02));
-  put(new THREE.CylinderGeometry(0.035, 0.11, 0.09, 10, 1, true), own.bottle, at(0, 0.715, 0.02));
-  put(new THREE.CylinderGeometry(0.114, 0.114, 0.04, 10, 1, true), M.dark, at(0, 0.56, 0.02));
+  put(turned([[0.095, 0.05], [0.11, 0.075], [0.11, 0.66], [0.088, 0.715], [0.035, 0.76]], 14), own.bottle, at(0, 0, 0.02));
+  put(new THREE.CylinderGeometry(0.114, 0.114, 0.04, 14, 1, true), M.dark, at(0, 0.56, 0.02));
   put(new THREE.BoxGeometry(0.06, 0.09, 0.06), M.metal, at(0, 0.8, 0.02));
-  b.bar(at(0.03, 0.8, 0.05), at(0.14, 0.62, 0.1), 0.025, 0.025, M.dark);
-  b.bar(at(0.14, 0.62, 0.1), at(0.12, 0.26, 0.12), 0.025, 0.025, M.dark);
-  put(new THREE.CylinderGeometry(0.035, 0.015, 0.16, 6, 1, true), M.dark, at(0.12, 0.18, 0.12));
+  const hose = new THREE.CatmullRomCurve3([at(0.03, 0.8, 0.05), at(0.14, 0.62, 0.1), at(0.12, 0.26, 0.12)].map(V));
+  b.add(new THREE.TubeGeometry(hose, 5, 0.0125, 5), M.dark);
+  put(new THREE.CylinderGeometry(0.035, 0.015, 0.16, 8, 1, true), M.dark, at(0.12, 0.18, 0.12));
 }
 
 // The deck paint: the lead-in line on the centreline to the nose wheel's stop bar, a mark across
@@ -476,7 +535,7 @@ function blank(b, M, own, side) {
     return [x0 + ax * Math.abs(c) ** (2 / n), cy + ay * Math.sign(s) * Math.abs(s) ** (2 / n)];
   });
   const [back, face] = [INTAKE.lip - 0.10, INTAKE.lip + 0.035];
-  b.add(solid(poly, face - back, (u, v, w) => [side * u, v, (face + back) / 2 + w]), own.blank);
+  b.add(moulded(poly, face - back, (u, v, w) => [side * u, v, (face + back) / 2 + w], 0.03, true), own.blank);
   const [lx0, lx1] = [side * (x0 + 0.06), side * (x0 + 0.44)];
   const [ly0, ly1] = [cy - 0.25, cy + 0.13];
   const z = face + 0.003;
@@ -489,7 +548,8 @@ function blank(b, M, own, side) {
 // The red cover on the pitot probe, over its outer half, and its streamer from the tip.
 function pitotCover(b, own) {
   const [z0, z1] = [PITOT.from + (PITOT.to - PITOT.from) * 0.45, PITOT.to];
-  b.add(new THREE.CylinderGeometry(PITOT.r + 0.022, PITOT.r + 0.022, z1 - z0, 7), own.blank, 0, NOSE_Y, (z0 + z1) / 2, 0, Math.PI / 2);
+  const [r, half] = [PITOT.r + 0.022, (z1 - z0) / 2];
+  b.add(turned([[r, -half], [r, half - 0.03], [r * 0.6, half - 0.006], [0, half]], 10), own.blank, 0, NOSE_Y, (z0 + z1) / 2, 0, Math.PI / 2);
   streamer(b, own.atlas, [0, NOSE_Y - 0.04, z1 - 0.05], 0.72, 0, [0.02, -0.05]);
 }
 
@@ -504,7 +564,7 @@ function receptacle(b, M, own) {
   const out = (d, dy = 0, dz = 0) => [p[0] + n.x * d - n.y * dy, p[1] + n.y * d + n.x * dy, p[2] + dz];
   b.add(new THREE.BoxGeometry(0.02, 0.20, 0.24), M.dark, ...out(0.0), 0, 0, roll);
   b.add(new THREE.BoxGeometry(0.17, 0.18, 0.015), M.plate, ...out(0.09, 0, 0.13), 0, 0, roll);
-  b.add(new THREE.BoxGeometry(0.12, 0.11, 0.11), M.rubber, ...out(0.07), 0, 0, roll);
+  b.add(eased(0.12, 0.11, 0.11), M.rubber, ...out(0.07), 0, 0, roll);
   const [cx, cz] = CART.at;
   const socket = [cx + CART.wide / 2 + 0.02, CART.deck + 0.2, cz - CART.long / 2 + 0.14];
   const start = out(0.13, -0.02);
@@ -518,8 +578,8 @@ function receptacle(b, M, own) {
     V([socket[0] + 0.12, 0.22, socket[2] - 0.04]),
     V(socket),
   ], false, 'centripetal');
-  const points = path.getPoints(10).map((v) => [v.x, Math.max(0.03, v.y), v.z]);
-  for (let i = 0; i + 1 < points.length; i += 1) b.tube(points[i], points[i + 1], 0.026, own.cable, 4);
+  const lying = new THREE.CatmullRomCurve3(path.getPoints(21).map((v) => V([v.x, Math.max(0.03, v.y), v.z])));
+  b.add(new THREE.TubeGeometry(lying, 20, 0.026, 6), own.cable);
 }
 
 ///////////////
