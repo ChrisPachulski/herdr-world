@@ -10,6 +10,7 @@
 //
 // Everything is in the room's coordinates (plan.js).
 import { THREE, std, basic, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
+import { palette, relief, wear } from '../../../storyboard/shipkit.js';
 import { HATCH, LAYOUT, SLAB } from './plan.js';
 
 const PI = Math.PI;
@@ -100,20 +101,81 @@ export function quad(into, corners, facing, uvs = [[0, 0], [1, 0], [1, 1], [0, 1
   }
 }
 
+// A triangle or a four-cornered piece with a normal of its own at every corner, wound to face `facing`.
+function turned(into, points, normals, uvs, facing) {
+  const out = dot(cross(sub(points[1], points[0]), sub(points[2], points[0])), facing) >= 0;
+  const order = points.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3];
+  if (!out) order.reverse();
+  for (const k of order) {
+    into.position.push(...points[k]);
+    into.normal.push(...normals[k]);
+    into.uv.push(...uvs[k]);
+  }
+}
+
+// A block's faces: the axis each lies across, its side, and the two axes its picture runs along.
+const FACES = { '+u': [0, 1, 1, 2], '-u': [0, -1, 2, 1], '+v': [1, 1, 2, 0], '-v': [1, -1, 0, 2], '+w': [2, 1, 0, 1], '-w': [2, -1, 1, 0] };
+
+// How far a block's edges are rolled: a third of its thinnest side, 16 mm at most, and nothing on a
+// card or a crumb too small to show it.
+const easing = (half) => {
+  const r = Math.min(0.016, Math.min(...half) * 0.68);
+  return r < 0.002 || Math.max(...half) < 0.02 ? 0 : r;
+};
+
 // A box about `c` with its three axes, half sizes along them, and which faces to leave off ('+u',
-// '-u', '+v', '-v', '+w', '-w').
+// '-u', '+v', '-v', '+w', '-w'). Its edges and corners are eased inside those sizes, the light rolling
+// round them from face to face; an edge on a face left off stays square, so it still meets what is there.
 export function block(into, c, axes, half, skip = []) {
-  const [u, v, w] = axes.map(unit);
-  const corner = (i, j, k) => [0, 1, 2].map((d) => c[d] + i * half[0] * u[d] + j * half[1] * v[d] + k * half[2] * w[d]);
-  const faces = [
-    ['+u', u, [corner(1, -1, -1), corner(1, 1, -1), corner(1, 1, 1), corner(1, -1, 1)]],
-    ['-u', u.map((x) => -x), [corner(-1, -1, -1), corner(-1, -1, 1), corner(-1, 1, 1), corner(-1, 1, -1)]],
-    ['+v', v, [corner(-1, 1, -1), corner(-1, 1, 1), corner(1, 1, 1), corner(1, 1, -1)]],
-    ['-v', v.map((x) => -x), [corner(-1, -1, -1), corner(1, -1, -1), corner(1, -1, 1), corner(-1, -1, 1)]],
-    ['+w', w, [corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)]],
-    ['-w', w.map((x) => -x), [corner(-1, -1, -1), corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1)]],
-  ];
-  for (const [name, facing, corners] of faces) if (!skip.includes(name)) quad(into, corners, facing);
+  const dirs = axes.map(unit);
+  const r = easing(half);
+  const has = (axis, side) => !skip.includes((side > 0 ? '+' : '-') + 'uvw'[axis]);
+  const at = (l) => [0, 1, 2].map((d) => c[d] + l[0] * dirs[0][d] + l[1] * dirs[1][d] + l[2] * dirs[2][d]);
+  const normalOf = (axis, side) => {
+    const n = unit(cross(dirs[(axis + 1) % 3], dirs[(axis + 2) % 3]));
+    const way = dot(n, dirs[axis]) >= 0 ? side : -side;
+    return n.map((v) => v * way);
+  };
+  // How far out along `axis` a face reaches: to the roll of the next face, or to the end where that is left off.
+  const reach = (axis, side) => side * (half[axis] - (has(axis, side) ? r : 0));
+  const uvOn = ([, , e1, e2], l) => [e1, e2].map((e) => (half[e] ? (l[e] / half[e] + 1) / 2 : 0));
+  const local = (entries) => {
+    const l = [0, 0, 0];
+    for (const [axis, value] of entries) l[axis] = value;
+    return l;
+  };
+  for (const [name, face] of Object.entries(FACES)) {
+    if (skip.includes(name)) continue;
+    const [axis, side, e1, e2] = face;
+    const ls = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => local([[axis, side * half[axis]], [e1, reach(e1, i)], [e2, reach(e2, j)]]));
+    const n = normalOf(axis, side);
+    turned(into, ls.map(at), [n, n, n, n], ls.map((l) => uvOn(face, l)), n);
+  }
+  if (!r) return;
+  const faceOf = (axis, side) => FACES[(side > 0 ? '+' : '-') + 'uvw'[axis]];
+  for (const [a, b, e] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
+    for (const s of [-1, 1]) {
+      for (const t of [-1, 1]) {
+        if (!has(a, s) || !has(b, t)) continue;
+        const [na, nb] = [normalOf(a, s), normalOf(b, t)];
+        const onA = (end) => local([[a, s * half[a]], [b, reach(b, t)], [e, reach(e, end)]]);
+        const onB = (end) => local([[a, reach(a, s)], [b, t * half[b]], [e, reach(e, end)]]);
+        const ls = [onA(-1), onA(1), onB(1), onB(-1)];
+        turned(into, ls.map(at), [na, na, nb, nb], ls.map((l) => uvOn(faceOf(a, s), l)), unit(na.map((v, d) => v + nb[d])));
+      }
+    }
+  }
+  for (const s of [-1, 1]) {
+    for (const t of [-1, 1]) {
+      for (const q of [-1, 1]) {
+        const sides = [s, t, q];
+        if (!sides.every((side, axis) => has(axis, side))) continue;
+        const ls = [0, 1, 2].map((out) => sides.map((side, axis) => side * (half[axis] - (axis === out ? 0 : r))));
+        const ns = sides.map((side, axis) => normalOf(axis, side));
+        turned(into, ls.map(at), ns, ls.map((l) => uvOn(faceOf(0, s), l)), [0, 1, 2].map((d) => ns[0][d] + ns[1][d] + ns[2][d]));
+      }
+    }
+  }
 }
 
 // The same, square to the room: a box `w` by `h` by `d` about [x, y, z].
@@ -128,29 +190,61 @@ export function onWall(into, a, r, w, h, d, y, skip = []) {
   block(into, c, [along, [0, 1, 0], out], [w / 2, h / 2, d / 2], skip);
 }
 
-// A round rod from a to b, with `sides` faces: a pipe, a rail, a rung.
+// The faces a rod is drawn with: what was asked for, and enough that one of its size looks round.
+const roundness = (radius, sides) => Math.max(sides, radius >= 0.05 ? 18 : radius >= 0.018 ? 12 : radius >= 0.009 ? 10 : radius >= 0.004 ? 6 : 3);
+
+// A round rod from a to b, with at least `sides` faces, the light rolling round it: a pipe, a rail, a
+// rung. Its ends are closed a hair inside its length, behind any cap put on them.
 export function rod(into, a, b, radius, sides = 6) {
-  const axis = unit(sub(b, a));
-  const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
-  const up = cross(side, axis);
-  for (let k = 0; k < sides; k += 1) {
-    const ring = [k, k + 1].map((i) => {
-      const t = (i / sides) * TAU;
-      return [0, 1, 2].map((d) => Math.cos(t) * side[d] + Math.sin(t) * up[d]);
-    });
-    const corners = [
-      [0, 1, 2].map((d) => a[d] + ring[0][d] * radius),
-      [0, 1, 2].map((d) => b[d] + ring[0][d] * radius),
-      [0, 1, 2].map((d) => b[d] + ring[1][d] * radius),
-      [0, 1, 2].map((d) => a[d] + ring[1][d] * radius),
-    ];
-    quad(into, corners, unit([0, 1, 2].map((d) => ring[0][d] + ring[1][d])));
-  }
+  sweep(into, [a, b], radius, roundness(radius, sides), radius >= 0.014);
 }
 
-// A rod along a run of points.
+// A rod along a run of points, bent at each of them without a gap.
 export function pipe(into, points, radius, sides = 6) {
-  for (let i = 0; i < points.length - 1; i += 1) rod(into, points[i], points[i + 1], radius, sides);
+  sweep(into, points, radius, roundness(radius, sides), radius >= 0.014);
+}
+
+// The skin of a run of rod: a ring of corners at each point, laid in the plane that halves the turn
+// there so two lengths share it. A turn too sharp to share a ring starts the rod again.
+function sweep(into, run, radius, sides, closed) {
+  const points = run.filter((p, i) => !i || Math.hypot(...sub(p, run[i - 1])) > 1e-6);
+  if (points.length < 2) return;
+  const ways = points.slice(1).map((p, i) => unit(sub(p, points[i])));
+  const across = (v, way) => sub(v, way.map((k) => k * dot(v, way)));
+  const plus = (p, v) => [p[0] + v[0], p[1] + v[1], p[2] + v[2]];
+  let ring = null;  // the corners at the near end of this length, from its middle
+  ways.forEach((way, i) => {
+    const next = ways[i + 1];
+    const sharp = !next || dot(way, next) < -0.2;
+    const plane = sharp ? way : unit(plus(way, next));
+    if (!ring) {
+      const side = unit(Math.abs(way[1]) > 0.9 ? cross(way, [1, 0, 0]) : cross(way, [0, 1, 0]));
+      const up = cross(side, way);
+      ring = Array.from({ length: sides }, (_, k) => {
+        const t = (k / sides) * TAU;
+        return [0, 1, 2].map((d) => (Math.cos(t) * side[d] + Math.sin(t) * up[d]) * radius);
+      });
+      if (closed) lid(into, points[i], ring, way.map((v) => -v));
+    }
+    const far = ring.map((v) => {
+      const flat = across(v, way);
+      return sub(flat, way.map((k) => (k * dot(flat, plane)) / dot(way, plane)));
+    });
+    for (let k = 0; k < sides; k += 1) {
+      const j = (k + 1) % sides;
+      const normals = [ring[k], far[k], far[j], ring[j]].map((v) => unit(across(v, way)));
+      const skin = [plus(points[i], ring[k]), plus(points[i + 1], far[k]), plus(points[i + 1], far[j]), plus(points[i], ring[j])];
+      turned(into, skin, normals, [[0, 0], [1, 0], [1, 1], [0, 1]], plus(normals[0], normals[3]));
+    }
+    if (sharp && closed) lid(into, points[i + 1], far, way);
+    ring = sharp ? null : far;
+  });
+}
+
+// The end of a rod: its ring filled in, facing `n`, half a millimetre inside the rod.
+function lid(into, at, ring, n) {
+  const p = ring.map((v) => [0, 1, 2].map((d) => at[d] + v[d] - n[d] * 0.0005));
+  for (let k = 1; k < p.length - 1; k += 1) turned(into, [p[0], p[k], p[k + 1]], [n, n, n], [[0, 0], [1, 0], [1, 1]], n);
 }
 
 // A flat floor (or ceiling) from a list of [x, z] corners at height y, facing `up` (1) or down (-1),
@@ -174,7 +268,8 @@ export function plate(into, points, y, up = 1, holes = []) {
   geometry.dispose();
 }
 
-// One mesh of everything put in `into`, or null when nothing was.
+// One mesh of everything put in `into`, or null when nothing was. A heap carries its own normals, flat on
+// its faces and turning round its edges, so its material is never drawn faceted.
 export function mesh(parent, into, material, name = '') {
   if (!into.position.length) return null;
   const geometry = new THREE.BufferGeometry();
@@ -182,10 +277,17 @@ export function mesh(parent, into, material, name = '') {
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(into.normal, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(into.uv, 2));
   geometry.computeBoundingSphere();
+  smooth(material);
   const made = new THREE.Mesh(geometry, material);
   made.name = name;
   parent.add(made);
   return made;
+}
+
+function smooth(material) {
+  if (!material?.flatShading) return;
+  material.flatShading = false;
+  material.needsUpdate = true;
 }
 
 // Every heap of `bins` made into a mesh of the same name's material in `materials`, named
@@ -401,6 +503,41 @@ function grid(pen, w, h) {
   for (let i = 0; i < 10; i += 1) for (let j = 0; j < 10; j += 1) pen.fillRect((i + 0.18) * (w / 10), (j + 0.18) * (h / 10), w * 0.064, h * 0.064);
 }
 
+// The fill of the rooms, light from no lamp: the ceiling panels' white from above and a little off the
+// decks, in place of the glow the paint used to have of its own.
+palette('hailmary', {
+  sky: new THREE.Color('#DDE3E6').multiplyScalar(0.12),
+  ground: new THREE.Color('#8E8C86').multiplyScalar(0.1),
+  ahead: new THREE.Color('#000000'),
+});
+
+// What each kind of surface is made of (storyboard/wear): a photographed set laid over the colour it
+// has, and a little use. The ship is a working laboratory a few years old: clean, handled, never grimy.
+const USED = { ship: 'hailmary', ahead: 0, room: 'room', grime: 0.16, spread: 0.06, chips: 0, relief: 0.1, dirt: '#2C2824' };
+const FINISH = {
+  enamel: { set: 'plastic', setScale: 0.6, setStrength: [0.9, 2.2, 1.4], mirror: 0.2 },    // lab white, painted rails, consoles
+  frame: { set: 'steel', setScale: 0.9, setStrength: [0.4, 1, 0.8], mirror: 0.35 },        // painted steel: frames, brackets
+  metal: { set: 'metal', setScale: 0.35, setStrength: [1.4, 2, 1.3], mirror: 0.6 },        // bare and brushed
+  cloth: { set: 'canvas', setScale: 0.22, setStrength: [0.7, 1.8, 0.7] },
+  leather: { set: 'leather', setScale: 0.42, setStrength: [0.7, 3, 1.6], mirror: 0.2, fill: 2.6 },
+  deck: { set: 'grit', setScale: 0.6, setStrength: [0.6, 1.2, 1], grime: 0.35 },
+  foil: { set: 'foil', setScale: 0.9, setStrength: [0.3, 0.45, 0.4], mirror: 0.7 },
+  stone: { set: 'concrete', setScale: 0.5, setStrength: [0.8, 1.6, 0.6] },
+};
+// The material, worn as `finish` has it and marked with it, so parts joined later stay the same stuff.
+// `deep` presses the drawing on its map into it: seams sunk, pillows and drawers raised.
+function made(finish, material, deep = 0) {
+  material.flatShading = false;
+  material.userData.finish = finish;
+  const bump = deep ? relief(material.map?.image, { strength: deep, wrap: true }) : null;
+  if (bump) {
+    bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+    bump.repeat.copy(material.map.repeat);
+    material.normalMap = bump;
+  }
+  return wear(material, { ...USED, ...FINISH[finish] });
+}
+
 // Made once and shared by every file. Those that never change and carry no picture are joined, zone
 // by zone, into a few meshes (merge, below), so a file builds in them freely; one that a file
 // changes as it runs (a lamp that blinks, a screen that is redrawn) is made by that file for itself,
@@ -410,36 +547,36 @@ export function surfaces() {
   if (shared) return shared;
   const consoleMap = tiled(512, 384, consoles, [1.2, 0.9]);
   shared = {
-    lining: std(COLOURS.lining, { rough: 0.8 }),
-    gold: Object.assign(std('#FFF6E4', { rough: 0.52, metal: 0.32 }), { map: tiled(256, 256, goldPanels) }),
-    seal: std('#262523', { rough: 0.89 }),
+    lining: made('cloth', std(COLOURS.lining, { rough: 0.8 })),
+    gold: made('foil', Object.assign(std('#FFF6E4', { rough: 0.52, metal: 0.32 }), { map: tiled(256, 256, goldPanels) }), 1.2),
+    seal: made('leather', std('#262523', { rough: 0.89 })),
     viewport: basic('#C4DEE3', { opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }),
     crystal: std('#2D2926', { rough: 0.44, metal: 0.25, side: THREE.DoubleSide }),
     crystalEdge: std('#64594A', { rough: 0.58, metal: 0.28 }),
     console: Object.assign(std('#FFFFFF', { rough: 0.6, metal: 0.2, emissive: '#FFFFFF', ei: 0.55 }), { map: consoleMap, emissiveMap: consoleMap }),
-    bezel: std(COLOURS.bezel, { rough: 0.55, metal: 0.4 }),
-    rack: Object.assign(std('#FFFFFF', { rough: 0.7, metal: 0.25 }), { map: tiled(256, 256, racks, [1.2, 1.0]) }),
-    rackFrame: std(COLOURS.rackDark, { rough: 0.6, metal: 0.4 }),
-    quilt: Object.assign(std(COLOURS.quilt, { rough: 0.95 }), { map: tiled(256, 256, quilting, [0.6, 0.6]) }),
-    floor: Object.assign(std(COLOURS.floor, { rough: 0.8, metal: 0.25 }), { map: tiled(128, 128, plating, [1, 1]) }),
-    grating: Object.assign(std(COLOURS.grating, { rough: 0.6, metal: 0.5 }), { map: tiled(128, 128, grid, [1, 1]) }),
-    ceiling: std(COLOURS.ceiling, { rough: 0.8 }),
-    rib: std(COLOURS.rib, { rough: 0.55, metal: 0.45 }),
-    rail: std(COLOURS.rail, { rough: 0.4, metal: 0.65 }),
-    blue: std(COLOURS.blue, { rough: 0.5, metal: 0.2 }),
-    red: std(COLOURS.red, { rough: 0.5, metal: 0.1 }),
-    orange: std(COLOURS.orange, { rough: 0.7, emissive: '#6A2804', ei: 1 }),
-    desk: std(COLOURS.desk, { rough: 0.7, metal: 0.2 }),
-    seat: std(COLOURS.seat, { rough: 0.7, emissive: '#2A2E33', ei: 1 }),
-    steel: std(COLOURS.steel, { rough: 0.4, metal: 0.65 }),
-    dark: std(COLOURS.dark, { rough: 0.6, metal: 0.4 }),
-    white: std(COLOURS.white, { rough: 0.6 }),
-    shell: std(COLOURS.shell, { rough: 0.95 }),
-    foil: std(COLOURS.foil, { rough: 0.35, metal: 0.45 }),
+    bezel: made('enamel', std(COLOURS.bezel, { rough: 0.55, metal: 0.4 })),
+    rack: made('enamel', Object.assign(std('#FFFFFF', { rough: 0.7, metal: 0.25 }), { map: tiled(256, 256, racks, [1.2, 1.0]) }), 3),
+    rackFrame: made('frame', std(COLOURS.rackDark, { rough: 0.6, metal: 0.4 })),
+    quilt: made('cloth', Object.assign(std(COLOURS.quilt, { rough: 0.95 }), { map: tiled(256, 256, quilting, [0.6, 0.6]) }), 4.5),
+    floor: made('deck', Object.assign(std(COLOURS.floor, { rough: 0.8, metal: 0.25 }), { map: tiled(128, 128, plating, [1, 1]) }), 2),
+    grating: made('metal', Object.assign(std(COLOURS.grating, { rough: 0.6, metal: 0.5 }), { map: tiled(128, 128, grid, [1, 1]) }), 3),
+    ceiling: made('enamel', std(COLOURS.ceiling, { rough: 0.8 })),
+    rib: made('metal', std(COLOURS.rib, { rough: 0.55, metal: 0.45 })),
+    rail: made('metal', std(COLOURS.rail, { rough: 0.4, metal: 0.65 })),
+    blue: made('enamel', std(COLOURS.blue, { rough: 0.5, metal: 0.2 })),
+    red: made('enamel', std(COLOURS.red, { rough: 0.5, metal: 0.1 })),
+    orange: made('cloth', std(COLOURS.orange, { rough: 0.7 })),
+    desk: made('enamel', std(COLOURS.desk, { rough: 0.7, metal: 0.2 })),
+    seat: made('leather', std(COLOURS.seat, { rough: 0.7 })),
+    steel: made('metal', std(COLOURS.steel, { rough: 0.4, metal: 0.65 })),
+    dark: made('frame', std(COLOURS.dark, { rough: 0.6, metal: 0.4 })),
+    white: made('enamel', std(COLOURS.white, { rough: 0.6 })),
+    shell: made('stone', std(COLOURS.shell, { rough: 0.95 })),
+    foil: made('foil', std(COLOURS.foil, { rough: 0.35, metal: 0.45 })),
     xenonite: std(COLOURS.xenonite, { rough: 0.05, metal: 0.55, opacity: 0.3, emissive: '#56656B', ei: 1, side: THREE.DoubleSide }),
     sheen: std('#F4FAFC', { rough: 0.05, metal: 0.3, opacity: 0.22, emissive: '#8A979C', ei: 1, side: THREE.DoubleSide }),
     podGlass: std('#E9C98E', { rough: 0.05, metal: 0.45, opacity: 0.34, emissive: '#5E4824', ei: 1, side: THREE.DoubleSide }),
-    xedge: std('#8E999E', { rough: 0.35, metal: 0.3 }),
+    xedge: made('metal', std('#8E999E', { rough: 0.35, metal: 0.3 })),
     glint: basic('#FFFFFF', { fog: false }),
     glass: std('#A8CCE4', { rough: 0.1, opacity: 0.18 }),
     screen: basic(SCREEN.glass, { fog: false }),
@@ -469,18 +606,22 @@ export function lamps() {
 
 // Those materials of a zone that never change, joined into one mesh for each kind of surface (bare
 // metal, matte paint, cloth, chrome, lamps), the colour of each material carried on its triangles'
-// corners, so each deck is drawn in a few calls.
+// corners, so each deck is drawn in a few calls. Each kind keeps to what it is made of (FINISH): the
+// finish a material was given, or its kind's own.
 const KINDS = new Map();
 function kindOf(material) {
   if (material.isMeshBasicMaterial) return { key: `lamp|${material.side}`, make: () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: material.side }) };
   const { roughness: rough, metalness: metal } = material;
-  let [name, r, k] = ['matte', 0.7, 0.3];
-  if (rough < 0.45 && metal >= 0.6) [name, r, k] = ['chrome', 0.4, 0.65];
-  else if (metal >= 0.4) [name, r, k] = ['metal', 0.55, 0.45];
-  else if (metal < 0.15 && rough >= 0.85) [name, r, k] = ['cloth', 0.9, 0];
+  let [name, r, k, finish] = ['matte', 0.7, 0.3, 'enamel'];
+  if (rough < 0.45 && metal >= 0.6) [name, r, k, finish] = ['chrome', 0.4, 0.65, 'metal'];
+  else if (metal >= 0.4) [name, r, k, finish] = ['metal', 0.55, 0.45, 'frame'];
+  else if (metal < 0.15 && rough >= 0.85) [name, r, k, finish] = ['cloth', 0.9, 0, 'cloth'];
   else if (metal < 0.15) [name, r, k] = ['soft', 0.65, 0.05];
-  const key = `${name}|${material.flatShading}|${material.side}`;
-  return { key, make: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: k, flatShading: material.flatShading, side: material.side }) };
+  const { finish: given, wearWith } = material.userData;
+  const own = !given && wearWith;  // worn by its room, in a way of its own
+  const key = `${name}|${own ? JSON.stringify(wearWith) : given ?? finish}|${material.side}`;
+  const joined = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: k, side: material.side });
+  return { key, make: () => (own ? wear(joined(), wearWith) : made(given ?? finish, joined())) };
 }
 export function merge(zone, statics) {
   const groups = new Map();
@@ -515,9 +656,9 @@ export function merge(zone, statics) {
     for (const [name, array] of Object.entries(joined)) geometry.setAttribute(name, new THREE.BufferAttribute(array, name === 'uv' ? 2 : 3));
     geometry.computeBoundingSphere();
     if (!KINDS.has(key)) KINDS.set(key, make());
-    const made = new THREE.Mesh(geometry, KINDS.get(key));
-    made.name = `hm-${zone.userData.zone}-${key.split('|')[0]}`;
-    zone.add(made);
+    const one = new THREE.Mesh(geometry, KINDS.get(key));
+    one.name = `hm-${zone.userData.zone}-${key.split('|')[0]}`;
+    zone.add(one);
   }
 }
 
@@ -642,18 +783,28 @@ export function drum(into, axis, r, z0, z1, { a0 = 0, a1 = TAU, sides = 36, most
     const v = (t) => side * t * r;
     for (let j = 0; j < runs; j += 1) {
       const [za, zb] = [z0 + ((z1 - z0) * j) / runs, z0 + ((z1 - z0) * (j + 1)) / runs];
-      quad(into, [at(a, za), at(b, za), at(b, zb), at(a, zb)], [-Math.sin(mid), Math.cos(mid), 0], [[side * za, v(a)], [side * za, v(b)], [side * zb, v(b)], [side * zb, v(a)]]);
+      const [na, nb] = [a, b].map((t) => [-Math.sin(t), Math.cos(t), 0]);
+      turned(into, [at(a, za), at(b, za), at(b, zb), at(a, zb)], [na, nb, nb, na], [[side * za, v(a)], [side * za, v(b)], [side * zb, v(b)], [side * zb, v(a)]], [-Math.sin(mid), Math.cos(mid), 0]);
     }
   }
 }
 
+// One piece of a flat ring from bearing a to b, `p(r, t)` its points and `out(t)` the way out from its
+// middle: flat across, and at each rim a narrow strip whose normals lean over the edge.
+function ringFace(into, a, b, r0, r1, p, out, facing) {
+  const lip = Math.min(0.012, Math.abs(r1 - r0) * 0.25);
+  const lean = (t, k) => unit(out(t).map((v, d) => v * k + facing[d]));
+  for (const [ra, rb, ka, kb] of [[r0, r0 + lip, -1, 0], [r0 + lip, r1 - lip, 0, 0], [r1 - lip, r1, 0, 1]]) {
+    turned(into, [p(ra, a), p(rb, a), p(rb, b), p(ra, b)], [lean(a, ka), lean(a, kb), lean(b, kb), lean(b, ka)], [[0, 0], [1, 0], [1, 1], [0, 1]], facing);
+  }
+}
+
 // A flat ring in the x-y plane at z round [cx, cy], from r0 to r1, facing +z (1) or -z (-1): a
-// hatch's frame on a wall, the face of a docking ring.
+// hatch's frame on a wall, the face of a docking ring. Its rims are shaded as rolled edges.
 export function annulus(into, [cx, cy], r0, r1, z, facing, sides = 32) {
   for (let i = 0; i < sides; i += 1) {
     const [a, b] = [(i / sides) * TAU, ((i + 1) / sides) * TAU];
-    const p = (r, t) => [cx + r * Math.cos(t), cy + r * Math.sin(t), z];
-    quad(into, [p(r0, a), p(r1, a), p(r1, b), p(r0, b)], [0, 0, facing]);
+    ringFace(into, a, b, r0, r1, (r, t) => [cx + r * Math.cos(t), cy + r * Math.sin(t), z], (t) => [Math.cos(t), Math.sin(t), 0], [0, 0, facing]);
   }
 }
 
@@ -665,7 +816,9 @@ export function band(into, [cx, cy], r, z0, z1, { inward = true, sides = 32 } = 
     const mid = (a + b) / 2;
     const p = (t, z) => [cx + r * Math.cos(t), cy + r * Math.sin(t), z];
     const out = [Math.cos(mid), Math.sin(mid), 0];
-    quad(into, [p(a, z0), p(b, z0), p(b, z1), p(a, z1)], inward ? out.map((v) => -v) : out, [[a * r, z0], [b * r, z0], [b * r, z1], [a * r, z1]]);
+    const way = inward ? -1 : 1;
+    const [na, nb] = [a, b].map((t) => [way * Math.cos(t), way * Math.sin(t), 0]);
+    turned(into, [p(a, z0), p(b, z0), p(b, z1), p(a, z1)], [na, nb, nb, na], [[a * r, z0], [b * r, z0], [b * r, z1], [a * r, z1]], out.map((v) => v * way));
   }
 }
 
@@ -674,8 +827,7 @@ export function band(into, [cx, cy], r, z0, z1, { inward = true, sides = 32 } = 
 export function floorRing(into, [x, z], y, r0, r1, up = 1, { bolts = 0, boltInto = into, sides = 32 } = {}) {
   for (let i = 0; i < sides; i += 1) {
     const [a, b] = [(i / sides) * TAU, ((i + 1) / sides) * TAU];
-    const p = (r, t) => [x + r * Math.sin(t), y, z + r * Math.cos(t)];
-    quad(into, [p(r0, a), p(r1, a), p(r1, b), p(r0, b)], [0, up, 0]);
+    ringFace(into, a, b, r0, r1, (r, t) => [x + r * Math.sin(t), y, z + r * Math.cos(t)], (t) => [Math.sin(t), 0, Math.cos(t)], [0, up, 0]);
   }
   for (let i = 0; i < bolts; i += 1) {
     const a = ((i + 0.5) / bolts) * TAU;
@@ -694,7 +846,8 @@ export function hatchTube(lining, ribs, y, { r = HATCH.r, sides = 24 } = {}) {
     const [a, b] = [(i / sides) * TAU, ((i + 1) / sides) * TAU];
     const mid = (a + b) / 2;
     const p = (t, h) => [x + r * Math.sin(t), h, z + r * Math.cos(t)];
-    quad(lining, [p(a, lo), p(b, lo), p(b, y), p(a, y)], [-Math.sin(mid), 0, -Math.cos(mid)], [[a * r, lo], [b * r, lo], [b * r, y], [a * r, y]]);
+    const [na, nb] = [a, b].map((t) => [-Math.sin(t), 0, -Math.cos(t)]);
+    turned(lining, [p(a, lo), p(b, lo), p(b, y), p(a, y)], [na, nb, nb, na], [[a * r, lo], [b * r, lo], [b * r, y], [a * r, y]], [-Math.sin(mid), 0, -Math.cos(mid)]);
   }
   for (let h = lo + 0.1; h < y - 0.05; h += 0.2) {
     for (let i = 0; i < sides; i += 1) {
@@ -703,11 +856,14 @@ export function hatchTube(lining, ribs, y, { r = HATCH.r, sides = 24 } = {}) {
       const q = r - 0.035;
       const p = (t, k) => [x + q * Math.sin(t), k, z + q * Math.cos(t)];
       const inner = [-Math.sin(mid), 0, -Math.cos(mid)];
-      quad(ribs, [p(a, h - 0.025), p(b, h - 0.025), p(b, h + 0.025), p(a, h + 0.025)], inner);
+      const lean = (t, k) => unit([-Math.sin(t), k, -Math.cos(t)]);  // the light rolls over the rib, foot to top
+      const square = [[0, 0], [1, 0], [1, 1], [0, 1]];
+      turned(ribs, [p(a, h - 0.025), p(b, h - 0.025), p(b, h + 0.025), p(a, h + 0.025)], [lean(a, -0.8), lean(b, -0.8), lean(b, 0.8), lean(a, 0.8)], square, inner);
       for (const direction of [-1, 1]) {
         const edge = h + direction * 0.025;
         const back = (t) => [x + r * Math.sin(t), edge + direction * 0.012, z + r * Math.cos(t)];
-        quad(ribs, [p(a, edge), p(b, edge), back(b), back(a)], [inner[0], direction, inner[2]]);
+        const [na, nb, ends, enda] = [lean(a, direction * 0.8), lean(b, direction * 0.8), lean(b, direction * 3), lean(a, direction * 3)];
+        turned(ribs, [p(a, edge), p(b, edge), back(b), back(a)], [na, nb, ends, enda], square, [inner[0], direction, inner[2]]);
       }
     }
   }
@@ -756,16 +912,29 @@ export function pod(parent, [x, y, z], r, mats, { name = 'hm-pod', edges = null 
 }
 
 // A point light let into the ceiling, or standing where it is put, with its lens: `colour`, its
-// power and how far it reaches.
+// power and how far it reaches. The lens sits in a moulded rim.
 export function lamp(zone, at, colour, { power = 6, distance = 7, decay = 1.6, lens = true } = {}) {
   const light = new THREE.PointLight(colour, power, distance, decay);
   light.position.set(...at);
   zone.add(light);
   if (lens) {
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.12, 12), basic(colour, { fog: false }));
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.12, 28), basic(colour, { fog: false }));
     disc.rotation.x = PI / 2;
     disc.position.set(at[0], at[1] + 0.07, at[2]);
     zone.add(disc);
+    // The moulded rim the lens sits in, its lip a little proud of the glass.
+    const rim = bin();
+    const [x, y, z] = [at[0], at[1] + 0.07, at[2]];
+    floorRing(rim, [x, z], y - 0.012, 0.115, 0.15, -1, { sides: 28 });
+    for (let i = 0; i < 28; i += 1) {
+      const [a, b] = [(i / 28) * TAU, ((i + 1) / 28) * TAU];
+      for (const [r, way] of [[0.115, -1], [0.15, 1]]) {
+        const p = (t, h) => [x + r * Math.sin(t), h, z + r * Math.cos(t)];
+        const [na, nb] = [a, b].map((t) => [way * Math.sin(t), 0, way * Math.cos(t)]);
+        turned(rim, [p(a, y - 0.012), p(b, y - 0.012), p(b, y + 0.02), p(a, y + 0.02)], [na, nb, nb, na], [[0, 0], [1, 0], [1, 1], [0, 1]], [na[0] + nb[0], 0, na[2] + nb[2]]);
+      }
+    }
+    mesh(zone, rim, surfaces().rib, 'hm-lamp-rim');
   }
   return light;
 }
