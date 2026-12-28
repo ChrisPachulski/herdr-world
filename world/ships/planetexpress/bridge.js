@@ -68,18 +68,20 @@ export const DOORWAYS = OWN.bridge.doorways;
 
 const v = (x, y) => new THREE.Vector2(x, y);
 const shapeOf = (points) => new THREE.Shape(points.map(([x, y]) => v(x, y)));
+// A rectangle 2x by 2y round the origin, its corners turned to `c` in `steps`.
+const turned = (x, y, c, steps) => shapeOf([[x, y, 0], [-x, y, 1], [-x, -y, 2], [x, -y, 3]].flatMap(([cx, cy, quarter]) =>
+  Array.from({ length: steps + 1 }, (_, i) => {
+    const a = (Math.PI / 2) * (quarter + i / steps);
+    return [cx - Math.sign(cx) * c + c * Math.cos(a), cy - Math.sign(cy) * c + c * Math.sin(a)];
+  })));
+
 // A fitting made from rounded rectangular stock, w by h and d deep: its corners turned to `r` and its
 // edges rolled over by `pad`, in more steps the larger they are.
 function cushion(w, h, d, r, pad) {
   const x = w / 2 - pad;
   const y = h / 2 - pad;
   const c = Math.min(r, x, y);
-  const steps = c + pad > 0.03 ? 4 : 2;
-  const profile = shapeOf([[x, y, 0], [-x, y, 1], [-x, -y, 2], [x, -y, 3]].flatMap(([cx, cy, quarter]) =>
-    Array.from({ length: steps + 1 }, (_, i) => {
-      const a = (Math.PI / 2) * (quarter + i / steps);
-      return [cx - Math.sign(cx) * c + c * Math.cos(a), cy - Math.sign(cy) * c + c * Math.sin(a)];
-    })));
+  const profile = turned(x, y, c, c + pad > 0.03 ? 4 : 2);
   const depth = Math.max(0.001, d - 2 * pad);
   const rolls = pad > 0.02 ? 3 : pad > 0.007 ? 2 : 1;
   return smoothed(new THREE.ExtrudeGeometry(profile, { depth, bevelEnabled: true, bevelThickness: pad, bevelSize: pad, bevelSegments: rolls }).translate(0, 0, -depth / 2), 0.9);
@@ -169,10 +171,13 @@ function groupAt(parent, x, y, z) {
   return group;
 }
 
-function discard(mesh) {
-  mesh.removeFromParent();
-  mesh.geometry.dispose();
+// A flat shape cut from a sign's card w by h: the card's own drawing, at the card's own size.
+export function drawn(shape, w, h) {
+  const at = shape.attributes.position;
+  for (let i = 0; i < at.count; i += 1) shape.attributes.uv.setXY(i, at.getX(i) / w + 0.5, at.getY(i) / h + 0.5);
+  return shape;
 }
+
 function crt(pen, w, h) {
   const glass = pen.createLinearGradient(0, 0, w * 0.16, h);
   glass.addColorStop(0, '#517A8D');
@@ -459,7 +464,10 @@ const across = Array.from({ length: 25 }, (_, i) => -1 + i / 12);
 const along = (t) => across.map((u) => visor(u, t));
 const raised = (line, y) => line.map(([x, , z]) => [x, y, z]);
 
-function shell(zone, kit, m, pane) {
+// The window band's glass, head to sill, for the pane helm.js hangs in it.
+export const glazing = () => surface([0, 0.33, 0.67, 1].map(along));
+
+function shell(zone, kit, m) {
   const head = along(0);
   const sill = along(1);
   const front = raised(sill, 0);
@@ -471,9 +479,6 @@ function shell(zone, kit, m, pane) {
   floor.name = 'bridge-deck';
   floor.rotation.x = -Math.PI / 2;
 
-  const glass = surface([head, along(0.33), along(0.67), sill]);
-  pane.geometry.dispose();
-  pane.geometry = glass;
   kit.add(surface([sill, sill.map(([x, y, z]) => [x, y - 0.075, z - 0.1]), front.map(([x, y, z]) => [x, y, z - 0.105])]), m.fascia);
   kit.add(surface([head, head.map(([x, , z]) => [x * 0.96, CEIL - 0.18, z - 0.21]), head.map(([x, , z]) => [x * 0.94, CEIL, z - 0.49])]), m.crown);
   kit.add(surface([head.map(([x, , z]) => [x * 0.94, CEIL, z - 0.49]), head.map(([x]) => [x * 0.94, CEIL, AFT - 0.01])]), m.ceiling);
@@ -627,8 +632,8 @@ function desk(zone, m, side) {
   }
   trim.done(top);
   const returnX = -side * 0.725;
-  place(group, cushion(0.27, 0.65, 0.27, 0.036, 0.016), m.desk, returnX, 0.329, 0.14);
-  place(group, cushion(0.29, 0.038, 0.281, 0.017, 0.011), m.deskTop, returnX, 0.665, 0.14);
+  place(group, cushion(0.27, 0.27, 0.65, 0.069, 0.007).rotateX(Math.PI / 2), m.desk, returnX, 0.329, 0.14);
+  place(group, cushion(0.29, 0.281, 0.038, 0.066, 0.014).rotateX(Math.PI / 2), m.deskTop, returnX, 0.665, 0.14);
   sign(group, 1.07, 0.19, drawFace, { y: 0.39, z: -0.278, ry: Math.PI, ppm: 320 });
   return top;
 }
@@ -724,12 +729,10 @@ function crewSeat(zone, m, { at, name }) {
   kit.done(seat);
   return seat;
 }
-// The helm owns the animation state and control IDs. Dress those same control groups in
-// the room's materials, so taking off, the home guard and the captain's seat keep their inputs.
-function captainChair(helm, m) {
-  const seat = helm.seat;
-  const target = seat.getObjectByName('pe-captain-chair');
-  for (const parent of [target, seat]) for (const child of [...parent.children]) if (child.isMesh) discard(child);
+
+// The helm (helm.js) places the chair, the column and the throttle and keeps what moves and answers
+// to a hand. Here each is built round those parts in the room's materials.
+function captainChair({ seat }, m) {
   const [wide, high] = REFIT.bridge.chair;
   const hw = wide / 2;
   const shell = new THREE.Shape();
@@ -756,7 +759,7 @@ function captainChair(helm, m) {
   kit.add(new THREE.CylinderGeometry(0.265, 0.277, 0.018, 40), m.bevel, 0, 0.011, 0.012);
   kit.add(cushion(0.66, 0.56, 0.097, 0.098, 0.025).rotateX(Math.PI / 2), m.chair, 0, 0.455, 0.023);
   kit.add(cushion(0.575, 0.513, 0.1, 0.09, 0.031).rotateX(Math.PI / 2), m.upholstery, 0, 0.523, 0.035);
-  const back = groupAt(target, 0, 0, -0.2);
+  const back = groupAt(seat, 0, 0, -0.2);
   back.rotation.x = -0.16;
   const molding = new THREE.ExtrudeGeometry(shell, { depth: 0.105, bevelEnabled: true, bevelThickness: 0.027, bevelSize: 0.025, bevelSegments: 4, curveSegments: 8 });
   place(back, smoothed(molding.translate(0, 0, -0.0525), 0.9), m.chair);
@@ -768,21 +771,27 @@ function captainChair(helm, m) {
     trim.add(cushion(pads[i] + 0.026, 0.121, 0.081, 0.046, 0.017), m.seam, 0, y, 0);
     trim.add(cushion(pads[i], 0.109, 0.098, 0.05, 0.037), m.upholstery, 0, y, 0.002);
   }
+  // the arms, each with its button plate lying along the crown of its padding, in the arm's own tilt
   for (const side of [-1, 1]) {
-    kit.add(cushion(0.135, 0.103, 0.438, 0.049, 0.029), m.chair, side * 0.333, 0.665, 0.064, side * -0.04, -0.08);
-    kit.add(cushion(0.078, 0.018, 0.13, 0.009, 0.005), m.seam, side * 0.333, 0.716, 0.165);
-    for (const [i, tone] of ['#7AB68A', '#C9AD56', '#AA6157'].entries()) kit.add(roundedBox(0.024, 0.014, 0.024, 0.005), lens(tone), side * 0.333, 0.728, 0.122 + i * 0.038);
+    const arm = (part, material) => kit.add(part, material, side * 0.333, 0.665, 0.064, side * -0.04, -0.08);
+    arm(cushion(0.135, 0.103, 0.438, 0.049, 0.029), m.chair);
+    arm(cushion(0.074, 0.13, 0.015, 0.014, 0.005).rotateX(Math.PI / 2).translate(0, 0.0525, 0.1), m.seam);
+    for (const [i, tone] of ['#7AB68A', '#C9AD56', '#AA6157'].entries()) arm(roundedBox(0.024, 0.014, 0.024, 0.005).translate(0, 0.0635, 0.062 + i * 0.038), lens(tone));
   }
   trim.done(back);
-  kit.done(target);
+  kit.done(seat);
 }
 
+// The card on the hood's plate: its size, and its corners, which run round inside the plate's own.
+const HOOD = { wide: 0.357, high: 0.264, corner: 0.072 };
 function hoodFace(pen, w, h) {
   pen.fillStyle = '#5C6068';
   pen.fillRect(0, 0, w, h);
   pen.strokeStyle = '#797D80';
   pen.lineWidth = h * 0.032;
-  pen.strokeRect(h * 0.075, h * 0.075, w - h * 0.15, h * 0.85);
+  pen.beginPath();
+  pen.roundRect(h * 0.075, h * 0.075, w - h * 0.15, h * 0.85, h * (HOOD.corner / HOOD.high - 0.075));
+  pen.stroke();
   pen.fillStyle = '#333F43';
   pen.beginPath();
   pen.arc(w * 0.5, h * 0.28, h * 0.218, 0, TAU);
@@ -808,16 +817,7 @@ function hoodFace(pen, w, h) {
   pen.stroke();
 }
 
-function helmColumn(helm, m) {
-  const home = helm.guard.parent;
-  const group = home.parent;
-  const lamps = helm.lamps.filter((lamp) => lamp.parent.parent === group);
-  for (const lamp of lamps) lamp.removeFromParent();
-  for (const child of [...group.children]) {
-    if (child === home) continue;
-    child.traverse((part) => { if (part.isMesh) part.geometry.dispose(); });
-    child.removeFromParent();
-  }
+function helmColumn({ column, panel, home }, m) {
   const kit = batch();
   const outline = new THREE.Shape();
   outline.moveTo(-0.239, 0.08);
@@ -830,10 +830,10 @@ function helmColumn(helm, m) {
   kit.add(cushion(0.535, 0.46, 0.069, 0.061, 0.016).rotateX(Math.PI / 2), m.bevel, 0, 0.039, -0.023);
   kit.add(cushion(0.44, 0.37, 0.053, 0.045, 0.014).rotateX(Math.PI / 2), m.dark, 0, 0.08, -0.021);
 
-  const panel = groupAt(group, 0, 0.757, -0.09);
-  panel.rotation.x = 0.34;
   place(panel, cushion(0.418, 0.322, 0.075, 0.084, 0.018), m.bevel, 0, 0, -0.04);
-  sign(panel, 0.357, 0.264, hoodFace, { z: -0.083, ry: Math.PI, ppm: 850 });
+  const card = sign(panel, HOOD.wide, HOOD.high, hoodFace, { z: -0.083, ry: Math.PI, ppm: 850 });
+  card.geometry.dispose();
+  card.geometry = drawn(new THREE.ShapeGeometry(turned(HOOD.wide / 2, HOOD.high / 2, HOOD.corner, 6)), HOOD.wide, HOOD.high);
   for (const x of [-0.122, -0.072, 0.083, 0.134]) {
     place(panel, new THREE.CylinderGeometry(0.016, 0.017, 0.009, 12).rotateX(Math.PI / 2), m.dark, x, -0.09, -0.089);
     place(panel, new THREE.CylinderGeometry(0.0055, 0.0065, 0.038, 8), m.steel, x, -0.081, -0.105).rotation.x = -0.64;
@@ -841,10 +841,6 @@ function helmColumn(helm, m) {
   for (const x of [-0.118, 0.118]) {
     place(panel, new THREE.CylinderGeometry(0.023, 0.025, 0.01, 14).rotateX(Math.PI / 2), m.dark, x, -0.032, -0.088);
     place(panel, new THREE.SphereGeometry(0.019, 14, 6, 0, TAU, 0, Math.PI / 2).rotateX(-Math.PI / 2), m.keys, x, -0.032, -0.094);
-  }
-  for (const [i, lamp] of lamps.entries()) {
-    panel.add(lamp);
-    lamp.position.set(-0.137 + i * 0.034, 0.064, -0.088);
   }
 
   const yoke = [[-0.206, 0.984, -0.257], [-0.184, 0.89, -0.257], [-0.126, 0.854, -0.26], [0, 0.838, -0.264], [0.126, 0.854, -0.26], [0.184, 0.89, -0.257], [0.206, 0.984, -0.257]];
@@ -855,10 +851,7 @@ function helmColumn(helm, m) {
     kit.add(new THREE.SphereGeometry(0.019, 12, 8), m.tan, side * 0.218, 1.079, -0.254);
   }
   kit.add(cushion(0.155, 0.069, 0.076, 0.029, 0.015), m.deskTop, 0, 0.838, -0.27);
-  kit.done(group);
-
-  home.position.set(-0.215, 0.83, -0.155);
-  home.rotation.y = -2.31;
+  kit.done(column);
   place(home, cushion(0.122, 0.144, 0.032, 0.02, 0.009), m.dark, 0, 0, -0.018);
 }
 
@@ -876,13 +869,7 @@ function throttleScale(pen, w, h) {
   }
 }
 
-function helmThrottle(helm, m) {
-  const { throttle, needle } = helm;
-  const top = throttle.parent;
-  const lamps = helm.lamps.filter((lamp) => lamp.parent === top);
-  for (const child of [...top.children]) if (child.isMesh && child !== needle && !lamps.includes(child)) discard(child);
-  for (const child of [...throttle.children]) discard(child);
-
+function helmThrottle({ top, throttle }, m) {
   const kit = batch();
   kit.add(cushion(0.303, 0.303, 0.034, 0.035, 0.008).rotateX(Math.PI / 2), m.bevel, -0.003, 0.006, -0.02);
   kit.add(cushion(0.205, 0.252, 0.012, 0.028, 0.004).rotateX(Math.PI / 2), m.dark, -0.035, 0.024, -0.03);
@@ -894,12 +881,6 @@ function helmThrottle(helm, m) {
   }
   kit.done(top);
   sign(top, 0.164, 0.051, throttleScale, { x: -0.036, y: 0.04, z: 0.056, rx: -Math.PI / 2, ppm: 1050 });
-  needle.geometry.dispose();
-  needle.geometry = new THREE.ShapeGeometry(shapeOf([[-0.011, -0.008], [0.011, -0.008], [0, 0.011]])).rotateX(-Math.PI / 2);
-  needle.position.set(-0.098, 0.042, 0.036);
-  for (const [i, lamp] of lamps.entries()) lamp.position.set(0.089 + i * 0.024, 0.04, -0.124);
-
-  throttle.position.set(-0.035, 0.042, -0.065);
   const paddles = batch();
   for (const x of [-0.045, 0.045]) {
     paddles.add(cushion(0.067, 0.076, 0.105, 0.025, 0.021), m.paddle, x, 0.027, -0.005);
@@ -1095,7 +1076,7 @@ export function build({ zones, parts }) {
   const kit = batch();
   const structure = groupAt(zone, 0, 0, 0);
   structure.name = 'pe-bridge-structure';
-  shell(structure, kit, m, helm.pane);
+  shell(structure, kit, m);
   overhead(kit, m);
   sideFittings(kit, m);
   const sessions = monitor(structure, kit, m, 1, 'pe-display');
@@ -1214,13 +1195,6 @@ export function idle(t, own, drive = {}, inner = {}) {
   if (phase !== 'jump') own.jumpAt = null;
   const seconds = own.homeward ? BURN.home : BURN.out;
   const p = own.jumpAt === null ? 0 : Math.min(1, (t - own.jumpAt) / seconds);
-
-  const helm = inner.helm;
-  if (helm?.needle) {
-    const thrown = Math.max(helm.lever.pushed, helm.lever.level ?? 0);
-    helm.needle.rotation.y = 0;
-    helm.needle.position.x = -0.098 + 0.124 * thrown;
-  }
 
   // The radar sweeps; the stations' lamps step in a fixed pattern, quicker in flight.
   own.sweep.rotation.z = -t * (flying ? 4 : 1.6);
