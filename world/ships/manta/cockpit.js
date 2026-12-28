@@ -23,8 +23,9 @@
 // are gathered into one mesh for each material, and the painted faces of the panel, the consoles,
 // the bay's walls and the streamer share one canvas, so the cockpit draws in a few dozen calls.
 import { THREE, std, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { AREAS as PLAN, HELM, WELL, SEAT_PAN, FOOT_STEP, STATUS, COCKPIT, CANOPY, DOOR, STEP, PORTS, canopyHalf, glassAt } from './plan.js';
-import { PAL, LAMPS, COCKPIT as INK, FACE, STENCIL, STATE, WORD, EMPTY, ranked, sessionKey, blink, roomSurfaces, bin, quad, block, cube, rod, bar, mesh, unit, hitBox, hash } from './kit.js';
+import { PAL, LAMPS, COCKPIT as INK, FACE, STENCIL, STATE, WORD, EMPTY, ranked, sessionKey, blink, roomSurfaces, bin, quad, block, cube, rod, bar, mesh, unit, hitBox, hash, stripes } from './kit.js';
 import { throttle } from './flight.js';
 
 export const AREAS = [PLAN.cockpit];
@@ -68,6 +69,13 @@ const UPB = [0, Math.cos(LEAN), -Math.sin(LEAN)];
 const OUTB = [0, Math.sin(LEAN), Math.cos(LEAN)];
 const BACK0 = [SEAT_PAN, SZ - 0.26];                        // the foot of the back's front face, [y, z]
 const backAt = (v, w, x = 0) => [x, BACK0[0] + v * UPB[1] + w * OUTB[1], BACK0[1] + v * UPB[2] + w * OUTB[2]];
+
+// The canopy rail's inner edge in section, rolled over: [x, height from its top], from its top's outer
+// side round to the wall under it.
+const RAIL = [[0.975, 0], [0.822, 0], [0.811, -0.003], [0.803, -0.011], [0.8, -0.022], [0.8, -0.044], [0.803, -0.053], [0.812, -0.058]];
+
+// How far a painted plate stands off the panel, a console or a wall.
+const PROUD = 0.004;
 
 // The throttles: the quadrant on the port console ahead of the hip, the levers' pivot under its
 // gate, their spacing, and their lean at idle and at full power (radians about x, + toward the nose).
@@ -117,6 +125,8 @@ const AT = {
   seat: (s, v) => [20 + s * 400, 712 + v * 400],            // the seat's back, across from port and down
   cwallStar: (z, y) => [1760 + (BAY1 - z) * 120 + 0.6 * 120, 575 + (4.6 - y) * 120], // the walls over the consoles, seen from inside
   cwallPort: (z, y) => [1850 + (z - BAY1) * 120, 575 + (4.6 - y) * 120],
+  keys: (x, y) => [1942 - x * 1000, 845 + (3.302 - y) * 1000], // the nav keypad's keys
+  heads: (z, y) => [220 + (4.43 - z) * 800, 720 + (3.785 - y) * 800], // the radio heads over the starboard console
   compass: (s, v) => [1850 + s * 800, 760 + v * 800],       // the standby compass's card
 };
 const uvOf = ([px, py]) => [px / ATLAS[0], 1 - py / ATLAS[1]];
@@ -240,19 +250,25 @@ function hazard(pen, [x, y, w, h], step = 12) {
   pen.restore();
 }
 
+// The plates set in the panel, as [x0, y0, x1, y1] on it: the middle one, two and a corner one
+// either side, one over each knee, and the pedestal's.
+const PLATES = [
+  [PED - 0.005, 3.46, -PED + 0.005, panelTop(0) - 0.004],
+  ...[1, -1].flatMap((side) => [
+    [side * 0.18, 3.425, side * 0.405, panelTop(0.4) - 0.006],
+    [side * 0.415, 3.425, side * 0.635, panelTop(0.64) - 0.006],
+    [side * 0.645, CT + 0.005, side * 0.81, 3.665],
+    [side * 0.18, KNEE + 0.008, side * 0.55, CT - 0.004],
+  ]),
+  [-PED + 0.01, WELL + 0.04, PED - 0.01, 3.45],
+];
+
 // The panel's face: grey, its sub-panels, the gauges' faces, the plates' lettering.
 function paintPanel(pen) {
   const at = AT.panel;
   pen.fillStyle = '#626B71';
   pen.fillRect(...area(at, 0.84, 3.95, -0.84, 2.85));
-  plate(pen, area(at, PED - 0.005, 3.46, -PED + 0.005, panelTop(0) - 0.004));
-  for (const side of [1, -1]) {
-    plate(pen, area(at, side * 0.18, 3.425, side * 0.405, panelTop(0.4) - 0.006));
-    plate(pen, area(at, side * 0.415, 3.425, side * 0.635, panelTop(0.64) - 0.006));
-    plate(pen, area(at, side * 0.645, CT + 0.005, side * 0.81, 3.665));
-    plate(pen, area(at, side * 0.18, KNEE + 0.008, side * 0.55, CT - 0.004));
-  }
-  plate(pen, area(at, -PED + 0.01, WELL + 0.04, PED - 0.01, 3.45));
+  for (const [x0, y0, x1, y1] of PLATES) plate(pen, area(at, x0, y0, x1, y1));
   // The gauges' faces, and the two small ones' names under them.
   GAUGES.forEach((gauge, k) => {
     const [cx, cy] = at(...gauge.at);
@@ -448,9 +464,8 @@ function breaker(pen, x, y, r, words, hue = '#E9ECEA') {
 }
 
 // The walls over the consoles, up to the sill: a pale grey lining in two panels with a seam and
-// a row of fasteners, and what is fixed to it. Starboard, in the order frame 38 shows: the radio
-// heads with their lit frequencies, the light and trim panel, a block of breakers, the mic and
-// headset connectors. Port, quieter, since it is seen at the edge of the view: the cabin heat
+// a row of fasteners, and what is fixed to it. Starboard, in the order frame 38 shows, over the radio
+// heads (paintHeads): the light and trim panel, a block of breakers, the checklist. Port, quieter, since it is seen at the edge of the view: the cabin heat
 // and defog plate, a row of breakers, a stowage placard, and the map case's name.
 function paintCwalls(pen) {
   const fills = [[AT.cwallStar, BAY1, NOTCH[0]], [AT.cwallPort, BAY1, F]];
@@ -476,20 +491,7 @@ function paintCwalls(pen) {
       }
     }
   }
-  // Starboard: three radio heads, each with a lit window and its name.
   const star = AT.cwallStar;
-  [['COMM 1', '124.350', 3.68], ['COMM 2', '121.500', 3.56], ['ICS  VOL', '', 3.46]].forEach(([name, freq, top], i) => {
-    const face = area(star, 4.43, top + 0.1, 3.92, top - 0.005);
-    plate(pen, face, '#1F2428');
-    label(pen, name, face[0] + face[2] * 0.3, face[1] + face[3] * 0.28, face[2] * 0.42, 9);
-    if (freq) {
-      pen.fillStyle = '#1B1306';
-      pen.fillRect(face[0] + face[2] * 0.12, face[1] + face[3] * 0.5, face[2] * 0.52, face[3] * 0.36);
-      label(pen, freq, face[0] + face[2] * 0.38, face[1] + face[3] * 0.68, face[2] * 0.48, 10, INK.yellow);
-    } else {
-      for (let k = 0; k < 6; k += 1) breaker(pen, face[0] + face[2] * (0.14 + 0.1 * k), face[1] + face[3] * 0.66, 2.2, '', '#9AA1A6');
-    }
-  });
   const light = area(star, 4.43, 4.1, 3.92, 3.84);
   plate(pen, light, '#363D42');
   ['CONSOLE', 'INST', 'FLOOD', 'TRIM'].forEach((words, i) => {
@@ -515,8 +517,6 @@ function paintCwalls(pen) {
   label(pen, 'PRE-FLIGHT', checklist[0] + checklist[2] / 2, checklist[1] + 7, checklist[2] * 0.8, 8, '#22282C');
   pen.fillStyle = '#7A8388';
   for (let k = 0; k < 5; k += 1) pen.fillRect(checklist[0] + 5, checklist[1] + 15 + k * 7, checklist[2] - 10, 2);
-  const jacks = area(star, 4.45, 3.545, 3.92, 3.46);
-  for (const [i, words] of ['MIC', 'PHONES', 'O2'].entries()) breaker(pen, jacks[0] + jacks[2] * (0.2 + 0.3 * i), jacks[1] + 6, 4, words, '#9AA1A6');
   // Port: the heat and defog plate, a quiet row of breakers, a placard, and the map case's name.
   const port = AT.cwallPort;
   const heat = area(port, 4.55, 4.05, 5.1, 3.88);
@@ -574,6 +574,39 @@ function paintCompass(pen) {
   pen.lineTo(cx - r * 0.07, cy);
   pen.closePath();
   pen.fill();
+}
+
+// The heads set in the starboard wall over the radio boxes, each [name, lit frequency, its foot, its
+// top]: two radios with their frequency lit, and the intercom with its volumes and its sockets.
+const HEADS = [['COMM 1', '124.350', 3.675, 3.78], ['COMM 2', '121.500', 3.555, 3.66], ['ICS', '', 3.455, 3.545]];
+function paintHeads(pen) {
+  const at = AT.heads;
+  for (const [name, lit, foot, top] of HEADS) {
+    const [x, y, w, h] = area(at, 4.43, top, 3.92, foot);
+    plate(pen, [x, y, w, h], '#1F2428');
+    const mark = (words, z, high, room, size) => label(pen, words, at(z, 0)[0], y + h * high, room, size, '#C9D0D4');
+    label(pen, name, at(4.26, 0)[0], y + 16, 100, 20);
+    if (lit) {
+      const [wx, , ww] = area(at, 4.14, top, 3.95, foot);
+      pen.fillStyle = '#1B1306';
+      pen.fillRect(wx, y + h * 0.24, ww, h * 0.52);
+      label(pen, lit, wx + ww / 2, y + h * 0.5, ww * 0.86, 36, INK.yellow);
+      mark('VOL', 4.34, 0.82, 50, 13);
+      mark('CHAN', 4.18, 0.82, 50, 13);
+    } else {
+      [['VOX', 4.34], ['VOL', 4.26], ['HOT', 4.18], ['MIC', 4.11], ['PHONES', 4.04], ['O2', 3.97]].forEach(([words, z]) => mark(words, z, 0.82, 50, 13));
+    }
+  }
+}
+
+// The nav keypad's keys: black, their figures and words in white, laid out as the pedestal has them.
+function paintKeys(pen) {
+  pen.fillStyle = '#1B1F22';
+  pen.fillRect(...area(AT.keys, 0.08, 3.302, -0.08, 3.138));
+  [['CLR', '0', 'ENT'], ['7', '8', '9'], ['4', '5', '6'], ['1', '2', '3']].forEach((row, j) => row.forEach((words, i) => {
+    const [x, y] = AT.keys(0.055 - 0.055 * i, 3.155 + 0.042 * j);
+    label(pen, words, x, y + 1, 32, 21);
+  }));
 }
 
 // The streamer: red, lettered down its length.
@@ -646,6 +679,8 @@ function paintAtlas(pen, w, h) {
   paintSeatBack(pen);
   paintCwalls(pen);
   paintCompass(pen);
+  paintKeys(pen);
+  paintHeads(pen);
 }
 
 // A stowage net: a cord mesh on a clear ground, a webbing band round it.
@@ -825,44 +860,131 @@ function drawEngines(pen, w, h, view) {
 // Shapes
 ///////////////
 
-// A tapered round piece from a to b, r0 at a and r1 at b, capped at b.
+const plus = (c, ...moves) => [0, 1, 2].map((d) => moves.reduce((sum, [by, way]) => sum + by * way[d], c[d]));
+
+// One triangle with a normal at each corner, wound to face them; its uvs from the canvas if `where` is given.
+function facet(into, corners, normals, where) {
+  const n = crossOf(sub(corners[1], corners[0]), sub(corners[2], corners[0]));
+  if (Math.hypot(...n) < 1e-12) return;
+  const front = [0, 1, 2].reduce((sum, d) => sum + n[d] * (normals[0][d] + normals[1][d] + normals[2][d]), 0) >= 0;
+  for (const k of front ? [0, 1, 2] : [0, 2, 1]) {
+    into.position.push(...corners[k]);
+    into.normal.push(...unit(normals[k]));
+    into.uv.push(...(where ? uvOf(where(corners[k])) : [0.5, 0.5]));
+  }
+}
+
+// A tapered round piece from a to b, r0 at a and r1 at b, capped at b with its edge eased.
 function cone(into, a, b, r0, r1, sides = 8, cap = true) {
+  const turns = Math.max(12, sides);
   const axis = unit(sub(b, a));
   const side = unit(Math.abs(axis[1]) > 0.9 ? crossOf(axis, [1, 0, 0]) : crossOf(axis, [0, 1, 0]));
   const up = crossOf(side, axis);
-  const round = (i) => {
-    const t = (i / sides) * TAU;
-    return [0, 1, 2].map((d) => Math.cos(t) * side[d] + Math.sin(t) * up[d]);
+  const ease = cap ? Math.min(r1 * 0.25, Math.hypot(...sub(b, a)) * 0.3) : 0;
+  // Down its length: how far short of b, how wide, and how far its normal leans out along the axis.
+  const rings = [[a, r0, 0], [plus(b, [-ease, axis]), r1, 0.15], ...(cap ? [[b, r1 - ease, 3]] : [])];
+  const at = ([c, r, lean], i) => {
+    const t = (i / turns) * TAU;
+    const out = [0, 1, 2].map((d) => Math.cos(t) * side[d] + Math.sin(t) * up[d]);
+    return [plus(c, [r, out]), plus(out, [lean, axis])];
   };
-  const at = (c, r, n) => [0, 1, 2].map((d) => c[d] + n[d] * r);
-  for (let k = 0; k < sides; k += 1) {
-    const [p, q] = [round(k), round(k + 1)];
-    quad(into, [at(a, r0, p), at(b, r1, p), at(b, r1, q), at(a, r0, q)], unit([0, 1, 2].map((d) => p[d] + q[d])));
-    if (cap) quad(into, [b, b, at(b, r1, p), at(b, r1, q)], axis);
+  for (let i = 0; i < turns; i += 1) {
+    for (let k = 1; k < rings.length; k += 1) {
+      const [p, q, s, t] = [at(rings[k - 1], i), at(rings[k], i), at(rings[k], i + 1), at(rings[k - 1], i + 1)];
+      facet(into, [p[0], q[0], s[0]], [p[1], q[1], s[1]]);
+      facet(into, [p[0], s[0], t[0]], [p[1], s[1], t[1]]);
+    }
+    if (cap) facet(into, [b, at(rings[2], i)[0], at(rings[2], i + 1)[0]], [axis, axis, axis]);
   }
 }
 
-// A round bezel on the panel's face: a flat ring r0 to r1 standing `deep` proud of it, its rims.
-function bezelRing(into, cx, cy, r0, r1, deep, sides = 16) {
-  const z = F - deep;
-  const at = (r, t, zz) => [cx + Math.cos(t) * r, cy + Math.sin(t) * r, zz];
-  for (let k = 0; k < sides; k += 1) {
-    const t0 = (k / sides) * TAU;
-    const t1 = ((k + 1) / sides) * TAU;
-    const mid = (t0 + t1) / 2;
-    quad(into, [at(r0, t0, z), at(r1, t0, z), at(r1, t1, z), at(r0, t1, z)], [0, 0, -1]);
-    quad(into, [at(r1, t0, z), at(r1, t0, F), at(r1, t1, F), at(r1, t1, z)], [Math.cos(mid), Math.sin(mid), 0]);
-    quad(into, [at(r0, t0, z), at(r0, t0, F), at(r0, t1, F), at(r0, t1, z)], [-Math.cos(mid), -Math.sin(mid), 0]);
+// A moulding round a rounded rectangle on a surface: `c` its middle, `axes` across, up and out of
+// the surface, `half` its half sizes, `corner` the radius of its corners, each turned in `turns`
+// steps. `profile` runs outward, or inward from the edge, as [out from the edge, height]; `filled`
+// closes it over its last line. With `where`, its picture comes from the canvas.
+function moulding(into, c, axes, half, corner, turns, profile, filled = false, where = null) {
+  const [u, v, n] = axes;
+  const line = [];
+  for (const [quarter, su, sv] of [[0, 1, 1], [1, -1, 1], [2, -1, -1], [3, 1, -1]]) {
+    for (let i = 0; i <= turns; i += 1) {
+      const t = ((quarter + i / turns) * Math.PI) / 2;
+      line.push([su * (half[0] - corner), sv * (half[1] - corner), Math.cos(t), Math.sin(t)]);
+    }
+  }
+  // Each line's lean, out along the surface and up off it, between the slopes either side of it.
+  const way = profile[profile.length - 1][0] > profile[0][0] ? 1 : -1;
+  const slopes = profile.slice(1).map(([out, high], k) => [-way * (high - profile[k][1]), way * (out - profile[k][0])]);
+  const leans = profile.map((_, k) => {
+    const [p, q] = [slopes[k - 1] ?? [0, 0], slopes[k] ?? (filled ? [0, 0.02] : [0, 0])];
+    return [p[0] + q[0], p[1] + q[1]];
+  });
+  const at = (k, j) => {
+    const [cu, cv, nu, nv] = line[j % line.length];
+    const [out, high] = profile[k];
+    const r = corner + out;
+    return [plus(c, [cu + nu * r, u], [cv + nv * r, v], [high, n]), plus([0, 0, 0], [leans[k][0] * nu, u], [leans[k][0] * nv, v], [leans[k][1], n])];
+  };
+  for (let j = 0; j < line.length; j += 1) {
+    for (let k = 1; k < profile.length; k += 1) {
+      const [p, q, s, t] = [at(k - 1, j), at(k, j), at(k, j + 1), at(k - 1, j + 1)];
+      facet(into, [p[0], q[0], s[0]], [p[1], q[1], s[1]], where);
+      facet(into, [p[0], s[0], t[0]], [p[1], s[1], t[1]], where);
+    }
+    if (filled) {
+      const last = profile.length - 1;
+      facet(into, [plus(c, [profile[last][1], n]), at(last, j)[0], at(last, j + 1)[0]], [n, n, n], where);
+    }
   }
 }
 
-// A box standing on a console's top, its top face painted (`where` on the canvas), its sides plain.
-function raised(sides, top, box, where) {
+// A plate standing `deep` off a surface, its corners round and its edge eased.
+function pad(into, c, axes, half, deep, corner = 0.006, turns = 2, where = null) {
+  const ease = Math.min(deep * 0.6, corner * 0.9);
+  moulding(into, c, axes, half, corner, turns, [[0, 0], [0, deep - ease], [-ease * 0.3, deep - ease * 0.3], [-ease, deep]], true, where);
+}
+
+// The ways a plate faces: off the panel toward the seat, up off a console.
+const ON_PANEL = [[1, 0, 0], [0, 1, 0], [0, 0, -1]];
+const ON_TOP = [[1, 0, 0], [0, 0, 1], [0, 1, 0]];
+
+// A round bezel on the panel's face: a ring r0 to r1 standing `deep` proud of it, rolled over its rim.
+function bezelRing(into, cx, cy, r0, r1, deep) {
+  const wide = r1 - r0;
+  moulding(into, [cx, cy, F], ON_PANEL, [r0, r0], r0, 7, [[0, 0], [wide * 0.12, deep * 0.75], [wide * 0.4, deep], [wide * 0.7, deep * 0.9], [wide, deep * 0.45], [wide, 0]]);
+}
+
+// A box with rounded edges about `c`, turned to its three axes, with its half sizes along them.
+const SQUARE = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+function soft(into, c, axes, half, radius, steps = 2) {
+  const box = roundedBox(half[0] * 2, half[1] * 2, half[2] * 2, radius, steps);
+  const { position, normal } = box.attributes;
+  const turned = (list, i) => [0, 1, 2].map((d) => axes[0][d] * list.getX(i) + axes[1][d] * list.getY(i) + axes[2][d] * list.getZ(i));
+  for (let i = 0; i < position.count; i += 3) {
+    const three = [i, i + 1, i + 2];
+    facet(into, three.map((k) => plus(turned(position, k), [1, c])), three.map((k) => turned(normal, k)));
+  }
+  box.dispose();
+}
+
+// A tube bent smoothly through points, `repeat` metres of it to one repeat of its picture.
+function pipe(into, points, radius, steps = 16, sides = 8, repeat = 1) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+  const tube = new THREE.TubeGeometry(curve, steps, radius, sides, false).toNonIndexed();
+  const { position, normal, uv } = tube.attributes;
+  const times = curve.getLength() / repeat;
+  for (let i = 0; i < position.count; i += 1) {
+    into.position.push(position.getX(i), position.getY(i), position.getZ(i));
+    into.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+    into.uv.push(uv.getX(i) * times, uv.getY(i));
+  }
+  tube.dispose();
+}
+
+// A plate or a box standing on a console's top, moulded, painted from `where` on the canvas.
+function raised(into, box, where) {
   const [x0, x1] = box.x;
   const [z0, z1] = box.z;
-  const y = CT + box.high;
-  cube(sides, x1 - x0, box.high, z1 - z0, (x0 + x1) / 2, CT + box.high / 2, (z0 + z1) / 2, ['+v']);
-  painted(top, [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], [0, 1, 0], ([x, , z]) => where(x, z));
+  pad(into, [(x0 + x1) / 2, CT, (z0 + z1) / 2], ON_TOP, [(x1 - x0) / 2, (z1 - z0) / 2], box.high, 0.01, 3, ([x, , z]) => where(x, z));
 }
 
 // A toggle on the panel's face: its base and its bat, thrown up.
@@ -903,40 +1025,43 @@ function lamp(parent, name, w, h, lines, [x, y, z]) {
 // Building
 ///////////////
 
+// The grime every surface here has under its photographed grain: handled, but looked after.
+const GRIME = { ship: 'manta', room: 'room', ahead: 0, scale: 1.4, grime: 0.2, chips: 0, relief: 0.12, spread: 0.15, dirt: '#24201B', contrast: 1.2 };
+
 export function build({ zones }) {
   const zone = zones.cockpit;
   const s = roomSurfaces();
+  // The hazard stripes drawn finer than the kit's: the seat's headbox shows them at arm's length.
+  s.stripes.map = canvasTex(256, 256, stripes);
+  s.stripes.map.wrapS = s.stripes.map.wrapT = THREE.RepeatWrapping;
   const webbing = std('#7C7A62', { rough: 0.95, metal: 0 });
-  const atlas = canvasTex(ATLAS[0], ATLAS[1], paintAtlas);
+  // Drawn half as fine again as it is laid out, so the small lettering on the walls is sharp.
+  const atlas = canvasTex(ATLAS[0] * 1.5, ATLAS[1] * 1.5, (pen) => {
+    pen.scale(1.5, 1.5);
+    paintAtlas(pen, ...ATLAS);
+  });
   const face = std('#FFFFFF', { rough: 0.72, metal: 0.1, flat: false });
   face.map = atlas;
-  face.emissive = new THREE.Color('#FFFFFF');
-  face.emissiveMap = atlas;
-  face.emissiveIntensity = 0.16;
+  wear(face, { ...GRIME, set: 'plastic', setScale: 0.4, setStrength: [1, 2, 1.5], fill: 3.2 });
   const net = std('#FFFFFF', { rough: 0.95, metal: 0, flat: false, side: THREE.DoubleSide });
   net.map = canvasTex(128, 128, paintNet);
   net.alphaTest = 0.4;
   const B = {};
   for (const key of ['wall', 'dark', 'shield', 'bezel', 'steel', 'face', 'rail', 'deck', 'webbing', 'stripes', 'red', 'bag', 'net', 'green', 'amber', 'redLit', 'white', 'shieldTop', 'roll', 'stitch', 'visor']) B[key] = bin();
-  // The glare shield's top is a matte very dark grey, not black, with a little glow of its own so
-  // the flood and the map light find its shape; its edge roll is a shade lighter; the stitching
-  // along it is pale thread.
-  const shieldMat = std('#1E2226', { rough: 0.86, metal: 0 });
-  shieldMat.emissive = new THREE.Color('#1E2226');
-  shieldMat.emissiveIntensity = 1;
-  const roll = std('#2D3338', { rough: 0.7, metal: 0 });
-  roll.emissive = new THREE.Color('#2D3338');
-  roll.emissiveIntensity = 1;
-  // The dark grey of the seat, the consoles' flanks and the frames takes a little light of its own, so
-  // it keeps its edges where the lamps do not reach.
-  const darkMat = std(COCKPIT_DARK, { rough: 0.75, metal: 0.15 });
-  darkMat.emissive = new THREE.Color(COCKPIT_DARK);
-  darkMat.emissiveIntensity = 0.55;
+  // The glare shield's top is matte very dark grey hide, not black; its edge roll is a shade lighter;
+  // the stitching along it is pale thread. They take more of the dim light between the lamps than
+  // the rest does, so they keep their shape against the dark outside.
+  const hide = { ...GRIME, set: 'leather', setScale: 0.35, setStrength: [0.8, 4, 2], fill: 3.2 };
+  const shieldMat = wear(std('#3A4046', { rough: 0.86, metal: 0 }), hide);
+  const roll = wear(std('#4E555B', { rough: 0.7, metal: 0 }), hide);
+  // The dark grey enamel of the seat, the consoles' flanks and the frames: more of it too, so it
+  // keeps its edges where the lamps do not reach.
+  const darkMat = wear(std(COCKPIT_DARK, { rough: 0.6, metal: 0.15 }), { ...GRIME, set: 'plastic', setScale: 0.4, setStrength: [1.2, 2, 1.5], fill: 6 });
   const stitch = std('#8A9399', { rough: 0.8, metal: 0 });
   // The sun visors: blue-tinted plates, nearly clear.
   const visor = std('#2F66B0', { rough: 0.25, metal: 0, side: THREE.DoubleSide });
   visor.transparent = true;
-  visor.opacity = 0.78;
+  visor.opacity = 0.66;
 
   // ---- The well: its floor, its walls up to the sill, the canopy rails along the sill ----
   quad(B.deck, [[-W, WELL, BAY0], [W, WELL, BAY0], [W, WELL, FOOT_END], [-W, WELL, FOOT_END]], [0, 1, 0]);
@@ -959,14 +1084,19 @@ export function build({ zones }) {
       const za = BAY0 + ((end - BAY0) * i) / n;
       const zb = BAY0 + ((end - BAY0) * (i + 1)) / n;
       const [ya, yb] = [edgeY(za) + 0.008, edgeY(zb) + 0.008];
-      quad(B.rail, [[side * 0.8, ya, za], [side * 0.975, ya, za], [side * 0.975, yb, zb], [side * 0.8, yb, zb]], [0, 1, 0]);
-      quad(B.rail, [[side * 0.8, ya - 0.058, za], [side * 0.8, yb - 0.058, zb], [side * 0.8, yb, zb], [side * 0.8, ya, za]], [-side, 0, 0]);
+      for (let k = 1; k < RAIL.length; k += 1) {
+        const [[xp, yp], [xq, yq]] = [RAIL[k - 1], RAIL[k]];
+        quad(B.rail, [[side * xp, ya + yp, za], [side * xq, ya + yq, za], [side * xq, yb + yq, zb], [side * xp, yb + yp, zb]], [side * (yq - yp || -1e-3), xp - xq || 1e-3, 0]);
+      }
     }
     const ye = edgeY(end) + 0.008;
-    quad(B.rail, [[side * 0.8, ye - 0.058, end], [side * 0.975, ye - 0.058, end], [side * 0.975, ye, end], [side * 0.8, ye, end]], [0, 0, side > 0 ? -1 : 1]);
+    for (let k = 2; k < RAIL.length; k += 1) {
+      const [[xp, yp], [xq, yq]] = [RAIL[k - 1], RAIL[k]];
+      quad(B.rail, [[side * xp, ye + yp, end], [side * xq, ye + yq, end], [side * 0.975, ye + yq, end], [side * 0.975, ye + yp, end]], [0, 0, side > 0 ? -1 : 1]);
+    }
     // A lamp under each rail, beside the seat, shining down into the well.
     const ly = edgeY(4.0) - 0.05;
-    cube(B.bezel, 0.05, 0.03, 0.08, side * 0.835, ly - 0.012, 4.0);
+    soft(B.bezel, [side * 0.835, ly - 0.012, 4.0], SQUARE, [0.025, 0.015, 0.04], 0.01);
     cube(B.white, 0.032, 0.006, 0.056, side * 0.832, ly - 0.03, 4.0);
   }
 
@@ -975,7 +1105,10 @@ export function build({ zones }) {
     quad(B.dark, [[side * CIN, WELL, BAY1], [side * CIN, WELL, F], [side * CIN, CT, F], [side * CIN, CT, BAY1]], [-side, 0, 0]);
     quad(B.dark, [[side * CIN, WELL, BAY1], [side * W, WELL, BAY1], [side * W, CT, BAY1], [side * CIN, CT, BAY1]], [0, 0, -1]);
     painted(B.face, [[side * CIN, CT, BAY1], [side * W, CT, BAY1], [side * W, CT, F], [side * CIN, CT, F]], [0, 1, 0], ([x, , z]) => (side > 0 ? AT.port : AT.star)(x, z));
-    rod(B.dark, [side * CIN, CT - 0.008, BAY1], [side * CIN, CT - 0.008, F], 0.011, 6);
+    // Its edges are rolled: along its inner side, across its aft end and down that corner.
+    rod(B.dark, [side * CIN, CT - 0.008, BAY1], [side * CIN, CT - 0.008, F], 0.011, 10);
+    rod(B.dark, [side * CIN, CT - 0.008, BAY1], [side * W, CT - 0.008, BAY1], 0.011, 10);
+    rod(B.dark, [side * CIN, WELL, BAY1], [side * CIN, CT - 0.008, BAY1], 0.011, 10);
   }
   // The step plate runs on out over the sill to the doorway, between the panel's end and a cheek.
   painted(B.face, [[OUTER, CT, NOTCH[0]], [-W, CT, NOTCH[0]], [-W, CT, NOTCH[1]], [OUTER, CT, NOTCH[1]]], [0, 1, 0], ([x, , z]) => AT.star(x, z));
@@ -985,22 +1118,23 @@ export function build({ zones }) {
 
   // Port: the throttle quadrant, the fuel boost toggles aft of it with their lamps, the flap lever
   // ahead, the oxygen lever aft.
-  raised(B.dark, B.face, QUADRANT, AT.port);
+  raised(B.face, QUADRANT, AT.port);
+  for (const z of [FUEL, FLAPS, [3.93, 4.15]]) raised(B.face, { x: [0.575, 0.805], z, high: PROUD }, AT.port);
   for (let i = 0; i < 4; i += 1) {
     const x = 0.6 + 0.06 * i;
     const z = FUEL[0] + 0.1;
-    cube(B.bezel, 0.018, 0.008, 0.018, x, CT + 0.004, z);
+    cube(B.bezel, 0.018, 0.008, 0.018, x, CT + PROUD + 0.003, z);
     rod(B.steel, [x, CT + 0.006, z], [x, CT + 0.03, z + 0.01], 0.003, 4);
-    cube(B.green, 0.012, 0.004, 0.008, x, CT + 0.002, z + 0.05);
+    cube(B.green, 0.012, 0.004, 0.008, x, CT + PROUD + 0.002, z + 0.05);
   }
   bar(B.steel, [0.7, CT, FLAPS[0] + 0.1], [0.7, CT + 0.05, FLAPS[0] + 0.12], 0.008, 0.008);
-  block(B.bag, [0.7, CT + 0.058, FLAPS[0] + 0.122], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.022, 0.012, 0.016]);
+  soft(B.bag, [0.7, CT + 0.058, FLAPS[0] + 0.122], SQUARE, [0.022, 0.012, 0.016], 0.009);
   bar(B.steel, [0.62, CT + 0.004, 4.0], [0.62, CT + 0.03, 4.06], 0.012, 0.012);
-  cube(B.red, 0.03, 0.02, 0.02, 0.62, CT + 0.035, 4.065);
+  soft(B.red, [0.62, CT + 0.035, 4.065], SQUARE, [0.015, 0.01, 0.01], 0.007);
 
   // Starboard: the radio and nav boxes, their knobs and lit windows.
   for (const box of [RADIO, NAV]) {
-    raised(B.dark, B.face, box, AT.star);
+    raised(B.face, box, AT.star);
     const y = CT + box.high;
     const zc = (box.z[0] + box.z[1]) / 2;
     cube(B.amber, 0.1, 0.004, 0.035, -0.69, y + 0.002, zc);
@@ -1015,30 +1149,39 @@ export function build({ zones }) {
     const foot = panelFoot((x0 + x1) / 2);
     painted(B.face, [[x0, foot, F], [x1, foot, F], [x1, panelTop(x1), F], [x0, panelTop(x0), F]], [0, 0, -1], ([x, y]) => AT.panel(x, y));
   }
+  // The painted plates set in it, each standing a little off it, with a screw in each corner.
+  for (const [x0, y0, x1, y1] of PLATES) {
+    const [half, high] = [Math.abs(x1 - x0) / 2, (y1 - y0) / 2];
+    const [x, y] = [(x0 + x1) / 2, (y0 + y1) / 2];
+    pad(B.face, [x, y, F], ON_PANEL, [half, high], PROUD, 0.007, 2, ([px, py]) => AT.panel(px, py));
+    for (const i of [1, -1]) for (const j of [1, -1]) pad(B.steel, [x + i * (half - 0.0095), y + j * (high - 0.0095), F - PROUD], ON_PANEL, [0.0038, 0.0038], 0.0016, 0.0038, 2);
+  }
   // The frame round its sections, standing a little proud.
   const towards = [0, 0, -1];
   for (const side of [1, -1]) {
-    bar(B.dark, [side * PED, KNEE, F - 0.006], [side * PED, 3.75, F - 0.006], 0.012, 0.012, towards);
-    bar(B.dark, [side * PED, KNEE, F - 0.006], [side * CIN, KNEE, F - 0.006], 0.012, 0.012, towards);
-    bar(B.dark, [side * CIN, KNEE, F - 0.006], [side * CIN, CT, F - 0.006], 0.012, 0.012, towards);
-    bar(B.dark, [side * PED, CT, F - 0.006], [side * W, CT, F - 0.006], 0.01, 0.01, towards);
-    bar(B.dark, [side * 0.64, CT, F - 0.006], [side * 0.64, panelTop(0.64), F - 0.006], 0.01, 0.01, towards);
+    rod(B.dark, [side * PED, KNEE, F - 0.006], [side * PED, 3.75, F - 0.006], 0.0075, 8);
+    rod(B.dark, [side * PED, KNEE, F - 0.006], [side * CIN, KNEE, F - 0.006], 0.0075, 8);
+    rod(B.dark, [side * CIN, KNEE, F - 0.006], [side * CIN, CT, F - 0.006], 0.0075, 8);
+    rod(B.dark, [side * PED, CT, F - 0.006], [side * W, CT, F - 0.006], 0.0075, 8);
+    rod(B.dark, [side * 0.64, CT, F - 0.006], [side * 0.64, panelTop(0.64), F - 0.006], 0.0075, 8);
   }
   // The displays' bezels and the buttons round each screen.
   for (const item of [DISPLAY, ...FLANK]) {
     const [x, y] = item.at;
     const [bw, bh] = item.bezel;
     const deep = 0.024;
-    cube(B.bezel, bw, bh, deep, x, y, F - deep / 2, ['+w']);
+    // A moulded frame, its lip rolled down to the glass, on a backing plate.
+    moulding(B.bezel, [x, y, F], ON_PANEL, [bw / 2, bh / 2], 0.012, 3, [[0, 0], [0, deep - 0.007], [-0.002, deep - 0.002], [-0.007, deep]], true);
+    moulding(B.bezel, [x, y, F - deep], ON_PANEL, [item.w / 2 - 0.004, item.h / 2 - 0.004], 0.004, 2, [[0, 0], [0.001, 0.0045], [0.003, 0.006], [0.006, 0.0045], [0.0075, 0]]);
     const across = Math.round((item.w / 0.25) * 4);
     for (let k = 0; k < across; k += 1) {
       const bx = x - item.w / 2 + (item.w * (k + 0.5)) / across;
-      for (const sy of [-1, 1]) cube(B.dark, 0.02, 0.012, 0.008, bx, y + sy * (item.h / 2 + (bh - item.h) / 4), F - deep - 0.004, ['+w']);
+      for (const sy of [-1, 1]) pad(B.dark, [bx, y + sy * (item.h / 2 + (bh - item.h) / 4), F - deep], ON_PANEL, [0.01, 0.006], 0.007, 0.0025, 1);
     }
     const down = Math.round((item.h / 0.215) * 5);
     for (let k = 0; k < down; k += 1) {
       const by = y - item.h / 2 + (item.h * (k + 0.5)) / down;
-      for (const sx of [-1, 1]) cube(B.dark, 0.012, 0.02, 0.008, x + sx * (item.w / 2 + (bw - item.w) / 4), by, F - deep - 0.004, ['+w']);
+      for (const sx of [-1, 1]) pad(B.dark, [x + sx * (item.w / 2 + (bw - item.w) / 4), by, F - deep], ON_PANEL, [0.006, 0.01], 0.007, 0.0025, 1);
     }
   }
   const status = display(zone, 'cockpit-status', DISPLAY.w, DISPLAY.h, 1600, DISPLAY.at);
@@ -1055,12 +1198,12 @@ export function build({ zones }) {
   for (let i = 0; i < 3; i += 1) {
     const x = -0.23 - 0.06 * i;
     toggle(B.bezel, B.steel, x, 3.474);
-    cube(B.red, 0.026, 0.036, 0.018, x, 3.478, F - 0.018, ['+w']);
+    soft(B.red, [x, 3.478, F - 0.018], SQUARE, [0.013, 0.018, 0.009], 0.005);
   }
   // The gear handle: a lever out of its slot to a wheel knob; the three green lamps over it, and the
   // red one that is lit while the gear moves.
   bar(B.steel, [GEAR[0], GEAR[1] - 0.025, F - 0.004], [GEAR[0], GEAR[1] + 0.02, F - 0.07], 0.016, 0.01, [1, 0, 0]);
-  rod(B.bag, [GEAR[0] - 0.011, GEAR[1] + 0.024, F - 0.08], [GEAR[0] + 0.011, GEAR[1] + 0.024, F - 0.08], 0.03, 12);
+  for (const side of [1, -1]) cone(B.bag, [GEAR[0], GEAR[1] + 0.024, F - 0.08], [GEAR[0] + side * 0.012, GEAR[1] + 0.024, F - 0.08], 0.031, 0.029, 20);
   for (const [dx, dy] of [[0, 0.115], [-0.022, 0.085], [0.022, 0.085]]) {
     cube(B.bezel, 0.018, 0.018, 0.006, GEAR[0] + dx, GEAR[1] + dy, F - 0.003);
     cube(B.green, 0.013, 0.013, 0.004, GEAR[0] + dx, GEAR[1] + dy, F - 0.007);
@@ -1069,7 +1212,7 @@ export function build({ zones }) {
   // The fire handles: red T handles standing off the panel.
   for (const [x, y] of FIRE) {
     rod(B.steel, [x, y, F], [x, y, F - 0.045], 0.005, 6);
-    bar(B.red, [x - 0.05, y, F - 0.05], [x + 0.05, y, F - 0.05], 0.022, 0.018, towards);
+    soft(B.red, [x, y, F - 0.05], SQUARE, [0.05, 0.011, 0.009], 0.008);
   }
   // The knee panels: the audio panel's knobs and mic toggles, the engine start toggles and lamps.
   for (let i = 0; i < 4; i += 1) {
@@ -1080,9 +1223,9 @@ export function build({ zones }) {
     cube(i < 2 ? B.green : B.amber, 0.011, 0.008, 0.004, -0.24 - 0.085 * i, 3.265, F - 0.006);
   }
   // The pedestal: the nav keypad, three keys by four, and its lit strip.
-  cube(B.dark, 0.2, 0.2, 0.02, 0, 3.22, F - 0.01, ['+w']);
+  pad(B.dark, [0, 3.22, F], ON_PANEL, [0.1, 0.1], 0.02, 0.01, 3);
   for (let i = 0; i < 3; i += 1) {
-    for (let j = 0; j < 4; j += 1) cube(B.bezel, 0.042, 0.03, 0.012, -0.055 + 0.055 * i, 3.155 + 0.042 * j, F - 0.026, ['+w']);
+    for (let j = 0; j < 4; j += 1) pad(B.face, [-0.055 + 0.055 * i, 3.155 + 0.042 * j, F - 0.02], ON_PANEL, [0.021, 0.015], 0.012, 0.005, 2, ([x, y]) => AT.keys(x, y));
   }
   cube(B.amber, 0.13, 0.016, 0.004, 0, 3.355, F - 0.021);
   // The row under the shield: the engines' four lamps, port of the middle display's top.
@@ -1112,7 +1255,7 @@ export function build({ zones }) {
     quad(B.shield, [[a[0], a[1] - 0.04, HOOD], [b[0], b[1] - 0.04, HOOD], b, a], towards);
     quad(B.shield, [[a[0], a[1] - 0.04, HOOD], [b[0], b[1] - 0.04, HOOD], [b[0], b[1] - 0.04, F], [a[0], a[1] - 0.04, F]], [0, -1, 0]);
     // The padded edge roll along the lip, and a line of stitching a hand back from it.
-    rod(B.roll, [a[0], a[1] - 0.012, HOOD + 0.006], [b[0], b[1] - 0.012, HOOD + 0.006], 0.024, 8);
+    rod(B.roll, [a[0], a[1] - 0.012, HOOD + 0.006], [b[0], b[1] - 0.012, HOOD + 0.006], 0.024, 16);
     rod(B.stitch, [a[0], a[1] + 0.003, HOOD + 0.05], [b[0], b[1] + 0.003, HOOD + 0.05], 0.0035, 4);
   }
   // The striped housing in the middle of the shield, the master caution lamp in its face and a red
@@ -1127,7 +1270,7 @@ export function build({ zones }) {
   const home = new THREE.Group();
   home.name = 'cockpit-home';
   zone.add(home);
-  cube(B.bezel, 0.072, 0.046, 0.012, HOME[0], HOME[1], F - 0.006, ['+w']);
+  pad(B.bezel, [HOME[0], HOME[1], F], ON_PANEL, [0.036, 0.023], 0.012, 0.006, 3);
   const homeFace = lamp(home, 'cockpit-home-face', 0.06, 0.034, ['HOME'], [HOME[0], HOME[1], F - 0.0135]);
   hitBox(home, 'cockpit-home-reach', 0.1, 0.07, 0.07, HOME[0], HOME[1], F - 0.03);
 
@@ -1139,18 +1282,18 @@ export function build({ zones }) {
     // A rudder pedal: its plate raked back, the arm up to its pivot under the panel, a toe strap,
     // and the heel rest on the floor.
     const px = side * 0.33;
-    block(B.bezel, [px, 3.0, 5.78], [[1, 0, 0], [0, Math.cos(0.35), -Math.sin(0.35)], [0, Math.sin(0.35), Math.cos(0.35)]], [0.055, 0.1, 0.012]);
+    soft(B.bezel, [px, 3.0, 5.78], [[1, 0, 0], [0, Math.cos(0.35), -Math.sin(0.35)], [0, Math.sin(0.35), Math.cos(0.35)]], [0.055, 0.1, 0.012], 0.009);
     bar(B.steel, [px, 3.05, 5.82], [px, KNEE - 0.01, 5.9], 0.03, 0.018, [0, 0, 1]);
     bar(B.dark, [px - 0.05, 3.04, 5.75], [px + 0.05, 3.04, 5.75], 0.025, 0.01);
     cube(B.dark, 0.12, 0.03, 0.12, px, WELL + 0.015, 5.68);
   }
   quad(B.dark, [[-CIN, WELL, FOOT_END], [CIN, WELL, FOOT_END], [CIN, KNEE, FOOT_END], [-CIN, KNEE, FOOT_END]], towards);
   const stickZ = 4.86;
-  cone(B.bezel, [0, WELL, stickZ], [0, WELL + 0.17, stickZ], 0.075, 0.03, 10);
+  cone(B.bezel, [0, WELL, stickZ], [0, WELL + 0.17, stickZ], 0.075, 0.03, 18);
   rod(B.steel, [0, WELL + 0.15, stickZ], [0, 3.44, stickZ + 0.02], 0.014, 6);
-  block(B.bezel, [0, 3.52, stickZ + 0.035], [[1, 0, 0], [0, Math.cos(0.18), Math.sin(0.18)], [0, -Math.sin(0.18), Math.cos(0.18)]], [0.022, 0.075, 0.027]);
-  cube(B.red, 0.012, 0.03, 0.02, 0, 3.5, stickZ + 0.002);
-  cube(B.steel, 0.018, 0.014, 0.018, 0, 3.6, stickZ + 0.05);
+  soft(B.bezel, [0, 3.52, stickZ + 0.035], [[1, 0, 0], [0, Math.cos(0.18), Math.sin(0.18)], [0, -Math.sin(0.18), Math.cos(0.18)]], [0.022, 0.075, 0.027], 0.019, 3);
+  soft(B.red, [0, 3.5, stickZ + 0.002], SQUARE, [0.006, 0.015, 0.01], 0.005);
+  soft(B.steel, [0, 3.6, stickZ + 0.05], SQUARE, [0.009, 0.007, 0.009], 0.005);
   cube(B.red, 0.012, 0.008, 0.012, -0.012, 3.598, stickZ + 0.072);
 
   // ---- The seat ----
@@ -1161,31 +1304,31 @@ export function build({ zones }) {
   zone.add(seat);
   const pads = bin();
   const lean = [[1, 0, 0], UPB, OUTB];
-  block(B.dark, backAt(0.42, -0.06), lean, [0.24, 0.47, 0.05]);
-  block(pads, backAt(0.42, 0.025), lean, [0.21, 0.4, 0.035]);
-  block(B.dark, backAt(0.98, -0.02), lean, [0.17, 0.15, 0.1]);   // the headbox, narrower than the back and low behind the head
-  block(pads, backAt(0.95, 0.095), lean, [0.12, 0.1, 0.015]);
-  block(B.stripes, backAt(1.14, -0.02), lean, [0.17, 0.012, 0.1]);
-  block(pads, backAt(0.55, -0.17), lean, [0.2, 0.3, 0.06]);
+  // The back's cushion is stuffed in three rolls, sewn down between them.
+  soft(B.dark, backAt(0.42, -0.06), lean, [0.24, 0.47, 0.05], 0.03);
+  for (const [v, tall] of [[0.145, 0.127], [0.41, 0.142], [0.688, 0.138]]) soft(pads, backAt(v, 0.02), lean, [0.21, tall, 0.04], 0.034, 3);
+  soft(B.dark, backAt(0.98, -0.02), lean, [0.17, 0.15, 0.1], 0.028, 3);   // the headbox, narrower than the back and low behind the head
+  soft(pads, backAt(0.95, 0.09), lean, [0.12, 0.1, 0.02], 0.018, 3);
+  block(B.stripes, backAt(1.126, -0.02), lean, [0.142, 0.006, 0.072]);
+  soft(pads, backAt(0.55, -0.17), lean, [0.2, 0.3, 0.06], 0.035, 3);
   // The headbox's rear with its warning triangle and the pack's rear with its card and pull tab,
   // painted; two straps down the pack.
   const rear = OUTB.map((k) => -k);
   const seatPlate = (half, v1, v0, w, t0) => {
-    const spots = [[half, v0], [-half, v0], [-half, v1], [half, v1]];
-    quad(B.face, spots.map(([x, v]) => backAt(v, w, x)), rear, spots.map(([x, v]) => uvOf(AT.seat(half - x, t0 + v1 - v))));
+    const middle = backAt((v0 + v1) / 2, w, 0);
+    pad(B.face, middle, [[1, 0, 0], UPB, rear], [half, (v1 - v0) / 2], 0.006, 0.02, 4, (p) => AT.seat(half - p[0], t0 + v1 - (v0 + v1) / 2 - sub(p, middle).reduce((sum, k, d) => sum + k * UPB[d], 0)));
   };
   seatPlate(SEAT_BACK.head[0] / 2, 0.98 + SEAT_BACK.head[1] / 2, 0.98 - SEAT_BACK.head[1] / 2, -0.1215, 0);
   seatPlate(SEAT_BACK.pack[0] / 2, 0.85, 0.85 - SEAT_BACK.pack[1], -0.2315, 0.27);
   for (const side of [1, -1]) bar(B.webbing, backAt(0.86, -0.236, side * 0.14), backAt(0.26, -0.236, side * 0.14), 0.04, 0.006, OUTB);
-  cube(B.dark, 0.5, 3.22 - (WELL + 0.08), 0.54, 0, (3.22 + WELL + 0.08) / 2, SZ + 0.01);
+  soft(B.dark, [0, (3.22 + WELL + 0.08) / 2, SZ + 0.01], SQUARE, [0.25, (3.22 - WELL - 0.08) / 2, 0.27], 0.03);
   for (const side of [1, -1]) {
-    cube(B.dark, 0.025, 0.2, 0.5, side * 0.2625, 3.32, SZ + 0.01);
+    soft(B.dark, [side * 0.2625, 3.32, SZ + 0.01], SQUARE, [0.0125, 0.1, 0.25], 0.012, 3);
     cube(B.dark, 0.05, 0.08, 0.5, side * 0.18, WELL + 0.04, SZ - 0.02);
-    rod(B.steel, backAt(-0.48, -0.16, side * 0.215), backAt(1.12, -0.16, side * 0.215), 0.018, 6);
+    rod(B.steel, backAt(-0.48, -0.16, side * 0.215), backAt(1.12, -0.16, side * 0.215), 0.018, 16);
+    cone(B.steel, backAt(1.11, -0.16, side * 0.215), backAt(1.128, -0.16, side * 0.215), 0.018, 0.018, 16);
     // The ejection handles, striped, at the front of each side of the bucket.
-    bar(B.stripes, [side * 0.28, SEAT_PAN, SZ + 0.14], [side * 0.28, 3.39, SZ + 0.17], 0.02, 0.02);
-    bar(B.stripes, [side * 0.28, SEAT_PAN, SZ + 0.26], [side * 0.28, 3.39, SZ + 0.24], 0.02, 0.02);
-    bar(B.stripes, [side * 0.28, 3.39, SZ + 0.16], [side * 0.28, 3.39, SZ + 0.25], 0.026, 0.026);
+    pipe(B.stripes, [[SEAT_PAN, 0.14], [3.36, 0.153], [3.388, 0.17], [3.392, 0.205], [3.388, 0.238], [3.36, 0.252], [SEAT_PAN, 0.26]].map(([y, z]) => [side * 0.28, y, SZ + z]), 0.012, 20, 10, 0.06);
     // The harness: a shoulder strap over the top of the back and down its face, a lap belt and a
     // crotch strap to the buckle.
     bar(B.webbing, backAt(0.86, -0.02, side * 0.1), backAt(0.8, 0.065, side * 0.095), 0.045, 0.006, OUTB);
@@ -1194,22 +1337,22 @@ export function build({ zones }) {
     bar(B.webbing, [side * 0.22, SEAT_PAN + 0.006, SZ - 0.18], [side * 0.04, SEAT_PAN + 0.01, SZ + 0.08], 0.05, 0.006);
   }
   // The cushion and its front roll, the strap up from between the knees, the buckle.
-  cube(pads, 0.44, 0.08, 0.46, 0, SEAT_PAN - 0.04, SZ + 0.01);
-  rod(pads, [-0.22, SEAT_PAN - 0.03, SZ + 0.245], [0.22, SEAT_PAN - 0.03, SZ + 0.245], 0.035, 8);
+  soft(pads, [0, SEAT_PAN - 0.04, SZ + 0.01], SQUARE, [0.22, 0.04, 0.23], 0.035, 3);
+  soft(pads, [0, SEAT_PAN - 0.03, SZ + 0.245], SQUARE, [0.22, 0.035, 0.035], 0.034, 4);
   bar(B.webbing, [0, SEAT_PAN + 0.006, SZ + 0.26], [0, SEAT_PAN + 0.01, SZ + 0.09], 0.045, 0.006);
-  cube(B.steel, 0.075, 0.016, 0.065, 0, SEAT_PAN + 0.016, SZ + 0.08);
+  soft(B.steel, [0, SEAT_PAN + 0.016, SZ + 0.08], SQUARE, [0.0375, 0.01, 0.0325], 0.009);
   // The seat-adjust lever on the starboard side.
   bar(B.dark, [-0.276, 3.25, SZ - 0.1], [-0.3, 3.37, SZ - 0.05], 0.014, 0.014);
-  cube(B.bezel, 0.03, 0.03, 0.03, -0.3, 3.375, SZ - 0.05);
-  mesh(seat, pads, s.harness, 'cockpit-seat-pads');
+  soft(B.bezel, [-0.3, 3.375, SZ - 0.05], SQUARE, [0.015, 0.015, 0.015], 0.013, 3);
+  mesh(seat, pads, wear(s.harness, { ...GRIME, set: 'canvas', setScale: 0.22, setStrength: [0.9, 2.4, 1], fill: 3.5 }), 'cockpit-seat-pads');
   hitBox(seat, 'cockpit-seat-reach', 0.56, 1.4, 0.62, 0, 3.55, SZ - 0.1);
 
   // ---- The fold-down foot step by the door: its plate, its striped nose, its hinge and struts ----
   const fx = [-CIN, -0.26];                                 // the plan's foot step, edge to edge
   const fz = [3.45, 5.0];
-  cube(B.dark, fx[1] - fx[0], 0.025, fz[1] - fz[0], (fx[0] + fx[1]) / 2, FOOT_STEP - 0.0125, (fz[0] + fz[1]) / 2, ['+v']);
-  quad(B.deck, [[fx[0], FOOT_STEP, fz[0]], [fx[1], FOOT_STEP, fz[0]], [fx[1], FOOT_STEP, fz[1]], [fx[0], FOOT_STEP, fz[1]]], [0, 1, 0]);
-  cube(B.stripes, fx[1] - fx[0] - 0.02, 0.006, 0.03, (fx[0] + fx[1]) / 2, FOOT_STEP + 0.002, fz[1] - 0.02);
+  soft(B.dark, [(fx[0] + fx[1]) / 2, FOOT_STEP - 0.0145, (fz[0] + fz[1]) / 2], SQUARE, [(fx[1] - fx[0]) / 2, 0.0125, (fz[1] - fz[0]) / 2], 0.012, 3);
+  quad(B.deck, [[fx[0] + 0.012, FOOT_STEP, fz[0] + 0.012], [fx[1] - 0.012, FOOT_STEP, fz[0] + 0.012], [fx[1] - 0.012, FOOT_STEP, fz[1] - 0.012], [fx[0] + 0.012, FOOT_STEP, fz[1] - 0.012]], [0, 1, 0]);
+  cube(B.stripes, fx[1] - fx[0] - 0.026, 0.006, 0.026, (fx[0] + fx[1]) / 2, FOOT_STEP + 0.002, fz[1] - 0.026);
   rod(B.steel, [fx[0], FOOT_STEP - 0.012, fz[0]], [fx[0], FOOT_STEP - 0.012, fz[1]], 0.012, 6);
   for (const z of [fz[0] + 0.12, fz[1] - 0.12]) rod(B.steel, [fx[1] - 0.02, FOOT_STEP - 0.025, z], [fx[0], FOOT_STEP - 0.3, z], 0.008, 4);
 
@@ -1229,11 +1372,17 @@ export function build({ zones }) {
   // The grab rail round it, on stand-offs.
   const rail = [[-0.44, WELL + 0.1], [-0.44, HATCH_TOP + 0.07], [0.44, HATCH_TOP + 0.07], [0.44, WELL + 0.1]];
   // The two uprights only: a bar across the head of the hatch stood at the height of an eye coming up the stairs.
-  for (let i = 0; i < rail.length - 1; i += 2) rod(B.steel, [rail[i][0], rail[i][1], BAY0 + 0.07], [rail[i + 1][0], rail[i + 1][1], BAY0 + 0.07], 0.014, 6);
+  for (let i = 0; i < rail.length - 1; i += 2) {
+    const [[x0, y0], [x1, y1]] = [rail[i], rail[i + 1]];
+    rod(B.steel, [x0, y0, BAY0 + 0.07], [x1, y1, BAY0 + 0.07], 0.014, 12);
+    for (const [y, into] of [[y0, y0 - y1], [y1, y1 - y0]]) cone(B.steel, [x0, y, BAY0 + 0.07], [x0, y + Math.sign(into) * 0.012, BAY0 + 0.07], 0.014, 0.012, 12);
+  }
   for (const [x, y] of [[-0.44, WELL + 0.25], [-0.44, 4.2], [0.44, WELL + 0.25], [0.44, 4.2]]) rod(B.steel, [x, y, BAY0], [x, y, BAY0 + 0.07], 0.01, 4);
   // A fire extinguisher in its bracket on the bulkhead, port of the hatch.
-  rod(B.red, [0.64, 3.1, BAY0 + 0.07], [0.64, 3.42, BAY0 + 0.07], 0.045, 8);
-  cone(B.dark, [0.64, 3.42, BAY0 + 0.07], [0.64, 3.48, BAY0 + 0.07], 0.03, 0.012, 6);
+  cone(B.red, [0.64, 3.26, BAY0 + 0.07], [0.64, 3.1, BAY0 + 0.07], 0.045, 0.045, 20);
+  cone(B.red, [0.64, 3.26, BAY0 + 0.07], [0.64, 3.4, BAY0 + 0.07], 0.045, 0.045, 20);
+  cone(B.red, [0.64, 3.4, BAY0 + 0.07], [0.64, 3.425, BAY0 + 0.07], 0.036, 0.02, 20);
+  cone(B.dark, [0.64, 3.42, BAY0 + 0.07], [0.64, 3.48, BAY0 + 0.07], 0.018, 0.012, 12);
   for (const y of [3.2, 3.34]) bar(B.steel, [0.59, y, BAY0 + 0.02], [0.69, y, BAY0 + 0.02], 0.02, 0.06, [0, 0, 1]);
   // The ram's mounting on the port wall, where boarding.js's ram stands.
   cube(B.dark, 0.1, 0.08, 0.1, W - 0.05, RAM_Y, 3.25);
@@ -1243,10 +1392,10 @@ export function build({ zones }) {
     quad(B.net, [[x, y[0], z[0]], [x, y[0], z[1]], [x, y[1], z[1]], [x, y[1], z[0]]], [-side, 0, 0]);
     for (const [cy, cz] of [[y[0], z[0]], [y[0], z[1]], [y[1], z[0]], [y[1], z[1]]]) rod(B.steel, [side * W, cy, cz], [x, cy, cz], 0.006, 4);
   }
-  cube(B.bag, 0.08, 0.3, 0.3, -(W - 0.05), WELL + 0.27, 3.32);
-  cube(B.webbing, 0.08, 0.26, 0.24, -(W - 0.05), WELL + 0.25, 3.66);
-  cube(B.red, 0.05, 0.3, 0.22, W - 0.05, WELL + 0.32, 3.62);
-  cube(B.bag, 0.07, 0.2, 0.16, W - 0.05, WELL + 0.22, 3.78);
+  soft(B.bag, [-(W - 0.05), WELL + 0.27, 3.32], SQUARE, [0.04, 0.15, 0.15], 0.036, 3);
+  soft(B.webbing, [-(W - 0.05), WELL + 0.25, 3.66], SQUARE, [0.04, 0.13, 0.12], 0.036, 3);
+  soft(B.red, [W - 0.05, WELL + 0.32, 3.62], SQUARE, [0.025, 0.15, 0.11], 0.024, 3);
+  soft(B.bag, [W - 0.05, WELL + 0.22, 3.78], SQUARE, [0.035, 0.1, 0.08], 0.032, 3);
   // A window in each wall of the bay, where the hull's cockpit windows are, in a dark frame.
   const ports = bin();
   for (const [px, , pz] of PORTS.cockpit) {
@@ -1255,8 +1404,8 @@ export function build({ zones }) {
     const [y0, y1] = [3.66, 3.84];
     const [z0, z1] = [pz - 0.12, pz + 0.12];
     quad(ports, [[x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0]], [-side, 0, 0]);
-    for (const [a, b] of [[[y0, z0], [y0, z1]], [[y1, z0], [y1, z1]], [[y0, z0], [y1, z0]], [[y0, z1], [y1, z1]]]) bar(B.bezel, [x - side * 0.006, a[0], a[1]], [x - side * 0.006, b[0], b[1]], 0.024, 0.014, [side, 0, 0]);
-  }
+    moulding(B.bezel, [side * W, (y0 + y1) / 2, pz], [[0, 0, 1], [0, 1, 0], [-side, 0, 0]], [(z1 - z0) / 2 - 0.012, (y1 - y0) / 2 - 0.012], 0.03, 5, [[0, 0], [0.002, 0.012], [0.007, 0.017], [0.017, 0.017], [0.022, 0.012], [0.024, 0]]);
+    }
   const panes = mesh(zone, ports, s.glass, 'cockpit-ports');
   panes.userData.outside = 'window';
 
@@ -1271,7 +1420,7 @@ export function build({ zones }) {
   const mz = 4.3;
   const my = edgeY(mz);
   const neck = [[-0.86, my - 0.03, mz], [-0.8, my + 0.02, mz + 0.03], [-0.74, my - 0.02, mz + 0.06], [-0.71, my - 0.1, mz + 0.08]];
-  for (let i = 0; i < neck.length - 1; i += 1) rod(B.steel, neck[i], neck[i + 1], 0.007, 5);
+  pipe(B.steel, neck, 0.007, 18, 10);
   cone(B.bezel, neck[3], [-0.7, my - 0.16, mz + 0.09], 0.022, 0.03, 8, false);
   cube(B.white, 0.04, 0.004, 0.04, -0.7, my - 0.162, mz + 0.09);
 
@@ -1286,7 +1435,7 @@ export function build({ zones }) {
     bar(B.steel, [vx - 0.1, top, bz - 0.01], [vx + 0.1, top, bz - 0.01], 0.01, 0.01);
     for (const dx of [-0.08, 0.08]) rod(B.steel, [vx + dx, top, bz - 0.01], [vx + dx, top - 0.04, bz - 0.04], 0.005, 4);
     const tilt = 0.3;
-    block(B.visor, [vx, top - 0.1, bz - 0.06], [[1, 0, 0], [0, Math.cos(tilt), Math.sin(tilt)], [0, -Math.sin(tilt), Math.cos(tilt)]], [0.1, 0.055, 0.002]);
+    pad(B.visor, [vx, top - 0.1, bz - 0.06], [[1, 0, 0], [0, Math.cos(tilt), Math.sin(tilt)], [0, Math.sin(tilt), -Math.cos(tilt)]], [0.1, 0.055], 0.004, 0.016, 4);
     bar(B.dark, [vx - 0.1, top - 0.04, bz - 0.04], [vx + 0.1, top - 0.04, bz - 0.04], 0.012, 0.012);
     bar(B.dark, [vx - 0.1, top - 0.155, bz - 0.08], [vx + 0.1, top - 0.155, bz - 0.08], 0.01, 0.01);
     cube(B.bezel, 0.03, 0.012, 0.024, vx, top - 0.014, bz - 0.01);
@@ -1296,31 +1445,43 @@ export function build({ zones }) {
   cube(B.bezel, 0.04, 0.012, 0.03, 0, compassTop - 0.003, bz - 0.01);
   const ccz = bz - 0.05;
   const ccy = compassTop - 0.1;
-  cone(B.bezel, [0, ccy, ccz + 0.02], [0, ccy, ccz - 0.012], 0.054, 0.05, 12, false);
-  painted(B.face, [[-0.045, ccy + 0.045, ccz - 0.013], [0.045, ccy + 0.045, ccz - 0.013], [0.045, ccy - 0.045, ccz - 0.013], [-0.045, ccy - 0.045, ccz - 0.013]], [0, 0, -1], ([x, y]) => AT.compass(0.045 - x, ccy + 0.045 - y));
-  for (let k = 0; k < 14; k += 1) {
-    const [t0, t1] = [(k / 14) * TAU, ((k + 1) / 14) * TAU];
-    rod(B.stitch, [Math.cos(t0) * 0.047, ccy + Math.sin(t0) * 0.047, ccz - 0.015], [Math.cos(t1) * 0.047, ccy + Math.sin(t1) * 0.047, ccz - 0.015], 0.004, 4);
+  cone(B.bezel, [0, ccy, ccz + 0.02], [0, ccy, ccz - 0.012], 0.054, 0.05, 28, false);
+  pad(B.face, [0, ccy, ccz - 0.012], ON_PANEL, [0.045, 0.045], 0.001, 0.045, 7, ([x, y]) => AT.compass(0.045 - x, ccy + 0.045 - y));
+  moulding(B.stitch, [0, ccy, ccz - 0.012], ON_PANEL, [0.043, 0.043], 0.043, 7, [[0, 0], [0.002, 0.005], [0.004, 0.006], [0.007, 0.004], [0.008, 0]]);
+
+  // The plates on the lining: the bay's walls under the windows and ahead of them, the bulkhead
+  // either side of the hatch, and the radio heads over the starboard console.
+  const lined = (side, where, [z0, z1], [y0, y1], deep, corner) => pad(B.face, [side * W, (y0 + y1) / 2, (z0 + z1) / 2], [[0, 0, 1], [0, 1, 0], [-side, 0, 0]], [(z1 - z0) / 2, (y1 - y0) / 2], deep, corner, 3, ([, y, z]) => where(z, y));
+  for (const side of [1, -1]) {
+    const where = side > 0 ? AT.wallPort : AT.wallStar;
+    lined(side, where, [BAY0 + 0.05, BAY1 - 0.03], [WELL + 0.05, 3.585], 0.008, 0.02);
+    lined(side, where, [3.52, BAY1 - 0.02], [3.63, edgeY(3.7) - 0.09], 0.008, 0.02);
+    for (const [y0, y1] of [[WELL + 0.05, 3.5], [3.53, 3.93]]) pad(B.face, [side * 0.61, (y0 + y1) / 2, BAY0], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.195, (y1 - y0) / 2], 0.008, 0.02, 3, ([x, y]) => AT.aft(x, y));
   }
+  for (const [, , y0, y1] of HEADS) lined(-1, AT.heads, [3.92, 4.43], [y0, y1], PROUD, 0.007);
 
   // ---- The side walls: radio heads' knobs, the light panel's, the map case, a cable run ----
   const wx = -(W - 0.002);
   for (const [z, y] of [[4.18, 3.72], [4.18, 3.6], [4.34, 3.72], [4.34, 3.6], [4.34, 3.5], [4.26, 3.5], [4.18, 3.5]]) cone(B.bezel, [wx, y, z], [wx + 0.016, y, z], 0.0085, 0.007, 8);
-  for (let i = 0; i < 4; i += 1) cone(B.steel, [wx, 3.96, 3.99 + 0.105 * i], [wx + 0.014, 3.96, 3.99 + 0.105 * i], 0.009, 0.007, 8);
-  for (let i = 0; i < 6; i += 1) for (const j of [0, 1]) cone(B.steel, [wx, 4.24 + 0.05 * j, 3.97 + 0.07 * i], [wx + 0.012, 4.24 + 0.05 * j, 3.97 + 0.07 * i], 0.006, 0.0055, 6);
-  for (let i = 0; i < 3; i += 1) cone(B.dark, [wx, 3.5, 4.0 + 0.14 * i], [wx + 0.02, 3.5, 4.0 + 0.14 * i], 0.012, 0.01, 8);
+  // The light panel's switches and the breakers, where the wall is tall enough to carry them.
+  const carried = (y, z) => y < edgeY(z) - 0.07;
+  for (let i = 0; i < 4; i += 1) if (carried(3.96, 3.99 + 0.105 * i)) cone(B.steel, [wx, 3.96, 3.99 + 0.105 * i], [wx + 0.014, 3.96, 3.99 + 0.105 * i], 0.009, 0.007, 8);
+  for (let i = 0; i < 6; i += 1) for (const j of [0, 1]) if (carried(4.24 + 0.05 * j, 3.97 + 0.07 * i)) cone(B.steel, [wx, 4.24 + 0.05 * j, 3.97 + 0.07 * i], [wx + 0.012, 4.24 + 0.05 * j, 3.97 + 0.07 * i], 0.006, 0.0055, 6);
+  for (let i = 0; i < 3; i += 1) cone(B.dark, [wx, 3.5, 3.97 + 0.07 * i], [wx + 0.02, 3.5, 3.97 + 0.07 * i], 0.012, 0.01, 8);
   rod(B.dark, [wx, 3.49, 3.92], [wx + 0.05, 3.44, 3.86], 0.005, 4);
   // The map case on the port wall aft of the eye: a flat olive pouch with a flap and a strap.
   const px = W - 0.002;
-  block(B.webbing, [px - 0.016, 3.76, 4.15], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.016, 0.13, 0.15]);
-  block(B.bag, [px - 0.034, 3.84, 4.15], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.004, 0.05, 0.15]);
+  soft(B.webbing, [px - 0.016, 3.76, 4.15], SQUARE, [0.016, 0.13, 0.15], 0.014, 3);
+  soft(B.bag, [px - 0.031, 3.84, 4.15], SQUARE, [0.007, 0.05, 0.152], 0.006);
   for (const dz of [-0.09, 0.09]) bar(B.steel, [px - 0.036, 3.64, 4.15 + dz], [px - 0.036, 3.9, 4.15 + dz], 0.01, 0.003, [-1, 0, 0]);
   rod(B.dark, [px, 3.96, 4.0], [px - 0.03, 3.96, 4.0], 0.004, 4);
   // A cable run along each wall at the top of its lining, clipped.
   for (const side of [1, -1]) {
     const z1 = side > 0 ? 5.2 : NOTCH[0] - 0.02;
-    rod(B.dark, [side * (W - 0.012), 3.86, BAY1], [side * (W - 0.012), 3.86, z1], 0.007, 5);
-    for (let z = BAY1 + 0.1; z < z1; z += 0.2) cube(B.steel, 0.014, 0.022, 0.012, side * (W - 0.012), 3.86, z);
+    // It keeps under the rail where the wall falls away toward the bow.
+    const under = (z) => [side * (W - 0.012), Math.min(3.86, edgeY(z) - 0.085), z];
+    pipe(B.dark, Array.from({ length: 9 }, (_, i) => under(BAY1 + ((z1 - BAY1) * i) / 8)), 0.007, 16, 8);
+    for (let z = BAY1 + 0.1; z < z1; z += 0.2) cube(B.steel, 0.014, 0.022, 0.012, ...under(z));
   }
   // A red streamer on the safety pin of the seat's starboard ejection handle (frame 30): the pin
   // through the handle's grip, the ribbon hanging from it.
@@ -1356,8 +1517,8 @@ export function build({ zones }) {
   const buttons = bin();
   LEVERS.forEach((dx, i) => {
     bar(shafts, [dx, 0, 0], [dx, 0.16, 0], 0.008, 0.014, [0, 0, 1]);
-    block(grips, [dx, 0.185, 0.006], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [i === 0 || i === 3 ? 0.012 : 0.011, 0.028, 0.02]);
-    cube(lifts, 0.026, 0.01, 0.044, dx, 0.18, 0.006);
+    soft(grips, [dx, 0.185, 0.006], SQUARE, [i === 0 || i === 3 ? 0.012 : 0.011, 0.028, 0.02], 0.01, 3);
+    soft(lifts, [dx, 0.18, 0.006], SQUARE, [0.013, 0.005, 0.022], 0.004);
     if (i === 0 || i === 3) cube(buttons, 0.012, 0.008, 0.012, dx, 0.216, 0.01);
   });
   mesh(lever, shafts, s.steel, 'cockpit-levers');
@@ -1367,10 +1528,10 @@ export function build({ zones }) {
   hitBox(quadrant, 'cockpit-throttle-reach', 0.2, 0.26, QUADRANT.z[1] - QUADRANT.z[0] + 0.08, PIVOT[0], CT + 0.12, PIVOT[2]);
 
   // ---- Light: a flood over the bay behind the seat, and the map light ----
-  const flood = new THREE.PointLight(LAMPS.flood, 1.3, 4.2, 1.5);
+  const flood = new THREE.PointLight(LAMPS.flood, 1.9, 4.6, 1.4);
   flood.position.set(0, 4.42, 3.6);
   zone.add(flood);
-  const map = new THREE.PointLight(LAMPS.map, 0.55, 1.8, 1.5);
+  const map = new THREE.PointLight(LAMPS.map, 0.8, 2.0, 1.4);
   map.position.set(-0.6, my - 0.24, mz + 0.1);
   zone.add(map);
 
