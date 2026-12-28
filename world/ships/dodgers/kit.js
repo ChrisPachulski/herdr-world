@@ -233,22 +233,50 @@ export const blockGrey = () => {
 // Fittings
 ///////////////
 
-// A round rod from a to b in the parent's own coordinates, radius r, `around` sides.
+// The same material shaded smoothly, for the round fittings: a room's own may be drawn flat-faced,
+// which shows every side of a tube. Made once for each; its colour and light are the original's.
+const smoothOnes = new WeakMap();
+function smoothShaded(material) {
+  if (!material.flatShading) return material;
+  if (!smoothOnes.has(material)) {
+    const round = material.clone();
+    round.flatShading = false;
+    smoothOnes.set(material, round);
+  }
+  return smoothOnes.get(material);
+}
+
+// The side of a stub, a rod shorter than it is thick, along y about the origin: open at both ends,
+// each rim rolled over inside the stub's own length and radius.
+function stubSide(r, length, around) {
+  const roll = Math.min(r * 0.16, length * 0.3);
+  const rim = [0, 1, 2, 3].map((i) => (i * Math.PI) / 6);
+  const at = (a, end) => new THREE.Vector2(r - roll + roll * Math.cos(a), end * (length / 2 - roll + roll * Math.sin(a)));
+  return new THREE.LatheGeometry([...rim.toReversed().map((a) => at(a, -1)), ...rim.map((a) => at(a, 1))], around);
+}
+
+// A round rod from a to b in the parent's own coordinates, radius r, at least `around` sides: a
+// thin wire has ten, anything thicker enough that its outline reads as round.
 const UP = new THREE.Vector3(0, 1, 0);
 export function rod(parent, a, b, r, material, around = 8) {
   const from = new THREE.Vector3(...a);
   const to = new THREE.Vector3(...b);
   const along = to.clone().sub(from);
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, along.length(), around, 1, true), material);
+  const length = along.length();
+  const sides = Math.max(around, r < 0.015 ? 10 : r < 0.06 ? 20 : 28);
+  const geometry = length < r * 2 ? stubSide(r, length, sides) : new THREE.CylinderGeometry(r, r, length, sides, 1, true);
+  const mesh = new THREE.Mesh(geometry, smoothShaded(material));
   mesh.position.copy(from).lerp(to, 0.5);
   mesh.quaternion.setFromUnitVectors(UP, along.normalize());
   parent.add(mesh);
   return mesh;
 }
 
-// A torus lying in its own xy plane at [x, y, z].
+// A torus lying in its own xy plane at [x, y, z], at least `radial` sides to its tube and `around`
+// round it.
 export function ring(parent, radius, tube, material, x, y, z, radial = 6, around = 24) {
-  const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, radial, around), material);
+  const geometry = new THREE.TorusGeometry(radius, tube, Math.max(radial, 8), Math.max(around, radius < 0.2 ? 28 : 64));
+  const mesh = new THREE.Mesh(geometry, smoothShaded(material));
   mesh.position.set(x, y, z);
   parent.add(mesh);
   return mesh;

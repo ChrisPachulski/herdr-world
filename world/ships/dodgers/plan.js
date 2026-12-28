@@ -414,7 +414,7 @@ export const AREAS = {
     id: 'transporter',
     name: 'Transporter room',
     zone: 'transporter',
-    budget: 14000,
+    budget: 21400,
     lights: 2,
     spawn: { at: PADS.room.at, facing: PADS.room.facing },
     shapes: [
