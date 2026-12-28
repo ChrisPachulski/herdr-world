@@ -559,7 +559,7 @@ export const BUDGET = {
   bay: 114000,  // the bay, its doors, the stair and the bulkhead
   deck: 104000,
   entry: 3000,
-  seen: 226000,
+  seen: 247000,
 };
 
 // The hull's 12,000 triangles, by the file that builds them.
