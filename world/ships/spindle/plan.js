@@ -338,7 +338,7 @@ export const AREAS = {
       id: 'core',
       name: 'The core room',
       zone: 'core',
-      budget: 14000,
+      budget: 42000,
       lights: 2,
       spawn: { at: [0.7, F, -9.0], facing: 0 },
       // The hatch's sill, and the room aft of it.
@@ -425,7 +425,7 @@ export const BUDGET = {
   vestibule: 16000, // the hatch, the reading stations, the catalogue
   cockpit: 24000,   // the stair, the seats, the panel, the canopy from inside
   archive: 46000,   // the five bays
-  core: 14000,      // the core room and the aft hatch
+  core: 42000,      // the core room and the aft hatch
   entry: 1500,      // what is hung round the hull outside while boarding
-  seen: 82000,
+  seen: 96000,
 };
