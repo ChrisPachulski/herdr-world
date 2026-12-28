@@ -70,9 +70,10 @@ test("the four core acts stay on the deck: the pilot's seat at the helm, lift of
   assert.equal(control('deck-copilot').act, 'sit');
 });
 
-test('the deck keeps to its 36,000 triangles and its three lamps', () => {
+// 36,000 until the deck's boxes, straps, seats and frames got rounded edges; the plan's budget for the deck is the limit now.
+test('the deck keeps to its 104,000 triangles and its three lamps', () => {
   const { zone, scene } = room();
-  assert.ok(triangles(zone) <= 36000, `the deck has ${triangles(zone)} triangles`);
+  assert.ok(triangles(zone) <= 104000, `the deck has ${triangles(zone)} triangles`);
   assert.ok(scene.userData.spent.deck <= plan.AREAS.deck.reduce((sum, area) => sum + area.budget, 0));
   let lamps = 0;
   zone.traverse((child) => {

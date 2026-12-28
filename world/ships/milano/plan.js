@@ -378,7 +378,7 @@ const WAYS_AREAS = [
     id: 'bay',
     name: 'The hatch bay',
     zone: 'hatch',
-    budget: 5000,
+    budget: 18000,
     lights: 1,
     spawn: { at: [-0.45, DECK, 5.17], facing: 2.01 },
     shapes: [{
@@ -401,7 +401,7 @@ const WAYS_AREAS = [
     id: 'tube',
     name: 'The belly hatch',
     zone: 'hatch',
-    budget: 1500,
+    budget: 4500,
     lights: 1,
     spawn: { at: [HATCH.at[0], tread(6.4), 6.4], facing: 0 },
     // The ladder's bottom rungs, only while the hatch is open: shut, its door closes the tube.
@@ -422,7 +422,7 @@ const DECK_AREAS = [
     id: 'lounge',
     name: 'The lounge',
     zone: 'lounge',
-    budget: 22000,
+    budget: 88000,
     lights: 3,
     spawn: { at: [-2.0, DECK, 4.1], facing: 0 },
     shapes: [
@@ -460,7 +460,7 @@ const QUARTERS_AREAS = [
     id: 'quarters',
     name: "Quill's quarters",
     zone: 'quarters',
-    budget: 12000,
+    budget: 32500,
     lights: 2,
     spawn: { at: [1.3, DECK, 5.4], facing: Math.PI },
     shapes: [{ kind: 'poly', points: between([FAR + 0.05, 6.5, QUARTERS_END - 0.3], 1, 0.3), floor: flat(DECK) }],
@@ -485,7 +485,7 @@ const COCKPIT_AREAS = [
     id: 'cockpit',
     name: 'The cockpit',
     zone: 'cockpit',
-    budget: 24000,
+    budget: 79000,
     lights: 2,
     spawn: { at: [0, COCKPIT, 4.8], facing: Math.PI },
     shapes: [{
@@ -543,12 +543,12 @@ export const ROOM_PLAN = { climb: MAX_STEP, eye: EYE, threshold: THRESHOLD, porc
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  ways: 6000,                                       // the tube, the hatch bay, the hex door, the ladder and its hatch
-  deck: 21000,                                      // the lounge
-  quarters: 11000,
-  cockpit: 23000,
+  ways: 27000,                                      // the tube, the hatch bay, the hex door, the ladder and its hatch
+  deck: 84000,                                      // the lounge
+  quarters: 32500,
+  cockpit: 79000,
   entry: 1500,                                      // what is built round the hull outside while boarding
-  seen: 46000,
+  seen: 144500,
 };
 
 ///////////////

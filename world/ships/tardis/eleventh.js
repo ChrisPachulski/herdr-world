@@ -239,17 +239,17 @@ export function stand({ brass }) {
 export function fez(group) {
   const felt = std('#FFFFFF', { rough: 0.97, flat: false });
   felt.map = canvasTex(512, 256, (pen, w, h) => {
-    pen.fillStyle = '#96101A';
+    pen.fillStyle = '#81160E';
     pen.fillRect(0, 0, w, h);
     // Its nap, brushed downward, and the pressing of the block in it.
     for (let k = 0; k < 9000; k += 1) {
-      pen.fillStyle = k % 3 ? 'rgba(60,0,6,0.13)' : 'rgba(255,96,84,0.1)';
+      pen.fillStyle = k % 3 ? 'rgba(54,9,4,0.13)' : 'rgba(215,98,58,0.1)';
       pen.fillRect(chance(k) * w, chance(k + 0.5) * h, 1, 2 + (k % 5));
     }
     for (let k = 0; k < 26; k += 1) {
       const [x, y, r] = [(k * 197) % w, (k * 83) % h, 26 + ((k * 31) % 44)];
       const soft = pen.createRadialGradient(x, y, 0, x, y, r);
-      soft.addColorStop(0, k % 2 ? 'rgba(70,0,8,0.16)' : 'rgba(255,90,80,0.09)');
+      soft.addColorStop(0, k % 2 ? 'rgba(62,8,4,0.16)' : 'rgba(225,85,45,0.09)');
       soft.addColorStop(1, 'rgba(0,0,0,0)');
       pen.fillStyle = soft;
       pen.fillRect(x - r, y - r, 2 * r, 2 * r);

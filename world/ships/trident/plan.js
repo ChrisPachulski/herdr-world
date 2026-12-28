@@ -381,7 +381,7 @@ export const AREAS = {
       id: 'dome',
       name: 'Survey dome',
       zone: 'dome',
-      budget: 28000,
+      budget: 83000,
       lights: 2,
       spawn: { at: HELM.stand, facing: PI },
       shapes: [
@@ -483,10 +483,10 @@ export const MONITOR = [0, LAYOUT.table.top, -3.25];
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  hatch: 9000,     // the airlock and its inner hatch
+  hatch: 9300,     // the airlock and its inner hatch
   bay: 26000,      // the survey bay, its aft hatch and the ladder up to the slab
   quarters: 15000, // the galley (6,000) and the crew quarters (9,000)
-  dome: 28000,     // the dome deck: the helm, the panels, the dome, the floor hatch and the ladder's head
+  dome: 83000,     // the dome deck: the helm, the panels, the dome, the floor hatch and the ladder's head
   entry: 2000,     // what is built round the hull outside while boarding
-  seen: 80000,
+  seen: 132000,
 };

@@ -5,6 +5,7 @@
 // lamps and the white grille of a round window. The measurements are plan.js's. A part file keeps
 // its own helpers in itself; what is here is shared.
 import { THREE, std } from '../../../storyboard/rig.js';
+import { wear } from '../../../storyboard/shipkit.js';
 
 const TAU = Math.PI * 2;
 export const FACE = '"Avenir Next Condensed", "Arial Narrow", sans-serif';
@@ -63,11 +64,27 @@ export const LAMP = {
 
 export const lit = (colour) => new THREE.MeshBasicMaterial({ color: colour, fog: false });
 
+// The photographed surfaces the materials take (wear.js): a hard-used ship's, so the grain shows.
+const ENAMEL = { set: 'plastic', setScale: 0.6, setStrength: [0.9, 3, 1.4] };
+const BRUSHED = { set: 'metal', setScale: 0.4, setStrength: [1.4, 2, 1.2] };
+const STEEL = { set: 'steel', setScale: 0.9, setStrength: [0.5, 1, 0.9] };
+const HIDE = { set: 'leather', setScale: 0.5, setStrength: [0.9, 3, 1.4], chips: 0, relief: 0.2 };
+const CLOTH = { set: 'canvas', setScale: 0.3, setStrength: [0.8, 1.6, 0.8], chips: 0, relief: 0.2 };
+const TREAD = { set: 'plate', setScale: 0.7, setStrength: [0.7, 1.2, 0.9] };
+const BOARDS = { set: 'veneer', setScale: 0.8, setStrength: [2.5, 1, 1.2], chips: 0 };
+const SURFACE = {
+  gold: ENAMEL, slate: ENAMEL, frame: ENAMEL, white: ENAMEL, edge: ENAMEL, navy: ENAMEL, yellow: ENAMEL, red: ENAMEL,
+  machinery: BRUSHED, dark: ENAMEL, pale: ENAMEL, plate: STEEL, metal: STEEL, drum: BRUSHED, deck: TREAD, hex: ENAMEL,
+  quilt: CLOTH, harness: CLOTH, leather: HIDE, roll: HIDE, pad: HIDE, wood: BOARDS,
+  chrome: { ...BRUSHED, setStrength: [0.7, 0.8, 0.8], grime: 0.3, chips: 0, relief: 0.15, mirror: 0.7, fill: 1.4 },
+};
+
 // The materials every part uses, made once per build: one of each, keyed by name, so a part asks
-// for `M.pale` and two parts never make two of the same.
+// for `M.pale` and two parts never make two of the same. None glows of itself: what lights them is
+// the room's lamps and the wear's fill.
 export function materials() {
-  const m = (colour, rough, metal = 0) => std(colour, { rough, metal });
-  return {
+  const m = (colour, rough, metal = 0) => std(colour, { rough, metal, flat: false });
+  const made = {
     gold: m(PALETTE.gold, 0.55, 0.25),
     slate: m(PALETTE.slate, 0.6, 0.2),
     frame: m(PALETTE.frame, 0.5, 0.35),
@@ -84,7 +101,7 @@ export function materials() {
     quilt: m(PALETTE.quilt, 0.9),
     leather: std(PALETTE.leather, { rough: 0.64, flat: false }),
     harness: m(PALETTE.harness, 0.75),
-    chrome: std(PALETTE.chrome, { rough: 0.29, metal: 0.4, flat: false, emissive: '#8A9096', ei: 0.24 }),
+    chrome: std(PALETTE.chrome, { rough: 0.29, metal: 0.4, flat: false }),
     metal: m(PALETTE.metal, 0.65, 0.35),
     drum: m(PALETTE.drum, 0.55, 0.45),
     deck: m(PALETTE.deck, 0.7, 0.4),
@@ -93,6 +110,10 @@ export function materials() {
     roll: std(PALETTE.roll, { rough: 0.62, flat: false }),
     pad: m(PALETTE.pad, 0.8),
   };
+  for (const [name, surface] of Object.entries(SURFACE)) {
+    wear(made[name], { ship: 'milano', room: 'room', ahead: 0, tint: '#FFE6C8', scale: 2, grime: 0.5, chips: 0.015, relief: 0.3, contrast: 1.4, ...surface });
+  }
+  return made;
 }
 
 export const hash = (a, b = 0) => {
@@ -235,20 +256,65 @@ export function quad(into, corners, facing, uvs = [[0, 0], [1, 0], [1, 1], [0, 1
   }
 }
 
+// How far a box's edges are eased: a quarter of its thinnest side, 14 mm at most; none under 1 mm,
+// where nobody would see it.
+const easing = (half) => {
+  const r = Math.min(Math.min(...half) * 0.5, 0.014);
+  return r < 0.001 ? 0 : r;
+};
+
 // A box about `c` with its three axes, half sizes along them, and which faces to leave off ('+u',
-// '-u', '+v', '-v', '+w', '-w').
-export function block(into, c, axes, half, skip = []) {
-  const [u, v, w] = axes.map(unit);
-  const corner = (i, j, k) => [0, 1, 2].map((d) => c[d] + i * half[0] * u[d] + j * half[1] * v[d] + k * half[2] * w[d]);
-  const faces = [
-    ['+u', u, [corner(1, -1, -1), corner(1, 1, -1), corner(1, 1, 1), corner(1, -1, 1)]],
-    ['-u', u.map((x) => -x), [corner(-1, -1, -1), corner(-1, -1, 1), corner(-1, 1, 1), corner(-1, 1, -1)]],
-    ['+v', v, [corner(-1, 1, -1), corner(-1, 1, 1), corner(1, 1, 1), corner(1, 1, -1)]],
-    ['-v', v.map((x) => -x), [corner(-1, -1, -1), corner(1, -1, -1), corner(1, -1, 1), corner(-1, -1, 1)]],
-    ['+w', w, [corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)]],
-    ['-w', w.map((x) => -x), [corner(-1, -1, -1), corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1)]],
-  ];
-  for (const [name, facing, corners] of faces) if (!skip.includes(name)) quad(into, corners, facing);
+// '-u', '+v', '-v', '+w', '-w'). Its edges and corners are eased: a narrow face along each, its
+// normals running from one side's to the next, so a lamp rolls round it. An edge of a face left off
+// stays square, so the box still meets what it was cut to stand against; so do the two ends across
+// `ends` (0, 1 or 2, an axis), for a bar that meets the next one.
+export function block(into, c, axes, half, skip = [], ends = -1) {
+  const dirs = axes.map(unit);
+  const off = [0, 1, 2].map((a) => [-1, 1].map((s) => skip.includes(`${s > 0 ? '+' : '-'}${'uvw'[a]}`)));
+  const r = easing(half);
+  const gone = (a, s) => off[a][s > 0 ? 1 : 0];
+  const square = (a, s) => a === ends || gone(a, s);
+  const inset = (a, s) => s * (half[a] - (square(a, s) ? 0 : r));
+  const place = (k) => [0, 1, 2].map((d) => c[d] + k[0] * dirs[0][d] + k[1] * dirs[1][d] + k[2] * dirs[2][d]);
+  const facing = (a, s) => dirs[a].map((x) => x * s);
+  // The corner of the face of axis `a` nearest the box's corner `s` (three signs).
+  const corner = (a, s) => place([0, 1, 2].map((b) => (b === a ? s[a] * half[a] : inset(b, s[b]))));
+  for (let a = 0; a < 3; a += 1) {
+    const [b, e] = [(a + 1) % 3, (a + 2) % 3];
+    const signs = (sa, sb, se) => { const s = []; s[a] = sa; s[b] = sb; s[e] = se; return s; };
+    for (const sa of [-1, 1]) {
+      if (gone(a, sa)) continue;
+      const n = facing(a, sa);
+      const round = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      if (a === ends && r && !skip.length) {
+        // The end of a bar: its middle, and a strip either side between the eased edges.
+        const at = (x, y) => { const p = []; p[a] = sa * half[a]; p[b] = x; p[e] = y; return place(p); };
+        const [x, y, xr, yr] = [half[b], half[e], half[b] - r, half[e] - r];
+        quad(into, [at(-x, -yr), at(x, -yr), at(x, yr), at(-x, yr)], n);
+        for (const s of [-1, 1]) quad(into, [at(-x, s * yr), at(x, s * yr), at(xr, s * y), at(-xr, s * y)], n);
+        continue;
+      }
+      const uvs = round.map((s) => [0.5 + inset(b, s[0]) / (2 * half[b]), 0.5 + inset(e, s[1]) / (2 * half[e])]);
+      quad(into, round.map((s) => corner(a, signs(sa, ...s))), n, uvs);
+      if (!r) continue;
+      for (const sb of [-1, 1]) {
+        if (square(a, sa) || square(b, sb)) continue;
+        const m = facing(b, sb);
+        const [low, high] = [signs(sa, sb, -1), signs(sa, sb, 1)];
+        quad(into, [corner(a, low), corner(a, high), corner(b, high), corner(b, low)], [0, 1, 2].map((d) => n[d] + m[d]), undefined, [n, n, m, m]);
+      }
+    }
+  }
+  if (!r) return;
+  for (const s of [-1, 1].flatMap((i) => [-1, 1].flatMap((j) => [-1, 1].map((l) => [i, j, l])))) {
+    if (s.some((sign, a) => square(a, sign))) continue;
+    const order = s[0] * s[1] * s[2] * dotOf(cross(dirs[0], dirs[1]), dirs[2]) > 0 ? [0, 1, 2] : [0, 2, 1];
+    for (const a of order) {
+      into.position.push(...corner(a, s));
+      into.normal.push(...facing(a, s[a]));
+      into.uv.push(0.5 + s[(a + 1) % 3] * 0.5, 0.5 + s[(a + 2) % 3] * 0.5);
+    }
+  }
 }
 
 // An upright box, the commonest part: its middle [x, y, z] and its full size [w, h, d].
@@ -261,17 +327,19 @@ export function rod(into, a, b, t) {
   const up = cross(side, along);
   const mid = [0, 1, 2].map((d) => (a[d] + b[d]) / 2);
   const long = Math.hypot(...sub(b, a));
-  block(into, mid, [side, up, along], [t / 2, t / 2, long / 2]);
+  block(into, mid, [side, up, along], [t / 2, t / 2, long / 2], [], 2);
 }
 
-// A round bar from a to b, with `sides` faces.
+// A round bar from a to b, of `sides` faces or as many more as its thickness needs to read round, the
+// light running smoothly over them.
 export function pipe(into, a, b, radius, sides = 6) {
+  const faces = Math.max(sides, radius >= 0.04 ? 16 : radius >= 0.02 ? 12 : radius >= 0.009 ? 10 : 0);
   const axis = unit(sub(b, a));
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
   const up = cross(side, axis);
-  for (let k = 0; k < sides; k += 1) {
+  for (let k = 0; k < faces; k += 1) {
     const ring = [k, k + 1].map((i) => {
-      const t = (i / sides) * TAU;
+      const t = (i / faces) * TAU;
       return [0, 1, 2].map((d) => Math.cos(t) * side[d] + Math.sin(t) * up[d]);
     });
     const corners = [
@@ -280,11 +348,12 @@ export function pipe(into, a, b, radius, sides = 6) {
       [0, 1, 2].map((d) => b[d] + ring[1][d] * radius),
       [0, 1, 2].map((d) => a[d] + ring[1][d] * radius),
     ];
-    quad(into, corners, unit([0, 1, 2].map((d) => ring[0][d] + ring[1][d])));
+    quad(into, corners, unit([0, 1, 2].map((d) => ring[0][d] + ring[1][d])), undefined, [ring[0], ring[0], ring[1], ring[1]]);
   }
 }
 
-// What was gathered into `into`, as one mesh of `material` added to `parent`, named `name`.
+// What was gathered into `into`, as one mesh of `material` added to `parent`, named `name`. The
+// material is drawn with the normals gathered, not faceted, or no eased edge would show.
 export function mesh(parent, into, material, name = '') {
   if (!into.position.length) return null;
   const geometry = new THREE.BufferGeometry();
@@ -292,6 +361,7 @@ export function mesh(parent, into, material, name = '') {
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(into.normal, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(into.uv, 2));
   geometry.computeBoundingSphere();
+  if (material.isMeshStandardMaterial) material.flatShading = false;
   const made = new THREE.Mesh(geometry, material);
   made.name = name;
   parent.add(made);
@@ -328,26 +398,33 @@ export function ladder(rails, rungs, foot, head, half, off = [0, -1], pitch = 0.
 export function ringFrame(into, [x, y, z], r, outer, deep, floor = -Infinity, { sides = 28, bulbs = null, lamps = [] } = {}) {
   const point = (radius, a, dz) => [x + radius * Math.sin(a), y + radius * Math.cos(a), z + dz];
   const low = (radius, a) => y + radius * Math.cos(a) < floor;
-  for (let k = 0; k < sides; k += 1) {
-    const [a, b] = [(k / sides) * TAU, ((k + 1) / sides) * TAU];
+  const count = sides * 2;
+  const h = deep / 2;
+  const ease = Math.min(0.014, deep * 0.2, (outer - r) * 0.2);
+  // Its section, edge by edge: from [radius, z] to [radius, z], and the way each end faces, [out, z].
+  const section = [
+    [[r, -h + ease], [r, h - ease], [-1, 0], [-1, 0]],                    // the inner face, toward the opening
+    [[r, h - ease], [r + ease, h], [-1, 0], [0, 1]],
+    [[r + ease, h], [outer - ease, h], [0, 1], [0, 1]],                   // the forward face
+    [[outer - ease, h], [outer, h - ease], [0, 1], [1, 0]],
+    [[outer, h - ease], [outer, -h + ease], [1, 0], [1, 0]],              // the outer face
+    [[outer, -h + ease], [outer - ease, -h], [1, 0], [0, -1]],
+    [[outer - ease, -h], [r + ease, -h], [0, -1], [0, -1]],               // the aft face
+    [[r + ease, -h], [r, -h + ease], [0, -1], [-1, 0]],
+  ];
+  const at = ([radius, dz], a) => {
+    const p = point(radius, a, dz);
+    p[1] = Math.max(p[1], floor);
+    return p;
+  };
+  const way = ([out, along], a) => [out * Math.sin(a), out * Math.cos(a), along];
+  for (let k = 0; k < count; k += 1) {
+    const [a, b] = [(k / count) * TAU, ((k + 1) / count) * TAU];
     if (low(outer, a) && low(outer, b)) continue;
-    const clip = (radius, t) => {
-      const p = point(radius, t, 0);
-      return Math.max(p[1], floor);
-    };
-    const corners = (radius, dz) => [a, b].map((t) => {
-      const p = point(radius, t, dz);
-      p[1] = clip(radius, t);
-      return p;
-    });
-    const [ia, ib] = corners(r, -deep / 2);
-    const [ja, jb] = corners(r, deep / 2);
-    const [oa, ob] = corners(outer, -deep / 2);
-    const [pa, pb] = corners(outer, deep / 2);
-    quad(into, [ia, ib, jb, ja], [x - (ia[0] + ib[0]) / 2, y - (ia[1] + ib[1]) / 2, 0]);      // the inner face, toward the opening
-    quad(into, [oa, ob, pb, pa], [(oa[0] + ob[0]) / 2 - x, (oa[1] + ob[1]) / 2 - y, 0]);      // the outer face
-    quad(into, [ia, ib, ob, oa], [0, 0, -1]);                                                 // the aft face
-    quad(into, [ja, jb, pb, pa], [0, 0, 1]);                                                  // the forward face
+    for (const [p, q, np, nq] of section) {
+      const middle = way([np[0] + nq[0], np[1] + nq[1]], (a + b) / 2);
+      quad(into, [at(p, a), at(p, b), at(q, b), at(q, a)], middle, undefined, [way(np, a), way(np, b), way(nq, b), way(nq, a)]);
+    }
   }
   if (bulbs) for (const a of lamps) cube(bulbs, point(r + 0.01, a, 0), [0.07, 0.07, deep * 0.6]);
 }
@@ -358,14 +435,11 @@ export function ringFrame(into, [x, y, z], r, outer, deep, floor = -Infinity, { 
 export function rolls(into, origin, right, up, wide, high, count, out, bulge = 0.05) {
   const pitch = high / count;
   const at = (u, v, w) => [0, 1, 2].map((d) => origin[d] + right[d] * u + up[d] * v + out[d] * w);
-  const steps = [0, 0.18, 0.5, 0.82, 1];
-  const lift = [0.004, 0.7, 1, 0.7, 0.004];
-  const normals = steps.map((_, i) => {
-    const lo = Math.max(0, i - 1);
-    const hi = Math.min(steps.length - 1, i + 1);
-    const slope = bulge * (lift[hi] - lift[lo]) / (pitch * (steps[hi] - steps[lo]));
-    return unit(out.map((v, d) => v - up[d] * slope));
-  });
+  // Half round from crease to crease, in even turns.
+  const turns = Array.from({ length: 9 }, (_, i) => (i / 8) * Math.PI);
+  const steps = turns.map((t) => (1 - Math.cos(t)) / 2);
+  const lift = turns.map((t) => Math.max(0.004, Math.sin(t)));
+  const normals = turns.map((t) => unit(out.map((v, d) => v * (pitch / 2) * Math.sin(t) - up[d] * bulge * Math.cos(t))));
   for (let i = 0; i < count; i += 1) {
     const v0 = i * pitch;
     for (let k = 0; k < steps.length - 1; k += 1) {

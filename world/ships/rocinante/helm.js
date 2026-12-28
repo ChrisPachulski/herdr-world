@@ -19,6 +19,7 @@
 //                          lamp, the displays, and the pilot's couch put out of reach of the pointer
 //                          while it is sat in
 import { THREE, basic, sign, text } from '../../../storyboard/rig.js';
+import { roundedBox } from '../../../storyboard/shipkit.js';
 import { surfaces, lamps, bin, block, cube, rod, mesh, meshes, unit, hitBox, crashCouch, buckle, screenFrame, bars, stencil, FACE, SCREEN as INK, LAMPS } from './kit.js';
 import { DECKS, CEILING, ORIGIN, GROW, LAYOUT, HELM, PANES, wall } from './plan.js';
 import { RINGS } from './hull.js';
@@ -381,7 +382,7 @@ export function build({ zones }) {
   lip.rotation.set(-0.9, PI, 0, 'YXZ');
   zone.add(lip);
   const gauge = sign(lip, 0.5, 0.09, gFace(0), { z: 0.005, ppm: 600, fog: false });
-  const juice = new THREE.Mesh(new THREE.CircleGeometry(0.017, 12), basic('#2A1A08', { fog: false }));
+  const juice = new THREE.Mesh(new THREE.CircleGeometry(0.017, 24), basic('#2A1A08', { fog: false }));
   juice.position.set(0.21, 0, 0.007);
   lip.add(juice);
   cube(bins.dark, 0.54, 0.05, 0.13, 0, FLOOR + 0.83, D.z[0] + 0.05);
@@ -406,11 +407,14 @@ export function build({ zones }) {
   pivot.position.set(P.at[0] - 0.62, FLOOR + 0.78, P.at[1] + 0.15);
   zone.add(pivot);
   cube(bins.dark, 0.16, 0.78, 0.3, P.at[0] - 0.62, FLOOR + 0.39, P.at[1] + 0.15);
-  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.05), mats.steel);
+  const handle = new THREE.Mesh(roundedBox(0.05, 0.24, 0.05, 0.016), mats.steel);
   handle.position.y = 0.12;
   pivot.add(handle);
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.07), mats.trim);
-  grip.position.y = 0.25;
+  // The red band round the middle of the lever's round grip (cockpit.js), its edges eased.
+  const band = [[0.038, -0.025], [0.0437, -0.021], [0.0437, 0.021], [0.038, 0.025]];
+  const grip = new THREE.Mesh(new THREE.LatheGeometry(band.map(([r, y]) => new THREE.Vector2(r, y)), 24), mats.trim);
+  grip.rotation.z = PI / 2;
+  grip.position.y = 0.246;
   pivot.add(grip);
   pivot.rotation.x = -0.5;
   hitBox(zone, 'roci-throttle', 0.3, 0.5, 0.4, P.at[0] - 0.62, FLOOR + 0.9, P.at[1] + 0.15);

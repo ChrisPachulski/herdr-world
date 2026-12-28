@@ -3,9 +3,14 @@
 // lamps, window panes, and the merge that draws a fitting of many pieces in a few calls. Every
 // file in this folder may use these; none changes them.
 //
+// The merge (gather, compact) is also where the rooms get their finish: a fitting merged aboard has
+// its square edges eased, its round parts turned finer and its surfaces worn (see Finish). What is
+// merged for the hull outside is left as it was built.
+//
 // blockout() is the stand-in a part's file builds until that part is built for real: a floor,
 // a ceiling, corner posts and kerbs for each of its areas, and a lamp. It is not the ship.
 import { THREE, std, basic, box, cyl, text, canvasTex } from '../../../storyboard/rig.js';
+import { palette, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { LEVEL, cabCeiling, CAB } from './plan.js';
 
 ///////////////
@@ -216,19 +221,187 @@ export function pane(parent, corners) {
 }
 
 ///////////////
+// Finish
+///////////////
+
+// The light that fills the rooms between their lamps, in place of any glow of the surfaces' own.
+palette('tug', {
+  sky: new THREE.Color('#A9AFB8').multiplyScalar(0.5),
+  ground: new THREE.Color('#6A5A48').multiplyScalar(0.4),
+  ahead: new THREE.Color('#000000'),
+});
+
+// How each kind of surface aboard is worn: a photographed set laid over its own colour, and how
+// soiled and how chipped it is. She is a working tug: paint is grimed and knocked to the metal at
+// its edges, steel is scuffed, and what is written on stays readable.
+const WORN = { ship: 'tug', room: 'room', ahead: 0, dirt: '#3A2E22', bare: '#8E9296', scale: 1.6, contrast: 1.3 };
+const GRAINS = {
+  paint: { set: 'plastic', setScale: 0.6, setStrength: [0.9, 3, 1.4], grime: 0.4, chips: 0.014, relief: 0.25, mirror: 0.25 },
+  sheet: { set: 'plastic', setScale: 0.6, setStrength: [0.6, 2, 1.2], grime: 0.15, chips: 0, relief: 0.1, mirror: 0.2 },
+  lining: { set: 'steel', setScale: 1.6, setStrength: [0.35, 1.1, 0.7], grime: 0.4, chips: 0.008, relief: 0.3, mirror: 0.15 },
+  metal: { set: 'metal', setScale: 0.4, setStrength: [1.4, 2.2, 1.2], grime: 0.3, chips: 0, relief: 0.15, mirror: 0.6 },
+  tread: { set: 'plate', setScale: 1.1, setStrength: [1.6, 2.6, 1], grime: 0.5, chips: 0, relief: 0.2, mirror: 0.35 },
+  hide: { set: 'leather', setScale: 0.5, setStrength: [0.9, 6, 3], grime: 0.2, chips: 0, relief: 0.1, mirror: 0.3 },
+  cloth: { set: 'canvas', setScale: 0.3, setStrength: [0.9, 1.8, 0.8], grime: 0.3, chips: 0, relief: 0 },
+  wood: { set: 'veneer', setScale: 0.9, setStrength: [5, 1.4, 1.6], grime: 0.4, chips: 0, relief: 0.15, mirror: 0.15 },
+  rubber: { set: 'rubber', setScale: 1.8, setStrength: [0.8, 1.2, 0.8], grime: 0.3, chips: 0, relief: 0.1 },
+};
+// The colours of the room files that are not paint; one not listed goes by its finish.
+const GRAIN_OF = new Map(Object.entries({
+  hide: '#1F2125 #3E5468',
+  cloth: '#55657A #ECE9E0 #CFC7B2 #E8741F #CDBB8E #8A7C5C',
+  wood: '#6E3B22 #8A6A44',
+  rubber: '#141618 #1C1E21 #222528 #1E2124 #1E2D4A',
+}).flatMap(([grain, colours]) => colours.split(' ').map((colour) => [new THREE.Color(colour).getHex(), grain])));
+
+function grainOf(material) {
+  if (material.map) return material.map.wrapS === THREE.RepeatWrapping ? 'lining' : 'sheet';
+  return GRAIN_OF.get(material.color.getHex()) ?? (material.metalness >= 0.35 ? 'metal' : 'paint');
+}
+
+// The worn copy of a room's material. The cab wears the trim colour with the hull's own material,
+// which must stay as it is outside, so a copy is worn; one whose glow a room file turns up and down
+// (a hot plate, a dome over the fire) is worn itself, and keeps that glow. A painted picture that
+// lit itself gives that up to the lamps and the fill. A room file that wears its own is left alone.
+const worn = new WeakMap();
+function finished(material) {
+  if (!material.isMeshStandardMaterial || material.transparent || material.userData.wearWith) return material;
+  if (worn.has(material)) return worn.get(material);
+  const picture = !!material.emissiveMap && material.emissiveMap === material.map;
+  const own = !picture && material.emissive.getHex() !== 0;
+  const made = own ? material : material.clone();
+  if (picture) {
+    made.emissive.setHex(0);
+    made.emissiveMap = null;
+  }
+  // Every part merged here carries the normals it is meant to be lit by.
+  made.flatShading = false;
+  let grain = grainOf(made);
+  // Drawn chequer plate gives way to photographed plate, as dark as the drawing made it.
+  if (made.map && chequerPicture && made.map.source === chequerPicture.source) {
+    grain = 'tread';
+    made.map = null;
+    made.color.multiplyScalar(0.55);
+  }
+  wear(made, { ...WORN, ...GRAINS[grain] });
+  worn.set(material, made);
+  worn.set(made, made);
+  return made;
+}
+
+// Whether a group is in one of the ship's rooms, which stand in the zones of its plan.
+function aboard(group) {
+  for (let at = group; at; at = at.parent) if (at.userData.zone) return true;
+  return false;
+}
+
+// Whether a geometry still has the points it was made with, so it can be made again another way.
+function untouched(geometry, again) {
+  const [a, b] = [geometry.attributes.position.array, again.attributes.position.array];
+  return a.length === b.length && a.every((value, i) => Math.abs(value - b[i]) < 1e-6);
+}
+
+// A box with its edges eased inside its size: a slim bar by over half its half thickness, so it
+// reads as rolled, a stout part by two and a half centimetres at most. The narrow faces carry the
+// normals of the faces they join, so the light rolls round them, and the
+// picture's edge from the broader of them. Null for a sliver.
+function easedBox(geometry) {
+  const { width, height, depth } = geometry.parameters;
+  const half = [width / 2, height / 2, depth / 2];
+  const [thin, mid] = [...half].sort((a, b) => a - b);
+  if (thin < 0.006) return null;
+  const r = Math.min(0.025, thin * (mid < thin * 1.3 ? 0.55 : 0.36));
+  const position = [];
+  const normal = [];
+  const uv = [];
+  const [points, pictured] = [geometry.attributes.position, geometry.attributes.uv];
+  const axis = (d, s) => [0, 1, 2].map((k) => (k === d ? s : 0));
+  // The corner of face d nearest the box's corner `signs`.
+  const at = (d, signs) => signs.map((s, k) => s * (half[k] - (k === d ? 0 : r)));
+  // What the box's own picture shows at that corner: BoxGeometry gives each side four points in a
+  // row, +x, -x, +y, -y, +z, -z, the second a step along the side from the first, the third a step down.
+  const shows = (d, signs) => {
+    const first = (d * 2 + (signs[d] > 0 ? 0 : 1)) * 4;
+    const [o, a, b] = [0, 1, 2].map((i) => new THREE.Vector3().fromBufferAttribute(points, first + i));
+    const [uo, ua, ub] = [0, 1, 2].map((i) => new THREE.Vector2().fromBufferAttribute(pictured, first + i));
+    const from = new THREE.Vector3(...at(d, signs)).sub(o);
+    const [along, down] = [a.sub(o), b.sub(o)].map((side) => from.dot(side) / side.lengthSq());
+    return uo.clone().addScaledVector(ua.sub(uo), along).addScaledVector(ub.sub(uo), down).toArray();
+  };
+  const face = (points, normals, pictures, out) => {
+    const [a, b, c] = points.map((p) => new THREE.Vector3(...p));
+    const turned = b.clone().sub(a).cross(c.clone().sub(a)).dot(new THREE.Vector3(...out)) < 0;
+    for (let i = 1; i < points.length - 1; i += 1) {
+      for (const k of turned ? [0, i + 1, i] : [0, i, i + 1]) {
+        position.push(...points[k]);
+        normal.push(...normals[k]);
+        uv.push(...pictures[k]);
+      }
+    }
+  };
+  for (const [d, e, f] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
+    const signs = (sd, se, sf) => [0, 1, 2].map((k) => (k === d ? sd : k === e ? se : sf));
+    for (const s of [-1, 1]) {
+      const n = axis(d, s);
+      const round = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => signs(s, i, j));
+      face(round.map((corner) => at(d, corner)), [n, n, n, n], round.map((corner) => shows(d, corner)), n);
+      for (const q of [-1, 1]) {
+        const o = axis(e, q);
+        const [low, high] = [signs(s, q, -1), signs(s, q, 1)];
+        const broad = half[d] < half[e] ? d : e;
+        const [from, to] = [shows(broad, low), shows(broad, high)];
+        face([at(d, low), at(d, high), at(e, high), at(e, low)], [n, n, o, o], [from, to, to, from], n.map((v, k) => v + o[k]));
+      }
+    }
+  }
+  for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) {
+    const corner = [i, j, k];
+    const picture = shows(half.indexOf(thin), corner);
+    face([0, 1, 2].map((d) => at(d, corner)), corner.map((s, d) => axis(d, s)), [picture, picture, picture], corner);
+  }
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
+    .setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+}
+
+// How many sides a round part of radius r needs to read as turned.
+const sidesOf = (r) => (r >= 0.08 ? 20 : r >= 0.025 ? 14 : 10);
+
+// The finer make of a piece about to be merged aboard, in the same size and place, or the piece's
+// own geometry where there is none: boxes eased, round bars and drums turned finer, cut outlines
+// lit smoothly round their bevels. A box in a picture that repeats is a wall or a floor laid edge to
+// edge with the next, and stays square.
+function finer(geometry, material) {
+  if (!material.isMeshStandardMaterial) return geometry;
+  const { type, parameters: p } = geometry;
+  if (type === 'BoxGeometry' && material.map?.wrapS !== THREE.RepeatWrapping && untouched(geometry, new THREE.BoxGeometry(p.width, p.height, p.depth))) return easedBox(geometry) ?? geometry;
+  if (type === 'CylinderGeometry' && p.radialSegments > 4) {
+    const sides = sidesOf(Math.max(p.radiusTop, p.radiusBottom));
+    const make = (n) => new THREE.CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, n, p.heightSegments, p.openEnded, p.thetaStart, p.thetaLength);
+    if (sides > p.radialSegments && untouched(geometry, make(p.radialSegments))) return make(sides);
+  }
+  if (material.flatShading && (type === 'ExtrudeGeometry' || type === 'LatheGeometry' || (type === 'CylinderGeometry' && p.radialSegments <= 4))) return smoothed(geometry.clone(), 0.7);
+  return geometry;
+}
+
+///////////////
 // Merging
 ///////////////
 
 // Everything under `from`, gathered by material into one mesh each and put in `into`, so a fitting
-// of many pieces draws in a few calls. `from` is taken out of the scene.
+// of many pieces draws in a few calls. `from` is taken out of the scene. Aboard, the pieces and
+// their materials get their finish on the way.
 export function gather(from, into) {
+  const inside = aboard(into);
   into.updateMatrixWorld(true);
   from.updateMatrixWorld(true);
   const back = new THREE.Matrix4().copy(into.matrixWorld).invert();
   const lots = new Map();
   from.traverse((child) => {
     if (!child.isMesh || child.isInstancedMesh || child.userData.outside) return;
-    const geometry = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
+    const shape = inside ? finer(child.geometry, child.material) : child.geometry;
+    const geometry = shape.index ? shape.toNonIndexed() : shape.clone();
     if (!geometry.attributes.normal) geometry.computeVertexNormals();
     geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(back, child.matrixWorld));
     if (!lots.has(child.material)) lots.set(child.material, []);
@@ -251,6 +424,10 @@ export function gather(from, into) {
     into.add(mesh);
     made.push(mesh);
   }
+  // What was built beside the merged pieces, to move by itself, wears the same.
+  if (inside) into.traverse((child) => {
+    if (child.isMesh) child.material = finished(child.material);
+  });
   return made;
 }
 

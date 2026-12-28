@@ -1,53 +1,49 @@
-// The box everything in the universe is afraid of, small enough to stub a toe on. A cube of dark stone
-// bound in bronze, its front a lock of three rings, each cut in two and turned out of line. Each click
-// brings one half home: the outer ring grinds round and green light runs in the carving; the second
+// The box everything in the universe is afraid of, small enough to stub a toe on. A cube of weathered
+// blue stone, its front a lock of three rings, each cut in two and turned out of line. Each click
+// brings one half home: the outer ring grinds round and cold light runs in the carving; the second
 // turns against it and the corner bolts draw; the disc turns, dust falls and the light goes white; then
 // it parts down the middle, and out over the floor on its own small stage comes a comfortable chair with
 // a mirror behind it, and whoever opened the box is in the mirror. A fifth click and it is shut, lock by
 // lock, and hums. While somebody aboard waits for an answer its light knocks twice, from inside.
-import { THREE, mat, metals, ownSkin, skins, lathe, cut, shape, circle, block, plump, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, dataTex, reliefOf, cloud, scratch, gallifreyan, ring, disc, crew, lit, hash, mix, ease, back, bump, bounce, clamp, TAU, LOW, worn, weld } from './craft.js';
+import { THREE, mat, metals, ownSkin, skins, cut, shape, circle, block, plump, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, dataTex, reliefOf, cloud, scratch, ring, disc, crew, lit, hash, mix, ease, back, bump, bounce, clamp, TAU, LOW, weld } from './craft.js';
 
 const S = 0.19;                                     // the whole cube
 const H = S / 2;
-const FACE_AT = 0.0885;                             // where its stone faces lie, inside the bronze edges
+const FACE_AT = 0.094;                              // the plane of the slab beneath the teeth
 const RINGS = [[0.0595, 0.0775], [0.0405, 0.0585], [0, 0.0395]];
 const OUT_OF_LINE = [2.15, -1.25, 1.75];            // how far each is turned while it is locked
 
-// The carving of a face, all in one ink: script in the rings, rays between, circles in the corners.
-function carve(pen, w, ink, wide = 1) {
+// The same broken courses are cut into the five fixed faces and split across the moving doors.
+// Each length of raised stone has a radial step, short teeth, or a long unbroken land.
+const courses = [
+  { radius: 0.072, count: 64, depth: 0.005, pitch: 0.009 },
+  { radius: 0.0625, count: 56, depth: 0.006, pitch: 0.005 },
+  { radius: 0.052, count: 40, depth: 0.008, pitch: 0.011 },
+  { radius: 0.0425, count: 36, depth: 0.006, pitch: 0.004 },
+  { radius: 0.033, count: 28, depth: 0.008, pitch: 0.009 },
+];
+function carve(pen, w, ink) {
   const px = w / S;
   const c = w / 2;
-  wide *= w / 512;
-  pen.strokeStyle = pen.fillStyle = ink;
-  const line = (a, r0, r1, thick) => { pen.lineWidth = thick * wide; pen.beginPath(); pen.moveTo(c + Math.cos(a) * r0 * px, c + Math.sin(a) * r0 * px); pen.lineTo(c + Math.cos(a) * r1 * px, c + Math.sin(a) * r1 * px); pen.stroke(); };
-  const round = (r, thick) => { pen.lineWidth = thick * wide; ring(pen, c, c, r * px); };
-  // The outer ring: a sentence of small words, with a rule either side.
-  round(0.0755, 2.2); round(0.0618, 2.2);
-  for (let k = 0; k < 14; k += 1) {
-    const a = (k / 14) * TAU + 0.11;
-    const [x, y, r] = [c + Math.cos(a) * 0.0687 * px, c + Math.sin(a) * 0.0687 * px, (0.0037 + 0.0016 * hash(k * 3)) * px];
-    pen.lineWidth = 2 * wide;
-    ring(pen, x, y, r);
-    if (k % 3) disc(pen, x, y, r * 0.38 * wide); else ring(pen, x, y, r * 0.45);
-    for (const s of [-1, 1]) line(a + s * 0.17 + 0.03 * hash(k), 0.0635, 0.0735 - 0.004 * hash(k + s), 1.6);
+  pen.strokeStyle = ink;
+  for (const [r, width] of [[0.079, 0.002], [0.066, 0.002], [0.059, 0.0025], [0.04, 0.002], [0.026, 0.003]]) {
+    pen.lineWidth = width * px;
+    ring(pen, c, c, r * px);
   }
-  // The second ring: rays, broken by bigger words.
-  round(0.0566, 2.2); round(0.0425, 2.2);
-  for (let k = 0; k < 48; k += 1) if (k % 6 > 1) line((k / 48) * TAU, 0.0445 + 0.003 * (k % 2), 0.0548, 1.7);
-  for (let k = 0; k < 8; k += 1) {
-    const a = ((k * 6 + 0.5) / 48) * TAU;
-    const [x, y] = [c + Math.cos(a) * 0.0497 * px, c + Math.sin(a) * 0.0497 * px];
-    pen.lineWidth = 2.2 * wide;
-    ring(pen, x, y, 0.0053 * px);
-    disc(pen, x + (hash(k) - 0.5) * 0.003 * px, y, 0.0017 * px * wide);
-  }
-  // The disc in the middle: one great word.
-  gallifreyan(pen, c, c, 0.0345 * px, ink, 4);
-  for (let k = 0; k < 32; k += 1) line((k / 32) * TAU, 0.0352, 0.0375, 1.6);
-  // The corners, with rays running to them out of the rings.
-  for (let k = 0; k < 4; k += 1) {
-    const a = ((k + 0.5) / 4) * TAU;
-    for (const s of [-0.16, -0.08, 0, 0.08, 0.16]) line(a + s, 0.0815, s ? 0.094 : 0.098, 1.9);
+  // Shadow in the bottoms of the channels and the smaller cuts at their edges.
+  for (const { radius, count, pitch } of courses) {
+    pen.lineWidth = pitch * px;
+    ring(pen, c, c, radius * px);
+    for (let i = 0; i < count; i += 1) {
+      const a = (i + 0.5) * TAU / count;
+      const r = radius + pitch / 2;
+      const d = r + (i % 5 ? 0.0015 : 0.003);
+      pen.lineWidth = (i % 3 ? 0.002 : 0.004) * px;
+      pen.beginPath();
+      pen.moveTo(c + Math.cos(a) * r * px, c + Math.sin(a) * r * px);
+      pen.lineTo(c + Math.cos(a) * d * px, c + Math.sin(a) * d * px);
+      pen.stroke();
+    }
   }
 }
 const byPlace = (g) => { const [p, uv] = [g.attributes.position, g.attributes.uv]; for (let i = 0; i < p.count; i += 1) uv.setXY(i, p.getX(i) / S + 0.5, p.getY(i) / S + 0.5); return g; };
@@ -70,69 +66,102 @@ export default {
     shade(g, 0.1, 0.1, 0.85);
     const cube = group(g);
     const box = group(cube, [0, H, 0]);
-    const bronze = worn('#6A5234', 0.42, 0.92, 2.2);
     const bright = metals.oldBrass();
-    const iron = metals.iron();
-    // Its stone: one face's picture, relief and light, worn by all six.
     const N = 512;
-    const face = canvasTex(N, N, (pen, w, h) => {
-      pen.fillStyle = '#4C4741';
+    const weather = (pen, w, h) => {
+      pen.fillStyle = '#617694';
       pen.fillRect(0, 0, w, h);
-      cloud(pen, w, h, 22, 'rgba(14,11,10,', 0.6, 3);
-      cloud(pen, w, h, 12, 'rgba(130,100,62,', 0.34, 8);
-      cloud(pen, w, h, 9, 'rgba(62,104,86,', 0.3, 21);
-      for (let k = 0; k < 600; k += 1) { pen.fillStyle = hash(k) > 0.5 ? 'rgba(20,16,14,0.4)' : 'rgba(190,176,150,0.22)'; disc(pen, hash(k * 1.7) * w, hash(k * 3.3) * h, 0.4 + 1.3 * hash(k * 5.1)); }
-      for (let k = 0; k < 70; k += 1) scratch(pen, w, h, k + 9, 'rgba(210,190,150,0.13)');
-      pen.save(); pen.translate(-1, -1.4); carve(pen, w, 'rgba(206,176,122,0.42)', 1.3); pen.restore();
-      carve(pen, w, 'rgba(14,10,8,0.95)', 1.15);
+      cloud(pen, w, h, 82, 'rgba(19,28,56,', 0.52, 3);
+      cloud(pen, w, h, 105, 'rgba(162,184,205,', 0.29, 8);
+      for (let k = 0; k < 1800; k += 1) {
+        pen.fillStyle = hash(k) > 0.5 ? 'rgba(11,24,43,0.44)' : 'rgba(229,241,255,0.32)';
+        disc(pen, hash(k * 1.7) * w, hash(k * 3.3) * h, 0.2 + 1.15 * hash(k * 5.1));
+      }
+      for (let k = 0; k < 85; k += 1) scratch(pen, w, h, k + 9, 'rgba(218,226,244,0.25)');
+    };
+    const face = canvasTex(N, N, (pen, w, h) => {
+      weather(pen, w, h);
+      pen.save(); pen.translate(-2, -2); carve(pen, w, 'rgba(212,228,250,0.5)'); pen.restore();
+      carve(pen, w, 'rgba(9,17,34,0.93)');
     });
-    const relief = reliefOf(384, 384, (pen, w, h) => {
+    const relief = reliefOf(N, N, (pen, w, h) => {
       pen.fillStyle = '#B0B0B0';
       pen.fillRect(0, 0, w, h);
       cloud(pen, w, h, 12, 'rgba(60,60,60,', 0.4, 5);
-      for (let k = 0; k < 300; k += 1) { pen.fillStyle = 'rgba(50,50,50,0.35)'; disc(pen, hash(k * 1.7) * w, hash(k * 3.3) * h, 0.6 + 1.6 * hash(k * 5.1)); }
-      carve(pen, w, '#303030', 1.5);
-    }, 2.6);
-    const glowing = dataTex(N, N, (pen, w, h) => { pen.fillStyle = '#000000'; pen.fillRect(0, 0, w, h); carve(pen, w, 'rgba(255,255,255,0.35)', 2.1); carve(pen, w, '#FFFFFF', 0.8); });
-    const stone = () => { const m = mat('#FFFFFF', { map: face, relief, deep: 1.1, rough: 0.58, metal: 0.3, shine: 0.85 }); m.emissive.set('#000000'); m.emissiveMap = glowing; m.emissiveIntensity = 1; return m; };
+      for (let k = 0; k < 850; k += 1) {
+        pen.fillStyle = 'rgba(50,50,50,0.4)';
+        disc(pen, hash(k * 1.7) * w, hash(k * 3.3) * h, 0.4 + 1.25 * hash(k * 5.1));
+      }
+      carve(pen, w, '#303030');
+    }, 2.4);
+    const glowing = dataTex(N, N, (pen, w, h) => {
+      pen.fillStyle = '#000000';
+      pen.fillRect(0, 0, w, h);
+      carve(pen, w, '#FFFFFF');
+    });
+    const stone = () => {
+      const m = mat('#A5C1E1', { map: face, relief, rough: 0.82, metal: 0.27, shine: 0.38 });
+      m.emissiveMap = glowing;
+      return m;
+    };
     const sides = stone();
-    sides.roughness = 0.8;
-    sides.color.set('#A8A29C');
-    if (!LOW) sides.envMapIntensity = 0.5;
-    const locks = RINGS.map(() => stone());
+    const locks = RINGS.map(stone);
+    const raised = mat('#A6C6E1', { map: canvasTex(N, N, weather), rough: 0.82, metal: 0.27, shine: 0.48, tinted: true });
 
-    // The five plain faces, and the front with a round doorway through it.
-    const slab = () => byPlace(cut(shape([[-H + 0.004, -H + 0.004], [H - 0.004, -H + 0.004], [H - 0.004, H - 0.004], [-H + 0.004, H - 0.004]]), 0.009, 0.0008, 2));
+    // Build a semicircle of wedge-shaped blocks for each lock. Their sides darken
+    // towards the foot, even on faces lit square on by the room.
+    const teeth = RINGS.map(([inside, outside]) => {
+      const pieces = [];
+      for (const { radius, count, depth, pitch } of courses) {
+        if (radius < inside || radius > outside) continue;
+        for (let k = 0; k < count / 2; k += 1) {
+          const long = (k % 7 === 2 || (pitch < 0.006 && k % 4 !== 1)) && k + 1 < count / 2;
+          const a = -Math.PI / 2 + (k + 0.13) * TAU / count;
+          const b = -Math.PI / 2 + (k + (long ? 1.9 : 0.78)) * TAU / count;
+          const r0 = radius - pitch * (k % 4 === 1 ? 0.17 : 0.5);
+          const r1 = radius + pitch * (k % 5 === 4 ? 0.23 : 0.5);
+          const at = (r, angle) => [r * Math.cos(angle), r * Math.sin(angle)];
+          const corners = [at(r0, a), at(r1, a), at(r1, b), at(r0, b)];
+          if (long) {
+            const mid = (a + b) / 2;
+            corners.push(at(r0, mid), at(radius, mid), at(radius, a + 0.3 * (b - a)), at(r0, a + 0.3 * (b - a)));
+          }
+          pieces.push(cut(shape(corners), depth * (k % 3 ? 0.85 : 0.58), 0));
+          if (long) k += 1;
+        }
+      }
+      const g = byPlace(weld(pieces));
+      const colors = [];
+      const { position, normal } = g.attributes;
+      for (let i = 0; i < position.count; i += 1) {
+        const value = normal.getZ(i) > 0.9 ? 1 : position.getZ(i) > 0 ? 0.57 : 0.085;
+        colors.push(value, value, value);
+      }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      return g;
+    });
+    const edge = FACE_AT - 0.001;
+    const square = [[-edge, -edge], [edge, -edge], [edge, edge], [-edge, edge]];
+    const slab = byPlace(cut(shape(square), 0.009, 0.0008, 2));
     const pile = crew(box);
     for (const turn of [[0, Math.PI / 2, 0], [0, -Math.PI / 2, 0], [0, Math.PI, 0], [-Math.PI / 2, 0, 0], [Math.PI / 2, 0, 0]]) {
-      const e = new THREE.Euler(...turn);
-      const at = new THREE.Vector3(0, 0, FACE_AT - 0.009).applyEuler(e);
-      pile.put(sides, slab(), at.toArray(), turn);
-      // Proud rims round the rings of each face.
-      if (turn[0] <= 0 && turn[1] !== Math.PI) for (const r of [0.0785, 0.04]) pile.put(bronze, new THREE.TorusGeometry(r, 0.0012, 4, r > 0.05 ? 48 : 34), new THREE.Vector3(0, 0, FACE_AT).applyEuler(e).toArray(), turn);
+      const at = (z) => new THREE.Vector3(0, 0, z).applyEuler(new THREE.Euler(...turn)).toArray();
+      pile.put(sides, slab, at(FACE_AT - 0.009), turn);
+      if (turn[0] !== Math.PI / 2) {
+        for (const piece of teeth) {
+          pile.put(raised, piece, at(FACE_AT), turn);
+          pile.put(raised, piece, at(FACE_AT), [turn[0], turn[1], Math.PI]);
+        }
+      }
     }
-    pile.put(sides, byPlace(cut(shape([[-H + 0.004, -H + 0.004], [H - 0.004, -H + 0.004], [H - 0.004, H - 0.004], [-H + 0.004, H - 0.004]], [circle(0.0795)]), 0.012, 0.0008, 26)), [0, 0, FACE_AT - 0.012]);
-    pile.put(bronze, new THREE.TorusGeometry(0.0798, 0.0016, 6, 52), [0, 0, FACE_AT + 0.0002]);
-    // The bronze that binds its edges, and the blocks at its corners.
-    const T = 0.0105;
-    for (const a of [-1, 1]) for (const b of [-1, 1]) {
-      const [p, q] = [a * (H - T / 2), b * (H - T / 2)];
-      pile.put(bronze, block(S - T, T * 0.86, T * 0.86, 0.0014), [0, p, q]);
-      pile.put(bronze, block(T * 0.86, S - T, T * 0.86, 0.0014), [p, 0, q]);
-      pile.put(bronze, block(T * 0.86, T * 0.86, S - T, 0.0014), [p, q, 0]);
-      for (const c of [-1, 1]) pile.put(iron, block(0.021, 0.021, 0.021, 0.003), [a * (H - 0.0105), b * (H - 0.0105), c * (H - 0.0105)]);
-    }
-    // A boss on each corner of the faces one sees; the front four are the bolts, and draw.
-    const domed = (n, fine) => lathe([[0.0088, 0], [0.0088, 0.0014, 1], [0.0082, 0.002, 1], [0.0066, 0.0022, 1], [0.0062, 0.0038], [0.0038, 0.0053], [0, 0.0057]], n, fine).rotateX(Math.PI / 2);
-    const boss = domed(12, 1);
-    for (const turn of [[0, Math.PI / 2, 0], [0, -Math.PI / 2, 0], [-Math.PI / 2, 0, 0]]) for (const a of [-1, 1]) for (const b of [-1, 1]) {
-      pile.put(bronze, boss, new THREE.Vector3(a * (H - 0.0105), b * (H - 0.0105), H - 0.0004).applyEuler(new THREE.Euler(...turn)).toArray(), turn);
-    }
+    pile.put(sides, byPlace(cut(shape(square, [circle(0.0795)]), 0.012, 0.0008, 26)), [0, 0, FACE_AT - 0.012]);
     pile.done();
-    const head = weld([domed(26, 1), new THREE.CylinderGeometry(0.0052, 0.0052, 0.024, 16, 1, true).rotateX(Math.PI / 2).translate(0, 0, -0.0119), ...[0, 1].map((k) => new THREE.TorusGeometry(0.0053, 0.0006, 4, 14).translate(0, 0, -0.004 - k * 0.004)), block(0.0085, 0.0015, 0.0012, 0.0003).translate(0, 0, 0.0056)]);
+
+    // Flush square keys pull free of the stone as the second ring turns.
+    const key = block(0.013, 0.013, 0.02, 0.0007);
     const bolts = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => {
-      const bolt = group(box, [a * (H - 0.0105), b * (H - 0.0105), H - 0.0004]);
-      put(bolt, head, metals.brass());
+      const bolt = group(box, [a * 0.072, b * 0.072, FACE_AT]);
+      put(bolt, key, sides, [0, 0, -0.0094]);
       return bolt;
     });
 
@@ -187,11 +216,11 @@ export default {
     const hinge = 0.0785;
     const doors = [-1, 1].map((side) => {
       const leaf = group(box, [side * hinge, 0, FACE_AT - 0.006]);
-      put(leaf, weld([-0.0125, 0, 0.0125].map((y) => new THREE.CylinderGeometry(0.0028, 0.0028, 0.0115, 16).translate(0, y, 0.005))), bright);
+      put(leaf, weld([-0.0125, 0, 0.0125].map((y) => new THREE.CylinderGeometry(0.0028, 0.0028, 0.0115, 16).translate(0, y, 0.005))), sides);
       const halves = RINGS.map(([r0, r1], k) => {
         const turn = group(leaf, [-side * hinge, 0, -0.006 + k * 0.0012]);
         put(turn, half(r0, r1, side, 0.013), locks[k]);
-        put(turn, new THREE.TorusGeometry(r1 - 0.0011, 0.0009, 5, 23, Math.PI - 0.03).rotateZ(side > 0 ? -Math.PI / 2 + 0.015 : Math.PI / 2 + 0.015), bright, [side * 0.0004, 0, 0.013]);
+        put(turn, teeth[k], raised, [side * 0.0014, 0, 0.013], [0, 0, side < 0 ? Math.PI : 0]);
         return turn;
       });
       return { leaf, halves, side };
@@ -205,10 +234,10 @@ export default {
     pool.raycast = () => {};
     const blaze = halo(box, '#FFE8C0', 0.3, [0, 0, H + 0.004], 0);
     const dust = motes(g, 90, '#D8C6A8', { additive: false });
-    const state = { step: 0, turn: [0, 0, 0], bolt: 0, open: 0, out: 0, green: 0.12, light: [0, 0, 0], white: 0, dust: -1, smug: 0, seen: 0 };
+    const state = { step: 0, turn: [0, 0, 0], bolt: 0, open: 0, out: 0, light: [0, 0, 0], white: 0, dust: -1, smug: 0, seen: 0 };
     const jolt = spring(0, 34, 0.24);
     const lean = [spring(0, 5, 0.8), spring(0, 5, 0.8)];
-    const tint = { green: new THREE.Color('#3CFF9A'), white: new THREE.Color('#FFF2D4'), now: new THREE.Color() };
+    const tint = { cold: new THREE.Color('#6AABFF'), white: new THREE.Color('#FFF2D4'), now: new THREE.Color() };
 
     // One ring grinds home, sticks, and drops into line.
     const grind = (k, seconds, f) => {
@@ -297,7 +326,7 @@ export default {
         });
         bolts.forEach((b, k) => {
           const p = back(clamp(state.bolt * 2.2 - k * 0.4));
-          b.position.z = H - 0.0004 + p * 0.0135;
+          b.position.z = FACE_AT + p * 0.0135;
           b.rotation.z = 0.785 + p * Math.PI * 0.75;
         });
         stage.position.z = -0.012 + state.out * 0.062;
@@ -305,8 +334,8 @@ export default {
         const near = clamp(1.3 - Math.hypot(ctx.eye.x, ctx.eye.y - H, ctx.eye.z));
         const beat = (t % 4) / 4;
         const knock = ctx.waiting && state.step === 0 ? bump(clamp(beat * 14)) + bump(clamp(beat * 14 - 1.6)) : 0;
-        const rest = 0.1 + 0.14 * near * (0.7 + 0.3 * Math.sin(t * 1.3)) + 0.7 * knock + (ctx.cloister ? 0.4 + 0.4 * Math.sin(t * 3) : 0) + 0.8 * bump(state.smug);
-        tint.now.copy(tint.green).lerp(tint.white, state.white);
+        const rest = 0.004 + 0.035 * near * (0.7 + 0.3 * Math.sin(t * 1.3)) + 0.7 * knock + (ctx.cloister ? 0.4 + 0.4 * Math.sin(t * 3) : 0) + 0.8 * bump(state.smug);
+        tint.now.copy(tint.cold).lerp(tint.white, state.white);
         locks.forEach((m, k) => m.emissive.copy(tint.now).multiplyScalar(rest + state.light[k] * (1.25 + 0.12 * Math.sin(t * 2.1 + k))));
         const all = (state.light[0] + state.light[1] + state.light[2]) / 3;
         sides.emissive.copy(tint.now).multiplyScalar(rest * 0.8 + all * 0.8);

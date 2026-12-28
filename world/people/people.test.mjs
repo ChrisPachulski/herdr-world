@@ -1761,6 +1761,7 @@ test('eight pilots are all out in at most 60% of the ticks at 1/30 s that they n
   assert.ok(slow <= 0.6 * fast, 'out in ' + slow + ' ticks at 1/30 s against ' + fast + ' at 1/60 s');
 });
 
-test('at 1/60 s the eight pilots are all out in 117 ticks, as before the budgets kept their pace', { timeout: 600000 }, () => {
-  assert.equal(eightOut(1 / 60), 117);
+// The count follows the eight hulls' triangles: 117 until their shared parts got rounded edges (10,642 more).
+test('at 1/60 s the eight pilots are all out in 120 ticks, as before the budgets kept their pace', { timeout: 600000 }, () => {
+  assert.equal(eightOut(1 / 60), 120);
 });

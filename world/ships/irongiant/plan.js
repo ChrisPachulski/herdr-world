@@ -349,7 +349,7 @@ PADS.room.then = { at: SPOT, from: RAISED, facing: SEAT_YAW, turn: true, pitch: 
 export const HULL_BUDGET = {
   model: 36000,                                     // his steel as Blender models it (hull.glb): head, body, arms, legs, the S, the eyes and shutters
   effects: 340,                                     // the rockets' plumes, their light on the deck, the steam
-  scrap: 1186,                                      // the heap, its pieces and the mobile
+  scrap: 3500,                                      // the heap, its pieces and the mobile
 };
 
 // Each room file and the most triangles it may add, all zones together; and the most any zone with

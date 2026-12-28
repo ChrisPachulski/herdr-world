@@ -1,9 +1,8 @@
-// A letter of folded light: a white cube 6 cm a side, six thick pearly plates engraved with the ship's
-// circles, mitred where they meet, a cold glow in the seams. The first click opens it like a paper box
+// A letter of folded light: six thick panes of glass round a white-hot cube. The first click opens it
 // into a cross, and many voices breathe out of it; the second lifts it and turns it inside out the long
 // way, the small cube that was within growing out through the large; the third has it turn to its
 // reader and write. While somebody is waiting it hovers a finger over the floor, and says who at a touch.
-import { THREE, canvasTex, mat, lit, cut, roundRect, put, group, shade, halo, motes, clockwork, spring, sounds, hash, mix, ease, back, bump, clamp, cloud, gallifreyan, ring, disc, FACE, TAU, LOW } from './craft.js';
+import { THREE, canvasTex, lit, cut, roundRect, put, group, shade, halo, motes, clockwork, spring, sounds, hash, mix, ease, back, bump, clamp, ring, disc, FACE, TAU } from './craft.js';
 
 const S = 0.06;                                     // a side
 const T = 0.0046;                                   // how thick a plate is
@@ -12,41 +11,56 @@ const LIGHT = '#A9DCFF';
 const SEAM = '#7CCBFF';
 const KIND = ['You are doing better than you think', 'All is well. Have some tea', 'Somebody is glad you are here', 'No reply needed. Just hello'];
 
-// The script of the six plates on one sheet, three by two: once cut in pearl, once as light alone.
-function plates(glow) {
-  return (pen, w, h) => {
-    const c = w / 3;
-    pen.fillStyle = glow ? '#000000' : '#EFECEA';
-    pen.fillRect(0, 0, w, h);
-    if (!glow) {
-      cloud(pen, w, h, 11, 'rgba(244,160,190,', 0.42, 3);
-      cloud(pen, w, h, 12, 'rgba(110,180,240,', 0.46, 8);
-      cloud(pen, w, h, 8, 'rgba(250,224,150,', 0.36, 15);
-    }
-    for (let k = 0; k < 6; k += 1) {
-      const [x, y] = [(k % 3 + 0.5) * c, (Math.floor(k / 3) + 0.5) * c];
-      const lines = (dx, ink) => {
-        gallifreyan(pen, x + dx, y + dx, c * 0.36, ink, k + 2);
-        pen.lineWidth = 2;
-        ring(pen, x + dx, y + dx, c * 0.405);
-        for (let i = 0; i < 48; i += 1) { const a = (i / 48) * TAU; const l = i % 4 ? 0.415 : 0.43; pen.beginPath(); pen.moveTo(x + dx + Math.cos(a) * c * 0.405, y + dx + Math.sin(a) * c * 0.405); pen.lineTo(x + dx + Math.cos(a) * c * l, y + dx + Math.sin(a) * c * l); pen.stroke(); }
-        for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { ring(pen, x + dx + i * c * 0.4, y + dx + j * c * 0.4, c * 0.035); disc(pen, x + dx + i * c * 0.4, y + dx + j * c * 0.4, c * 0.012); }
-      };
-      if (glow) lines(0, '#FFFFFF');
-      else { lines(1.6, 'rgba(255,255,255,0.95)'); lines(-0.6, 'rgba(38,56,96,0.55)'); lines(0, 'rgba(38,56,96,0.9)'); }
-    }
-  };
+// The polished bevel catches strips of light. Keep the clear centres almost invisible, so
+// the second set of edges behind the light shows through when the box is turned.
+function crystalGlass() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { awake: { value: 0 } },
+    vertexShader: `
+      varying vec2 pane;
+      varying vec3 eye, n;
+      void main() {
+        pane = uv;
+        n = normalMatrix * normal;
+        vec4 p = modelViewMatrix * vec4(position, 1.0);
+        eye = -p.xyz;
+        gl_Position = projectionMatrix * p;
+      }`,
+    fragmentShader: `
+      uniform float awake;
+      varying vec2 pane;
+      varying vec3 eye, n;
+      void main() {
+        vec3 v = normalize(eye), normal = normalize(n);
+        vec3 r = reflect(-v, normal);
+        float grazing = pow(1.0 - abs(dot(normal,v)), 3.0);
+        vec2 d = abs(pane - 0.5);
+        float edge = max(d.x,d.y);
+        float bevel = smoothstep(0.443, 0.465, edge);
+        float lip = 1.0 - smoothstep(0.003, 0.013, abs(edge - 0.45));
+        float strip = dot(r,vec3(0.55,0.8,0.23)) + dot(pane,vec2(0.24,-0.18));
+        float shine = smoothstep(0.68,0.96,cos(strip * 13.0));
+        vec3 chrome = mix(vec3(0.034,0.061,0.11), vec3(0.74,0.92,1.0),
+                          0.20 + 0.20 * sin(strip * 7.0) + 0.65 * shine);
+        vec3 c = mix(vec3(0.30,0.58,0.89),chrome,bevel) + lip * vec3(0.37,0.6,0.8);
+        c += (0.24 * grazing + awake * 0.55) * vec3(0.33,0.66,1.0);
+        float opacity = 0.014 + grazing * 0.24 + shine * 0.05 + bevel * 0.78 + lip * 0.52;
+        gl_FragColor = vec4(c, clamp(opacity,0.0,1.0));
+        #include <colorspace_fragment>
+      }`,
+  });
 }
 
 // A plate: its outer face toward +z at z = 0, standing on y = 0, its four edges mitred to meet the next.
-function plate(k) {
-  const g = cut(roundRect(S - 0.0026, S - 0.0026, 0.0022), T, 0.0007, 3);
+function plate() {
+  const g = cut(roundRect(S - 0.003, S - 0.003, 0.0013), T, 0.0012, 3);
   const at = g.attributes.position;
   const uv = g.attributes.uv;
   for (let i = 0; i < at.count; i += 1) {
     const z = at.getZ(i) - T;
     const in_ = 1 + (z * 2) / S;
-    uv.setXY(i, ((k % 3) + clamp(at.getX(i) / S + 0.5, 0.01, 0.99)) / 3, (1 - Math.floor(k / 3) + clamp(at.getY(i) / S + 0.5, 0.01, 0.99)) / 2);
+    uv.setXY(i, at.getX(i) / S + 0.5, at.getY(i) / S + 0.5);
     at.setXYZ(i, at.getX(i) * in_, at.getY(i) * in_ + S / 2, z);
   }
   g.computeVertexNormals();
@@ -65,38 +79,30 @@ export default {
     const body = group(g, [0, S / 2, 0]);
     const box = group(body, [0, -S / 2, 0]);
 
-    const pearl = mat('#FFFFFF', { rough: 0.2, metal: 0.12, map: canvasTex(768, 512, plates(false)), shine: 0.55, side: THREE.DoubleSide, glow: LIGHT, power: 0.4 });
-    pearl.emissiveMap = canvasTex(768, 512, plates(true));
-    // Mother of pearl: its tint slides from rose to sea green as it turns to the eye.
-    pearl.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n float lean = abs( dot( normalize( normal ), normalize( vViewPosition ) ) );\n diffuseColor.rgb *= 0.91 + 0.14 * cos( 6.2832 * ( lean * 1.7 + vMapUv.x * 0.8 + vMapUv.y * 1.1 + vec3( 0.0, 0.33, 0.62 ) ) );');
-    };
-    pearl.customProgramCacheKey = () => 'find-pearl';
+    const glass = crystalGlass();
 
     // The six plates on their hinges: the floor of the box, four walls, and a lid on the front one.
-    const cuts = Array.from({ length: 6 }, (_, k) => plate(k));
-    const floor = group(box, [0, 0, S / 2], [Math.PI / 2, 0, 0]);
-    floor.rotation.set(Math.PI / 2, 0, 0);
-    floor.position.set(0, 0, -S / 2);
-    put(floor, cuts[5], pearl);
+    const pane = plate();
+    const floor = group(box, [0, 0, -S / 2], [Math.PI / 2, 0, 0]);
+    put(floor, pane, glass);
     const walls = [0, 1, 2, 3].map((k) => {
       const side = group(box, [0, 0, 0], [0, (k * Math.PI) / 2, 0]);
       const hinge = group(side, [0, 0, S / 2]);
-      put(hinge, cuts[k], pearl);
+      put(hinge, pane, glass);
       return hinge;
     });
     const lid = group(walls[0], [0, S, 0], [-Math.PI / 2, 0, 0]);
-    put(lid, cuts[4], pearl);
+    put(lid, pane, glass);
 
-    // The light it is folded round, seen in the seams.
+    // Four millimetres of air separate the lamp from the inside of each pane.
     const core = lit(SEAM, 1.25);
-    const heart = put(box, new THREE.BoxGeometry(S - 0.0018, S - 0.0018, S - 0.0018), core, [0, S / 2, 0]);
+    const heart = put(box, new THREE.BoxGeometry(0.043, 0.043, 0.043), lit('#F4FCFF', 1.48), [0, S / 2, 0]);
     const orb = put(box, new THREE.SphereGeometry(0.0034, 24, 14), lit('#F2FAFF', 1.2), [0, S / 2, 0]);
     const flare = halo(orb, '#CDE9FF', 0.062, [0, 0, 0], 0);
     // Three fine hoops of light turn about it, a gyroscope with nobody holding the string.
     const hoops = [0.0085, 0.012, 0.0155].map((r, k) => put(orb, new THREE.TorusGeometry(r, 0.00028, 6, 48), core, [0, 0, 0], [k, k * 2, 0]));
     orb.visible = false;
-    const aura = halo(body, LIGHT, 0.17, [0, 0, 0], 0.1);
+    const aura = halo(body, '#83C6FF', 0.17, [0, 0, 0], 0.1);
     const N = 70;
     const voices = motes(g, N, '#D6EEFF');
 
@@ -104,9 +110,9 @@ export default {
     const whole = [];
     const lay = (geometry, holder) => { box.updateMatrixWorld(true); const m = new THREE.Matrix4(); m.copy(box.matrixWorld).invert().multiply(holder.matrixWorld); whole.push(geometry.clone().applyMatrix4(m).translate(0, -S / 2, 0)); };
     g.updateMatrixWorld(true);
-    lay(cuts[5], floor);
-    walls.forEach((w, k) => lay(cuts[k], w));
-    lay(cuts[4], lid);
+    lay(pane, floor);
+    walls.forEach((w) => lay(pane, w));
+    lay(pane, lid);
     const flat = (name) => { const a = []; for (const w of whole) { const q = w.index ? w.toNonIndexed() : w; for (const v of q.attributes[name].array) a.push(v); } return new Float32Array(a); };
     const [rest, normals, uvs] = ['position', 'normal', 'uv'].map(flat);
     const H = S / 2;
@@ -120,7 +126,7 @@ export default {
       q.setAttribute('position', new THREE.BufferAttribute(rest.slice(), 3).setUsage(THREE.DynamicDrawUsage));
       q.setAttribute('normal', new THREE.BufferAttribute(normals.slice(), 3).setUsage(THREE.DynamicDrawUsage));
       q.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-      const m = put(body, q, pearl);
+      const m = put(body, q, glass);
       m.frustumCulled = false;
       m.visible = false;
       return m;
@@ -212,8 +218,6 @@ export default {
       sheet.needsUpdate = true;
     };
 
-    const [day, dusk] = [new THREE.Color('#DCDDE6'), new THREE.Color('#4E5C80')];
-    if (LOW) { day.multiplyScalar(2.8); dusk.multiplyScalar(2); }
     const state = { count: 0, told: null, open: 0, inside: 0, lift: 0, face: 0, yaw: 0, pitch: 0, bright: 0, kind: 0 };
     const hover = spring(0, 7, 0.45);
     const tilt = spring(0, 13, 0.16);
@@ -303,10 +307,7 @@ export default {
         state.bright += (want - state.bright) * (1 - Math.exp(-dt * 6));
         const breath = 0.5 + 0.5 * Math.sin(t * 1.1);
         core.color.set(SEAM).multiplyScalar(1.1 + 0.4 * breath + 0.8 * state.bright);
-        // Awake, the pearl goes to dusk and the engraving shines out of it.
-        const awake = state.bright * (1 - state.face);
-        pearl.emissiveIntensity = 0.03 + 0.05 * breath + 1.9 * awake;
-        pearl.color.copy(day).lerp(dusk, clamp(awake));
+        glass.uniforms.awake.value = state.bright * (1 - state.face);
         const turning = state.inside > 0 && state.inside < 1;
         box.visible = !turning;
         for (const m of twins) m.visible = turning;
@@ -320,8 +321,8 @@ export default {
         hoops.forEach((h, k) => { h.rotation.x = t * (1.1 + k * 0.4) + k; h.rotation.y = t * (0.9 - k * 0.55); });
         aura.position.y = wide * 0.018;
         aura.scale.setScalar(0.17 + 0.05 * state.bright);
-        aura.material.opacity = 0.13 + 0.05 * breath + 0.2 * state.bright * (1 - 0.8 * state.face);
-        pool.material.opacity = 0.1 + 0.3 * state.bright;
+        aura.material.opacity = 0.94 + 0.16 * breath + 0.2 * state.bright * (1 - 0.8 * state.face);
+        pool.material.opacity = 0.36 + 0.22 * state.bright;
         pool.position.y = 0.0016;
         dark.material.opacity = 0.7 * (1 - clamp(high * 9, 0, 0.6)) * (1 - 0.75 * wide);
         writing.visible = state.face > 0.01;

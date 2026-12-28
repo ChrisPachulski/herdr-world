@@ -4,6 +4,7 @@
 // canopy and the ladder are doing, which the hull, the way aboard, the cockpit and the flight all
 // read. Lettering is this world's own: the registration KS-07 and plain English stencils.
 import { THREE, std, basic, place, text, canvasTex } from '../../../storyboard/rig.js';
+import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { BODY, sectionAt, OPEN, SILL, RAIL, HOLD } from './plan.js';
 
 // The colours. A working courier (frames 15-17): a plain white body, the operator's one strong
@@ -60,6 +61,25 @@ export function hash(i) {
 // Materials
 ///////////////
 
+// The photographed grain each surface wears over its own colour.
+const ENAMEL = { set: 'plastic', setScale: 0.6, setStrength: [1.5, 3, 2], grime: 0.25 };
+const BRUSHED = { set: 'metal', setScale: 0.35, setStrength: [1.6, 2, 1.5], grime: 0.2 };
+const CLOTH = { set: 'canvas', setScale: 0.3, setStrength: [0.8, 1.5, 1], grime: 0.3 };
+const WORN = {
+  structure: ENAMEL,
+  lining: CLOTH,
+  panel: ENAMEL,
+  dark: ENAMEL,
+  frame: BRUSHED,
+  metal: BRUSHED,
+  cushion: CLOTH,
+  cushion2: CLOTH,
+  strap: CLOTH,
+  webbing: CLOTH,
+  floor: { set: 'grit', setScale: 0.5, setStrength: [0.8, 1.5, 1], grime: 0.4 },
+  hull: { ...ENAMEL, grime: 0.1 },
+};
+
 let shared = null;
 // The surfaces the inside is built of, made once and shared.
 export function surfaces() {
@@ -79,6 +99,7 @@ export function surfaces() {
     hull: std(PAL.hull, { rough: 0.5 }),
     pane: basic(PAL.glass, { opacity: 0.1, side: THREE.DoubleSide, fog: false }),
   };
+  for (const [name, how] of Object.entries(WORN)) wear(shared[name], { ship: 'kestrel', chips: 0, relief: 0.15, spread: 0.1, ...how });
   return shared;
 }
 
@@ -93,8 +114,159 @@ export function lit(color) {
 // Building
 ///////////////
 
+// A box with its edges cut back by r, each cut one face whose light runs from one side's to the
+// next, so it reads as rolled over: 44 triangles, for the small parts there are hundreds of.
+function bevelled(w, h, d, r) {
+  const half = [w / 2, h / 2, d / 2];
+  const position = [];
+  const normal = [];
+  const corner = (axis, signs) => ({ p: signs.map((s, i) => s * (half[i] - (i === axis ? 0 : r))), n: signs.map((s, i) => (i === axis ? s : 0)) });
+  const face = (...ends) => {
+    const [a, b, c] = ends.map(({ p }) => new THREE.Vector3(...p));
+    const out = b.sub(a).cross(c.sub(a)).dot(a) > 0;
+    for (const { p, n } of out ? ends : ends.reverse()) {
+      position.push(...p);
+      normal.push(...n);
+    }
+  };
+  const quad = (a, b, c, e) => {
+    face(a, b, c);
+    face(a, c, e);
+  };
+  const both = [-1, 1];
+  for (let axis = 0; axis < 3; axis += 1) {
+    const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
+    const signs = (a, b, c) => {
+      const s = [0, 0, 0];
+      [s[axis], s[u], s[v]] = [a, b, c];
+      return s;
+    };
+    for (const s of both) {
+      quad(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([b, c]) => corner(axis, signs(s, b, c))));
+      for (const t of both) quad(corner(axis, signs(s, t, -1)), corner(u, signs(s, t, -1)), corner(u, signs(s, t, 1)), corner(axis, signs(s, t, 1)));
+    }
+  }
+  for (const x of both) for (const y of both) for (const z of both) face(...[0, 1, 2].map((axis) => corner(axis, [x, y, z])));
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+}
+
+// A box's edges by its thinnest side: rolled over a quarter of it, 12 mm at most. A sheet under
+// 8 mm keeps its cut edge; one that carries a picture is always the rounded kind (boxPicture).
+function easedBox([w, h, d], pictured) {
+  const thin = Math.min(w, h, d);
+  if (thin < 0.008) return null;
+  const r = Math.min(thin * 0.25, 0.012);
+  return pictured || thin >= 0.1 ? roundedBox(w, h, d, r) : bevelled(w, h, d, r);
+}
+
+// The matrix that carries the points of `from` onto those of `to` (the same shape since moved,
+// turned or scaled), or null when no matrix does.
+function movedBy(from, to) {
+  const [a, b] = [from.attributes.position, to.attributes.position];
+  if (a.count !== b.count) return null;
+  const points = (at, i) => new THREE.Vector3().fromBufferAttribute(at, i);
+  // Four corners as far out of one plane as the shape has them.
+  const far = (score) => {
+    let [best, most] = [0, score(points(a, 0))];
+    for (let i = 1; i < a.count; i += 1) {
+      const got = score(points(a, i));
+      if (got > most + 1e-9) [best, most] = [i, got];
+    }
+    return best;
+  };
+  const p = points(a, 0);
+  const one = far((v) => v.distanceTo(p));
+  const along = points(a, one).sub(p);
+  const two = far((v) => v.sub(p).cross(along).length());
+  const out = points(a, two).sub(p).cross(along);
+  const three = far((v) => Math.abs(v.sub(p).dot(out)));
+  const frame = (at) => {
+    const [o, x, y, z] = [0, one, two, three].map((i) => points(at, i));
+    return new THREE.Matrix4().makeBasis(x.sub(o), y.sub(o), z.sub(o)).setPosition(o);
+  };
+  const was = frame(a);
+  if (Math.abs(was.determinant()) < 1e-12) return null;
+  const move = frame(b).multiply(was.invert());
+  if (!(move.determinant() > 0)) return null;
+  for (let i = 0; i < a.count; i += 1) if (points(a, i).applyMatrix4(move).distanceTo(points(b, i)) > 1e-4) return null;
+  return move;
+}
+
+// The picture a plain box carried, laid on its eased copy: each face's corners keep their own place
+// in the picture. Both lie as they were made, before any turn.
+function boxPicture(eased, plain, uv) {
+  const at = eased.attributes.position;
+  const each = at.count / 6;
+  const uvs = new Float32Array(at.count * 2);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < at.count; i += 1) {
+    const face = Math.floor(i / each);              // -x +x -y +y -z +z; a plain box has +x first
+    const k = 4 * (face ^ 1);
+    const [o, x, y] = [0, 1, 2].map((c) => new THREE.Vector3().fromBufferAttribute(plain.attributes.position, k + c));
+    x.sub(o);
+    y.sub(o);
+    v.fromBufferAttribute(at, i).sub(o);
+    const s = v.dot(x) / x.lengthSq();
+    const t = v.dot(y) / y.lengthSq();
+    for (const [c, read] of [[0, 'getX'], [1, 'getY']]) {
+      const from = uv[read](k);
+      uvs[2 * i + c] = from + s * (uv[read](k + 1) - from) + t * (uv[read](k + 2) - from);
+    }
+  }
+  return eased.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+}
+
+// How many sides a round part of radius r is drawn with, given n; three and four are a shape of
+// their own and stay.
+const sides = (n, r) => (n < 5 || r < 0.006 ? n : Math.max(n, r < 0.02 ? 10 : r < 0.05 ? 14 : 24));
+const ROUNDER = {
+  CylinderGeometry: ([top, foot, h, n, ...rest]) => [top, foot, h, sides(n, Math.max(top, foot)), ...rest],
+  ConeGeometry: ([r, h, n, ...rest]) => [r, h, sides(n, r), ...rest],
+  TorusGeometry: ([r, tube, n, round, ...rest]) => (tube < 0.006 ? [r, tube, Math.max(n, 5), Math.max(round, 10), ...rest] : [r, tube, Math.max(n, r < 0.05 ? 5 : 8), Math.max(round, r < 0.05 ? 14 : 32), ...rest]),
+};
+
+// The same part with its edges eased, in the place it was given: a box rolls over at its edges, a
+// round part gets more sides. Null when the part is neither, or was bent since it was made.
+function eased(geometry, pictured) {
+  const { type, parameters } = geometry;
+  const box = type === 'BoxGeometry';
+  if (!parameters || !(box || ROUNDER[type])) return null;
+  const given = Object.values(parameters);
+  if (box && given.slice(3).some((n) => n > 1)) return null;
+  const plain = new THREE[type](...given);
+  const move = movedBy(plain, geometry);
+  if (!move) return null;
+  let part;
+  if (box) {
+    part = easedBox(given, pictured);
+    if (part && pictured) boxPicture(part, plain, geometry.attributes.uv);
+  } else {
+    const [now, was] = [ROUNDER[type](given), plain.attributes.uv.array];
+    const kept = geometry.attributes.uv.array.every((n, i) => Math.abs(n - was[i]) < 1e-6);
+    part = kept && now.some((n, i) => n !== given[i]) ? new THREE[type](...now).toNonIndexed() : null;
+  }
+  plain.dispose();
+  return part?.applyMatrix4(move) ?? null;
+}
+
+// Materials that were drawn in facets, now drawn by the normals the batch gives their parts.
+const faceted = new WeakSet();
+// A part ready to merge: loose triangles, its edges eased and its curves smooth when the room's
+// lamps light it. What glows by itself has no edge to catch a lamp and stays as it was made.
+function prepared(geometry, material) {
+  const loose = () => (geometry.index ? geometry.toNonIndexed() : geometry);
+  if (!material.isMeshStandardMaterial) return loose();
+  if (material.flatShading) {
+    faceted.add(material);
+    material.flatShading = false;
+  }
+  return eased(geometry, !!material.map) ?? (faceted.has(material) ? smoothed(geometry, 0.6) : loose());
+}
+
 // Static parts, gathered by material and merged into one mesh each when done: many small parts
-// stay at a few draw calls.
+// stay at a few draw calls. Boxes, bars and round parts are eased on the way in (prepared).
 export function batch() {
   const lots = new Map();
   const matrix = new THREE.Matrix4();
@@ -110,20 +282,23 @@ export function batch() {
   };
   // Add a geometry, placed at x, y, z and turned (yaw ry, then pitch rx, then roll rz).
   function add(geometry, material, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry;
+    const g = prepared(geometry, material);
     euler.set(rx, ry, rz, 'YXZ');
     g.applyMatrix4(matrix.compose(spot.set(x, y, z), turn.setFromEuler(euler), one));
     return keep(g, material);
   }
   // Add a geometry already placed by a matrix.
   function put(geometry, material, placed) {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry;
+    const g = prepared(geometry, material);
     g.applyMatrix4(placed);
     return keep(g, material);
   }
   // A box of w by h running from a to b, longer by `grow` so that corners close.
   function bar(a, b, w, h, material, grow = 0) {
-    put(new THREE.BoxGeometry(w, h, 1), material, barMatrix(a, b, grow));
+    const placed = barMatrix(a, b, grow);
+    const long = new THREE.Vector3().setFromMatrixColumn(placed, 2).length();
+    // Built at its own length, so that its ends roll over as its sides do.
+    put(new THREE.BoxGeometry(w, h, long), material, placed.scale(new THREE.Vector3(1, 1, 1 / long)));
   }
   // Merge everything added into `parent`, one mesh for each material. Returns the meshes.
   function done(parent, shadow = true) {

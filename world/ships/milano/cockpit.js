@@ -3,9 +3,9 @@
 // is batched by material. Pointing targets and animated fittings have their own groups.
 import { THREE, basic, canvasTex, std, text, fitFont } from '../../../storyboard/rig.js';
 import { AREAS as ALL_AREAS, DOORWAYS as ALL_DOORWAYS, CANOPY, BAR, CANOPY_FRAME, COCKPIT, SEATS, HELM, LAYOUT, canopyAt, canopyPoint as onCanopy, arch, frontFrameAt, rowAt } from './plan.js';
-import { LAMP, FACE, lit, materials, bin, quad, block, cube, rod, pipe, mesh, dot, hash, unit, ringFrame, squareLamp } from './kit.js';
+import { LAMP, FACE, lit, materials, bin, quad, block, cube, rod, pipe, mesh, dot, hash, unit, ringFrame } from './kit.js';
 import { SECONDS as JUMP, shine } from './flight.js';
-import { wear, occlude } from '../../../storyboard/shipkit.js';
+import { wear, occlude, roundedBox } from '../../../storyboard/shipkit.js';
 
 export const AREAS = ALL_AREAS.cockpit;
 export const DOORWAYS = ALL_DOORWAYS.cockpit;
@@ -59,11 +59,11 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
 
 // A flat bar from a to b, `wide` across (along `side`, as near as it lies square to the bar) and
-// `deep` through.
-function strip(into, a, b, wide, deep, side = [1, 0, 0]) {
+// `deep` through; `joined` where it runs on into the next one, its ends left square.
+function strip(into, a, b, wide, deep, side = [1, 0, 0], joined = false) {
   const along = unit(sub(b, a));
   const across = unit(add(side, along, -dotOf(side, along)));
-  block(into, mid(a, b), [across, cross(across, along), along], [wide / 2, deep / 2, Math.hypot(...sub(b, a)) / 2]);
+  block(into, mid(a, b), [across, cross(across, along), along], [wide / 2, deep / 2, Math.hypot(...sub(b, a)) / 2], [], joined ? 2 : -1);
 }
 
 // A flat piece through a ring of points round its middle, turned to face `facing`.
@@ -656,43 +656,36 @@ function repaint(own, name, key, paint, view) {
 
 // The quilting on the side walls (frames 24, 25): padded diamonds and their stitching, a tile of it.
 function quilting() {
-  const texture = canvasTex(256, 256, (pen, w, h) => {
-    pen.fillStyle = '#B4B6B8';
-    pen.fillRect(0, 0, w, h);
-    const n = 4;
-    const s = w / n;
-    for (let i = -1; i <= n; i += 1) {
-      for (let j = -1; j <= n; j += 1) {
-        const [cx, cy] = [(i + 0.5) * s + (j % 2 ? s / 2 : 0), (j + 0.5) * s];
-        const shade = pen.createRadialGradient?.(cx - s * 0.12, cy - s * 0.12, s * 0.05, cx, cy, s * 0.62);
-        if (shade?.addColorStop) {
-          shade.addColorStop(0, '#E2E4E6');
-          shade.addColorStop(1, '#8E9194');
-          pen.fillStyle = shade;
-        }
-        pen.beginPath();
-        pen.moveTo(cx, cy - s / 2);
-        pen.lineTo(cx + s / 2, cy);
-        pen.lineTo(cx, cy + s / 2);
-        pen.lineTo(cx - s / 2, cy);
-        pen.closePath();
-        pen.fill();
-      }
-    }
-    pen.strokeStyle = '#4A4C50';
-    pen.lineWidth = 3;
-    for (let k = -n; k <= 2 * n; k += 1) {
-      pen.beginPath();
-      pen.moveTo(k * s, 0);
-      pen.lineTo(k * s + h, h);
-      pen.moveTo(k * s, 0);
-      pen.lineTo(k * s - h, h);
-      pen.stroke();
-    }
+  const N = 256;
+  const n = 4;
+  // How far the padding stands up at a pixel: a pillow in each diamond, nothing on its seams.
+  const puff = (x, y) => {
+    const [a, b] = [((x + y) * n) / N, ((x - y) * n) / N].map((v) => Math.sin(Math.PI * (v - Math.floor(v))));
+    return Math.sqrt(a * b);
+  };
+  const paint = (shade) => {
+    const texture = canvasTex(N, N, (pen, w, h) => {
+      const image = pen.createImageData(w, h);
+      if (!image?.data) return;
+      for (let i = 0; i < w * h; i += 1) image.data.set([...shade(i % w, Math.floor(i / w)), 255], i * 4);
+      pen.putImageData(image, 0, 0);
+    });
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = 8;
+    return texture;
+  };
+  const map = paint((x, y) => {
+    const tone = 74 + 150 * Math.min(1, puff(x, y) * 1.5);
+    return [tone, tone + 2, tone + 4];
   });
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  return texture;
+  const DEEP = 9;                                   // how high the pillows stand, in pixels
+  const normalMap = paint((x, y) => {
+    const way = unit([(puff(x - 1, y) - puff(x + 1, y)) * DEEP / 2, (puff(x, y + 1) - puff(x, y - 1)) * DEEP / 2, 1]);
+    return way.map((v) => Math.round((v * 0.5 + 0.5) * 255));
+  });
+  normalMap.colorSpace = THREE.NoColorSpace;
+  return { map, normalMap };
 }
 
 ///////////////
@@ -713,12 +706,31 @@ function cap(into, ring, normal) {
 function turning(into, at, axis, profile, sides = 8, back = true, band = into) {
   const right = unit(cross(axis, Math.abs(axis[1]) > 0.9 ? X : UP));
   const up = cross(axis, right);
-  const rings = profile.map(([d, r]) => circle(add(at, axis, d), right, up, r, sides));
-  for (let i = 0; i < rings.length - 1; i += 1) {
-    for (let j = 0; j < sides; j += 1) {
-      const k = (j + 1) % sides;
+  const widest = Math.max(...profile.map(([, r]) => r));
+  const faces = Math.max(sides, widest > 0.08 ? 28 : widest > 0.04 ? 20 : widest > 0.018 ? 16 : 10);
+  const rings = profile.map(([d, r]) => circle(add(at, axis, d), right, up, r, faces));
+  const round = circle([0, 0, 0], right, up, 1, faces);
+  // How far each band leans and how long it is. A narrow band is an eased edge: it takes the lean of
+  // whatever it lies between, so the light rolls over it.
+  const bands = profile.slice(1).map(([d, r], i) => {
+    const [rise, fall] = [d - profile[i][0], r - profile[i][1]];
+    const long = Math.hypot(rise, fall) || 1;
+    return { long, way: [rise / long, -fall / long] };
+  });
+  const lean = (i, end) => {
+    const own = bands[i];
+    if (own.long > 0.02) return own.way;
+    const next = bands[i + (end ? 1 : -1)];
+    if (next) return next.long > own.long ? next.way : own.way;
+    return end ? [0, 1] : back ? [0, -1] : own.way;
+  };
+  const normal = (j, [out, along]) => unit(add(add([0, 0, 0], round[j], out), axis, along));
+  for (let i = 0; i < bands.length; i += 1) {
+    const [low, high] = [lean(i, 0), lean(i, 1)];
+    for (let j = 0; j < faces; j += 1) {
+      const k = (j + 1) % faces;
       quad(i === 1 ? band : into, [rings[i][j], rings[i + 1][j], rings[i + 1][k], rings[i][k]],
-        sub(mid(rings[i][j], rings[i][k]), add(at, axis, profile[i][0])));
+        normal(j, bands[i].way), undefined, [normal(j, low), normal(j, high), normal(k, high), normal(k, low)]);
     }
   }
   if (back) cap(into, rings[0], add([0, 0, 0], axis, -1));
@@ -728,17 +740,31 @@ function turning(into, at, axis, profile, sides = 8, back = true, band = into) {
 // A service plate with its corners clipped and its brushed edge catching the light.
 function panel(into, at, facing, w, h, depth, cut = 0.02) {
   const { right, up, n } = facing;
-  const outline = [[-w / 2 + cut, -h / 2], [w / 2 - cut, -h / 2], [w / 2, -h / 2 + cut], [w / 2, h / 2 - cut],
-    [w / 2 - cut, h / 2], [-w / 2 + cut, h / 2], [-w / 2, h / 2 - cut], [-w / 2, -h / 2 + cut]];
-  const ring = (d, scale) => outline.map(([x, y]) => add(add(add(at, n, d), right, x * scale), up, y * scale));
-  const back = ring(-depth, 1);
-  const face = ring(0, 0.94);
-  cap(into, face, n);
-  cap(into, back, add([0, 0, 0], n, -1));
-  for (let i = 0; i < face.length; i += 1) {
-    const k = (i + 1) % face.length;
-    const out = sub(mid(back[i], back[k]), at);
-    quad(into, [back[i], back[k], face[k], face[i]], add(out, n, 0.2));
+  const TURN = 4;                                   // flats to each clipped corner, and the light smooth over them
+  const outline = (hx, hy, c) => [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]].flatMap(([sx, sy, quarter]) => Array.from({ length: TURN + 1 }, (_, i) => {
+    const a = (quarter + i / TURN) * Math.PI / 2;
+    // Between a clip and a quarter round, as a cast corner is.
+    const [x, y] = [Math.cos(a), Math.sin(a)];
+    const flat = 1 / (Math.abs(x) + Math.abs(y));
+    const k = 0.45 * flat + 0.55;
+    return { p: [sx * (hx - c) + x * k * c, sy * (hy - c) + y * k * c], out: [x, y] };
+  }));
+  const ease = Math.min(0.011, depth * 0.45, Math.min(w, h) * 0.1);
+  const [fx, fy] = [w * 0.47, h * 0.47];
+  const ring = (d, give) => outline(Math.min(w / 2, fx + give), Math.min(h / 2, fy + give), Math.min(cut, w * 0.45, h * 0.45))
+    .map(({ p: [x, y] }) => add(add(add(at, n, d), right, x), up, y));
+  const outs = outline(fx, fy, cut).map(({ out: [x, y] }) => add(add([0, 0, 0], right, x), up, y));
+  const rows = [ring(-depth, w), ring(-ease, ease), ring(-ease * 0.29, ease * 0.71), ring(0, 0)];
+  const leans = [0.08, 0.08, 1, 40];                // how far the face's way counts in each row's normal
+  const facings = leans.map((k) => outs.map((out) => unit(add(out, n, k))));
+  cap(into, rows[3], n);
+  cap(into, rows[0], add([0, 0, 0], n, -1));
+  for (let r = 1; r < rows.length; r += 1) {
+    for (let i = 0; i < outs.length; i += 1) {
+      const k = (i + 1) % outs.length;
+      quad(into, [rows[r - 1][i], rows[r - 1][k], rows[r][k], rows[r][i]], add(add(outs[i], outs[k]), n, 0.2), undefined,
+        [facings[r - 1][i], facings[r - 1][k], facings[r][k], facings[r][i]]);
+    }
   }
 }
 
@@ -752,26 +778,26 @@ const TRACK_FACE = facingOf(0, 0.78);
 
 // Leather rolls with rounded shoulders and smooth normals at the seams.
 function cushion(into, [x, y, z], w, h, d) {
-  const ends = [[-1, 0.70], [-0.9, 1], [0.9, 1], [1, 0.70]];
-  const sides = 8;
-  const sample = (j, i) => {
-    const [u, r] = ends[j];
+  // Each end draws in over a rounded shoulder to a puckered flat, as a stuffed roll does.
+  const SHOULDER = Math.min(0.036, w * 0.14);
+  const ease = [0, 0.35, 0.7, 1].map((k) => k * Math.PI / 2);
+  const end = (side) => ease.map((a) => ({ u: side * (w / 2 - SHOULDER * (1 - Math.sin(a))), r: 0.66 + 0.34 * Math.cos(a), out: side * Math.sin(a), round: Math.cos(a) }));
+  const ends = [...end(-1).reverse(), ...end(1)];
+  const sides = 18;
+  const sample = ({ u, r, out, round }, i) => {
     const a = TAU * i / sides;
     const c = Math.cos(a);
     const s = Math.sin(a);
-    return {
-      p: [x + u * w / 2, y + c * r * h / 2, z + s * r * d / 2],
-      n: unit([j === 0 || j === 3 ? u * 0.72 : 0, c, s * h / d]),
-    };
+    return { p: [x + u, y + c * r * h / 2, z + s * r * d / 2], n: unit([out, c * round, (s * round * h) / d]) };
   };
   for (let j = 0; j < ends.length - 1; j += 1) {
     for (let i = 0; i < sides; i += 1) {
-      const band = [sample(j, i), sample(j + 1, i), sample(j + 1, i + 1), sample(j, i + 1)];
-      quad(into, band.map(({ p }) => p), add(band[0].n, band[3].n), [[0, 0], [1, 0], [1, 1], [0, 1]], band.map(({ n }) => n));
+      const band = [sample(ends[j], i), sample(ends[j + 1], i), sample(ends[j + 1], i + 1), sample(ends[j], i + 1)];
+      const a = TAU * (i + 0.5) / sides;
+      quad(into, band.map(({ p }) => p), [ends[j].out + ends[j + 1].out, Math.cos(a), Math.sin(a)], [[0, 0], [1, 0], [1, 1], [0, 1]], band.map(({ n }) => n));
     }
   }
-  cap(into, Array.from({ length: sides }, (_, i) => sample(0, i).p), [-1, 0, 0]);
-  cap(into, Array.from({ length: sides }, (_, i) => sample(3, i).p), X);
+  for (const side of [-1, 1]) cap(into, Array.from({ length: sides }, (_, i) => sample(ends[side < 0 ? 0 : ends.length - 1], i).p), [side, 0, 0]);
 }
 
 function bolt(into, at, axis, r = 0.013) {
@@ -891,11 +917,23 @@ function seat(fixed, at, { rear = false, centre = false } = {}) {
   for (const [name, into] of Object.entries(s)) gather(fixed[name], into, at);
 }
 
+// A raised rim round a face w by h at 'at', so that a screen sits in its panel and not on it.
+function bezel(into, at, { right, up, n }, w, h, wide, tall) {
+  const c = add(at, n, tall / 2 - 0.001);
+  for (const side of [-1, 1]) {
+    block(into, add(c, right, side * (w + wide) / 2), [right, up, n], [wide / 2, h / 2 + wide, tall / 2]);
+    block(into, add(c, up, side * (h + wide) / 2), [right, up, n], [w / 2 + wide * 0.2, wide / 2, tall / 2]);
+  }
+}
+
+const PLATES = new Set([FACES.vent, FACES.channels, FACES.side, FACES.perforation]);
 function instrument(s, at, facing, w, h, art, smoked = false) {
   const rim = smoked ? 0.014 : 0.031;
   panel(s.frame, at, facing, w + rim, h + rim, smoked ? 0.012 : 0.028, 0.008);
   const center = add(at, facing.n, 0.002);
-  picture(s.faces, art, BOARD, center, facing, w, h);
+  // A vent or a plate of channels is metal, lit by the room; only a screen shines.
+  picture(PLATES.has(art) ? s.plates : s.faces, art, BOARD, center, facing, w, h);
+  bezel(s.frame, at, facing, w, h, smoked ? 0.007 : 0.012, smoked ? 0.006 : 0.009);
   if (smoked) {
     const edge = add(center, facing.n, 0.002);
     picture(s.smoke, art, BOARD, edge, facing, w, h);
@@ -1003,20 +1041,25 @@ function floorAndHatch(g, s, M) {
   }
 }
 
-function canopyRib(s, z, a, b, width, depth, steps = 10) {
-  const lands = [[-0.65, -0.01], [-0.51, -depth * 0.68], [-0.34, -depth], [0.38, -depth], [0.62, -0.01]];
+function canopyRib(s, z, a, b, width, depth, given = 10) {
+  const steps = given * 3;
+  const lands = [[-0.65, -0.01], [-0.51, -depth * 0.68], [-0.34, -depth], [0.36, -depth], [0.44, -depth * 0.76], [0.62, -0.01]];
+  const paint = [s.dark, s.machinery, s.frame, s.frame, s.machinery];
   const row = (i) => {
     const angle = a + (b - a) * i / steps;
     const station = z === CANOPY_FRAME.cross ? frontFrameAt(angle) : z;
-    return lands.map(([w, inset]) => onCanopy(station + width * w, angle, inset));
+    return { n: inward(z, angle), p: lands.map(([w, inset]) => onCanopy(station + width * w, angle, inset)) };
   };
+  // Which way each land faces, fore and in; the second and the fourth are eased edges between the others.
+  const ways = lands.slice(1).map(([w, inset], j) => [inset - lands[j][1], (w - lands[j][0]) * width]);
+  const ends = ways.map((way, j) => (j === 1 || j === 3 ? [ways[j - 1], ways[j + 1]] : [way, way]));
+  const turn = (n, [fore, into]) => unit(add(add([0, 0, 0], n, into), FWD, fore));
   for (let i = 0; i < steps; i += 1) {
     const [p, q] = [row(i), row(i + 1)];
-    const n = inward(z, a + (b - a) * (i + 0.5) / steps);
-    quad(s.dark, [p[0], q[0], q[1], p[1]], add(n, FWD, -1));
-    quad(s.machinery, [p[1], q[1], q[2], p[2]], n);
-    quad(s.frame, [p[2], q[2], q[3], p[3]], n);
-    quad(s.machinery, [p[3], q[3], q[4], p[4]], add(n, FWD));
+    for (let j = 0; j < ways.length; j += 1) {
+      const [low, high] = ends[j];
+      quad(paint[j], [p.p[j], q.p[j], q.p[j + 1], p.p[j + 1]], turn(p.n, ways[j]), undefined, [turn(p.n, low), turn(q.n, low), turn(q.n, high), turn(p.n, high)]);
+    }
   }
 }
 
@@ -1062,24 +1105,30 @@ function canopy(g, s) {
     for (let i = 1; i < stations.length; i += 1) {
       const [a, b] = [stations[i - 1], stations[i]];
       for (let j = 1; j < angles.length; j += 1) {
-        const [u, v] = [angles[j - 1], angles[j]];
+        const u = angles[j - 1];
         const lined = a < aft || b <= 6.6 || (b <= 7.2 && (u < 0.7 || u >= 0.99))
           || (b <= junction && u >= 0.7) || (b <= SHELL_END && (u === 0 || u >= 0.99));
-        const shrink = lined ? -0.043 : -0.012;
-        const corners = [point(a, u, shrink), point(b, u, shrink), point(b, v, shrink), point(a, v, shrink)];
-        const facing = inward((a + b) / 2, f((u + v) / 2));
-        if (lined) {
-          quad(s.quilt, corners, facing, [[a * 1.05, u], [b * 1.05, u], [b * 1.05, v], [a * 1.05, v]]);
-        } else {
-          const normals = [inward(a, f(u)), inward(b, f(u)), inward(b, f(v)), inward(a, f(v))];
-          quad(glazing[a < 8.8 ? 0 : 1], corners, facing, undefined, normals);
+        // Each part of the arch is laid in fine strips, the padding just behind the ribs that hold it.
+        const shrink = lined ? -0.016 : -0.012;
+        const finer = Math.ceil((angles[j] - u) / 0.1);
+        for (let k = 0; k < finer; k += 1) {
+          const [lo, hi] = [k, k + 1].map((i) => u + ((angles[j] - u) * i) / finer);
+          const corners = [point(a, lo, shrink), point(b, lo, shrink), point(b, hi, shrink), point(a, hi, shrink)];
+          const facing = inward((a + b) / 2, f((lo + hi) / 2));
+          const normals = [inward(a, f(lo)), inward(b, f(lo)), inward(b, f(hi)), inward(a, f(hi))];
+          if (lined) {
+            const rise = (r) => r * 1.6 * QUILT;
+            quad(s.quilt, corners, facing, [[a * QUILT, rise(lo)], [b * QUILT, rise(lo)], [b * QUILT, rise(hi)], [a * QUILT, rise(hi)]], normals);
+          } else {
+            quad(glazing[a < 8.8 ? 0 : 1], corners, facing, undefined, normals);
+          }
         }
       }
       if (a < AFT) continue;
       const seal = (u, depth) => [point(a, u, depth), point(b, u, depth)];
-      strip(s.machinery, ...seal(0, -0.036), 0.17, 0.076);
+      strip(s.machinery, ...seal(0, -0.036), 0.17, 0.076, X, true);
       if (a >= aft && b <= railEnd) {
-        strip(s.frame, ...seal(rail, -0.047), 0.085, 0.049);
+        strip(s.frame, ...seal(rail, -0.047), 0.085, 0.049, X, true);
       }
       if (a >= aft && b <= SHELL_END) {
         const track = f(0.91);
@@ -1091,6 +1140,17 @@ function canopy(g, s) {
       pane.userData.outside = 'window';
       pane.userData.windowOptics = CANOPY_OPTICS;
     }
+    // A rolled hem along the padding's open edge, where it gives way to the glass.
+    const hem = [[SHELL_END, crown], [SHELL_END, 0.99], [junction, 0.99], [junction, 0.7], [7.2, 0.7]];
+    for (let i = 1; i < hem.length; i += 1) {
+      const [from, to] = [hem[i - 1], hem[i]];
+      const parts = 1 + Math.ceil(Math.abs(to[1] - from[1]) / 0.1);
+      for (let k = 0; k < parts; k += 1) {
+        const [p, q] = [k, k + 1].map((step) => point(from[0] + ((to[0] - from[0]) * step) / parts, from[1] + ((to[1] - from[1]) * step) / parts, -0.02));
+        pipe(s.quilt, p, q, 0.017, 10);
+      }
+    }
+    pipe(s.quilt, point(SHELL_END, 0.02, -0.02), point(SHELL_END, rail, -0.02), 0.017, 10);
     canopyRib(s, junction, sill, f(crown), 0.083, 0.050, 8);
     canopyRib(s, aft, sill, waist, 0.057, 0.034, 4);
 
@@ -1107,19 +1167,21 @@ function canopy(g, s) {
   }
 
   canopyRib(s, frontRib, 0, Math.PI, 0.245, 0.086, 18);
-  for (const z of [4.4, 5, 5.95, 6.6, 7.13]) canopyRib(s, z, 0.19, Math.PI - 0.19, 0.085, 0.042, 10);
-  for (const z of [4.65, 5.42, 6.23, 7.02]) {
+  for (const z of [4.4, 5, 5.95, 6.6, 7.13]) canopyRib(s, z, 0.03, Math.PI - 0.03, 0.085, 0.042, 10);
+  // The aft pair sits back against the rib at 4.4, clear of a head in the cockpit's back corners.
+  for (const z of [4.54, 5.42, 6.23, 7.02]) {
     for (const f of [0.34 * Math.PI, 0.66 * Math.PI]) {
       const p = onCanopy(z, f, -0.098);
-      squareLamp(s.frame, p, 0.19);
-      squareLamp(s.dark, add(p, UP, -0.008), 0.154);
-      squareLamp(s.square, add(p, UP, -0.014), 0.114);
+      // A cast housing up to the padding, a dark well in it, and a pillowed lens.
+      cube(s.frame, add(p, UP, 0.036), [0.19, 0.072, 0.19]);
+      bezel(s.dark, p, { right: X, up: FWD, n: [0, -1, 0] }, 0.118, 0.118, 0.02, 0.013);
+      cube(s.square, add(p, UP, -0.001), [0.114, 0.012, 0.114]);
     }
   }
   const centre = stations.filter((z) => z >= aft).map((z) => onCanopy(z, crown, -0.054));
   for (let i = 1; i < centre.length; i += 1) {
     const [a, b] = [centre[i - 1], centre[i]];
-    strip(s.frame, a, b, 2 * BAR.half, 0.045);
+    strip(s.frame, a, b, 2 * BAR.half, 0.045, X, true);
     const p = mid(a, b);
     bolt(s.machinery, add(p, UP, -0.026), UP);
   }
@@ -1153,10 +1215,17 @@ function canopy(g, s) {
 }
 
 function aftBulkhead(s) {
-  const back = [[-footAt(AFT), Y, AFT], [footAt(AFT), Y, AFT], ...arch(canopyAt(AFT), -0.04).reverse().map(([x, y]) => [x, y, AFT])];
+  const back = [[-footAt(AFT), Y, AFT], [footAt(AFT), Y, AFT], ...Array.from({ length: 37 }, (_, i) => onCanopy(AFT, Math.PI * (1 - i / 36), -0.012))];
   fan(s.frame, back, FWD);
   const ring = [0, Y + 0.88, AFT + 0.065];
-  ringFrame(s.machinery, ring, 0.48, 0.61, 0.1, Y + 0.22, { sides: 24, bulbs: s.amber, lamps: [-1.12, -0.65, 0, 0.65, 1.12] });
+  ringFrame(s.machinery, ring, 0.48, 0.61, 0.1, Y + 0.22, { sides: 24 });
+  // Round bulkhead lamps on the ring's inner face, each a lens in a cast cup.
+  for (const a of [-1.12, -0.65, 0, 0.65, 1.12]) {
+    const out = [Math.sin(a), Math.cos(a), 0];
+    const [foot, inner] = [add(ring, out, 0.48), add([0, 0, 0], out, -1)];
+    turning(s.frame, foot, inner, [[-0.01, 0.036], [0.011, 0.036], [0.017, 0.03]], 20, false);
+    turning(s.amber, foot, inner, [[0.004, 0.028], [0.02, 0.026], [0.027, 0.017], [0.029, 0.006]], 20, false);
+  }
   fan(s.dark, circle(add(ring, [0, 0, -0.022]), X, UP, 0.49, 20), FWD);
   const controls = add(ring, [0, 0.22, 0.018]);
   instrument(s, controls, FWD_FACE, 0.38, 0.17, FACES.rack);
@@ -1237,7 +1306,7 @@ function throttles(g, s, M, own) {
     strip(stems, [x, -0.004, 0], [x, 0.196, -0.073], 0.031, 0.024);
     const handle = [x, 0.197, -0.072];
     turning(stems, handle, X, [[-0.049, 0.02], [-0.043, 0.028], [0.043, 0.028], [0.049, 0.02]], 12);
-    turning(grips, handle, X, [[-0.032, 0.029], [0.032, 0.029]], 12);
+    turning(grips, handle, X, [[-0.035, 0.024], [-0.032, 0.029], [0.032, 0.029], [0.035, 0.024]], 20);
   }
   mesh(own.levers, stems, M.chrome, 'milano-throttle-levers');
   mesh(own.levers, grips, M.leather, 'milano-throttle-grips');
@@ -1264,7 +1333,7 @@ function centreConsole(g, s, M, own) {
   instrument(s, switchAt, switches, bankW, bankH, FACES.switches);
   const bank = onFace(g, 'milano-switch-bank', add(switchAt, switches.n, 0.006), switches);
   target(bank, [bankW, bankH, 0.012]);
-  const leverShape = new THREE.BoxGeometry(0.009, 0.01, 0.026);
+  const leverShape = roundedBox(0.009, 0.01, 0.026, 0.003, 2);
   leverShape.translate(0, 0, 0.013);
   const pivots = [];
   for (let row = 0; row < 2; row += 1) {
@@ -1320,11 +1389,13 @@ function helmPanels(g, s, M, own) {
       const sessionAt = screenAt(center, 0.45, 0.57);
       const [sw, sh] = [0.308, 0.198];
       picture(s.screens, LIVE.sessions, SCREENS, sessionAt, facing, sw * 0.92, sh * 0.82, 0.004);
+      bezel(s.frame, sessionAt, facing, sw, sh, 0.009, 0.01);
       const session = onFace(g, 'milano-sessions-screen', add(sessionAt, facing.n, 0.004), facing);
       target(session, [sw, sh, 0.008]);
       const navAt = screenAt(center, 0.873, 0.668);
       const [nw, nh] = [0.106, 0.108];
       picture(s.screens, LIVE.nav, SCREENS, navAt, facing, nw, nh, 0.004);
+      bezel(s.frame, navAt, facing, nw, nh, 0.006, 0.009);
       const nav = onFace(g, 'milano-nav', add(navAt, facing.n, 0.004), facing);
       target(nav, [nw, nh + 0.056, 0.008], [0, -0.028, 0]);
       const keys = Array.from({ length: 8 }, (_, i) => [-0.039 + (i % 4) * 0.026, -nh / 2 - 0.013 - Math.floor(i / 4) * 0.019, 0.006]);
@@ -1342,6 +1413,7 @@ function helmPanels(g, s, M, own) {
       const loc = screenAt(center, 0.56, 0.554);
       const [mw, mh] = [0.265, 0.213];
       picture(s.screens, LIVE.comms, SCREENS, loc, facing, mw, mh, 0.004);
+      bezel(s.frame, loc, facing, mw, mh, 0.009, 0.01);
       const comms = onFace(g, 'milano-comms', add(loc, facing.n, 0.004), facing);
       target(comms, [mw, mh, 0.008]);
       own.commsLamp = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.009, 0.008), lit('#2A3A2E'));
@@ -1381,23 +1453,17 @@ export function build({ zones }) {
   const M = materials();
   const own = { now: 0, jumpAt: null, homeAt: -99, openAt: -99, bank: { on: false, thrown: 0 }, rows: [] };
   M.pale.color.set('#7A8188');
-  M.pale.emissive.set('#24272B');
   M.plate.color.set('#5F676D');
-  M.plate.emissive.set('#23282B');
   M.frame.color.set('#414A53');
-  M.frame.emissive.set('#191D20');
   M.dark.color.set('#282C30');
-  M.dark.emissive.set('#15181A');
   M.machinery.color.set('#717C81');
-  M.machinery.emissive.set('#20262A');
-  M.quilt.map = quilting();
-  M.quilt.color.set('#1E2124');
-  M.quilt.roughness = 0.5;
+  Object.assign(M.quilt, quilting());
+  M.quilt.color.set('#3B4046');
+  M.quilt.roughness = 0.78;
   M.leather.color.set('#9D6949');
   M.leather.roughness = 0.52;
   M.harness.color.set('#536883');
   M.chrome.color.set('#AAB9C0');
-  M.chrome.emissive.set('#2A343C');
   M.chrome.roughness = 0.20;
   M.chrome.metalness = 0.55;
 
@@ -1406,10 +1472,11 @@ export function build({ zones }) {
   const fittings = {
     pale: M.pale, plate: M.plate, quilt: M.quilt, dark: M.dark, frame: M.frame, chrome: M.chrome,
     machinery: M.machinery, leather: M.leather, harness: M.harness,
-    grip: std('#754A34', { rough: 0.76, emissive: '#544034', ei: 0.18, flat: false }),
+    grip: std('#754A34', { rough: 0.76, flat: false }),
     buckle: lit('#D0DF8B'), square: lit('#E8E9E0'), amber: lit('#EABB79'), cores: lit('#CF8C47'),
     faces: faceBoard,
-    etched: new THREE.MeshStandardMaterial({ map: faceBoard.map, roughness: 0.62, metalness: 0.21, emissive: '#24292E' }),
+    etched: new THREE.MeshStandardMaterial({ map: faceBoard.map, roughness: 0.62, metalness: 0.21 }),
+    plates: new THREE.MeshStandardMaterial({ map: faceBoard.map, roughness: 0.6, metalness: 0.05 }),
     screens: new THREE.MeshBasicMaterial({ map: own.board.texture, toneMapped: false, fog: false }),
     glassy: std('#9ED3CF', { opacity: 0.26, rough: 0.16, metal: 0.17, flat: false, side: THREE.DoubleSide }),
     visor: basic('#789BA9', { opacity: 0.27, side: THREE.DoubleSide, depthWrite: false }),
@@ -1424,7 +1491,7 @@ export function build({ zones }) {
     return { lamp, colour: new THREE.Color(colour), power };
   };
   own.lights = { fore: light('#EBF2F6', 3.7, 6.5, [0.22, 6.82, 8.2]), aft: light('#FFE9CF', 3.7, 5.5, [-0.34, 6.42, 5.23]) };
-  const sky = new THREE.HemisphereLight('#D8E5EF', '#504943', 0.62);
+  const sky = new THREE.HemisphereLight('#D8E5EF', '#504943', 1.05);
   g.add(sky);
   own.sky = { light: sky, colour: sky.color.clone(), power: sky.intensity };
 
@@ -1456,20 +1523,30 @@ export function build({ zones }) {
   helmPanels(g, fixed, M, own);
 
   for (const [name, material] of Object.entries(fittings)) mesh(g, fixed[name], material, `milano-cockpit-${name}`);
-  // The cockpit's metal and padding are worn (wear.js): grime in the quilting and over the pale
-  // shell, paint chipped to bare metal on the floor plates and the frames, the leather a little
-  // soiled. Glass, screens and lamps are left clean. Then the room's own shade (shade.js), less
-  // the levers, the scanner's sweep and the floor hatch, which move.
-  const worn = (material, o = {}) => wear(material, { scale: 2.2, grime: 0.85, chips: 0.03, relief: 0.45, bare: '#A9ACAE', dirt: '#2E2A26', contrast: 1.4, mirror: 0.4, ...o });
-  worn(M.pale, { grime: 1, chips: 0.04, contrast: 1.7 });
-  worn(M.plate, { scale: 1.6, grime: 0.95, chips: 0.045, relief: 0.55, mirror: 0.5 });
-  for (const material of [M.frame, M.dark, M.machinery]) worn(material, { chips: 0.045 });
-  worn(M.chrome, { grime: 0.5, chips: 0, relief: 0.2, mirror: 0.7 });
-  worn(M.quilt, { scale: 1.8, grime: 0.6, chips: 0, relief: 0.5, spread: 0.15, mirror: 0, ahead: 0.35, tint: '#E8E4DE', fill: 0.6 });
+  // The cockpit's metal and padding are worn (wear.js): grime over the pale shell and the frames, paint
+  // chipped here and there to bare metal, the leather a little soiled; and each takes the grain of a
+  // photographed surface. Nothing painted glows of itself: the lamps and the fill light it. Glass,
+  // screens and lamps are left clean. Then the room's own shade (shade.js), less the levers, the
+  // scanner's sweep and the floor hatch, which move.
+  const enamel = { set: 'plastic', setScale: 0.5, setStrength: [1, 4, 2] };
+  const brushed = { set: 'metal', setScale: 0.35, setStrength: [1.6, 2, 1.8] };
+  const steel = { set: 'steel', setScale: 0.8, setStrength: [0.55, 1.2, 1] };
+  const hide = { set: 'leather', setScale: 0.3, setStrength: [1, 3.6, 1.8], grime: 0.25, chips: 0, relief: 0.2, spread: 0.15, mirror: 0.25, fill: 1 };
+  const cloth = { set: 'canvas', setScale: 0.22, setStrength: [0.8, 1.8, 0.8], grime: 0.25, chips: 0, relief: 0.2, spread: 0.15, mirror: 0 };
+  const worn = (material, o = {}) => wear(material, { ship: 'milano', scale: 2.2, grime: 0.8, chips: 0.012, relief: 0.4, bare: '#A9ACAE', dirt: '#2E2A26', contrast: 1.4, mirror: 0.4, fill: 1.8, ...o });
+  worn(M.pale, { ...enamel, chips: 0.02, contrast: 1.7 });
+  worn(M.plate, { ...steel, scale: 1.6, grime: 0.9, chips: 0.02, relief: 0.5, mirror: 0.5 });
+  worn(M.frame, { ...enamel, grime: 0.5, contrast: 1, fill: 2.1, tint: '#F6E8D6' });
+  worn(M.dark, { ...enamel, grime: 0.6, fill: 3 });
+  worn(M.machinery, { ...brushed, grime: 0.7, fill: 2.4 });
+  worn(M.chrome, { ...brushed, setStrength: [0.8, 0.9, 1], grime: 0.35, chips: 0, relief: 0.15, mirror: 0.75 });
+  worn(M.quilt, { ...cloth, scale: 1.8, grime: 0.4, tint: '#E8E4DE', ahead: 0.35 });
   // The etched floor plates and their perforations, grimed dark as the deck is.
   fittings.etched.color.set('#8A8E92');
-  worn(fittings.etched, { scale: 1.6, grime: 1, chips: 0.03, relief: 0.4, mirror: 0.45 });
-  for (const material of [M.leather, M.harness, fittings.grip]) worn(material, { grime: 0.2, chips: 0, relief: 0.2, spread: 0.15, mirror: 0 });
+  worn(fittings.etched, { ...steel, scale: 1.6, grime: 0.95, chips: 0.006, mirror: 0.45 });
+  worn(fittings.plates, { ...enamel, grime: 0.5, chips: 0.004, fill: 3 });
+  for (const material of [M.leather, fittings.grip]) worn(material, hide);
+  worn(M.harness, { ...cloth, fill: 1 });
   // The rolls and the quilting cast the shade but do not take it: between them it reads as dark blotches.
   // The quilting is left out too, or its join with the walls reads as smudges.
   const padding = new Set([M.leather, M.harness, fittings.grip, M.quilt]);

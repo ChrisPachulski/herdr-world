@@ -10,6 +10,7 @@
 // shoulder, mint trim (#3DDC97) on the leading-edge band and the tips, and the trader's house mark
 // (a mint ring round a ray's diamond) on the main gear doors.
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
+import { palette, smoothed, wear } from '../../../storyboard/shipkit.js';
 
 const TAU = Math.PI * 2;
 
@@ -130,6 +131,46 @@ export function hullSurfaces() {
   };
 }
 
+// The dim light between the lamps, on what is worn: a cool grey from above, a warmer one off the deck.
+palette('manta', {
+  sky: new THREE.Color('#B4BEC6').multiplyScalar(0.2),
+  ground: new THREE.Color('#6E675E').multiplyScalar(0.16),
+  ahead: new THREE.Color('#000000'),
+});
+
+// The photographed grain each surface in the rooms wears (wear.js) over the colour it has: a
+// working freighter's, handled and grimed but looked after.
+const USED = { ship: 'manta', room: 'room', ahead: 0, scale: 1.4, grime: 0.2, chips: 0.004, relief: 0.15, spread: 0.15, dirt: '#24201B', contrast: 1.2 };
+const ENAMEL = { set: 'plastic', setScale: 0.5, setStrength: [1.2, 2, 1.5] };
+const BRUSHED = { set: 'metal', setScale: 0.3, setStrength: [1.4, 1.8, 1.4], mirror: 0.6, chips: 0 };
+const WOVEN = { set: 'canvas', setScale: 0.22, setStrength: [0.9, 2, 1], chips: 0 };
+const HIDE = { set: 'leather', setScale: 0.35, setStrength: [0.8, 5, 2], chips: 0 };
+const DECK = { set: 'grit', setScale: 0.7, setStrength: [1, 1.8, 1], grime: 0.45 };
+const GRAIN = {
+  seat: WOVEN,
+  shield: HIDE,
+  bunk: HIDE,
+  velcro: { set: 'suede', setScale: 0.2, setStrength: [0.3, 2, 1], chips: 0 },
+  qdeck: DECK,
+  hdeck: DECK,
+  frame: { ...ENAMEL, grime: 0.45, chips: 0.02 },
+  crate: { set: 'veneer', setScale: 0.8, setStrength: [3, 1.5, 1], grime: 0.45, chips: 0 },
+  drum: { set: 'painted', setScale: 0.9, setStrength: [0.3, 1, 0.8], grime: 0.4 },
+};
+
+// A material the rooms lay down is given the grain of what its finish says it is, brushed metal,
+// woven cloth or moulded enamel, and smooth shading, so eased edges show. One already worn, one
+// seen through and one polished like a visor keep their finish.
+function dressed(material) {
+  if (material.flatShading) {
+    material.flatShading = false;
+    material.needsUpdate = true;
+  }
+  const { metalness, roughness, transparent, alphaTest, userData } = material;
+  if (userData.wear || transparent || alphaTest || roughness < 0.3) return;
+  wear(material, { ...USED, ...(metalness >= 0.6 ? BRUSHED : roughness >= 0.9 ? WOVEN : ENAMEL) });
+}
+
 // A material drawn on a canvas and repeated; `metre` maps it in metres (see mesh below).
 export function painted(draw, size, o = {}) {
   const map = canvasTex(size[0], size[1], draw);
@@ -144,7 +185,7 @@ export function painted(draw, size, o = {}) {
 // `lit(color)` is a lamp's face: drawn at full brightness, unlit by the room.
 export function roomSurfaces() {
   const lit = (color) => basic(color, { fog: false });
-  return {
+  const made = {
     lit,
     panel: std(COCKPIT.panel, { rough: 0.7, metal: 0.15 }),
     panelDark: std(COCKPIT.panelDark, { rough: 0.75, metal: 0.15 }),
@@ -179,6 +220,8 @@ export function roomSurfaces() {
     aisle: std(HOLD.aisle, { rough: 0.7, metal: 0 }),
     dark: std(PAL.dark, { rough: 0.8, metal: 0.2 }),
   };
+  for (const [name, grain] of Object.entries(GRAIN)) wear(made[name], { ...USED, ...grain });
+  return made;
 }
 
 ///////////////
@@ -329,38 +372,83 @@ export function quad(into, corners, facing, uvs = [[0, 0], [1, 0], [1, 1], [0, 1
   }
 }
 
-// One triangle, facing `facing`.
-export function tri(into, a, b, c, facing) {
+// One triangle, facing `facing`; normals per corner if given.
+export function tri(into, a, b, c, facing, normals = null) {
   const n = unit(cross(sub(b, a), sub(c, a)));
   const flip = dot(n, facing) < 0;
-  for (const p of flip ? [a, c, b] : [a, b, c]) {
-    into.position.push(...p);
-    into.normal.push(...(flip ? [-n[0], -n[1], -n[2]] : n));
+  const corners = [a, b, c];
+  for (const k of flip ? [0, 2, 1] : [0, 1, 2]) {
+    into.position.push(...corners[k]);
+    into.normal.push(...(normals ? normals[k] : flip ? [-n[0], -n[1], -n[2]] : n));
     into.uv.push(0, 0);
   }
 }
 
+// The narrowest part whose edges are eased, in metres, the narrowest when it is a flat strip (more
+// than twice as wide as it is thick), and the most an edge is eased by.
+const EASED = { least: 0.02, strip: 0.036, most: 0.014 };
+
 // A box about `c` with its three axes, half sizes along them, and which faces to leave off
-// ('+u', '-u', '+v', '-v', '+w', '-w').
-export function block(into, c, axes, half, skip = []) {
-  const [u, v, w] = axes.map(unit);
-  const corner = (i, j, k) => [0, 1, 2].map((d) => c[d] + i * half[0] * u[d] + j * half[1] * v[d] + k * half[2] * w[d]);
-  const faces = [
-    ['+u', u, [corner(1, -1, -1), corner(1, 1, -1), corner(1, 1, 1), corner(1, -1, 1)]],
-    ['-u', u.map((x) => -x), [corner(-1, -1, -1), corner(-1, -1, 1), corner(-1, 1, 1), corner(-1, 1, -1)]],
-    ['+v', v, [corner(-1, 1, -1), corner(-1, 1, 1), corner(1, 1, 1), corner(1, 1, -1)]],
-    ['-v', v.map((x) => -x), [corner(-1, -1, -1), corner(1, -1, -1), corner(1, -1, 1), corner(-1, -1, 1)]],
-    ['+w', w, [corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)]],
-    ['-w', w.map((x) => -x), [corner(-1, -1, -1), corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1)]],
-  ];
-  for (const [name, facing, corners] of faces) if (!skip.includes(name)) quad(into, corners, facing);
+// ('+u', '-u', '+v', '-v', '+w', '-w'). Its edges are eased where two faces meet: a narrow face
+// between them that takes its normals from both, so the light rolls round the edge. An edge beside
+// a face left off stays where it was, and so do the edges round the ends in `square`, where one
+// length runs on into the next. Slivers and thin flat strips are left sharp (EASED).
+export function block(into, c, axes, half, skip = [], square = []) {
+  const way = axes.map(unit);
+  const [thin, wide] = half.map((x) => 2 * Math.abs(x)).sort((a, b) => a - b);
+  const ease = thin < (wide > 2 * thin ? EASED.strip : EASED.least) ? 0 : Math.min(EASED.most, thin * 0.28);
+  const name = (axis, side) => (side > 0 ? '+' : '-') + 'uvw'[axis];
+  const kept = (axis, side) => !skip.includes(name(axis, side));
+  const soft = (axis, side) => ease > 0 && kept(axis, side) && !square.includes(name(axis, side));
+  const out = (axis, side) => way[axis].map((x) => x * side);
+  // The corner `s` (a side along each axis) as the face on `axis` has it: drawn in along the other
+  // two by the ease of the edges it ends.
+  const corner = (axis, s) => {
+    const along = s.map((side, k) => side * (half[k] - (k !== axis && soft(axis, s[axis]) && soft(k, side) ? ease : 0)));
+    return [0, 1, 2].map((d) => c[d] + along[0] * way[0][d] + along[1] * way[1][d] + along[2] * way[2][d]);
+  };
+  const signs = (axis, side, other, a, third, b) => {
+    const s = [0, 0, 0];
+    s[axis] = side;
+    s[other] = a;
+    s[third] = b;
+    return s;
+  };
+  const turns = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (let axis = 0; axis < 3; axis += 1) {
+    const [p, q] = [(axis + 1) % 3, (axis + 2) % 3];
+    for (const side of [1, -1]) {
+      if (!kept(axis, side)) continue;
+      const facing = out(axis, side);
+      // The picture lies on a face from its first corner, along whichever edge runs with the first turn.
+      const uvs = turns.map(([a, b]) => (side > 0 ? [(a + 1) / 2, (b + 1) / 2] : [(b + 1) / 2, (a + 1) / 2]));
+      quad(into, turns.map(([a, b]) => corner(axis, signs(axis, side, p, a, q, b))), facing, uvs);
+      // The eased edge between this face and the next axis's, on both its sides.
+      for (const a of [1, -1]) {
+        if (!soft(axis, side) || !soft(p, a)) continue;
+        const ends = [-1, 1].map((b) => signs(axis, side, p, a, q, b));
+        const beside = out(p, a);
+        quad(into, [corner(axis, ends[0]), corner(axis, ends[1]), corner(p, ends[1]), corner(p, ends[0])], unit(facing.map((x, d) => x + beside[d])), [[0.5, 0.02], [0.5, 0.98], [0.5, 0.98], [0.5, 0.02]], [facing, facing, beside, beside]);
+      }
+    }
+  }
+  // And the small face where three eased edges meet.
+  if (!ease) return;
+  for (const i of [1, -1]) for (const j of [1, -1]) for (const k of [1, -1]) {
+    const s = [i, j, k];
+    if (!s.every((side, axis) => soft(axis, side))) continue;
+    const normals = s.map((side, axis) => out(axis, side));
+    tri(into, corner(0, s), corner(1, s), corner(2, s), unit([0, 1, 2].map((d) => normals[0][d] + normals[1][d] + normals[2][d])), normals);
+  }
 }
 
 // The same, square to the ship: a box `w` by `h` by `d` about [x, y, z].
 export const cube = (into, w, h, d, x, y, z, skip = []) => block(into, [x, y, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [w / 2, h / 2, d / 2], skip);
 
-// A round rod from a to b, with `sides` faces.
+// A round rod from a to b, with `sides` faces, and never fewer than eight on one thick
+// enough to see, or twelve on a stout one.
 export function rod(into, a, b, radius, sides = 6) {
+  if (radius >= 0.005) sides = Math.max(radius < 0.03 ? 8 : 12, sides);
   const axis = unit(sub(b, a));
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
   const up = cross(side, axis);
@@ -385,11 +473,29 @@ export function bar(into, a, b, w, d, up = [0, 1, 0]) {
   const across = unit(cross(along, up));
   const top = cross(across, along);
   const mid = [0, 1, 2].map((k) => (a[k] + b[k]) / 2);
-  block(into, mid, [across, top, along], [w / 2, d / 2, Math.hypot(...sub(b, a)) / 2]);
+  block(into, mid, [across, top, along], [w / 2, d / 2, Math.hypot(...sub(b, a)) / 2], [], ['+w', '-w']);
+}
+
+// Whether `parent` is part of a room (stock.js zones), not of the hull or of what stands by it.
+function aboard(parent) {
+  for (let at = parent; at; at = at.parent) if (at.userData.zone) return true;
+  return false;
+}
+
+// Flat faces that turn a little from one to the next (a hoop, a hatch's ring, a drum, a sack)
+// shaded as one curve; faces given their own normals keep them.
+function curved(geometry) {
+  const given = geometry.attributes.normal.array;
+  smoothed(geometry, 0.7);
+  const { normal } = geometry.attributes;
+  for (let i = 0; i < given.length; i += 9) {
+    if ([0, 1, 2].some((k) => Math.abs(given[i + k] - given[i + 3 + k]) + Math.abs(given[i + k] - given[i + 6 + k]) > 1e-4)) normal.array.set(given.subarray(i, i + 9), i);
+  }
 }
 
 // One mesh of everything put in `into`, or null when nothing was. A material marked metrePlate
-// has its faces mapped in metres, so a plate texture keeps one scale on every part.
+// has its faces mapped in metres, so a plate texture keeps one scale on every part. In the rooms
+// its curves are shaded smooth and its material takes a grain (dressed).
 export function mesh(parent, into, material, name = '') {
   if (!into.position.length) return null;
   const geometry = new THREE.BufferGeometry();
@@ -406,6 +512,10 @@ export function mesh(parent, into, material, name = '') {
     }
   }
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(into.uv, 2));
+  if (material.isMeshStandardMaterial && aboard(parent)) {
+    curved(geometry);
+    dressed(material);
+  }
   geometry.computeBoundingSphere();
   const made = new THREE.Mesh(geometry, material);
   made.name = name;

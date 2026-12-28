@@ -4,6 +4,7 @@
 // 24, 41) and the lettering WASP 01. Nothing here builds a part of the ship by itself; hull.js,
 // aboard.js, markings.js, cockpit.js, bays.js and burn.js do, each from these.
 import { THREE, std, basic, sign, text, fitFont } from '../../../storyboard/rig.js';
+import { roundedBox } from '../../../storyboard/shipkit.js';
 import { BODY, BUBBLE } from './plan.js';
 
 ///////////////
@@ -179,9 +180,10 @@ export function loft(rings, material, open = null, closed = true) {
 }
 
 // A shape turned about the z axis: `profile` is [[r, z], ...] from back to front, laid round in
-// `segments`, its middle at [x, y].
+// `segments` (never fewer than TURNED, so its rim is a circle and not a polygon), its middle at [x, y].
+const TURNED = 40;
 export function lathe(parent, profile, material, x = 0, y = 0, segments = 16, shadow = false) {
-  const geometry = new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(Math.max(0.0005, r), z)), segments);
+  const geometry = new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(Math.max(0.0005, r), z)), Math.max(TURNED, segments));
   geometry.rotateX(Math.PI / 2);                    // LatheGeometry turns about y; lay it along z
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(x, y, 0);
@@ -191,20 +193,21 @@ export function lathe(parent, profile, material, x = 0, y = 0, segments = 16, sh
   return mesh;
 }
 
-// A round tube through [x, y, z] points, curved between them.
+// A round tube through [x, y, z] points, curved between them, never of fewer than ROUND sides.
+const ROUND = 9;
 export function rod(parent, points, radius, material, closed = false, sides = 6) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), closed, 'centripetal');
-  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(2, points.length * 4), radius, sides, closed), material);
+  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(2, points.length * 5), radius, Math.max(ROUND, sides), closed), material);
   parent.add(mesh);
   return mesh;
 }
 
-// A square bar from a to b.
+// A square bar from a to b, its edges and ends eased so a lamp runs along them.
 const ALONG = new THREE.Vector3(0, 0, 1);
 export function bar(parent, a, b, thick, material, deep = thick) {
   const from = new THREE.Vector3(...a);
   const to = new THREE.Vector3(...b);
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(thick, deep, Math.max(0.001, from.distanceTo(to))), material);
+  const mesh = new THREE.Mesh(roundedBox(thick, deep, Math.max(0.001, from.distanceTo(to)), Math.min(thick, deep) * 0.3), material);
   mesh.position.copy(from).lerp(to, 0.5);
   mesh.quaternion.setFromUnitVectors(ALONG, to.clone().sub(from).normalize());
   parent.add(mesh);

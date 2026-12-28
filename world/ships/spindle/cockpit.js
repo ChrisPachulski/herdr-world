@@ -26,7 +26,8 @@
 //                            four toggle groups and the cabin lamps
 //   idle(t, own, drive, all)
 //   cockpit(g, m, parts)     nothing outside
-import { THREE, basic, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { THREE, std, basic, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { wear, roundedBox, smoothed } from '../../../storyboard/shipkit.js';
 import { surfaces, bin, mesh, meshes, cube, block, rod, quad, plate, square, hitBox, lamp, unit, floor, lining, hash, COLOURS, LAMPS, INK, FACE, VOLUMES } from './kit.js';
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, HELM, JUMP, CF, F, AXIS, LINING, CANOPY_TOP, GROW, HULL, MONITOR, halfAt } from './plan.js';
 import { levels, nudge, pulse, shine, SECONDS as JUMP_SECONDS } from './flight.js';
@@ -269,6 +270,25 @@ function shade(r, item, colour, k = 1) {
 }
 
 ///////////////
+// Finishes
+///////////////
+
+// What this file's own materials are made of, as kit.js has the shared ones: a photographed grain
+// over the colour the corners carry.
+const KEPT = { ship: 'spindle', room: 'room', ahead: 0, scale: 1.4, grime: 0.2, chips: 0, relief: 0.12, spread: 0.12, dirt: '#2E2A26' };
+const MOULDED = { set: 'plastic', setScale: 0.5, setStrength: [1.2, 2, 1.4], mirror: 0.25 };
+const TURNED = { set: 'metal', setScale: 0.2, setStrength: [0.8, 1, 1.2], mirror: 0.5, relief: 0 };
+const HIDE = { set: 'leather', setScale: 0.22, setStrength: [0.6, 1.6, 1.5], mirror: 0.25, relief: 0 };
+const WOVEN = { set: 'canvas', setScale: 0.15, setStrength: [0.6, 0.8, 0.8], relief: 0 };
+const CLOTH = { set: 'suede', setScale: 0.3, setStrength: [0.4, 0.5, 0.6], relief: 0 };
+const made = (look, how) => wear(new THREE.MeshStandardMaterial({ vertexColors: true, ...look }), { ...KEPT, ...how });
+function solid(colour, rough, how) {
+  const material = std(colour, { rough });
+  material.flatShading = false;
+  return wear(material, { ...KEPT, ...how });
+}
+
+///////////////
 // Shapes
 ///////////////
 
@@ -289,19 +309,134 @@ function flat(into, points, z, toward) {
   geometry.dispose();
 }
 
-// A band laid along a curve of [x, y] points at z: its face `proud` in from the curve toward
+// A band laid along a curve of [x, y] points at z, its edges rolled: its face `proud` in from the curve toward
 // `inward(i)`, and its two sides, `deep` along z.
 function band(into, points, inward, z, deep, proud) {
+  const r = Math.min(deep, proud) * 0.4;
+  // The band's section from its aft side round to its fore: how far along z, how far proud, and the
+  // way it faces there.
+  const section = [[-deep / 2, 0, -1, 0]];
+  for (const s of [-1, 1]) {
+    for (let k = 0; k <= 2; k += 1) {
+      const a = (s < 0 ? k : 2 - k) * (Math.PI / 4);
+      section.push([s * (deep / 2 - r + r * Math.cos(a)), proud - r + r * Math.sin(a), s * Math.cos(a), Math.sin(a)]);
+    }
+  }
+  section.push([deep / 2, 0, 1, 0]);
+  const at = (i, [dz, out]) => [points[i][0] + inward(i)[0] * out, points[i][1] + inward(i)[1] * out, z + dz];
+  const lit = (i, [, , nz, up]) => [inward(i)[0] * up, inward(i)[1] * up, nz];
   for (let i = 0; i < points.length - 1; i += 1) {
-    const [p0, p1] = [points[i], points[i + 1]];
-    const [n0, n1] = [inward(i), inward(i + 1)];
-    const q0 = [p0[0] + n0[0] * proud, p0[1] + n0[1] * proud];
-    const q1 = [p1[0] + n1[0] * proud, p1[1] + n1[1] * proud];
-    const facing = unit([(n0[0] + n1[0]) / 2, (n0[1] + n1[1]) / 2, 0]);
-    quad(into, [[q0[0], q0[1], z - deep / 2], [q1[0], q1[1], z - deep / 2], [q1[0], q1[1], z + deep / 2], [q0[0], q0[1], z + deep / 2]], facing);
-    for (const [dz, toward] of [[-deep / 2, -1], [deep / 2, 1]]) quad(into, [[p0[0], p0[1], z + dz], [p1[0], p1[1], z + dz], [q1[0], q1[1], z + dz], [q0[0], q0[1], z + dz]], [0, 0, toward]);
+    for (let k = 0; k < section.length - 1; k += 1) {
+      const ends = [[i, section[k]], [i + 1, section[k]], [i + 1, section[k + 1]], [i, section[k + 1]]];
+      curved(into, ends.map((end) => at(...end)), ends.map((end) => lit(...end)));
+    }
   }
 }
+
+// One piece through four corners, each with the normal it is lit by there.
+function curved(into, corners, normals) {
+  const n = cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]));
+  const m = cross(sub(corners[2], corners[0]), sub(corners[3], corners[0]));
+  const sum = normals.reduce((all, one) => add(all, one), [0, 0, 0]);
+  const out = [0, 1, 2].reduce((all, d) => all + (n[d] + m[d]) * sum[d], 0) >= 0;
+  for (const k of out ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) {
+    into.position.push(...corners[k]);
+    into.normal.push(...normals[k]);
+    into.uv.push(0, 0);
+  }
+}
+
+// A geometry laid in a heap about `c`, its x, y and z along the three axes.
+function lay(into, geometry, c, axes) {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry;
+  const frame = axes.map(unit);
+  const turn = (a, i) => [0, 1, 2].map((d) => a[i] * frame[0][d] + a[i + 1] * frame[1][d] + a[i + 2] * frame[2][d]);
+  const [p, n] = [g.attributes.position.array, g.attributes.normal.array];
+  for (let i = 0; i < p.length; i += 3) {
+    into.position.push(...add(c, turn(p, i)));
+    into.normal.push(...turn(n, i));
+    into.uv.push(0, 0);
+  }
+}
+
+// A box as kit.js block(), its edges and corners rolled to `radius`.
+const SQUARE = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+const soft = (into, c, axes, half, radius, steps = 2) => lay(into, roundedBox(half[0] * 2, half[1] * 2, half[2] * 2, radius, steps), c, axes);
+
+// An upholstered pad on what it is fixed to: its axes across, along and out of it, full in the
+// middle and drawn down at its edges, with `channels` stitched across it.
+function pad(into, c, axes, half, { channels = 1, across = 10 } = {}) {
+  const along = channels > 1 ? channels * 6 : 10;
+  const ease = (x) => Math.sin((Math.PI / 2) * x);
+  const at = (i, j) => {
+    const u = ease((2 * i) / across - 1);
+    const y = (2 * j) / along - 1;
+    const v = ease(y);
+    let full = ((1 - u ** 8) * (1 - v ** 8)) ** 0.4;
+    if (channels > 1) full *= 1 - 0.45 * Math.abs(Math.cos((Math.PI * channels * (v + 1)) / 2)) ** 8;
+    return [u * half[0] * (1 - 0.05 * v ** 6), v * half[1] * (1 - 0.05 * u ** 6), half[2] * (2 * full - 1)];
+  };
+  const position = [];
+  for (let j = 0; j < along; j += 1) {
+    for (let i = 0; i < across; i += 1) {
+      const [a, b, d, e] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+      position.push(...a, ...b, ...d, ...a, ...d, ...e);
+    }
+  }
+  lay(into, smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(position, 3)), 1.3), c, axes);
+}
+
+// A tube bent along a run of points, its corners turned over `bend` metres and its ends domed, or
+// `closed` into a loop. Its radius may change along it: a function of how far along, 0 to 1.
+function tube(into, points, radius, { sides = 12, bend = 0.03, turns = 4, closed = false } = {}) {
+  const count = points.length;
+  const path = [];
+  points.forEach((p, i) => {
+    if (!turns || (!closed && (i === 0 || i === count - 1))) {
+      path.push(p);
+      return;
+    }
+    const [from, to] = [sub(p, points[(i + count - 1) % count]), sub(points[(i + 1) % count], p)];
+    const d = Math.min(bend, Math.hypot(...from) * 0.45, Math.hypot(...to) * 0.45);
+    const [a, b] = [add(p, unit(from), -d), add(p, unit(to), d)];
+    for (let k = 0; k <= turns; k += 1) {
+      const q = k / turns;
+      path.push([0, 1, 2].map((x) => (1 - q) ** 2 * a[x] + 2 * q * (1 - q) * p[x] + q * q * b[x]));
+    }
+  });
+  if (closed) path.push(path[0]);
+  const last = path.length - 1;
+  const wide = typeof radius === 'function' ? radius : () => radius;
+  const rings = [];
+  let side = null;
+  path.forEach((p, i) => {
+    const ahead = path[i < last ? i + 1 : closed ? 1 : i];
+    const behind = path[i > 0 ? i - 1 : closed ? last - 1 : i];
+    const way = unit(sub(ahead, behind));
+    side ??= cross(way, Math.abs(way[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]);
+    side = unit(add(side, way, -(side[0] * way[0] + side[1] * way[1] + side[2] * way[2])));
+    const up = cross(side, way);
+    const r = wide(i / last);
+    const ring = (lean) => rings.push(Array.from({ length: sides + 1 }, (_, k) => {
+      const a = (k / sides) * TAU;
+      const n = add(add([0, 0, 0], side, Math.cos(a) * Math.cos(lean)), up, Math.sin(a) * Math.cos(lean));
+      return [add(add(p, n, r), way, r * Math.sin(lean)), add(n, way, Math.sin(lean))];
+    }));
+    if (!closed && i === 0) for (const k of [-3, -2, -1]) ring((k * Math.PI) / 6);
+    ring(0);
+    if (!closed && i === last) for (const k of [1, 2, 3]) ring((k * Math.PI) / 6);
+  });
+  for (let i = 0; i < rings.length - 1; i += 1) {
+    for (let k = 0; k < sides; k += 1) {
+      const four = [rings[i][k], rings[i][k + 1], rings[i + 1][k + 1], rings[i + 1][k]];
+      curved(into, four.map(([p]) => p), four.map(([, n]) => n));
+    }
+  }
+}
+
+// A moulded edge round a piece of a face, and a turned rim round one of its dials.
+const frame = (into, f, s0, v0, s1, v1, r, d = 0, bend = 0.012) => tube(into, [on(f, s0, v0, d), on(f, s1, v0, d), on(f, s1, v1, d), on(f, s0, v1, d)], r, { sides: 6, bend, turns: 3, closed: true });
+const rim = (into, f, s, v, r, thick = 0.005) => lay(into, new THREE.TorusGeometry(r, thick, 5, 20), on(f, s, v, 0.001), [f.a, f.u, f.n]);
 
 // A flat strap from a to b, `wide` across and `thick`, lying on a surface whose outward is `up`.
 function strap(into, a, b, wide, thick, up) {
@@ -331,9 +466,8 @@ const UPWARD = -0.5;
 function bat(r, f, s, v, rest = UPWARD, colour = '#D9DDE0') {
   const pivot = on(f, s, v, 0.004);
   return part(r, colour, (into) => {
-    rod(into, pivot, add(pivot, f.n, 0.021), 0.0024, 6);
-    rod(into, add(pivot, f.n, 0.018), add(pivot, f.n, 0.026), 0.0036, 6);
-    cap(into, add(pivot, f.n, 0.026), f.n, 0.0036, 6);
+    rod(into, pivot, add(pivot, f.n, 0.021), 0.0024, 8);
+    tube(into, [add(pivot, f.n, 0.02), add(pivot, f.n, 0.0235)], 0.0038, { sides: 8 });
   }, { pivot, axis: f.a, rest });
 }
 
@@ -914,9 +1048,10 @@ function stair(into, faces) {
   S.treads.forEach((z, i) => {
     const z1 = i < 2 ? S.treads[i + 1] : S.z[1];
     const top = round(F + S.rise * (i + 1));
-    cube(into.white, S.half * 2, top - F, z1 - z, 0, (top + F) / 2, (z + z1) / 2, ['+u', '-u', '+v', '-v', '+w']);
+    cube(into.white, S.half * 2, top - F, z1 - z - 0.008, 0, (top + F) / 2, (z + 0.008 + z1) / 2, ['+u', '-u', '+v', '-v', '+w']);
     plate(into.floor, square(-S.half, S.half, z, z1), top);
-    cube(into.rail, S.half * 2, 0.012, 0.06, 0, top + 0.006, z + 0.03, ['-v']);
+    soft(into.rail, [0, top + 0.002, z + 0.0325], SQUARE, [S.half, 0.01, 0.032], 0.009);
+    soft(into.white, [0, top - S.rise / 2 - 0.005, z + 0.0085], SQUARE, [S.half - 0.04, S.rise / 2 - 0.045, 0.008], 0.007);
     cube(into.dark, S.half * 2 - 0.1, 0.004, 0.05, 0, top + 0.002, z + 0.1, ['-v']);
   });
   for (const s of [-1, 1]) {
@@ -927,18 +1062,21 @@ function stair(into, faces) {
     }
     flat(into.white, [[s * S.half, F], ...edge, [s * S.half, CF]], S.z[0], -1);
     quad(into.white, [[s * S.half, F, S.z[0]], [s * S.half, CF, S.z[0]], [s * S.half, CF, S.z[1]], [s * S.half, F, S.z[1]]], [-s, 0, 0]);
-    cube(into.rail, 0.03, 0.03, 0.03, s * (S.half + 0.015), CF - 0.015, S.z[0] + 0.015);
+    tube(into.white, [[s * S.half, F, S.z[0] + 0.006], [s * S.half, CF - 0.006, S.z[0] + 0.006], [s * (halfAt(CF) + 0.01), CF - 0.006, S.z[0] + 0.006]], 0.013, { bend: 0.02 });
     const x = s * (S.half + 0.06);
     const line = (z) => F + S.rise + 0.9 + ((z - S.z[0]) / (S.z[1] - S.z[0])) * (CF - F - S.rise);
     const rail = [[x, CF + 0.02, S.z[0] + 0.05], [x, line(S.z[0] + 0.12), S.z[0] + 0.12], [x, line(S.z[1]), S.z[1]], [x, line(S.z[1]), S.z[1] + 0.35], [x, CF + 0.02, S.z[1] + 0.42]];
-    for (let i = 0; i < rail.length - 1; i += 1) rod(into.rail, rail[i], rail[i + 1], 0.0175, 8);
-    for (const z of [S.z[0] + 0.55, S.z[1] + 0.2]) rod(into.rail, [x, CF, z], [x, line(Math.min(z, S.z[1])), z], 0.012, 6);
+    tube(into.rail, rail, 0.0175, { sides: 14, bend: 0.09, turns: 6 });
+    for (const z of [S.z[0] + 0.55, S.z[1] + 0.2]) rod(into.rail, [x, CF, z], [x, line(Math.min(z, S.z[1])), z], 0.012, 12);
+    for (const [z, r] of [[S.z[0] + 0.05, 0.034], [S.z[0] + 0.55, 0.026], [S.z[1] + 0.2, 0.026], [S.z[1] + 0.42, 0.034]]) tube(into.rail, [[x, CF, z], [x, CF + 0.004, z]], (q) => r - 0.004 * q, { sides: 14 });
   }
   // The placards on the cheeks' fronts: the steps and a warning to port, the deck's name to starboard.
   const card = (p, x, y) => {
     const [w, h] = p.m;
     const uv = (u, v) => [(p.x + u * p.w) / ATLAS.w, 1 - (p.y + (1 - v) * p.h) / ATLAS.h];
-    quad(faces, [[x + w / 2, y - h / 2, S.z[0] - 0.004], [x - w / 2, y - h / 2, S.z[0] - 0.004], [x - w / 2, y + h / 2, S.z[0] - 0.004], [x + w / 2, y + h / 2, S.z[0] - 0.004]], [0, 0, -1], [uv(0, 0), uv(1, 0), uv(1, 1), uv(0, 1)]);
+    soft(into.dark, [x, y, S.z[0]], SQUARE, [w / 2 + 0.008, h / 2 + 0.008, 0.007], 0.006);
+    const z = S.z[0] - 0.009;
+    quad(faces, [[x + w / 2, y - h / 2, z], [x - w / 2, y - h / 2, z], [x - w / 2, y + h / 2, z], [x + w / 2, y + h / 2, z]], [0, 0, -1], [uv(0, 0), uv(1, 0), uv(1, 1), uv(0, 1)]);
   };
   card(PLACARDS.step, 1.0, CF - 0.25);
   card(PLACARDS.warn, 1.0, CF - 0.42);
@@ -951,12 +1089,13 @@ function stair(into, faces) {
 function enclosure(into, line) {
   floor(into, S.z[1] - 0.02, CANOPY.z1, CF, { runner: 0.8 });
   for (const s of [-1, 1]) plate(into.floor, square(Math.min(s * S.half, s * (halfAt(CF) + 0.02)), Math.max(s * S.half, s * (halfAt(CF) + 0.02)), S.z[0], S.z[1]), CF);
-  lining(into.lining, S.z[0], CANOPY.fair, { from: CF, sides: 10 });
-  lining(into.lining, CANOPY.fair, CANOPY.z1, { from: CF, up: SPRING, sides: 5 });
+  lining(into.lining, S.z[0], CANOPY.fair, { from: CF, sides: 18 });
+  lining(into.lining, CANOPY.fair, CANOPY.z1, { from: CF, up: SPRING, sides: 9 });
   // The fairing: the lining's arc over the stair drawn up into the canopy's ellipse at the glass.
   const a0 = Math.acos((SPRING - AXIS) / LINING);
-  const across = 14;
-  const rows = 4;
+  const across = 32;
+  const rows = 8;
+  const crown = bin();
   const at = (k, j) => {
     const t = j / rows;
     const e = t * t * (3 - 2 * t);
@@ -970,13 +1109,26 @@ function enclosure(into, line) {
       const m = mid(c[0], c[2]);
       // As kit.js lining(): u along the wall (toward the nose on port, the tail on starboard), v up.
       const side = m[0] < 0 ? -1 : 1;
-      quad(into.lining, c, unit([-m[0], AXIS + 0.6 - m[1], 0]), c.map((p) => [side * p[2], -LINING * Math.atan2(Math.abs(p[0]), p[1] - AXIS)]));
+      quad(crown, c, unit([-m[0], AXIS + 0.6 - m[1], 0]), c.map((p) => [side * p[2], -LINING * Math.atan2(Math.abs(p[0]), p[1] - AXIS)]));
     }
-    // The lamp line down the fairing's crown, a little in from it.
-    const [p0, p1] = [at(across / 2, j), at(across / 2, j + 1)];
-    const off = unit([0, -(p1[2] - p0[2]), p1[1] - p0[1]]).map((x) => x * 0.012);
-    const [q0, q1] = [add(add(p0, off), [0, 0, 0.03]), add(add(p1, off), [0, 0, -0.03])];
-    quad(line, [[-0.045, q0[1], q0[2]], [0.045, q0[1], q0[2]], [0.045, q1[1], q1[2]], [-0.045, q1[1], q1[2]]], unit([0, -(p1[2] - p0[2]), p1[1] - p0[1]]));
+  }
+  const arc = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(crown.position, 3));
+  into.lining.normal.push(...smoothed(arc, 1.2).attributes.normal.array);
+  into.lining.position.push(...crown.position);
+  into.lining.uv.push(...crown.uv);
+  // The lamp line down the fairing's crown, a little in from it: four lenses, each in a moulded rim.
+  for (let j = 0; j < rows; j += 2) {
+    const crest = [0, 1, 2].map((k) => at(across / 2, j + k));
+    const mids = crest.map((p, k) => {
+      const way = unit(sub(crest[Math.min(k + 1, 2)], crest[Math.max(k - 1, 0)]));
+      return add(add(p, [0, -way[2], way[1]], 0.015), way, 0.03 * (1 - k));
+    });
+    const down = unit(cross([1, 0, 0], sub(mids[2], mids[0])));
+    const side = (x) => mids.map((p) => [x, p[1], p[2]]);
+    const lens = [...side(-0.045), ...side(0.045).reverse()];
+    tube(into.rib, lens, 0.007, { sides: 8, bend: 0.02, closed: true });
+    tube(into.rib, lens.map((p) => add(p, [0, 0.008, 0])), 0.01, { sides: 6, bend: 0.02, closed: true });
+    for (const k of [0, 1]) quad(line, [lens[k], lens[k + 1], lens[4 - k], lens[5 - k]], down[1] < 0 ? down : down.map((x) => -x));
   }
   // The bulkhead ahead of the panel, under the windscreen.
   const reach = Math.acos((CF - AXIS) / SKIN);
@@ -993,15 +1145,15 @@ function enclosure(into, line) {
   const toAxis = (points) => (i) => unit([-points[i][0], AXIS - points[i][1], 0]);
   for (const z of [CANOPY.z0, CANOPY.hoop, CANOPY.z1 - 0.03]) {
     for (const s of [-1, 1]) {
-      const points = Array.from({ length: 7 }, (_, i) => {
-        const a = hi + ((lo - hi) * i) / 6;
+      const points = Array.from({ length: 13 }, (_, i) => {
+        const a = hi + ((lo - hi) * i) / 12;
         return [s * LINING * Math.sin(a), AXIS + LINING * Math.cos(a)];
       });
       band(into.rib, points, toAxis(points), z, 0.06, 0.035);
     }
   }
-  const over = Array.from({ length: 21 }, (_, i) => {
-    const a = -lo + (2 * lo * i) / 20;
+  const over = Array.from({ length: 49 }, (_, i) => {
+    const a = -lo + (2 * lo * i) / 48;
     return [LINING * Math.sin(a), AXIS + LINING * Math.cos(a)];
   });
   band(into.rib, over, toAxis(over), CANOPY.fair, 0.08, 0.04);
@@ -1010,23 +1162,35 @@ function enclosure(into, line) {
   for (const s of [-1, 1]) {
     [[SPRING - 0.05, 0.013, 'dark'], [SPRING - 0.08, 0.01, 'steel'], [SPRING - 0.11, 0.015, 'velcro']].forEach(([y, r, kind]) => {
       const x = s * (halfAt(y) - r - 0.006);
-      rod(into[kind], [x, y, S.z[0] + 0.15], [x, y, CANOPY.z1 - 0.06], r, 6);
+      rod(into[kind], [x, y, S.z[0] + 0.15], [x, y, CANOPY.z1 - 0.06], r, 12);
     });
     for (let z = S.z[0] + 0.4; z < CANOPY.z1 - 0.1; z += 0.6) cube(into.steel, 0.02, 0.09, 0.03, s * (halfAt(SPRING - 0.08) - 0.03), SPRING - 0.08, z);
-    cube(into.dark, 0.09, 0.03, CANOPY.z1 - CANOPY.fair, s * (CANOPY.rx - 0.03), SPRING + 0.005, (CANOPY.fair + CANOPY.z1) / 2);
+    soft(into.dark, [s * (CANOPY.rx - 0.03), SPRING + 0.005, (CANOPY.fair + CANOPY.z1) / 2], SQUARE, [0.045, 0.015, (CANOPY.z1 - CANOPY.fair) / 2], 0.014);
     quad(line, [[s * 0.995, SPRING - 0.012, CANOPY.z0 + 0.15], [s * 0.995, SPRING - 0.012, CANOPY.z1 - 0.7], [s * 1.035, SPRING - 0.012, CANOPY.z1 - 0.7], [s * 1.035, SPRING - 0.012, CANOPY.z0 + 0.15]], [0, -1, 0]);
   }
 }
 
 // A side console: a box from the deck to its sloping top, the top a face of the atlas, its end
 // toward the stair closed, a kick strip along its foot.
-function sideConsole(into, faces, f, side, z0, z1) {
+function sideConsole(into, faces, f, side, z0, z1, bays) {
   sheet(faces, f, 0, 0, f.w, f.h, 0, onAtlas(f));
   const x0 = side * CONSOLE.inner;
-  quad(into.white, [[x0, CF, z0], [x0, CONSOLE.low, z0], [x0, CONSOLE.low, z1], [x0, CF, z1]], [-side, 0, 0]);
-  cube(into.dark, 0.012, 0.08, z1 - z0, x0 - side * 0.006, CF + 0.04, (z0 + z1) / 2);
+  quad(into.panel, [[x0, CF, z0], [x0, CONSOLE.low, z0], [x0, CONSOLE.low, z1], [x0, CF, z1]], [-side, 0, 0]);
+  soft(into.dark, [x0 - side * 0.004, CF + 0.04, (z0 + z1) / 2], SQUARE, [0.008, 0.04, (z1 - z0) / 2], 0.007);
   flat(into.white, [[x0, CF], [x0, CONSOLE.low], [side * halfAt(CONSOLE.high), CONSOLE.high], [side * halfAt(CF), CF]], z0, -1);
-  cube(into.surround, 0.02, 0.016, z1 - z0, x0 - side * 0.004, CONSOLE.low + 0.002, (z0 + z1) / 2);
+  // The front's panels, one to a bay, and the rolled nose along its top and down its end.
+  const span = (z1 - z0) / bays.length;
+  const [low, high] = [CF + 0.09, CONSOLE.low - 0.022];
+  for (let i = 0; i < bays.length; i += 1) soft(into.white, [x0 - side * 0.003, (low + high) / 2, z0 + (i + 0.5) * span], SQUARE, [0.009, (high - low) / 2, span / 2 - 0.004], 0.008);
+  tube(into.surround, [[x0, CF + 0.08, z0 + 0.004], [x0, CONSOLE.low - 0.006, z0 + 0.004], [x0, CONSOLE.low - 0.006, z1]], 0.014, { bend: 0.03 });
+  tube(into.surround, [[x0, CONSOLE.low - 0.006, z0 + 0.004], [side * halfAt(CONSOLE.high), CONSOLE.high - 0.006, z0 + 0.004]], 0.012);
+  // Each bay's moulded edge, and a rim round each of its dials, where consoleFace() draws them.
+  const wide = f.w / bays.length;
+  bays.forEach(([, legends], i) => {
+    const [s0, s1] = [i * wide + 0.03, (i + 1) * wide - 0.03];
+    frame(into.panel, f, s0, 0.03, s1, f.h - 0.03, 0.007);
+    legends.forEach((legend, j) => rim(into.dark, f, s0 + ((j + 0.5) / legends.length) * (s1 - s0), f.h - 0.18, 0.041));
+  });
 }
 
 // The canopy: its panes (windows on the world outside, one mesh), the tint inside them, and its
@@ -1036,7 +1200,7 @@ function sideConsole(into, faces, f, side, z0, z1) {
 function canopy(zone, into, line) {
   const panes = bin();
   const tint = bin();
-  const steps = 24;
+  const steps = 48;
   const phi = (k) => -Math.PI / 2 + (Math.PI * k) / steps;
   for (const [heap, scale, inset] of [[panes, 1, 0], [tint, 0.985, 0.012]]) {
     const at = (k, z) => [...ellipse(phi(k), scale), z];
@@ -1049,8 +1213,8 @@ function canopy(zone, into, line) {
     // The windscreen: between the ellipse and the spine's skin, across the front.
     const top = Array.from({ length: steps + 1 }, (_, k) => ellipse(phi(k), scale));
     const foot = Math.acos((CANOPY.cy - AXIS) / SKIN);
-    const low = Array.from({ length: 13 }, (_, k) => {
-      const b = foot - (2 * foot * k) / 12;
+    const low = Array.from({ length: 25 }, (_, k) => {
+      const b = foot - (2 * foot * k) / 24;
       return [SKIN * Math.sin(b), AXIS + SKIN * Math.cos(b)];
     });
     flat(heap, [...top, ...low], CANOPY.z1 - inset, -1);
@@ -1083,31 +1247,31 @@ function canopy(zone, into, line) {
   band(into.dark, arch, inward, CANOPY.z0 + 0.03, 0.045, 0.04);
   band(into.dark, arch, inward, CANOPY.hoop, 0.03, 0.02);
   band(into.dark, arch, inward, CANOPY.z1 - 0.03, 0.045, 0.04);
-  cube(into.dark, 0.04, 0.03, CANOPY.z1 - CANOPY.z0, 0, CANOPY_TOP - 0.015, (CANOPY.z0 + CANOPY.z1) / 2, ['+v']);
+  soft(into.dark, [0, CANOPY_TOP - 0.013, (CANOPY.z0 + CANOPY.z1) / 2], SQUARE, [0.02, 0.017, (CANOPY.z1 - CANOPY.z0) / 2], 0.014);
   const yTop = CANOPY.cy + CANOPY.ry * Math.sqrt(1 - (MULLION / CANOPY.rx) ** 2);
   const yFoot = AXIS + Math.sqrt(SKIN * SKIN - MULLION * MULLION);
-  for (const s of [-1, 1]) cube(into.dark, 0.04, yTop - yFoot, 0.045, s * MULLION, (yTop + yFoot) / 2, CANOPY.z1 - 0.03);
+  for (const s of [-1, 1]) soft(into.dark, [s * MULLION, (yTop + yFoot) / 2, CANOPY.z1 - 0.03], SQUARE, [0.02, (yTop - yFoot) / 2, 0.0225], 0.014);
   const foot = Math.acos((CANOPY.cy - AXIS) / SKIN);
-  const skin = Array.from({ length: 13 }, (_, k) => {
-    const b = -foot + (2 * foot * k) / 12;
+  const skin = Array.from({ length: 25 }, (_, k) => {
+    const b = -foot + (2 * foot * k) / 24;
     return [SKIN * Math.sin(b), AXIS + SKIN * Math.cos(b)];
   });
   band(into.dark, skin, (i) => unit([skin[i][0], skin[i][1] - AXIS, 0]), CANOPY.z1 - 0.03, 0.045, 0.03);
   for (const s of [-1, 1]) {
-    const roll = [];
-    for (let k = 0; k <= 6; k += 1) {
-      const [x, y] = ellipse(s * (25 + (55 * k) / 6) * DEG, 0.93);
-      roll.push([x, y, CANOPY.z0 + 0.09]);
-    }
-    for (let i = 0; i < roll.length - 1; i += 1) rod(into.white, roll[i], roll[i + 1], 0.034 + 0.008 * hash(i + s), 8);
-    for (let i = 1; i < roll.length - 1; i += 2) rod(into.cushion, add(roll[i], [0, 0, -0.045]), add(roll[i], [0, 0, 0.045]), 0.039, 8);
+    const roll = Array.from({ length: 25 }, (_, k) => [...ellipse(s * (25 + (55 * k) / 24) * DEG, 0.93), CANOPY.z0 + 0.09]);
+    // Drawn in where its straps hold it, full between them.
+    const held = [4, 12, 20];
+    tube(into.white, roll, (q) => 0.036 + 0.007 * Math.min(1, ...held.map((h) => (Math.abs(q * 24 - h) / 3) ** 2)), { sides: 16, turns: 0 });
+    for (const h of held) tube(into.cushion, [mid(roll[h - 1], roll[h]), roll[h], mid(roll[h], roll[h + 1])], 0.04, { sides: 16, turns: 0 });
     const x = s * (CANOPY.rx - 0.075);
-    rod(into.velcro, [x, SPRING + 0.07, CANOPY.z0 + 0.25], [x, SPRING + 0.07, CANOPY.z1 - 0.45], 0.014, 8);
-    for (const z of [CANOPY.z0 + 0.3, CANOPY.hoop, CANOPY.z1 - 0.5]) rod(into.steel, [x, SPRING + 0.07, z], [s * (CANOPY.rx - 0.02), SPRING + 0.02, z], 0.008, 5);
+    tube(into.velcro, [[x, SPRING + 0.07, CANOPY.z0 + 0.25], [x, SPRING + 0.07, CANOPY.z1 - 0.45]], 0.014, { sides: 14 });
+    for (const z of [CANOPY.z0 + 0.3, CANOPY.hoop, CANOPY.z1 - 0.5]) rod(into.steel, [x, SPRING + 0.07, z], [s * (CANOPY.rx - 0.02), SPRING + 0.02, z], 0.008, 10);
   }
   const [lx, , lz] = LAYOUT.lamps.cockpit[0];
-  cube(into.dark, 0.16, 0.05, 0.22, lx, CANOPY_TOP - 0.065, lz);
-  quad(line, [[lx - 0.06, CANOPY_TOP - 0.092, lz - 0.09], [lx + 0.06, CANOPY_TOP - 0.092, lz - 0.09], [lx + 0.06, CANOPY_TOP - 0.092, lz + 0.09], [lx - 0.06, CANOPY_TOP - 0.092, lz + 0.09]], [0, -1, 0]);
+  soft(into.dark, [lx, CANOPY_TOP - 0.06, lz], SQUARE, [0.08, 0.03, 0.11], 0.02);
+  const lens = [[-0.06, -0.09], [0.06, -0.09], [0.06, 0.09], [-0.06, 0.09]].map(([dx, dz]) => [lx + dx, CANOPY_TOP - 0.092, lz + dz]);
+  tube(into.steel, lens, 0.005, { sides: 6, bend: 0.015, turns: 3, closed: true });
+  quad(line, lens, [0, -1, 0]);
 }
 
 // The pilot's seat, in its own coordinates (the floor under the eye at its origin, facing +z): the
@@ -1124,45 +1288,43 @@ function pilotSeat(parent) {
   const base = [0, 0.43, -0.12];
   const back = (up, out, x = 0) => add(add(add(base, v, up), w, out), [x, 0, 0]);
   const axes = [[1, 0, 0], v, w];
-  part(r, COLOURS.steel, (into) => cube(into, 0.38, 0.03, 0.52, 0, 0.045, 0.08));
-  part(r, COLOURS.dark, (into) => cube(into, 0.2, 0.32, 0.26, 0, 0.22, 0.08));
+  // Three heaps: the moulded shell and its metal, what is upholstered, and what is woven.
+  const hide = rig();
+  const web = rig();
+  part(r, COLOURS.steel, (into) => soft(into, [0, 0.045, 0.08], SQUARE, [0.19, 0.015, 0.26], 0.012));
+  part(r, COLOURS.dark, (into) => soft(into, [0, 0.22, 0.08], SQUARE, [0.1, 0.16, 0.13], 0.035, 3));
   part(r, shell, (into) => {
-    cube(into, 0.54, 0.07, 0.5, 0, 0.4, 0.12);
-    for (const s of [-1, 1]) cube(into, 0.06, 0.12, 0.5, s * 0.245, 0.48, 0.12);
-    block(into, back(0.43, 0), axes, [0.27, 0.43, 0.035]);
-    for (const s of [-1, 1]) block(into, back(0.36, 0.055, s * 0.245), axes, [0.03, 0.34, 0.06]);
-    block(into, back(1.0, 0.02), axes, [0.13, 0.13, 0.045]);
+    soft(into, [0, 0.4, 0.12], SQUARE, [0.27, 0.035, 0.25], 0.032, 3);
+    for (const s of [-1, 1]) soft(into, [s * 0.245, 0.48, 0.12], SQUARE, [0.03, 0.06, 0.25], 0.028, 3);
+    soft(into, back(0.43, 0), axes, [0.27, 0.43, 0.035], 0.033, 3);
+    for (const s of [-1, 1]) soft(into, back(0.36, 0.055, s * 0.245), axes, [0.03, 0.34, 0.06], 0.028, 3);
+    soft(into, back(1.0, 0.02), axes, [0.13, 0.13, 0.045], 0.04, 3);
     for (const s of [-1, 1]) {
-      cube(into, 0.08, 0.05, 0.36, s * 0.31, 0.69, 0.1);
-      block(into, [s * 0.3, 0.56, 0.02], [[1, 0, 0], unit([0, 1, 0.25]), unit([0, -0.25, 1])], [0.025, 0.12, 0.03]);
+      soft(into, [s * 0.31, 0.69, 0.1], SQUARE, [0.04, 0.025, 0.18], 0.022);
+      soft(into, [s * 0.3, 0.56, 0.02], [[1, 0, 0], unit([0, 1, 0.25]), unit([0, -0.25, 1])], [0.025, 0.12, 0.03], 0.02);
     }
   });
-  part(r, COLOURS.cushion, (into) => {
-    cube(into, 0.41, 0.04, 0.44, 0, 0.452, 0.13);
-    block(into, back(0.4, 0.05), axes, [0.2, 0.33, 0.018]);
-    for (const s of [-1, 1]) cube(into, 0.06, 0.012, 0.3, s * 0.31, 0.72, 0.1);
+  part(hide, COLOURS.cushion, (into) => {
+    pad(into, [0, 0.452, 0.13], [[1, 0, 0], [0, 0, -1], [0, 1, 0]], [0.205, 0.22, 0.022], { channels: 3 });
+    pad(into, back(0.4, 0.05), axes, [0.2, 0.33, 0.018], { channels: 5 });
+    for (const s of [-1, 1]) soft(into, [s * 0.31, 0.72, 0.1], SQUARE, [0.032, 0.01, 0.15], 0.009);
     // The rolled edges: a bolster round the seat cushion's front and sides, down the back cushion's
     // two sides and across its top, so no edge is a box corner.
-    const sit = 0.472;
-    rod(into, [-0.2, sit, 0.35], [0.2, sit, 0.35], 0.026, 8);
-    for (const s of [-1, 1]) {
-      rod(into, [s * 0.2, sit, 0.35], [s * 0.21, sit, -0.08], 0.022, 8);
-      rod(into, back(0.08, 0.062, s * 0.2), back(0.72, 0.062, s * 0.2), 0.02, 8);
-    }
-    rod(into, back(0.72, 0.062, -0.2), back(0.72, 0.062, 0.2), 0.02, 8);
+    const sit = 0.47;
+    tube(into, [[-0.21, sit, -0.08], [-0.2, sit, 0.35], [0.2, sit, 0.35], [0.21, sit, -0.08]], 0.025, { bend: 0.06, turns: 6 });
+    tube(into, [back(0.08, 0.062, -0.2), back(0.72, 0.062, -0.2), back(0.72, 0.062, 0.2), back(0.08, 0.062, 0.2)], 0.021, { bend: 0.06, turns: 6 });
   });
   // The headrest pad: its own darker pad on two steel posts, a hand's width over the back, rolled
   // at its edges, so it reads as a part of its own and not the back's top.
-  part(r, '#8E6C42', (into) => {
-    block(into, back(1.06, 0.075), axes, [0.1, 0.085, 0.022]);
-    rod(into, back(0.975, 0.1, -0.1), back(0.975, 0.1, 0.1), 0.014, 8);
-    rod(into, back(1.145, 0.1, -0.1), back(1.145, 0.1, 0.1), 0.014, 8);
-    for (const s of [-1, 1]) rod(into, back(0.975, 0.1, s * 0.1), back(1.145, 0.1, s * 0.1), 0.014, 8);
+  part(hide, '#8E6C42', (into) => {
+    soft(into, back(1.06, 0.074), axes, [0.1, 0.085, 0.014], 0.012);
+    pad(into, back(1.06, 0.08), axes, [0.1, 0.085, 0.026]);
+    tube(into, [back(0.975, 0.085, -0.1), back(0.975, 0.085, 0.1), back(1.145, 0.085, 0.1), back(1.145, 0.085, -0.1)], 0.018, { bend: 0.04, turns: 5, closed: true });
   });
   part(r, COLOURS.steel, (into) => {
-    for (const s of [-1, 1]) rod(into, back(0.84, 0.03, s * 0.055), back(0.99, 0.045, s * 0.055), 0.01, 6);
+    for (const s of [-1, 1]) rod(into, back(0.84, 0.03, s * 0.055), back(0.99, 0.045, s * 0.055), 0.01, 12);
   });
-  part(r, '#2B2E33', (into) => {
+  part(web, '#2B2E33', (into) => {
     for (const s of [-1, 1]) {
       strap(into, back(0.68, 0.072, s * 0.07), back(0.14, 0.072, s * 0.09), 0.045, 0.006, w);
       strap(into, [s * 0.1, 0.476, -0.08], [s * 0.025, 0.476, 0.17], 0.045, 0.006, [0, 1, 0]);
@@ -1171,56 +1333,51 @@ function pilotSeat(parent) {
     strap(into, [0, 0.476, 0.2], [0, 0.476, 0.34], 0.04, 0.006, [0, 1, 0]);
     // Relief: a padded sleeve over each shoulder strap, and the lap straps' tabs.
     for (const s of [-1, 1]) {
-      block(into, back(0.58, 0.078, s * 0.075), axes, [0.032, 0.09, 0.007]);
-      block(into, [s * 0.2, 0.481, -0.06], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.03, 0.005, 0.03]);
+      soft(into, back(0.58, 0.078, s * 0.075), axes, [0.032, 0.09, 0.01], 0.009);
+      block(into, [s * 0.2, 0.481, -0.06], SQUARE, [0.03, 0.005, 0.03]);
     }
   });
   // The buckle: a plate where the five straps meet, its release lever, and a lug on each strap.
   part(r, '#B9BEC3', (into) => {
-    cube(into, 0.07, 0.012, 0.075, 0, 0.484, 0.215);
-    cube(into, 0.03, 0.008, 0.05, 0, 0.494, 0.225);
+    soft(into, [0, 0.484, 0.215], SQUARE, [0.035, 0.006, 0.0375], 0.005);
+    soft(into, [0, 0.494, 0.225], SQUARE, [0.015, 0.004, 0.025], 0.0035);
     for (const s of [-1, 1]) {
-      cube(into, 0.028, 0.01, 0.022, s * 0.06, 0.482, 0.17);
-      cube(into, 0.03, 0.01, 0.018, s * 0.1, 0.484, -0.0);
-      cube(into, 0.036, 0.008, 0.022, ...add(back(0.7, 0.082, s * 0.08), [0, 0, 0]));
+      soft(into, [s * 0.06, 0.482, 0.17], SQUARE, [0.014, 0.005, 0.011], 0.004);
+      soft(into, [s * 0.1, 0.484, 0], SQUARE, [0.015, 0.005, 0.009], 0.004);
+      soft(into, back(0.7, 0.082, s * 0.08), axes, [0.018, 0.011, 0.004], 0.0035);
     }
   });
   // The shell's back, as seen from behind: piping, the back plate and its pocket, the headrest's pad.
   part(r, '#6A7179', (into) => {
-    for (const s of [-1, 1]) block(into, back(0.43, -0.038, s * 0.262), axes, [0.009, 0.42, 0.006]);
-    block(into, back(0.855, -0.038), axes, [0.27, 0.009, 0.006]);
-    block(into, back(0.005, -0.038), axes, [0.27, 0.009, 0.006]);
-    for (const s of [-1, 1]) block(into, back(1.0, -0.028, s * 0.124), axes, [0.007, 0.125, 0.005]);
-    block(into, back(1.124, -0.028), axes, [0.13, 0.007, 0.005]);
+    const piping = (x, low, high, out, bend) => tube(into, [back(low, out, -x), back(low, out, x), back(high, out, x), back(high, out, -x)], 0.007, { sides: 8, bend, turns: 5, closed: true });
+    piping(0.25, 0.02, 0.84, -0.035, 0.05);
+    piping(0.108, 0.892, 1.108, -0.024, 0.03);
   });
   part(r, '#474D55', (into) => {
-    block(into, back(0.5, -0.04), axes, [0.2, 0.3, 0.005]);
-    block(into, back(1.0, -0.03), axes, [0.095, 0.095, 0.006]);
+    soft(into, back(0.5, -0.037), axes, [0.2, 0.3, 0.009], 0.008);
+    soft(into, back(1.0, -0.028), axes, [0.082, 0.082, 0.009], 0.008);
   });
-  part(r, '#22252A', (into) => {
-    block(into, back(0.3, -0.05), axes, [0.17, 0.1, 0.01]);
-    block(into, back(0.4, -0.06), axes, [0.17, 0.008, 0.004]);
+  part(web, '#22252A', (into) => {
+    pad(into, back(0.3, -0.05), [[-1, 0, 0], v, w.map((x) => -x)], [0.17, 0.1, 0.012]);
+    tube(into, [back(0.4, -0.054, -0.16), back(0.4, -0.054, 0.16)], 0.007, { sides: 8 });
   });
-  part(r, COLOURS.velcro, (into) => block(into, back(0.7, -0.046), axes, [0.03, 0.03, 0.002]));
-  part(r, COLOURS.rail, (into) => block(into, back(0.72, -0.046, 0.13), axes, [0.05, 0.016, 0.002]));
-  part(r, '#C9CDD1', (into) => {
-    rod(into, [0, 0.472, 0.19], [0, 0.488, 0.19], 0.042, 10);
-    cap(into, [0, 0.488, 0.19], [0, 1, 0], 0.042, 10);
-  });
+  part(web, COLOURS.velcro, (into) => block(into, back(0.7, -0.047), axes, [0.03, 0.03, 0.002]));
+  part(r, COLOURS.rail, (into) => block(into, back(0.72, -0.047, 0.13), axes, [0.05, 0.016, 0.002]));
+  part(r, '#C9CDD1', (into) => tube(into, [[0, 0.472, 0.19], [0, 0.488, 0.19]], (q) => 0.043 - 0.003 * q, { sides: 24, turns: 0 }));
   // The hand controller: its base, boot and shaped grip, a red button under the thumb.
-  part(r, COLOURS.dark, (into) => cube(into, 0.07, 0.035, 0.09, -0.31, 0.73, 0.2));
+  part(r, COLOURS.dark, (into) => soft(into, [-0.31, 0.73, 0.2], SQUARE, [0.035, 0.0175, 0.045], 0.014));
   part(r, shell, (into) => {
-    rod(into, [-0.31, 0.745, 0.2], [-0.31, 0.775, 0.205], 0.03, 8);
-    rod(into, [-0.31, 0.775, 0.205], [-0.31, 0.86, 0.222], 0.019, 8);
-    rod(into, [-0.31, 0.86, 0.222], [-0.31, 0.892, 0.236], 0.024, 8);
-    cap(into, [-0.31, 0.892, 0.236], unit([0, 1, 0.3]), 0.024, 8);
+    const grip = [[0.745, 0.2, 0.032], [0.757, 0.202, 0.026], [0.775, 0.205, 0.02], [0.8, 0.21, 0.019], [0.825, 0.215, 0.022], [0.85, 0.22, 0.0205], [0.872, 0.227, 0.025], [0.888, 0.234, 0.024]];
+    tube(into, grip.map(([y, z]) => [-0.31, y, z]), (q) => grip[Math.round(q * (grip.length - 1))][2], { sides: 16, turns: 0 });
   });
-  part(r, '#C8261E', (into) => cube(into, 0.016, 0.012, 0.016, -0.31, 0.9, 0.25));
+  part(r, '#C8261E', (into) => soft(into, [-0.31, 0.905, 0.25], SQUARE, [0.008, 0.009, 0.008], 0.007));
   const seat = new THREE.Group();
   seat.name = 'sp-helm';
   seat.position.set(0, CF, SEAT.z);
   parent.add(seat);
-  rigMesh(seat, r, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.12, flatShading: true }), 'sp-helm-shell');
+  rigMesh(seat, r, made({ roughness: 0.55, metalness: 0.12 }, MOULDED), 'sp-helm-shell');
+  rigMesh(seat, hide, made({ roughness: 0.7, metalness: 0 }, HIDE), 'sp-helm-cushions');
+  rigMesh(seat, web, made({ roughness: 0.85, metalness: 0 }, WOVEN), 'sp-helm-harness');
   return seat;
 }
 
@@ -1229,9 +1386,13 @@ function pilotSeat(parent) {
 function jumpSeat(into, faces) {
   const [ex, , ez] = JUMP.eye;
   const back = ex + 0.24;
-  cube(into.seat, 0.46, 0.07, 0.46, back - 0.25, CF + 0.42, ez);
-  cube(into.seat, 0.065, 0.72, 0.46, back - 0.02, CF + 0.81, ez);
-  cube(into.seat, 0.06, 0.22, 0.28, back - 0.02, CF + 1.31, ez);
+  const forward = [[0, 0, 1], [0, 1, 0], [-1, 0, 0]];
+  soft(into.cloth, [back - 0.25, CF + 0.416, ez], SQUARE, [0.23, 0.031, 0.23], 0.028);
+  pad(into.cloth, [back - 0.26, CF + 0.444, ez], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [0.2, 0.2, 0.014], { channels: 3 });
+  soft(into.cloth, [back - 0.017, CF + 0.81, ez], SQUARE, [0.0295, 0.36, 0.23], 0.028);
+  pad(into.cloth, [back - 0.046, CF + 0.79, ez], forward, [0.2, 0.3, 0.016], { channels: 4 });
+  soft(into.cloth, [back - 0.017, CF + 1.31, ez], SQUARE, [0.0295, 0.11, 0.14], 0.028);
+  pad(into.cloth, [back - 0.046, CF + 1.31, ez], forward, [0.115, 0.085, 0.014]);
   for (const dz of [-0.18, 0.18]) {
     rod(into.steel, [back - 0.45, CF + 0.39, ez + dz], [back - 0.4, CF, ez + dz], 0.012, 6);
     rod(into.steel, [back + 0.02, CF + 0.39, ez + dz], [back + 0.02, CF, ez + dz], 0.012, 6);
@@ -1242,8 +1403,7 @@ function jumpSeat(into, faces) {
   // Its back, toward the aisle: the frame's tube round it, a dark panel with a stowage net, Velcro
   // squares and a tag.
   const rear = back + 0.0125;
-  for (const dz of [-0.235, 0.235]) rod(into.steel, [rear + 0.008, CF + 0.44, ez + dz], [rear + 0.008, CF + 1.2, ez + dz], 0.012, 6);
-  rod(into.steel, [rear + 0.008, CF + 1.2, ez - 0.235], [rear + 0.008, CF + 1.2, ez + 0.235], 0.012, 6);
+  tube(into.steel, [[rear + 0.008, CF + 0.42, ez - 0.235], [rear + 0.008, CF + 1.2, ez - 0.235], [rear + 0.008, CF + 1.2, ez + 0.235], [rear + 0.008, CF + 0.42, ez + 0.235]], 0.012, { bend: 0.06, turns: 6 });
   cube(into.dark, 0.006, 0.5, 0.36, rear + 0.003, CF + 0.79, ez, ['-u']);
   for (const y of [0.62, 0.76, 0.9]) cube(into.harness, 0.008, 0.014, 0.36, rear + 0.009, CF + y, ez, ['-u']);
   for (const dz of [-0.12, 0, 0.12]) cube(into.harness, 0.008, 0.34, 0.012, rear + 0.009, CF + 0.73, ez + dz, ['-u']);
@@ -1255,15 +1415,18 @@ function jumpSeat(into, faces) {
   const [z0, z1] = [J.z[0] - 0.05, J.z[1] + 0.05];
   quad(into.white, [[front, CF, z0], [front, WORKTOP, z0], [front, WORKTOP, z1], [front, CF, z1]], [1, 0, 0]);
   plate(into.surround, square(-halfAt(WORKTOP) - 0.02, front, z0, z1), WORKTOP);
-  cube(into.dark, 0.02, 0.025, z1 - z0, front + 0.01, WORKTOP - 0.0125, (z0 + z1) / 2);
+  soft(into.white, [front, CF + (WORKTOP - CF) / 2, (z0 + z1) / 2], SQUARE, [0.009, (WORKTOP - CF) / 2 - 0.04, (z1 - z0) / 2 - 0.03], 0.008);
+  tube(into.dark, [[front, WORKTOP - 0.012, z0], [front, WORKTOP - 0.012, z1]], 0.0145);
   for (const z of [z0, z1]) flat(into.white, [[front, CF], [front, WORKTOP], [-halfAt(WORKTOP), WORKTOP], [-halfAt(CF), CF]], z, z === z0 ? -1 : 1);
   sheet(faces, keypad, 0, 0, keypad.w, keypad.h, 0, onAtlas(keypad));
   block(into.panel, on(keypad, keypad.w / 2, keypad.h / 2, -0.012), [keypad.a, keypad.u, keypad.n], [keypad.w / 2, keypad.h / 2, 0.011], ['+w']);
+  frame(into.panel, keypad, 0, 0, keypad.w, keypad.h, 0.005);
   const f = stationScreen;
-  block(into.dark, on(f, f.w / 2, f.h / 2, -0.018), [f.a, f.u, f.n], [f.w / 2 + 0.015, f.h / 2 + 0.015, 0.016]);
+  soft(into.dark, on(f, f.w / 2, f.h / 2, -0.018), [f.a, f.u, f.n], [f.w / 2 + 0.018, f.h / 2 + 0.018, 0.017], 0.012);
+  frame(into.dark, f, -0.002, -0.002, f.w + 0.002, f.h + 0.002, 0.005);
   const foot = [J.station - 0.09, WORKTOP, f.origin[2] - f.w / 2];
-  rod(into.steel, on(f, f.w / 2, 0.03, -0.034), foot, 0.014, 6);
-  cube(into.dark, 0.08, 0.02, 0.1, foot[0], WORKTOP + 0.01, foot[2]);
+  rod(into.steel, on(f, f.w / 2, 0.03, -0.034), foot, 0.014, 14);
+  soft(into.dark, [foot[0], WORKTOP + 0.008, foot[2]], SQUARE, [0.04, 0.012, 0.05], 0.01);
 }
 
 // The panel: its three faces on their slabs with hoods along their tops, the glare shield and grab
@@ -1272,23 +1435,27 @@ function jumpSeat(into, faces) {
 function panel(into, faces, glow, movers, lights, own) {
   for (const f of [centre, portWing, starboardWing]) {
     sheet(faces, f, 0, 0, f.w, f.h, 0, onAtlas(f));
-    block(into.panel, on(f, f.w / 2, f.h / 2, -0.03), [f.a, f.u, f.n], [f.w / 2, f.h / 2, 0.029], ['+w']);
-    block(into.dark, on(f, f.w / 2, f.h + 0.012, -0.02), [f.a, f.u, f.n], [f.w / 2, 0.012, 0.035]);
+    soft(into.panel, on(f, f.w / 2, f.h / 2, -0.0305), [f.a, f.u, f.n], [f.w / 2, f.h / 2, 0.029], 0.008);
+    frame(into.surround, f, 0.003, 0.003, f.w - 0.003, f.h - 0.003, 0.006);
+    soft(into.hide, on(f, f.w / 2, f.h + 0.012, -0.02), [f.a, f.u, f.n], [f.w / 2 + 0.004, 0.014, 0.037], 0.013);
   }
   const lip = on(centre, 0, centre.h + 0.024, 0);
-  cube(into.dark, 1.46, 0.035, GLARE - lip[2] + 0.04, 0, lip[1] + 0.01, (lip[2] + GLARE) / 2);
+  soft(into.hide, [0, lip[1] + 0.01, (lip[2] + GLARE) / 2], SQUARE, [0.73, 0.0175, (GLARE - lip[2] + 0.04) / 2], 0.017);
   // The grab bar: 25 mm, hung 0.03 under the hood's top edge (0.05 ran across the nameplate) on standoffs, so it reads against the
   // panel and never across the horizon.
   const bar = lip[1] + 0.0275 - 0.03;
   const barZ = lip[2] - 0.04;
   const ends = [[0.31, bar, barZ + 0.045], [0.3, bar, barZ], [-0.3, bar, barZ], [-0.31, bar, barZ + 0.045]];
-  for (let i = 0; i < ends.length - 1; i += 1) rod(into.rail, ends[i], ends[i + 1], 0.0125, 8);
+  tube(into.rail, ends, 0.0125, { sides: 14, bend: 0.02 });
   for (const s of [-1, 1]) cube(into.steel, 0.03, 0.03, 0.04, s * 0.31, bar, barZ + 0.04);
   const foot = on(centre, 0, 0, -0.06);
   quad(into.dark, [[PANEL.half, foot[1], foot[2]], [-PANEL.half, foot[1], foot[2]], [-PANEL.half, CF, GLARE - 0.05], [PANEL.half, CF, GLARE - 0.05]], [0, -0.5, -1]);
   rod(into.steel, [-0.28, CF + 0.12, GLARE - 0.22], [0.28, CF + 0.12, GLARE - 0.22], 0.015, 8);
   const under = on(centre, 0, 0)[1] - 0.05;
-  for (const s of [-1, 1]) cube(into.panel, 0.34, under - CF, GLARE - 12.42, s * (PANEL.half + 0.18), (under + CF) / 2, (12.42 + GLARE) / 2);
+  for (const s of [-1, 1]) {
+    soft(into.panel, [s * (PANEL.half + 0.18), (under + CF) / 2, (12.42 + GLARE) / 2], SQUARE, [0.17, (under - CF) / 2, (GLARE - 12.42) / 2], 0.03, 3);
+    soft(into.panel, [s * (PANEL.half + 0.18), (under + CF) / 2, 12.42], SQUARE, [0.12, (under - CF) / 2 - 0.05, 0.007], 0.006);
+  }
 
   // The wings: the balls' bezels and holders, the drums, the toggles in their groups with their
   // lamps, the lift's handle, the guarded switches.
@@ -1296,14 +1463,13 @@ function panel(into, faces, glow, movers, lights, own) {
   own.balls = [];
   for (const [f, layout] of [[portWing, WINGS.port], [starboardWing, WINGS.starboard]]) {
     const { ball } = layout;
-    for (const [ds, dv, w, h] of [[0, 0.06, 0.13, 0.012], [0, -0.06, 0.13, 0.012], [0.06, 0, 0.012, 0.13], [-0.06, 0, 0.012, 0.13]]) {
-      block(into.dark, on(f, ball.s + ds, ball.v + dv, 0.012), [f.a, f.u, f.n], [w / 2, h / 2, 0.012]);
-    }
+    frame(into.dark, f, ball.s - 0.059, ball.v - 0.059, ball.s + 0.059, ball.v + 0.059, 0.013, 0.008, 0.022);
     const holder = new THREE.Group();
     holder.position.set(...on(f, ball.s, ball.v, 0.004));
     holder.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...f.a), new THREE.Vector3(...f.u), new THREE.Vector3(...f.n)));
     own.balls.push(holder);
     const d = layout.drum;
+    frame(into.dark, f, d.s0 - 0.003, d.v0 - 0.003, d.s1 + 0.003, d.v1 + 0.003, 0.004, 0.001, 0.006);
     sheet(glow, f, d.s0, d.v0, d.s1, d.v1, 0.003, onScreens(REGION[d.region], d.s0, d.v0, d.s1, d.v1));
     for (const g of layout.groups) {
       const entry = { toggles: [], lamps: [], off: false, fired: [] };
@@ -1318,7 +1484,7 @@ function panel(into, faces, glow, movers, lights, own) {
         const pivot = on(f, s, g.v, 0.004);
         own.liftLever = part(movers, '#E8E2CF', (heap) => {
           rod(heap, pivot, add(pivot, f.n, 0.03), 0.004, 6);
-          block(heap, add(pivot, f.n, 0.034), [f.a, f.u, f.n], [0.022, 0.006, 0.006]);
+          soft(heap, add(pivot, f.n, 0.034), [f.a, f.u, f.n], [0.022, 0.006, 0.006], 0.0055);
         }, { way: f.n });
         own.liftLamp = part(lights, LAMPS.amber, (heap) => sheet(heap, f, s - 0.026, g.v + 0.016, s + 0.026, g.v + 0.021, 0.002, unlit));
       }
@@ -1328,33 +1494,39 @@ function panel(into, faces, glow, movers, lights, own) {
     rod(into.steel, on(f, gd.s, gd.v, 0), on(f, gd.s, gd.v, 0.006), 0.0065, 6);
     bat(movers, f, gd.s, gd.v, -UPWARD);
     part(movers, '#C8261E', (heap) => {
-      block(heap, on(f, gd.s, gd.v + 0.002, 0.03), [f.a, f.u, f.n], [0.013, 0.02, 0.003]);
+      soft(heap, on(f, gd.s, gd.v + 0.002, 0.029), [f.a, f.u, f.n], [0.014, 0.021, 0.004], 0.0035);
       for (const ds of [-1, 1]) block(heap, on(f, gd.s + ds * 0.012, gd.v + 0.002, 0.015), [f.a, f.u, f.n], [0.002, 0.02, 0.015]);
     });
-    if (layout.dial) knob(into.dark, f, layout.dial.s + 0.05, layout.dial.v, 0.009, 0.012, 8);
+    if (layout.dial) {
+      knob(into.dark, f, layout.dial.s + 0.05, layout.dial.v, 0.009, 0.012, 14);
+      rim(into.dark, f, layout.dial.s, layout.dial.v, layout.dial.r * 1.2, 0.0035);
+    }
   }
   // DEPART: a yellow T-handle that pulls out; HOME: a green-lit button that pushes in.
   const sw = starboardWing;
   const { depart, home } = WINGS.starboard;
   const handle = on(sw, depart.s, depart.v, 0.004);
   own.depart = part(movers, '#E7B416', (heap) => {
-    rod(heap, handle, add(handle, sw.n, 0.035), 0.006, 8);
-    block(heap, add(handle, sw.n, 0.04), [sw.a, sw.u, sw.n], [0.035, 0.009, 0.008]);
+    rod(heap, handle, add(handle, sw.n, 0.035), 0.006, 10);
+    soft(heap, add(handle, sw.n, 0.04), [sw.a, sw.u, sw.n], [0.035, 0.009, 0.008], 0.0075);
   }, { way: sw.n });
   own.departLamp = part(lights, LAMPS.amber, (heap) => sheet(heap, sw, depart.s - 0.035, depart.v - 0.037, depart.s + 0.035, depart.v - 0.031, 0.002, unlit));
-  rod(into.dark, on(sw, home.s, home.v, 0), on(sw, home.s, home.v, 0.012), 0.024, 12);
+  rod(into.dark, on(sw, home.s, home.v, 0), on(sw, home.s, home.v, 0.012), 0.024, 24);
+  rim(into.dark, sw, home.s, home.v, 0.021, 0.004);
   own.home = part(lights, LAMPS.green, (heap) => {
-    rod(heap, on(sw, home.s, home.v, 0.008), on(sw, home.s, home.v, 0.02), 0.017, 12);
-    cap(heap, on(sw, home.s, home.v, 0.02), sw.n, 0.017, 12);
+    rod(heap, on(sw, home.s, home.v, 0.008), on(sw, home.s, home.v, 0.02), 0.017, 20);
+    cap(heap, on(sw, home.s, home.v, 0.02), sw.n, 0.017, 20);
   }, { way: sw.n });
 
   // The centre: the catalogue and gauge screens (the sessions screen is the monitor, built on its
   // own), their soft keys with REPLY among them, the caution lamps, the switch row and two knobs.
   own.softKeys = [];
+  frame(into.dark, centre, 0.01, 0.286, centre.w - 0.01, 0.569, 0.006);
   SCREEN_ROW.at.forEach((s, i) => {
     const name = SCREEN_ROW.names[i];
     const [s0, s1] = [s - SCREEN_ROW.w / 2, s + SCREEN_ROW.w / 2];
     if (name !== 'sessions') sheet(glow, centre, s0, SCREEN_ROW.v0, s1, SCREEN_ROW.v1, 0.005, onScreens(REGION[name], s0, SCREEN_ROW.v0, s1, SCREEN_ROW.v1));
+    frame(into.dark, centre, s0 - 0.004, SCREEN_ROW.v0 - 0.004, s1 + 0.004, SCREEN_ROW.v1 + 0.004, 0.0055, 0.002, 0.014);
     SOFT.keys[i].forEach((key, j) => {
       const sk = softAt(i, j);
       const reply = name === 'sessions' && key === 'REPLY';
@@ -1366,13 +1538,17 @@ function panel(into, faces, glow, movers, lights, own) {
   });
   own.caution = CAUTION.words.map((legend, i) => {
     const [s, v] = cautionAt(i);
+    block(into.dark, on(centre, s + CAUTION.w / 2, v + CAUTION.h / 2, 0), [centre.a, centre.u, centre.n], [CAUTION.w / 2 + 0.0015, CAUTION.h / 2 + 0.0015, 0.002], ['-w']);
     return part(lights, i ? LAMPS.green : LAMPS.amber, (heap) => sheet(heap, centre, s, v, s + CAUTION.w, v + CAUTION.h, 0.003, unlit));
   });
   for (const s of ROW.s) {
     rod(into.steel, on(centre, s, ROW.v, 0), on(centre, s, ROW.v, 0.006), 0.0065, 6);
     bat(movers, centre, s, ROW.v);
   }
-  for (const s of [0.11, 0.63]) knob(into.dark, centre, s + 0.06, 0.205, 0.011, 0.014, 8);
+  for (const s of [0.11, 0.63]) {
+    knob(into.dark, centre, s + 0.06, 0.205, 0.011, 0.014, 14);
+    rim(into.dark, centre, s, 0.205, 0.041);
+  }
 }
 
 // The overhead panel: its housing up against the glass, its face, breakers, switches (the cabin
@@ -1380,18 +1556,19 @@ function panel(into, faces, glow, movers, lights, own) {
 function overheadPanel(into, faces, movers, lights, own) {
   const f = overhead;
   sheet(faces, f, 0, 0, f.w, f.h, 0, onAtlas(f));
-  block(into.surround, on(f, f.w / 2, f.h / 2, -0.07), [f.a, f.u, f.n], [f.w / 2 + 0.012, f.h / 2 + 0.012, 0.066], ['+w']);
-  for (const s of [0.08, f.w - 0.08]) rod(into.dark, on(f, s, f.h / 2, -0.12), [on(f, s, 0, 0)[0], CANOPY_TOP - 0.03, on(f, s, f.h / 2, 0)[2]], 0.01, 5);
+  soft(into.surround, on(f, f.w / 2, f.h / 2, -0.068), [f.a, f.u, f.n], [f.w / 2 + 0.014, f.h / 2 + 0.014, 0.066], 0.022, 3);
+  frame(into.surround, f, 0, 0, f.w, f.h, 0.007);
+  for (const s of [0.08, f.w - 0.08]) rod(into.dark, on(f, s, f.h / 2, -0.12), [on(f, s, 0, 0)[0], CANOPY_TOP - 0.03, on(f, s, f.h / 2, 0)[2]], 0.01, 10);
   for (let row = 0; row < BREAKERS.v.length; row += 1) {
     for (let i = 0; i < BREAKERS.n; i += 1) {
       const s = BREAKERS.s0 + i * BREAKERS.step;
       const out = hash(row * 31 + i) > 0.85 ? 0.016 : 0.01;
-      rod(into.harness, on(f, s, BREAKERS.v[row], 0), on(f, s, BREAKERS.v[row], out), 0.006, 6);
-      cap(into.steel, on(f, s, BREAKERS.v[row], out), f.n, 0.006, 6);
+      rod(into.harness, on(f, s, BREAKERS.v[row], 0), on(f, s, BREAKERS.v[row], out), 0.006, 12);
+      cap(into.steel, on(f, s, BREAKERS.v[row], out), f.n, 0.006, 12);
     }
   }
   SWITCHES.s.forEach((s, i) => {
-    rod(into.steel, on(f, s, SWITCHES.v, 0), on(f, s, SWITCHES.v, 0.006), 0.0075, 6);
+    rod(into.steel, on(f, s, SWITCHES.v, 0), on(f, s, SWITCHES.v, 0.006), 0.0075, 12);
     const item = bat(movers, f, s, SWITCHES.v, UPWARD, i ? '#D9DDE0' : '#7CCBFF');
     if (!i) own.lampSwitch = item;
   });
@@ -1431,7 +1608,7 @@ export function build({ zones, parts }) {
   const zone = zones.cockpit;
   const mats = surfaces();
   const own = { last: null, now: 0, slide: 0, jumpAt: null, night: false, pad: parts?.lift?.pad ?? null, screens: { texture: null, shown: {}, dirty: false, at: -1 } };
-  const into = { lining: bin(), floor: bin(), carpet: bin(), white: bin(), panel: bin(), surround: bin(), rib: bin(), steel: bin(), dark: bin(), rail: bin(), velcro: bin(), harness: bin(), seat: bin(), cushion: bin() };
+  const into = { lining: bin(), floor: bin(), carpet: bin(), white: bin(), panel: bin(), surround: bin(), rib: bin(), steel: bin(), dark: bin(), rail: bin(), velcro: bin(), harness: bin(), cushion: bin(), cloth: bin(), hide: bin() };
   const faces = bin();
   const glow = bin();
   const monitor = bin();
@@ -1440,8 +1617,8 @@ export function build({ zones, parts }) {
   const lights = rig();
   stair(into, faces);
   enclosure(into, line);
-  sideConsole(into, faces, portConsole, 1, CONSOLE.port[0], CONSOLE.port[1]);
-  sideConsole(into, faces, starboardConsole, -1, CONSOLE.starboard[0], CONSOLE.starboard[1]);
+  sideConsole(into, faces, portConsole, 1, CONSOLE.port[0], CONSOLE.port[1], BAYS.port);
+  sideConsole(into, faces, starboardConsole, -1, CONSOLE.starboard[0], CONSOLE.starboard[1], BAYS.starboard);
   canopy(zone, into, line);
   panel(into, faces, glow, movers, lights, own);
   overheadPanel(into, faces, movers, lights, own);
@@ -1453,9 +1630,9 @@ export function build({ zones, parts }) {
     cube(into.steel, 0.035, 0.03, SEAT.rails[1] - SEAT.rails[0], s * 0.15, CF + 0.015, (SEAT.rails[0] + SEAT.rails[1]) / 2, ['-v']);
     for (const z of SEAT.rails) cube(into.dark, 0.05, 0.05, 0.03, s * 0.15, CF + 0.025, z);
   }
-  meshes(zone, into, mats, 'cockpit');
+  meshes(zone, into, { ...mats, cloth: solid(COLOURS.seat, 0.9, CLOTH), hide: solid(COLOURS.dark, 0.75, HIDE) }, 'cockpit');
   // The faces of the panel and consoles, one picture; the screens, another, the monitor among them.
-  mesh(zone, faces, new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.62, metalness: 0.12, flatShading: true }), 'sp-cockpit-faces');
+  mesh(zone, faces, new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.62, metalness: 0.12 }), 'sp-cockpit-faces');
   own.screens.texture = canvasTex(SCREENS.w, SCREENS.h, (pen, w, h) => {
     pen.fillStyle = INK.glass;
     pen.fillRect(0, 0, w, h);
@@ -1469,7 +1646,7 @@ export function build({ zones, parts }) {
   mesh(zone, line, own.lineMaterial, 'sp-cockpit-lamp-line');
   own.movers = movers;
   own.lights = lights;
-  rigMesh(zone, movers, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.55, flatShading: true }), 'sp-cockpit-switches');
+  rigMesh(zone, movers, made({ roughness: 0.38, metalness: 0.55 }, TURNED), 'sp-cockpit-switches');
   rigMesh(zone, lights, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false }), 'sp-cockpit-lamps');
   for (const item of movers.items) if (item.axis) pose(movers, item, item.rest);
   // The attitude balls, sky over ground.
@@ -1497,7 +1674,7 @@ export function build({ zones, parts }) {
   });
   const ballMaterial = new THREE.MeshStandardMaterial({ map: ballMap, roughness: 0.35, metalness: 0.05 });
   for (const holder of own.balls) {
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.046, 20, 14), ballMaterial);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.046, 32, 20), ballMaterial);
     ball.name = 'sp-attitude';
     holder.add(ball);
     holder.userData.ball = ball;

@@ -7,6 +7,7 @@
 // display shows the sessions of a space, and the blink of a tell-tale while a session waits on the
 // owner. The old sliding door (slider, ajarFor) is kept for the rooms not yet rebuilt.
 import { THREE, std, basic, canvasTex, text } from '../../../storyboard/rig.js';
+import { palette, roundedBox, wear } from '../../../storyboard/shipkit.js';
 
 const TAU = Math.PI * 2;
 
@@ -100,27 +101,65 @@ export function quad(into, corners, facing, uvs = [[0, 0], [1, 0], [1, 1], [0, 1
   }
 }
 
+// How far a box's edges are eased: a quarter of its thinnest side, 14 mm at most; none under 3 mm,
+// where nobody would see it.
+const easing = (half) => {
+  const r = Math.min(Math.min(...half) * 0.5, 0.014);
+  return r < 0.003 ? 0 : r;
+};
+
 // A box about `c` with its three axes, half sizes along them, and which faces to leave off ('+u',
-// '-u', '+v', '-v', '+w', '-w').
+// '-u', '+v', '-v', '+w', '-w'). Its edges and corners are eased: a narrow face along each, its
+// normals running from one side's to the next, so a lamp rolls round it. The edges of a face left
+// off stay square, so the box still meets what it was cut to stand against.
 export function block(into, c, axes, half, skip = []) {
-  const [u, v, w] = axes.map(unit);
-  const corner = (i, j, k) => [0, 1, 2].map((d) => c[d] + i * half[0] * u[d] + j * half[1] * v[d] + k * half[2] * w[d]);
-  const faces = [
-    ['+u', u, [corner(1, -1, -1), corner(1, 1, -1), corner(1, 1, 1), corner(1, -1, 1)]],
-    ['-u', u.map((x) => -x), [corner(-1, -1, -1), corner(-1, -1, 1), corner(-1, 1, 1), corner(-1, 1, -1)]],
-    ['+v', v, [corner(-1, 1, -1), corner(-1, 1, 1), corner(1, 1, 1), corner(1, 1, -1)]],
-    ['-v', v.map((x) => -x), [corner(-1, -1, -1), corner(1, -1, -1), corner(1, -1, 1), corner(-1, -1, 1)]],
-    ['+w', w, [corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)]],
-    ['-w', w.map((x) => -x), [corner(-1, -1, -1), corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1)]],
-  ];
-  for (const [name, facing, corners] of faces) if (!skip.includes(name)) quad(into, corners, facing);
+  const dirs = axes.map(unit);
+  const r = easing(half);
+  const gone = (a, s) => skip.includes(`${s > 0 ? '+' : '-'}${'uvw'[a]}`);
+  const inset = (a, s) => s * (half[a] - (gone(a, s) ? 0 : r));
+  const place = (k) => [0, 1, 2].map((d) => c[d] + k[0] * dirs[0][d] + k[1] * dirs[1][d] + k[2] * dirs[2][d]);
+  const facing = (a, s) => dirs[a].map((x) => x * s);
+  // The corner of the face across axis `a` nearest the box's own corner `s` (three signs).
+  const corner = (a, s) => place([0, 1, 2].map((b) => (b === a ? s[a] * half[a] : inset(b, s[b]))));
+  for (let a = 0; a < 3; a += 1) {
+    const [b, e] = [(a + 1) % 3, (a + 2) % 3];
+    const signs = (sa, sb, se) => {
+      const s = [];
+      [s[a], s[b], s[e]] = [sa, sb, se];
+      return s;
+    };
+    for (const sa of [-1, 1]) {
+      if (gone(a, sa)) continue;
+      const n = facing(a, sa);
+      quad(into, [[-1, -1], [1, -1], [1, 1], [-1, 1]].map((s) => corner(a, signs(sa, ...s))), n);
+      if (!r) continue;
+      for (const sb of [-1, 1]) {
+        if (gone(b, sb)) continue;
+        const m = facing(b, sb);
+        const [low, high] = [signs(sa, sb, -1), signs(sa, sb, 1)];
+        quad(into, [corner(a, low), corner(a, high), corner(b, high), corner(b, low)], n.map((x, d) => x + m[d]), undefined, [n, n, m, m]);
+      }
+    }
+  }
+  if (!r) return;
+  const hand = dot(cross(dirs[0], dirs[1]), dirs[2]);
+  for (let i = 0; i < 8; i += 1) {
+    const s = [i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1];
+    if (s.some((sign, a) => gone(a, sign))) continue;
+    for (const a of s[0] * s[1] * s[2] * hand > 0 ? [0, 1, 2] : [0, 2, 1]) {
+      into.position.push(...corner(a, s));
+      into.normal.push(...facing(a, s[a]));
+      into.uv.push(0.5, 0.5);
+    }
+  }
 }
 
 // The same, square to the room: a box `w` by `h` by `d` about [x, y, z].
 export const cube = (into, w, h, d, x, y, z, skip = []) => block(into, [x, y, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [w / 2, h / 2, d / 2], skip);
 
-// A round rod from a to b, with `sides` faces.
-export function rod(into, a, b, radius, sides = 6) {
+// A round rod from a to b, of `sides` faces or as many more as its thickness needs to read round.
+export function rod(into, a, b, radius, least = 6) {
+  const sides = Math.max(least, radius >= 0.045 ? 16 : radius >= 0.018 ? 12 : radius >= 0.009 ? 8 : 0);
   const axis = unit(sub(b, a));
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
   const up = cross(side, axis);
@@ -139,15 +178,21 @@ export function rod(into, a, b, radius, sides = 6) {
   }
 }
 
-// An upright drum about [x, z], from y0 to y1: its side, and its top when `cap`.
-export function drum(into, x, z, r, y0, y1, sides = 12, cap = true) {
+// An upright drum about [x, z], from y0 to y1: its side, and its top when `cap`, the rim between
+// them eased.
+export function drum(into, x, z, r, y0, y1, least = 12, cap = true) {
+  const sides = Math.max(least, r >= 0.2 ? 28 : r >= 0.05 ? 20 : 12);
+  const ease = cap ? Math.min(0.014, r * 0.25, Math.abs(y1 - y0) * 0.4) : 0;
+  const [top, brim] = [y1 - ease, r - ease];
   for (let k = 0; k < sides; k += 1) {
     const [a, b] = [k, k + 1].map((i) => (i / sides) * TAU);
     const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
-    quad(into, [[x + r * ca, y0, z + r * sa], [x + r * cb, y0, z + r * sb], [x + r * cb, y1, z + r * sb], [x + r * ca, y1, z + r * sa]], [(ca + cb) / 2, 0, (sa + sb) / 2], undefined, [[ca, 0, sa], [cb, 0, sb], [cb, 0, sb], [ca, 0, sa]]);
+    const [na, nb, up] = [[ca, 0, sa], [cb, 0, sb], [0, 1, 0]];
+    quad(into, [[x + r * ca, y0, z + r * sa], [x + r * cb, y0, z + r * sb], [x + r * cb, top, z + r * sb], [x + r * ca, top, z + r * sa]], [(ca + cb) / 2, 0, (sa + sb) / 2], undefined, [na, nb, nb, na]);
     if (cap) {
-      for (const i of [0, 1, 2]) into.position.push(...[[x, y1, z], [x + r * cb, y1, z + r * sb], [x + r * ca, y1, z + r * sa]][i]);
-      for (let i = 0; i < 3; i += 1) into.normal.push(0, 1, 0);
+      quad(into, [[x + r * ca, top, z + r * sa], [x + r * cb, top, z + r * sb], [x + brim * cb, y1, z + brim * sb], [x + brim * ca, y1, z + brim * sa]], [(ca + cb) / 2, 1, (sa + sb) / 2], undefined, [na, nb, up, up]);
+      for (const i of [0, 1, 2]) into.position.push(...[[x, y1, z], [x + brim * cb, y1, z + brim * sb], [x + brim * ca, y1, z + brim * sa]][i]);
+      for (let i = 0; i < 3; i += 1) into.normal.push(...up);
       into.uv.push(0.5, 0.5, 0.5 + cb / 2, 0.5 + sb / 2, 0.5 + ca / 2, 0.5 + sa / 2);
     }
   }
@@ -161,13 +206,16 @@ export function mesh(parent, into, material, name = '') {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(into.position, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(into.normal, 3));
   if (material.userData.metrePlate) {
-    const uvs = into.uv;
-    for (let i = 0; i < into.position.length / 3; i += 1) {
-      const j = i * 3;
-      const [nx, ny, nz] = into.normal.slice(j, j + 3).map(Math.abs);
+    // Each triangle by the way it lies, not by its corners' normals, which an eased edge turns.
+    const { uv: uvs, position: at } = into;
+    for (let i = 0; i < at.length; i += 9) {
+      const [p, q, o] = [0, 3, 6].map((k) => at.slice(i + k, i + k + 3));
+      const [nx, ny, nz] = cross(sub(q, p), sub(o, p)).map(Math.abs);
       const flat = ny > Math.max(nx, nz);
-      uvs[i * 2] = into.position[j + (nx > nz && !flat ? 2 : 0)];
-      uvs[i * 2 + 1] = into.position[j + (flat ? 2 : 1)];
+      for (let j = i; j < i + 9; j += 3) {
+        uvs[(j / 3) * 2] = at[j + (nx > nz && !flat ? 2 : 0)];
+        uvs[(j / 3) * 2 + 1] = at[j + (flat ? 2 : 1)];
+      }
     }
   }
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(into.uv, 2));
@@ -374,7 +422,45 @@ export function galaxy(pen, w, h) {
 // The inside
 ///////////////
 
-// The materials of the inside, made once and shared by every file.
+// The dim light between the lamps: cool off the lit ceilings, next to none off the dark deck.
+palette('ebonhawk', {
+  sky: new THREE.Color('#8FA3A6').multiplyScalar(0.22),
+  ground: new THREE.Color('#5A5650').multiplyScalar(0.14),
+  ahead: new THREE.Color('#000000'),
+});
+
+// The photographed grain each material wears (wear.js), over the colour it has: a smuggler's ship a
+// long time from a yard, so plate is brushed and streaked and paint is chipped, but the fittings in use are clean.
+const WORN = { ship: 'ebonhawk', room: 'room', ahead: 0, scale: 1, grime: 0.32, chips: 0.002, relief: 0.2, spread: 0.2, dirt: '#2A241D' };
+const SOFT = { chips: 0, relief: 0.1, grime: 0.3 };
+const PLATED = { set: 'metal', setScale: 0.9, setStrength: [0.9, 1.3, 1.3], mirror: 0.25 };
+const BRUSHED = { set: 'metal', setScale: 0.4, setStrength: [1.3, 1.8, 1], grime: 0.3, mirror: 0.5 };
+const ENAMEL = { set: 'plastic', setScale: 0.6, setStrength: [1, 3, 1.4], grime: 0.35 };
+const CHIPPED = { set: 'painted', setScale: 1.2, setStrength: [0.12, 0.9, 0.6], chips: 0.02 };
+const GRAIN = {
+  wall: PLATED,
+  deck: { set: 'grit', setScale: 0.8, setStrength: [0.5, 0.8, 0.7], chips: 0.015 },
+  hazard: CHIPPED,
+  panel: PLATED,
+  rib: { set: 'steel', setScale: 0.8, setStrength: [0.5, 1, 1], mirror: 0.25 },
+  ceiling: { set: 'panels', setScale: 1.8, setStrength: [0.4, 1, 0.6] },
+  white: ENAMEL,
+  rust: CHIPPED,
+  leather: { set: 'leather', setScale: 0.5, setStrength: [0.8, 4, 1.6], ...SOFT },
+  console: ENAMEL,
+  pipe: BRUSHED,
+  chrome: { ...BRUSHED, setStrength: [0.7, 0.9, 0.8], chips: 0, relief: 0.12, mirror: 0.9 },
+  crate: CHIPPED,
+  drum: PLATED,
+  cloth: { set: 'canvas', setScale: 0.3, setStrength: [0.8, 1.8, 0.8], ...SOFT },
+  door: ENAMEL,
+  gunmetal: BRUSHED,
+  green: ENAMEL,
+  trim: CHIPPED,
+};
+
+// The materials of the inside, made once and shared by every file. The solid ones are drawn with the
+// normals their parts carry, not faceted, or no eased edge would show.
 let shared = null;
 export function surfaces() {
   if (shared) return shared;
@@ -408,6 +494,10 @@ export function surfaces() {
     disc: basic('#C3D1CE'),
     screen: basic(DISPLAY.blue),
   };
+  for (const [name, grain] of Object.entries(GRAIN)) {
+    shared[name].flatShading = false;
+    wear(shared[name], { ...WORN, ...grain });
+  }
   return shared;
 }
 
@@ -496,10 +586,10 @@ export function slider(bins, at, facing, span) {
   leaf.rotation.y = facing;
   const panel = new THREE.Group();
   leaf.add(panel);
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(wide + 0.08, tall, 0.06), surfaces().door);
+  const plate = new THREE.Mesh(roundedBox(wide + 0.08, tall, 0.06, 0.014, 2), surfaces().door);
   plate.position.y = tall / 2;
   panel.add(plate);
-  const band = new THREE.Mesh(new THREE.BoxGeometry(wide + 0.085, 0.14, 0.065), surfaces().rust);
+  const band = new THREE.Mesh(roundedBox(wide + 0.085, 0.14, 0.065, 0.01, 2), surfaces().rust);
   band.position.y = tall * 0.55;
   panel.add(band);
   return { leaf, panel, at, facing, span, ajar: 0, seen: -Infinity, t: null };
@@ -551,7 +641,8 @@ export const blink = (t, cloister, phase = 0) => !!cloister && (t * 2.2 + phase)
 // floor, height]. The frame goes into `bins.rib`, the arcs into `bins.strip`.
 const RING_WIDE = 0.24;                             // the ring's face, radially
 const RING_DEEP = 0.22;                             // half its depth through the wall
-const RING_SEGMENTS = 20;
+const RING_SEGMENTS = 40;
+const RING_EASE = 0.012;                            // the turn of its edges
 const ARC = (52 * Math.PI) / 180;
 export function ringShape(span) {
   const [wide, tall] = span;
@@ -582,25 +673,31 @@ export function ringDoor(bins, at, facing, span) {
     const k = box / Math.max(Math.abs(cu), Math.abs(sv), 1e-6);
     return [cu * k, Math.max(0, c + sv * k)];
   };
+  // Which way a corner at angle t faces: `outward` from the middle, `through` along the way through.
+  const faces = (t, outward, through) => unit([0, 1, 2].map((d) => (along[d] * Math.cos(t) + (d === 1 ? Math.sin(t) : 0)) * outward + look[d] * through));
   for (let k = 0; k < RING_SEGMENTS; k += 1) {
     const [a, b] = [angle(k), angle(k + 1)];
-    const [ia, ib] = [at2(a, r), at2(b, r)];
-    const [oa, ob] = [at2(a, out), at2(b, out)];
-    const [ja, jb] = [at2(a, r + 0.045), at2(b, r + 0.045)];
-    const [ea, eb] = [edge(a), edge(b)];
     const mid = (a + b) / 2;
-    // The bore, facing in toward the middle.
-    const bore = unit(point(-Math.cos(mid), -Math.sin(mid), 0).map((v, i) => v - [x, y, z][i]));
-    quad(bins.rib, [point(ia[0], ia[1], -RING_DEEP), point(ib[0], ib[1], -RING_DEEP), point(ib[0], ib[1], RING_DEEP), point(ia[0], ia[1], RING_DEEP)], bore);
+    // A band round the ring from [radius, w] to [radius, w], its corners facing `from` and `to`.
+    const band = (into, [r0, w0], [r1, w1], from, to) => {
+      const [p, q] = [r0, r1].map((radius) => [at2(a, radius), at2(b, radius)]);
+      const lift = ([u, v], w) => point(u, v, typeof w === 'function' ? w(v) : w);
+      quad(into, [lift(p[0], w0), lift(p[1], w0), lift(q[1], w1), lift(q[0], w1)], faces(mid, from[0] + to[0], from[1] + to[1]), undefined, [faces(a, ...from), faces(b, ...from), faces(b, ...to), faces(a, ...to)]);
+    };
+    const deep = RING_DEEP - RING_EASE;
+    band(bins.rib, [r, -deep], [r, deep], [-1, 0], [-1, 0]);     // the bore, facing in toward the middle
     for (const side of [-1, 1]) {
       const w = side * RING_DEEP;
-      const facingOut = look.map((v) => v * side);
-      const lipAt = ([u, v]) => point(u, v, w + side * 0.025 * Math.min(1, Math.max(0, (v - 0.22) / 0.25)));
-      const lipA = lipAt(ja);
-      const lipB = lipAt(jb);
-      quad(casting, [point(ia[0], ia[1], w), point(ib[0], ib[1], w), lipB, lipA], facingOut);
-      quad(bins.rib, [lipA, lipB, point(ob[0], ob[1], w), point(oa[0], oa[1], w)], facingOut);
-      quad(bins.rib, [point(oa[0], oa[1], w - side * 0.06), point(ob[0], ob[1], w - side * 0.06), point(eb[0], eb[1], w - side * 0.06), point(ea[0], ea[1], w - side * 0.06)], facingOut);
+      const back = w - side * 0.06;
+      const crest = (v) => w + side * 0.025 * Math.min(1, Math.max(0, (v - 0.22) / 0.25));
+      const [inner, face, shoulder] = [[-0.5, side], [0, side], [0.13, side]];
+      band(bins.rib, [r, w - side * RING_EASE], [r + RING_EASE, w], [-1, 0], inner);
+      band(casting, [r + RING_EASE, w], [r + 0.045, crest], inner, face);
+      band(bins.rib, [r + 0.045, crest], [out - RING_EASE, w], face, shoulder);
+      band(bins.rib, [out - RING_EASE, w], [out, w - side * RING_EASE], shoulder, [1, 0]);
+      band(bins.rib, [out, w - side * RING_EASE], [out, back], [1, 0], [1, 0]);
+      const [oa, ob, ea, eb] = [at2(a, out), at2(b, out), edge(a), edge(b)];
+      quad(bins.rib, [point(...oa, back), point(...ob, back), point(...eb, back), point(...ea, back)], look.map((v) => v * side));
     }
   }
   // Narrow interrupted light strips on the shoulders of the collar.
@@ -610,11 +707,14 @@ export function ringDoor(bins, at, facing, span) {
     for (let k = 0; k < steps; k += 1) {
       const a = middle - ARC + pad * (k + (k % 3 === 0 ? 0.34 : 0));
       const b = middle - ARC + pad * (k + 1);
-      const [ia, ib, oa, ob] = [at2(a, r + 0.075), at2(b, r + 0.075), at2(a, r + 0.101), at2(b, r + 0.101)];
-      if (Math.min(ia[1], ib[1]) <= 0.02) continue;
-      for (const side of [-1, 1]) {
-        const w = side * (RING_DEEP + 0.025);
-        quad(bins.strip, [point(ia[0], ia[1], w), point(ib[0], ib[1], w), point(ob[0], ob[1], w), point(oa[0], oa[1], w)], look.map((v) => v * side));
+      if (Math.min(at2(a, r + 0.075)[1], at2(b, r + 0.075)[1]) <= 0.02) continue;
+      const turn = (a + b) / 2;
+      for (const [from, to] of [[a, turn], [turn, b]]) {
+        const [ia, ib, oa, ob] = [at2(from, r + 0.075), at2(to, r + 0.075), at2(from, r + 0.101), at2(to, r + 0.101)];
+        for (const side of [-1, 1]) {
+          const w = side * (RING_DEEP + 0.025);
+          quad(bins.strip, [point(ia[0], ia[1], w), point(ib[0], ib[1], w), point(ob[0], ob[1], w), point(oa[0], oa[1], w)], look.map((v) => v * side));
+        }
       }
     }
   }

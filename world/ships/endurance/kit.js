@@ -15,6 +15,7 @@
 //
 // Everything is in the room's coordinates (plan.js).
 import { THREE, std, basic, canvasTex, sign } from '../../../storyboard/rig.js';
+import { wear, palette, smoothed } from '../../../storyboard/shipkit.js';
 import { ROOMS, OPENINGS, HATCHWAY, DOOR, OPENING, GROW, CLEAR, TUBE } from './plan.js';
 
 const WELL = TUBE.well;
@@ -84,10 +85,13 @@ export const unit = (a) => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
-// A heap of triangles for one material, made into one mesh at the end.
+// A heap of triangles for one material, made into one mesh at the end. `eased` keeps where a box or a
+// rod lies in it and how to make it again with soft edges, for a mesh of the rooms (mesh below); the
+// hull's own heaps stay as plain as they were counted.
 export function bin() {
   return { position: [], normal: [], uv: [] };
 }
+const easedLater = (into, start, make) => (into.eased ??= []).push({ start, end: into.position.length / 3, first: into.position.slice(start * 3, start * 3 + 3), make });
 
 // One flat piece through four corners, turned to face `facing`; normals per corner if given, for a
 // surface that curves on.
@@ -114,14 +118,67 @@ export function block(into, c, axes, half, skip = []) {
     ['+w', w, [corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)]],
     ['-w', w.map((x) => -x), [corner(-1, -1, -1), corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1)]],
   ];
+  const start = into.position.length / 3;
   for (const [name, facing, corners] of faces) if (!skip.includes(name)) quad(into, corners, facing);
+  const [thin, mid] = [...half].sort((p, q) => p - q);
+  if (thin >= EASE.thin && mid >= EASE.mid) easedLater(into, start, (heap) => easedBlock(heap, c, [u, v, w], half, skip));
+}
+
+// The boxes that are eased: at least this thick and this wide (half sizes, metres). A smaller one is a
+// bolt head or a trim line: its edge hardly shows, and the rooms' triangles go to the larger ones.
+const EASE = { thin: 0.02, mid: 0.05, most: 0.02 };
+
+// The same box with its edges cut back and the light rolled round them: each face keeps its own
+// normal, and the narrow faces between run from one face's normal to the next one's. An edge of a face
+// left off stays square, so a box still closes against what it stands on.
+function easedBlock(into, c, axes, half, skip) {
+  const r = Math.min(EASE.most, Math.min(...half) * 0.55);
+  const name = (axis, side) => `${side > 0 ? '+' : '-'}${'uvw'[axis]}`;
+  const there = (axis, side) => !skip.includes(name(axis, side));
+  const facing = (axis, side) => axes[axis].map((x) => x * side);
+  // The corner `s` (three signs) of the face across `axis`.
+  const at = (axis, s) => [0, 1, 2].map((d) => c[d] + [0, 1, 2].reduce((sum, k) => sum + s[k] * (half[k] - (k !== axis && there(k, s[k]) ? r : 0)) * axes[k][d], 0));
+  const signs = (pairs) => {
+    const s = [0, 0, 0];
+    for (const [axis, side] of pairs) s[axis] = side;
+    return s;
+  };
+  for (let a = 0; a < 3; a += 1) {
+    const [b, e] = [(a + 1) % 3, (a + 2) % 3];
+    for (const i of [-1, 1]) {
+      if (there(a, i)) quad(into, [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([j, k]) => at(a, signs([[a, i], [b, j], [e, k]]))), facing(a, i));
+      for (const j of [-1, 1]) {
+        if (!there(a, i) || !there(b, j)) continue;
+        const [p, q] = [facing(a, i), facing(b, j)];
+        const end = (face, k) => at(face, signs([[a, i], [b, j], [e, k]]));
+        quad(into, [end(a, -1), end(a, 1), end(b, 1), end(b, -1)], unit([0, 1, 2].map((d) => p[d] + q[d])), [[0, 0], [1, 0], [1, 0.02], [0, 0.02]], [p, p, q, q]);
+      }
+    }
+  }
+  const hand = Math.sign(dot(cross(axes[0], axes[1]), axes[2]));  // axes given left-handed turn a corner's order round
+  for (const i of [-1, 1]) for (const j of [-1, 1]) for (const l of [-1, 1]) {
+    const s = [i, j, l];
+    if (![0, 1, 2].every((axis) => there(axis, s[axis]))) continue;
+    for (const axis of i * j * l * hand > 0 ? [0, 1, 2] : [0, 2, 1]) {
+      into.position.push(...at(axis, s));
+      into.normal.push(...facing(axis, s[axis]));
+      into.uv.push(0, 0);
+    }
+  }
 }
 
 // The same, square to the room: a box `w` by `h` by `d` about [x, y, z].
 export const cube = (into, w, h, d, x, y, z, skip = []) => block(into, [x, y, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [w / 2, h / 2, d / 2], skip);
 
-// A round rod from a to b, with `sides` faces: a pipe, a rail, a rung.
+// A round rod from a to b, with `sides` faces: a pipe, a rail, a rung. One thick enough for its
+// corners to show has more of them in the rooms.
 export function rod(into, a, b, radius, sides = 6) {
+  const start = into.position.length / 3;
+  rodOf(into, a, b, radius, sides);
+  const round = radius >= 0.03 ? 14 : radius >= 0.014 ? 10 : sides;
+  if (round > sides) easedLater(into, start, (heap) => rodOf(heap, a, b, radius, round));
+}
+function rodOf(into, a, b, radius, sides) {
   const axis = unit(sub(b, a));
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
   const up = cross(side, axis);
@@ -145,12 +202,61 @@ export function pipe(into, points, radius, sides = 6) {
   for (let i = 0; i < points.length - 1; i += 1) rod(into, points[i], points[i + 1], radius, sides);
 }
 
+// A heap with its boxes and rods made again with soft edges, wherever the heap has been moved to since.
+function easing(into) {
+  if (!into.eased?.length) return into;
+  const made = bin();
+  const fixed = into.fixed?.map((run) => [...run]);
+  const take = (from, to) => {
+    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) for (let i = from * size; i < to * size; i += 1) made[name].push(into[name][i]);
+  };
+  let done = 0;
+  for (const { start, end, first, make } of into.eased) {
+    take(done, start);
+    const from = made.position.length / 3;
+    make(made);
+    (made.kept ??= []).push([from, made.position.length / 3]);
+    const moved = first.map((v, d) => into.position[start * 3 + d] - v);
+    if (moved.some((v) => v !== 0)) for (let i = from * 3; i < made.position.length; i += 1) made.position[i] += moved[i % 3];
+    const more = made.position.length / 3 - from - (end - start);
+    into.fixed?.forEach((run, n) => run.forEach((at, k) => { if (at >= end) fixed[n][k] += more; }));
+    done = end;
+  }
+  take(done, into.position.length / 3);
+  if (fixed) made.fixed = fixed;
+  return made;
+}
+
+// The light rolled over whatever turns gently in a mesh: a corner that still has its own flat face's
+// normal takes the mean of the faces round it that turn less than `crease` from it. Corners given a
+// normal by their maker keep it, and so do the `kept` runs of corners (eased boxes and rods).
+function rolled(geometry, kept = [], crease = 0.85) {
+  const at = geometry.attributes.position.array;
+  const given = geometry.attributes.normal.array;
+  const soft = smoothed(geometry.clone(), crease).attributes.normal.array;
+  const own = new Uint8Array(at.length / 3);
+  for (const [from, to] of kept) own.fill(1, from, to);
+  for (let i = 0; i < at.length; i += 9) {
+    if (own[i / 3]) continue;
+    const n = unit(cross([0, 1, 2].map((d) => at[i + 3 + d] - at[i + d]), [0, 1, 2].map((d) => at[i + 6 + d] - at[i + d])));
+    for (let k = i; k < i + 9; k += 3) {
+      if (n[0] * given[k] + n[1] * given[k + 1] + n[2] * given[k + 2] < 0.9995) continue;
+      if (soft[k] || soft[k + 1] || soft[k + 2]) for (let d = 0; d < 3; d += 1) given[k + d] = soft[k + d];
+    }
+  }
+}
+
+// What the hull hangs outside through mesh() below: seen from far off, and counted in the hull's share.
+const OUTSIDE = new Set(['endurance-hatch-rim', 'endurance-debris-plates', 'endurance-riven-skin', 'endurance-exposed-bracing']);
+
 // One mesh of everything put in `into`, or null when nothing was. A material marked metrePlate has
 // its faces mapped in room metres, so a tile or a quilt keeps one scale on every part: each triangle
 // is mapped on the plane its own face lies nearest (so a face is never smeared across two), except
 // those a maker has mapped itself (into.fixed, runs of corners, as tube does by arc length).
-export function mesh(parent, into, material, name = '') {
-  if (!into.position.length) return null;
+export function mesh(parent, heap, material, name = '') {
+  if (!heap.position.length) return null;
+  const inside = material.isMeshStandardMaterial && !OUTSIDE.has(name);
+  const into = inside ? easing(heap) : heap;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(into.position, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(into.normal, 3));
@@ -172,6 +278,16 @@ export function mesh(parent, into, material, name = '') {
     }
   }
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(into.uv, 2));
+  if (inside) {
+    // A plain material a room made for itself is worn by its finish, unless the room has worn it.
+    const { map, transparent, emissiveMap, userData } = material;
+    if (!map && !emissiveMap && !transparent && !userData.made && !userData.wear && finish(material)) worn(material, finish(material));
+    rolled(geometry, into.kept);
+    if (material.flatShading) {
+      material.flatShading = false;  // every maker gives its normals; drawn flat, no edge would roll
+      material.needsUpdate = true;
+    }
+  }
   geometry.computeBoundingSphere();
   const made = new THREE.Mesh(geometry, material);
   made.name = name;
@@ -335,6 +451,32 @@ export function reveal(into, outline, at, deep, middle) {
   }
 }
 
+// The ring of an opening's rim or frame, from the hole's edge `inner` to its own edge `outer`, standing
+// `proud` of the wall: its face, both edges rolled over `r`, and its outer side back to the wall. The
+// reveal through the wall starts `r` behind the face.
+function rolledBand(into, inner, outer, at, proud, r, inward) {
+  const count = inner.length;
+  const out = inner.map(([a, y], i) => {
+    const [da, dy] = [outer[i][0] - a, outer[i][1] - y];
+    const l = Math.hypot(da, dy) || 1;
+    return [da / l, dy / l];
+  });
+  const way = out.map(([a, y]) => unit(sub(at(a, y, 0), at(0, 0, 0))));
+  const back = way.map((n) => n.map((v) => -v));
+  const flatOn = way.map(() => inward);
+  const step = (ring, k) => ring.map(([a, y], i) => [a + out[i][0] * k, y + out[i][1] * k]);
+  const rings = [
+    [inner, proud - r, back], [step(inner, r), proud, flatOn], [step(outer, -r), proud, flatOn], [outer, proud - r, way], [outer, 0, way],
+  ];
+  for (let k = 1; k < rings.length; k += 1) {
+    const [[p, d0, n0], [q, d1, n1]] = [rings[k - 1], rings[k]];
+    for (let i = 0; i < count; i += 1) {
+      const j = (i + 1) % count;
+      quad(into, [at(...p[i], d0), at(...p[j], d0), at(...q[j], d1), at(...q[i], d1)], unit([0, 1, 2].map((d) => n0[i][d] + n1[i][d] + n0[j][d] + n1[j][d])), undefined, [n0[i], n0[j], n1[j], n1[i]]);
+    }
+  }
+}
+
 // Where a point of a wall's outline is in the room: `wall` one of '-x', '+x', '-z', '+z' of room
 // `id`, `a` along it, `y` up it and `d` out of it into the room.
 export function onWall(id, wall) {
@@ -356,15 +498,18 @@ export function hatchRim(rims, bolts, { room, wall, middle }, { proud = 0.06, de
   const y0 = ROOMS[room].floor;
   const inner = roundHole(middle, y0, 0);
   const outer = roundHole(middle, y0, HATCHWAY.rim);
-  band(rims, inner, outer, (a, y) => at(a, y, proud), inward);
-  reveal(rims, inner, (a, y, d) => at(a, y, proud - d), deep + proud, [middle, y0 + HATCHWAY.y]);
+  const r0 = Math.min(0.022, proud / 2);
+  rolledBand(rims, inner, outer, at, proud, r0, inward);
+  reveal(rims, inner, (a, y, d) => at(a, y, proud - r0 - d), deep + proud - r0, [middle, y0 + HATCHWAY.y]);
   for (let i = 0; i < count; i += 1) {
     const t = ((i + 0.5) / count) * TAU;
     const r = HATCHWAY.r + HATCHWAY.rim / 2;
     const y = y0 + HATCHWAY.y + r * Math.sin(t);
     if (y < y0 + 0.04) continue;
     const c = at(middle + r * Math.cos(t), y, proud + 0.012);
-    block(bolts, c, [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.022, 0.022, 0.022].map((v, k) => (inward[k] ? 0.014 : v)));
+    // Its back is sunk in the rim, so it has none.
+    const back = ['u', 'v', 'w'].flatMap((axis, k) => (inward[k] ? [`${inward[k] > 0 ? '-' : '+'}${axis}`] : []));
+    block(bolts, c, [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.022, 0.022, 0.022].map((v, k) => (inward[k] ? 0.014 : v)), back);
   }
 }
 
@@ -392,8 +537,8 @@ export function roundWindow(zone, frames, id, wall, a, y, w, h, { r = 0.12, fram
   const { at, inward } = onWall(id, wall);
   const inner = rounded(a, y, w, h, r);
   const outer = rounded(a, y, w + 2 * frame, h + 2 * frame, r + frame);
-  band(frames, inner, outer, (pa, py) => at(pa, py, 0.03), inward);
-  reveal(frames, inner, (pa, py, d) => at(pa, py, 0.03 - d), deep, [a, y]);
+  rolledBand(frames, inner, outer, at, 0.03, 0.014, inward);
+  reveal(frames, inner, (pa, py, d) => at(pa, py, 0.016 - d), deep - 0.014, [a, y]);
   const pane = new THREE.Mesh(flat(inner, (pa, py) => at(pa, py, 0.03 - deep), inward), basic('#CFE3F0', { opacity: 0.12, fog: false }));
   pane.userData.outside = 'window';
   pane.name = name;
@@ -495,31 +640,42 @@ export function bag(cloth, webbing, c, [w, h, d], facing = [0, 0, 1]) {
   const side = unit(cross([0, 1, 0], n));
   const up = [0, 1, 0];
   const at = (a, y, f) => c.map((v, i) => v + side[i] * a + up[i] * y + n[i] * f);
-  const section = (width, height, corner, depth) => rounded(0, 0, width, height, corner, 1).map(([a, y]) => at(a, y, depth));
-  const back = section(w * 0.94, h * 0.94, 0.06, -d / 2);
-  const shoulder = section(w, h, 0.08, d * 0.1);
-  const front = section(w * 0.84, h * 0.80, 0.065, d / 2);
-  for (const [low, high] of [[back, shoulder], [shoulder, front]]) {
+  // From its back to its shoulder, then rounded over to its front, each ring of points with the way it
+  // faces there.
+  const ROLL = [0, 1, 2, 3].map((i) => (i / 3) * (Math.PI / 2));
+  const ring = (kw, kh, corner, depth, lean) => rounded(0, 0, w * kw, h * kh, corner, 3).map(([a, y], i) => {
+    const t = ((Math.floor(i / 4) + (i % 4) / 3) * Math.PI) / 2;
+    return { p: at(a, y, depth), n: unit([0, 1, 2].map((k) => (side[k] * Math.cos(t) + up[k] * Math.sin(t)) * Math.cos(lean) + n[k] * Math.sin(lean))) };
+  });
+  const rings = [ring(0.94, 0.94, 0.06, -d / 2, -0.1), ...ROLL.map((t) => ring(0.84 + 0.16 * Math.cos(t), 0.8 + 0.2 * Math.cos(t), 0.08 - 0.015 * Math.sin(t), d * (0.1 + 0.4 * Math.sin(t)), t))];
+  for (let k = 1; k < rings.length; k += 1) {
+    const [low, high] = [rings[k - 1], rings[k]];
     for (let i = 0; i < low.length; i += 1) {
       const j = (i + 1) % low.length;
-      quad(cloth, [low[i], low[j], high[j], high[i]], sub(high[i], c));
+      if (low[i].p.every((v, axis) => Math.abs(v - low[j].p[axis]) < 1e-6)) continue;
+      const four = [low[i], low[j], high[j], high[i]];
+      quad(cloth, four.map(({ p }) => p), unit([0, 1, 2].map((axis) => low[i].n[axis] + low[j].n[axis] + high[i].n[axis] + high[j].n[axis])), undefined, four.map(({ n: way }) => way));
     }
   }
+  const front = rings.at(-1).map(({ p }) => p);
   for (let i = 1; i < front.length - 1; i += 1) {
-    for (const p of [front[0], front[i], front[i + 1]]) {
+    const three = [front[0], front[i], front[i + 1]];
+    const turned = dot(cross(sub(three[1], three[0]), sub(three[2], three[0])), n) >= 0 ? three : [three[0], three[2], three[1]];
+    for (const p of turned) {
       cloth.position.push(...p);
       cloth.normal.push(...n);
       const local = sub(p, c);
       cloth.uv.push(dot(local, side), local[1]);
     }
   }
+  const over = ROLL.map((t) => [h * (0.4 + 0.1 * Math.cos(t)), d * (0.1 + 0.4 * Math.sin(t)) + 0.005, t]);
+  const route = [...over.map(([y, f, t]) => [-y - 0.004 * Math.cos(t), f, -t]), ...over.toReversed().map(([y, f, t]) => [y + 0.004 * Math.cos(t), f, t])];
   for (const s of [-0.28, 0.28]) {
     const x = s * w;
-    const route = [[-h * 0.50, d * 0.10 + 0.005], [-h * 0.40, d / 2 + 0.005],
-      [h * 0.40, d / 2 + 0.005], [h * 0.50, d * 0.10 + 0.005]];
     for (let i = 1; i < route.length; i += 1) {
-      const [[a, f], [b, g]] = [route[i - 1], route[i]];
-      quad(webbing, [at(x - 0.02, a, f), at(x + 0.02, a, f), at(x + 0.02, b, g), at(x - 0.02, b, g)], n);
+      const [[a, f, ta], [b, g, tb]] = [route[i - 1], route[i]];
+      const way = (y, t) => unit([0, 1, 2].map((axis) => up[axis] * Math.sign(y) * Math.cos(t) + n[axis] * Math.abs(Math.sin(t))));
+      quad(webbing, [at(x - 0.02, a, f), at(x + 0.02, a, f), at(x + 0.02, b, g), at(x - 0.02, b, g)], unit([0, 1, 2].map((axis) => way(a, ta)[axis] + way(b, tb)[axis])), undefined, [way(a, ta), way(a, ta), way(b, tb), way(b, tb)]);
     }
   }
   block(webbing, at(0, h * 0.3, d / 2 + 0.006), [side, up, n], [0.03, 0.012, 0.006]);
@@ -632,6 +788,45 @@ export function placard(parent, w, h, lines, { x = 0, y = 0, z = 0, rx = 0, ry =
 }
 
 ///////////////
+// What the surfaces are made of
+///////////////
+
+// The inside is lit by its own lamps and a low cool fill, brighter from above; nothing glows but them.
+palette('endurance', {
+  sky: new THREE.Color('#C8D4DA').multiplyScalar(0.07),
+  ground: new THREE.Color('#7E868A').multiplyScalar(0.1),
+  ahead: new THREE.Color(0),
+});
+
+// The photographed sets the ship's surfaces wear, by what each is made of. She is a clean, well-used
+// research ship: a little handling dirt in the corners, no chipped paint and no rust. None is given a
+// mirror of its own, so her metal keeps the cool reflections it had.
+const CLEAN = { ship: 'endurance', ahead: 0, scale: 1.4, grime: 0.14, chips: 0, relief: 0.02, spread: 0.05, dirt: '#2C2D2C' };
+const MADE = {
+  enamel: { ...CLEAN, set: 'plastic', setScale: 0.6, setStrength: [0.8, 1.4, 1.4] },
+  paint: { ...CLEAN, set: 'plastic', setScale: 0.6, setStrength: [0.7, 1, 0.8], grime: 0.08, spread: 0.02 },
+  alloy: { ...CLEAN, set: 'metal', setScale: 0.35, setStrength: [0.9, 1.4, 1.1], fill: 0.7 },
+  metal: { ...CLEAN, set: 'metal', setScale: 0.35, setStrength: [1.4, 2, 1.5] },
+  brushed: { ...CLEAN, set: 'metal', setScale: 0.3, setStrength: [1.8, 2, 2], grime: 0.12 },
+  cloth: { ...CLEAN, set: 'canvas', setScale: 0.25, setStrength: [0.8, 1.8, 0.8] },
+  leather: { ...CLEAN, set: 'leather', setScale: 0.45, setStrength: [0.8, 3.5, 1.6] },
+  deck: { ...CLEAN, set: 'grit', setScale: 0.6, setStrength: [0.6, 1.2, 1], grime: 0.35 },
+};
+
+// What a finish is, told from its roughness and metalness; glass and film (rough under 0.25) are nothing here.
+const finish = ({ roughness: rough, metalness: metal }) => (rough < 0.25 ? null : metal >= 0.4 ? 'metal' : metal >= 0.2 ? 'alloy' : rough >= 0.85 ? 'cloth' : 'enamel');
+
+// A material worn as what it is `made` of (MADE). A room's copy of it (clone) is worn the same way.
+function worn(material, made) {
+  material.userData.made = made;
+  // Kept out of what a copy carries over: it holds the loaded maps themselves.
+  Object.defineProperty(material.userData, 'wear', { value: undefined, writable: true, configurable: true, enumerable: false });
+  wear(material, MADE[made]);
+  material.clone = () => worn(THREE.MeshStandardMaterial.prototype.clone.call(material), made);
+  return material;
+}
+
+///////////////
 // Painters
 ///////////////
 
@@ -667,6 +862,8 @@ function relief(size, rise, metres = 1) {
 
 // A material drawn on a canvas and repeated; `metre` maps it in room metres (see mesh above), and
 // `rise` gives its relief, the height of its surface in metres over one repeat (see relief above).
+// `made` is what it is made of (MADE), else told from its finish; glass and film (rough under 0.25)
+// stay bare.
 export function painted(draw, size, o = {}) {
   const map = canvasTex(size[0], size[1], draw);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
@@ -677,7 +874,8 @@ export function painted(draw, size, o = {}) {
     material.normalScale.set(1, 1);
   }
   if (o.metre) material.userData.metrePlate = true;
-  return material;
+  const made = o.made ?? finish(material);
+  return made ? worn(material, made) : material;
 }
 
 const smoothstep = (a, b, x) => {
@@ -796,18 +994,18 @@ export function surfaces() {
     brownQuilt: painted(quilting(COLOURS.brown), [256, 256], { rough: 0.95, metal: 0, rise: quiltRise(4), metre: true }),
     greyQuilt: painted(quilting(COLOURS.quilt, 5), [256, 256], { rough: 0.95, metal: 0, rise: quiltRise(5), metre: true }),
     bagCloth: painted(quilting(COLOURS.bag, 3), [256, 256], { rough: 0.95, metal: 0, rise: quiltRise(3), metre: true }),
-    floor: painted(deckPlate, [512, 512], { rough: 0.8, metal: 0.15, rise: deckRise, reliefSize: 512, metre: true }),
-    frame: std(COLOURS.frame, { rough: 0.6, metal: 0.05 }),
-    door: std(COLOURS.door, { rough: 0.55, metal: 0.3 }),
-    rim: std(COLOURS.rim, { rough: 0.55, metal: 0.3 }),
-    bolt: std(COLOURS.bolt, { rough: 0.45, metal: 0.6 }),
-    strap: std(COLOURS.strap, { rough: 0.9, metal: 0 }),
-    dark: std(COLOURS.dark, { rough: 0.6, metal: 0.2 }),
-    seat: std(COLOURS.seat, { rough: 0.9, metal: 0 }),
-    blue: std(COLOURS.blue, { rough: 0.9, metal: 0 }),
-    desk: std(COLOURS.desk, { rough: 0.6, metal: 0.1 }),
-    steel: std(COLOURS.steel, { rough: 0.3, metal: 0.85 }),
-    rail: std(COLOURS.rail, { rough: 0.45, metal: 0.6, flat: false }),
+    floor: painted(deckPlate, [512, 512], { rough: 0.8, metal: 0.15, rise: deckRise, reliefSize: 512, metre: true, made: 'deck' }),
+    frame: worn(std(COLOURS.frame, { rough: 0.6, metal: 0.05, flat: false }), 'enamel'),
+    door: worn(std(COLOURS.door, { rough: 0.55, metal: 0.3, flat: false }), 'paint'),
+    rim: worn(std(COLOURS.rim, { rough: 0.55, metal: 0.3, flat: false }), 'paint'),
+    bolt: worn(std(COLOURS.bolt, { rough: 0.45, metal: 0.6, flat: false }), 'metal'),
+    strap: worn(std(COLOURS.strap, { rough: 0.9, metal: 0, flat: false }), 'cloth'),
+    dark: worn(std(COLOURS.dark, { rough: 0.6, metal: 0.2, flat: false }), 'paint'),
+    seat: worn(std(COLOURS.seat, { rough: 0.9, metal: 0, flat: false }), 'leather'),
+    blue: worn(std(COLOURS.blue, { rough: 0.9, metal: 0, flat: false }), 'cloth'),
+    desk: worn(std(COLOURS.desk, { rough: 0.6, metal: 0.1, flat: false }), 'enamel'),
+    steel: worn(std(COLOURS.steel, { rough: 0.3, metal: 0.85, flat: false }), 'brushed'),
+    rail: worn(std(COLOURS.rail, { rough: 0.45, metal: 0.6, flat: false }), 'metal'),
     cool: basic(LAMPS.cool),
     oval: basic(LAMPS.oval),
     tubeLamp: basic(LAMPS.tube),
@@ -825,13 +1023,13 @@ const KINDS = new Map();
 function kindOf(material) {
   if (material.isMeshBasicMaterial) return { key: `lamp|${material.side}`, make: () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: material.side }) };
   const { roughness: rough, metalness: metal } = material;
-  let [name, r, k] = ['matte', 0.7, 0.3];
-  if (rough < 0.4 && metal >= 0.6) [name, r, k] = ['brushed', 0.32, 0.8];
-  else if (metal >= 0.4) [name, r, k] = ['metal', 0.5, 0.45];
-  else if (metal < 0.15 && rough >= 0.85) [name, r, k] = ['cloth', 0.92, 0];
-  else if (metal < 0.15) [name, r, k] = ['soft', 0.6, 0.05];
+  let [name, r, k, made] = ['matte', 0.7, 0.3, 'paint'];
+  if (rough < 0.4 && metal >= 0.6) [name, r, k, made] = ['brushed', 0.32, 0.8, 'brushed'];
+  else if (metal >= 0.4) [name, r, k, made] = ['metal', 0.5, 0.45, 'metal'];
+  else if (metal < 0.15 && rough >= 0.85) [name, r, k, made] = ['cloth', 0.92, 0, 'cloth'];
+  else if (metal < 0.15) [name, r, k, made] = ['soft', 0.6, 0.05, 'enamel'];
   const key = `${name}|${material.flatShading}|${material.side}`;
-  return { key, make: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: k, flatShading: material.flatShading, side: material.side }) };
+  return { key, make: () => worn(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: k, flatShading: material.flatShading, side: material.side }), made) };
 }
 export function merge(zone, statics) {
   const groups = new Map();
