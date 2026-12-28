@@ -167,13 +167,13 @@ export const LAYOUT = { ramp: RAMP_ROOM };
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold. Each area's own budget and lamps are in design.md's table.
 export const BUDGET = {
-  ramp: 6000,                                       // the ramp's tread, tunnel and well, the arch, the ramp control
-  hold: 32000,                                      // the hold and the hyperdrive bay
-  corridor: 27000,                                  // the passage, the curved corridor and the storage bay
-  throne: 26000,
-  cockpit: 32000,                                   // the cockpit, and the lift car in the hold
+  ramp: 17500,                                      // the ramp's tread, tunnel and well, the arch, the ramp control
+  hold: 83000,                                      // the hold and the hyperdrive bay
+  corridor: 82500,                                  // the passage, the curved corridor and the storage bay
+  throne: 60000,
+  cockpit: 71000,                                   // the cockpit, and the lift car in the hold
   entry: 3000,                                      // the opening's lining and the rams round the hull outside
-  seen: 90000,
+  seen: 182500,
 };
 
 // The rework's shared measurements. The live parts still use the dimensions above until their
@@ -242,38 +242,38 @@ const astromechPath = [[-5.9, -10.6], [-7.05, -10.65], [-7.15, -9.55], [-6.8, -8
 const shaftFootprint = circle(DROID_LIFT, 0.96);
 
 export const TARGET_AREAS = {
-  ramp: [area('ramp', 'Ventral ramp', 6000, 1, [RAMP_X, rampY(5.4), 5.4], [
+  ramp: [area('ramp', 'Ventral ramp', 17500, 1, [RAMP_X, rampY(5.4), 5.4], [
     rampDeck(RAMP_ROOM.head - 0.2, RAMP_ROOM.door, false),
     rampDeck(RAMP_ROOM.door, RAMP_ROOM.outer, true),
   ])],
   hold: [
-    area('hold', 'Main hold', 23000, 2, [-2.15, 0, 5.9], [holdDeck], {
+    area('hold', 'Main hold', 62000, 2, [-2.15, 0, 5.9], [holdDeck], {
       blocks: [{ at: TARGET_FITTINGS.hold.table.at, r: 0.98 }],
       anchors: { table: { at: [-2.05, 0, 5.9], facing: -Math.PI / 2 } },
     }),
-    area('hyperdrive', 'Hyperdrive access', 9000, 1, [-4.1, 0, 4.6], [rect([-4.12, 4.6], [0.8, 1.2])]),
+    area('hyperdrive', 'Hyperdrive access', 18000, 1, [-4.1, 0, 4.6], [rect([-4.12, 4.6], [0.8, 1.2])]),
     area('lift', 'Interdeck lift', 3000, 0, [HUMAN_LIFT[0], 0, HUMAN_LIFT[1]], [circle(HUMAN_LIFT, 0.64)]),
   ],
   cockpit: [
-    area('cockpit', 'Cockpit', 29000, 4, [0, 0, -1.2], [
+    area('cockpit', 'Cockpit', 68000, 4, [0, 0, -1.2], [
       ellipse(TARGET_FITTINGS.cockpit.at, TARGET_FITTINGS.cockpit.half),
       rect([0, HOLD_JOIN], [0.72, 0.4]),
       rect([0, CAB_AFT], [CAB_DOOR_HALF - 0.22, 0.4]),
     ], { anchors: { helm: { at: TARGET_HELM.stand, facing: Math.PI } } }),
   ],
   throne: [
-    area('throne', 'Throne room', 26000, 3, [0, 0, -7.2], [
+    area('throne', 'Throne room', 60000, 3, [0, 0, -7.2], [
       { ...ellipse(THRONE_CENTER, THRONE_HALF), holes: [circle(TARGET_FITTINGS.throne.dais.at, 1.3), shaftFootprint] },
       rect([0, THRONE_JOIN], [0.93, 0.4]),
       circle(TARGET_FITTINGS.throne.dais.at, 1.3, 0.18),
     ], { anchors: { holo: { at: [0, 0, -7.7], facing: 0 } } }),
   ],
   corridor: [
-    area('passage', 'Aft lobby', 3000, 1, [0, 0, -4.7], [lobby]),
-    area('corridor', 'Curved corridor', 5000, 1, [-4.73, 0, 6.95], [path(corridorPath, 0.91)]),
-    area('storage', 'Storage', 11000, 2, [-6.5, 0, 4.55], [rect([-6.55, 3.35], [2.05, 2.35])]),
-    area('astromech', 'Astromech bay', 6000, 1, [-7.2, 0, -9.7], [path(astromechPath, 0.9)]),
-    area('droid-lift', 'Astromech lift', 2000, 1, [DROID_LIFT[0], 0, DROID_LIFT[1]], [circle(DROID_LIFT, 0.81)]),
+    area('passage', 'Aft lobby', 7500, 1, [0, 0, -4.7], [lobby]),
+    area('corridor', 'Curved corridor', 14500, 1, [-4.73, 0, 6.95], [path(corridorPath, 0.91)]),
+    area('storage', 'Storage', 29000, 2, [-6.5, 0, 4.55], [rect([-6.55, 3.35], [2.05, 2.35])]),
+    area('astromech', 'Astromech bay', 30900, 1, [-7.2, 0, -9.7], [path(astromechPath, 0.9)]),
+    area('droid-lift', 'Astromech lift', 4000, 1, [DROID_LIFT[0], 0, DROID_LIFT[1]], [circle(DROID_LIFT, 0.81)]),
   ],
 };
 
@@ -336,5 +336,5 @@ export const TARGET_PLAN = {
   ],
   doorways: Object.values(TARGET_DOORWAYS).flat(),
   lifts: TARGET_LIFTS,
-  budget: { ramp: 6000, hold: 35000, cockpit: 29000, throne: 26000, corridor: 27000, entry: 3000, seen: 90000 },
+  budget: { ramp: 17500, hold: 35000, cockpit: 29000, throne: 26000, corridor: 27500, entry: 3000, seen: 90000 },
 };

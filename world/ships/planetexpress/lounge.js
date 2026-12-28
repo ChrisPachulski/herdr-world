@@ -2,7 +2,8 @@
 // The hall doors slide as the owner approaches; the closet door lights the shelves when opened.
 // The game table's display and the aft bench preserve the existing controls.
 import { THREE, basic, canvasTex, glow, ball, text, fitFont } from '../../../storyboard/rig.js';
-import { SOURCE, FACE, lit, batch, hash, cushion, cel, rivets, roundLeaf, crate as crateKit } from './kit.js';
+import { roundedBox, smoothed } from '../../../storyboard/shipkit.js';
+import { SOURCE, FACE, lit, batch, barMatrix, hash, cushion, cel, rivets, roundLeaf } from './kit.js';
 import { OWN, LAYOUT, DOOR_BLOCKS, REFIT, GROW, MAIN, within } from './plan.js';
 
 const L = LAYOUT.lounge;
@@ -29,6 +30,38 @@ export const DOORWAYS = OWN.lounge.doorways;
 const smooth = (p) => p * p * (3 - 2 * p);
 const BOX = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const CYL = (top, bottom, high, sides) => new THREE.CylinderGeometry(top, bottom, high, sides);
+const SOFT = (w, h, d, r = Math.min(w, h, d) * 0.4, steps = 2) => roundedBox(w, h, d, r, steps);
+
+// A round rod from a to b.
+const rod = (kit, a, b, r, material, sides = 12) => kit.put(CYL(r, r, 1, sides).rotateX(Math.PI / 2), material, barMatrix(a, b));
+// A low dome facing +z, `r` round and `high` proud: a rivet, a lamp, a button.
+const dome = (r, high = r * 0.5, sides = 10, rings = 2) => new THREE.SphereGeometry(r, sides, rings, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, high / r);
+// A line of [x, y] points with each corner between its ends cut to two, for a rounder profile.
+const eased = (points) => points.flatMap(([x, y], i) => {
+  if (i === 0 || i === points.length - 1) return [[x, y]];
+  return [points[i - 1], points[i + 1]].map(([u, v]) => [x + (u - x) * 0.22, y + (v - y) * 0.22]);
+});
+const turned = (points, sides) => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+// A shape cut from a slab `deep` thick, centred on z = 0, its edges rolled over inside its outline.
+function moulded(shape, deep, roll, curveSegments = 6) {
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: deep - 2 * roll, bevelEnabled: true, bevelThickness: roll, bevelSize: roll, bevelOffset: -roll, bevelSegments: 2, curveSegments });
+  return smoothed(geometry.translate(0, 0, roll - deep / 2), 0.9);
+}
+// A door surround seen from the front, its feet on y = 0: `thick` wide round an opening of w by h
+// whose upper corners turn at `corner`.
+function arch(w, h, thick, top, corner, outer = 0.012) {
+  const [a, b, c] = [w / 2, w / 2 + thick, h + top];
+  const shape = new THREE.Shape();
+  shape.moveTo(-b, 0).lineTo(-a, 0).lineTo(-a, h - corner).quadraticCurveTo(-a, h, -a + corner, h);
+  shape.lineTo(a - corner, h).quadraticCurveTo(a, h, a, h - corner).lineTo(a, 0).lineTo(b, 0);
+  shape.lineTo(b, c - outer).quadraticCurveTo(b, c, b - outer, c).lineTo(-b + outer, c).quadraticCurveTo(-b, c, -b, c - outer);
+  return shape;
+}
+// A wooden crate, `size` [w, h, d], its foot at `at`: a rounded box in two dark battens.
+function crate(kit, at, [w, h, d], wood, batten, steps = 2) {
+  kit.add(SOFT(w, h, d, 0.018, steps), wood, at[0], at[1] + h / 2, at[2]);
+  for (const y of [0.06, h - 0.06]) kit.add(SOFT(w + 0.02, 0.07, d + 0.02, 0.014, steps), batten, at[0], at[1] + y, at[2]);
+}
 
 function addLight(zone, color, power, reach, at) {
   const light = new THREE.PointLight(color, power, reach, 1.5);
@@ -314,9 +347,7 @@ function meeple(size, thick) {
   shape.lineTo(0, 0.18 * s);
   shape.lineTo(-0.08 * s, 0);
   shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false, curveSegments: 4 });
-  geometry.translate(0, 0, -thick / 2);
-  return geometry;
+  return moulded(shape, thick, 0.004, 10);
 }
 
 // Where on the board a square is, in the game's own frame (its middle on the board's top).
@@ -339,7 +370,7 @@ function boardGame(zone, M) {
   screen.position.y = 0.006;
   screen.name = 'lounge-game-board';
   group.add(screen);
-  const under = new THREE.Mesh(BOX(BOARD.wide + 0.02, 0.012, BOARD.deep + 0.02), M.boardEdge);
+  const under = new THREE.Mesh(SOFT(BOARD.wide + 0.02, 0.012, BOARD.deep + 0.02, 0.005), M.boardEdge);
   under.position.y = -0.003;                                         // its top a hair under the board's face
   group.add(under);
   const pieces = PIECES.map(({ color, home }, i) => {
@@ -352,15 +383,15 @@ function boardGame(zone, M) {
   });
   const die = new THREE.Group();
   const dieKit = batch();
-  dieKit.add(BOX(0.033, 0.033, 0.033), M.die);
-  const pip = new THREE.CircleGeometry(0.0035, 6);
+  dieKit.add(SOFT(0.033, 0.033, 0.033, 0.006), M.die);
+  const pip = new THREE.CircleGeometry(0.0035, 12);
   for (const [x, z] of [[-0.008, -0.008], [0, 0], [0.008, 0.008]]) dieKit.add(pip.clone(), M.pips, x, 0.0167, z, 0, -Math.PI / 2);
   dieKit.add(pip, M.pips, 0, 0, -0.0167, Math.PI);
   dieKit.done(die);
   die.position.set(-BOARD.wide * 0.42, 0.02, -BOARD.deep * 0.24);
   group.add(die);
   const cards = batch();
-  for (let i = 0; i < 3; i += 1) cards.add(BOX(0.091, 0.004, 0.068), i === 1 ? M.cardPage : M.cards,
+  for (let i = 0; i < 3; i += 1) cards.add(cushion(0.091, 0.068, 0.004, 0.008, 0.0015).rotateX(Math.PI / 2), i === 1 ? M.cardPage : M.cards,
     BOARD.wide * 0.41 - i * 0.003, 0.01 + i * 0.004, BOARD.deep * 0.36, 0.16 - i * 0.08);
   cards.done(group);
   const game = { group, screen, texture, material, pen: texture.image.getContext('2d'), w, h, channel: 0, drawn: -1, draws: 0, shown: false, light: null, pieces, die };
@@ -469,6 +500,18 @@ function floor(kit, material, x0, x1, z0, z1) {
 // Doors
 ///////////////
 
+// A keypad's face (keypad above) at `at`, w by h, facing `way` along x, its keys and its two lamps
+// standing proud where they are drawn.
+function keys(kit, M, [x, y, z], w, h, way) {
+  const yaw = (way * Math.PI) / 2;
+  const on = (geometry, material, u, v) => kit.add(geometry, material, x, y + (0.5 - v) * h, z - way * (u - 0.5) * w, yaw);
+  on(new THREE.PlaneGeometry(w, h), M.keypad, 0.5, 0.5);
+  for (let r = 0; r < 3; r += 1) {
+    for (let c = 0; c < 3; c += 1) on(BOX(w * 0.18, h * 0.11, 0.016), M.key, 0.265 + c * 0.24, 0.32 + r * 0.15);
+  }
+  for (const u of [0.35, 0.65]) on(dome(w * 0.09), M.keyLamp, u, 0.13);
+}
+
 // A door's olive frame through the wall on the line x, its room toward `room` along x (1 or -1):
 // two jambs, the head with its corners chamfered as the leaf's are, and a keypad beside it on the
 // corridor's side (31) and a small one on the room's. Built into a group of its own, which stays
@@ -482,22 +525,19 @@ function frame(zone, M, { x, z, wide, high, room, pad }) {
   const inn = x + room * (WALL + 0.031);
   const deep = Math.abs(inn - out);
   const mid = (inn + out) / 2;
-  for (const s of [-1, 1]) kit.add(BOX(deep, high + JAMB, JAMB), M.olive, mid, (high + JAMB) / 2, z + s * (wide / 2 + JAMB / 2));
-  kit.add(BOX(deep, JAMB, wide + 2 * JAMB), M.olive, mid, high + JAMB / 2, z);
-  for (const s of [-1, 1]) kit.add(BOX(deep - 0.006, 0.05, 0.26), M.olive, mid, high - 0.05, z + s * (wide / 2 - 0.06), 0, s * Math.PI / 4);
+  kit.add(moulded(arch(wide, high, JAMB, JAMB, 0.24), deep, 0.016), M.olive, mid, 0, z, Math.PI / 2);
   // the frame's lip round the opening, a shade darker, on each face
   for (const face of [out - room * 0.004, inn + room * 0.004]) {
-    for (const s of [-1, 1]) kit.add(BOX(0.008, high + JAMB * 1.6, 0.035), M.oliveDeep, face, (high + JAMB * 1.6) / 2, z + s * (wide / 2 + JAMB + 0.0175));
-    kit.add(BOX(0.008, 0.035, wide + 2 * JAMB + 0.07), M.oliveDeep, face, high + JAMB * 1.6 + 0.0175, z);
+    kit.add(moulded(arch(wide + 2 * JAMB, high + JAMB * 1.6, 0.035, 0.035, 0.012, 0.03), 0.01, 0.004, 4), M.oliveDeep, face, 0, z, Math.PI / 2);
   }
   // the keypads: a plate standing off the corridor's face, and a smaller one inside
   const side = pad ?? 1;
   const kz = z + side * (wide / 2 + JAMB + 0.17);
-  kit.add(BOX(0.03, 0.3, 0.19), M.oliveDeep, out - room * 0.015, 1.25, kz);
-  kit.add(new THREE.PlaneGeometry(0.17, 0.28), M.keypad, out - room * 0.031, 1.25, kz, room > 0 ? -Math.PI / 2 : Math.PI / 2);
+  kit.add(SOFT(0.03, 0.3, 0.19, 0.01), M.oliveDeep, out - room * 0.015, 1.25, kz);
+  keys(kit, M, [out - room * 0.031, 1.25, kz], 0.17, 0.28, -room);
   const iz = z - side * (wide / 2 + JAMB + 0.1);
-  kit.add(BOX(0.02, 0.2, 0.13), M.oliveDeep, inn + room * 0.01, 1.25, iz);
-  kit.add(new THREE.PlaneGeometry(0.11, 0.18), M.keypad, inn + room * 0.021, 1.25, iz, room > 0 ? Math.PI / 2 : -Math.PI / 2);
+  kit.add(SOFT(0.02, 0.2, 0.13, 0.008), M.oliveDeep, inn + room * 0.01, 1.25, iz);
+  keys(kit, M, [inn + room * 0.021, 1.25, iz], 0.11, 0.18, room);
   kit.done(group);
   return group;
 }
@@ -509,9 +549,10 @@ function leafMesh(M, wide, high, lead) {
   const kit = batch();
   kit.add(roundLeaf(wide, high, 0.04, 0.16), M.leaf, 0, 0, 0, Math.PI / 2);
   for (const s of [-1, 1]) {
-    kit.add(BOX(0.012, 0.26, 0.05), M.oliveDeep, s * 0.022, 1.05, lead * (wide / 2 - 0.13));
-    kit.add(BOX(0.006, 0.2, 0.022), M.pull, s * 0.028, 1.05, lead * (wide / 2 - 0.13));
-    kit.add(BOX(0.006, high - 0.4, wide - 0.26), M.leafInset, s * 0.021, high / 2, 0);
+    // its back sunk deeper in the leaf than the inset's, so the two share no plane
+    kit.add(SOFT(0.014, 0.26, 0.05, 0.005, 1), M.oliveDeep, s * 0.021, 1.05, lead * (wide / 2 - 0.13));
+    kit.add(SOFT(0.01, 0.2, 0.022, 0.0048, 1), M.pull, s * 0.028, 1.05, lead * (wide / 2 - 0.13));
+    kit.add(roundLeaf(wide - 0.26, high - 0.4, 0.01, 0.07), M.leafInset, s * 0.021, 0.2, 0, Math.PI / 2);
   }
   kit.done(group);
   return group;
@@ -561,7 +602,7 @@ function blueWall(kit, M, at, wide, bays, yaw) {
     bluePanel(kit, M, [px + nx * 0.062, eave + 0.045, pz + nz * 0.062], bay - 0.055, slope - 0.1, yaw, pitch, M.upperBlue);
   }
   kit.add(BOX(wide - 0.032, 0.21, 0.026), M.blueBase, x + nx * 0.043, 0.135, z + nz * 0.043, yaw);
-  for (const y of [0.082, 0.137, 0.192]) kit.add(BOX(wide - 0.085, 0.008, 0.008), M.baseEdge, x + nx * 0.059, y, z + nz * 0.059, yaw);
+  for (const y of [0.082, 0.137, 0.192]) kit.add(SOFT(wide - 0.085, 0.01, 0.01, 0.0048, 1), M.baseEdge, x + nx * 0.059, y, z + nz * 0.059, yaw);
 }
 
 // The dark lining behind the paired red-dotted pillars, closed beyond the short run.
@@ -575,14 +616,14 @@ function bluePassage(kit, M, x, z, half) {
   for (const s of [-1, 1]) {
     const pz = z + s * half;
     kit.add(BOX(back - x, y, 0.045), M.recessWall, (x + back) / 2, y / 2, pz);
-    kit.add(BOX(0.085, y, 0.09), M.pillar, x - 0.015, y / 2, pz);
+    kit.add(SOFT(0.085, y, 0.09, 0.024, 3), M.pillar, x - 0.015, y / 2, pz);
     kit.add(BOX(0.013, y, 0.02), M.baseEdge, x - 0.062, y / 2, pz + s * 0.035);
     for (const level of [0.38, 1.08, 1.78]) {
-      kit.add(CYL(0.035, 0.035, 0.018, 10).scale(1, 1, 1.46), M.panelGasket, x - 0.063, level, pz, 0, 0, Math.PI / 2);
-      kit.add(CYL(0.025, 0.025, 0.023, 10).scale(1, 1, 1.5), M.redLamp, x - 0.07, level, pz, 0, 0, Math.PI / 2);
+      kit.add(turned(eased([[0.036, 0], [0.036, 0.016], [0.025, 0.016], [0.022, 0.004]]), 22).scale(1, 1, 1.46), M.panelGasket, x - 0.056, level, pz, 0, 0, Math.PI / 2);
+      kit.add(dome(0.026, 0.02, 20, 5).scale(1.46, 1, 1), M.redLamp, x - 0.062, level, pz, -Math.PI / 2);
     }
     for (const level of [0.46, 1.22, 1.94]) {
-      kit.add(BOX(0.023, 0.026, half * 2 - 0.05), M.pillar, back - 0.043, level, z);
+      kit.add(SOFT(0.023, 0.026, half * 2 - 0.05, 0.01), M.pillar, back - 0.043, level, z);
       kit.add(CYL(0.011, 0.011, 0.025, 6), M.baseEdge, back - 0.064, level + 0.045, pz - s * 0.075, 0, 0, Math.PI / 2);
     }
     kit.add(BOX(back - x - 0.07, 0.023, 0.025), lit('#559A78'), (x + back) / 2, y - 0.04, pz - s * 0.058);
@@ -599,10 +640,14 @@ function portholes(zone, kit, list, x, m, name) {
   group.name = name;
   zone.add(group);
   for (const [, y, z] of list) {
-    kit.add(new THREE.CylinderGeometry(PORT.flange - 0.022, PORT.flange, 0.048, 24, 1, true).rotateZ(Math.PI / 2), m.flange, x - 0.018, y, z);
-    kit.add(new THREE.RingGeometry(...PORT.rim, 24).rotateY(-Math.PI / 2), m.rim, x - 0.045, y, z);
-    kit.add(new THREE.CylinderGeometry(PORT.glass - 0.008, PORT.glass + 0.016, 0.04, 24, 1, true).rotateZ(-Math.PI / 2), m.edge, x - 0.027, y, z);
-    const pane = new THREE.Mesh(new THREE.CircleGeometry(PORT.glass, 24), basic('#2E4952'));
+    // turned about the pane's axis, out from the wall: the flange, the rounded rim, the reveal
+    const ring = (points, material) => kit.add(turned(points, 48).rotateZ(Math.PI / 2), material, x, y, z);
+    const [inside, outside] = PORT.rim;
+    const [middle, half] = [(inside + outside) / 2, (outside - inside) / 2];
+    ring(eased([[PORT.flange, -0.006], [PORT.flange, 0.026], [outside + 0.004, 0.042], [outside - 0.004, 0.042]]), m.flange);
+    ring(Array.from({ length: 7 }, (_, i) => (i / 6) * Math.PI).map((a) => [middle + Math.cos(a) * half, 0.041 + Math.sin(a) * 0.017]), m.rim);
+    ring([[inside, 0.042], [inside + 0.002, 0.034], [PORT.glass + 0.016, 0.007]], m.edge);
+    const pane = new THREE.Mesh(new THREE.CircleGeometry(PORT.glass, 48), basic('#2E4952'));
     pane.position.set(x - 0.033, y, z);
     pane.rotation.y = -Math.PI / 2;
     pane.name = `${name}-pane`;
@@ -634,12 +679,14 @@ function gameRoom(zone, M) {
   bluePassage(kit, M, ax, az, half);
   const ports = portholes(zone, kit, L.portholes, ax - 0.075, { flange: M.strut, rim: M.panelGasket, edge: M.baseEdge }, 'pe-game-ports');
   kit.add(BOX(0.22, GAME.ceil - 2.29, half * 2 + 0.1), M.pillar, ax - 0.07, (GAME.ceil + 2.29) / 2, az);
-  kit.add(BOX(0.026, 0.32, 0.16), M.panelGasket, ax - 0.08, 1.53, az + half + 0.13);
+  kit.add(SOFT(0.026, 0.32, 0.16, 0.01), M.panelGasket, ax - 0.08, 1.53, az + half + 0.13);
+  kit.add(dome(0.028, 0.012, 20, 4), M.switchLamp, ax - 0.095, 1.6054, az + half + 0.13, -Math.PI / 2);
+  for (const [dz, dy, high] of [[-0.021, -0.0464, 0.104], [0.021, -0.058, 0.081]]) kit.add(SOFT(0.014, high, 0.02, 0.006), M.switchLamp, ax - 0.096, 1.53 + dy, az + half + 0.13 + dz);
   kit.add(new THREE.PlaneGeometry(0.14, 0.29), M.switches, ax - 0.095, 1.53, az + half + 0.13, -Math.PI / 2);
 
-  kit.add(BOX(1.16, 0.045, 0.3), M.pillar, 1.83, GAME.ceil - 0.028, az);
-  kit.add(new THREE.PlaneGeometry(1.08, 0.22), M.blueDiffuser, 1.83, GAME.ceil - 0.052, az, 0, Math.PI / 2);
-  kit.add(new THREE.PlaneGeometry(1.53, 2.06).rotateX(-Math.PI / 2), M.rug, 1.94, 0.007, 2.2);
+  kit.add(SOFT(1.16, 0.045, 0.3, 0.018), M.pillar, 1.83, GAME.ceil - 0.028, az);
+  kit.add(cushion(1.08, 0.22, 0.02, 0.05, 0.008), M.blueDiffuser, 1.83, GAME.ceil - 0.05, az, 0, Math.PI / 2);
+  kit.add(cushion(1.53, 2.06, 0.014, 0.09, 0.006), M.rug, 1.94, 0.008, 2.2, 0, Math.PI / 2);
 
   const [wide, high] = REFIT.lounge.bench;
   const benches = L.benches.map(([bx, , bz], i) => {
@@ -649,12 +696,12 @@ function gameRoom(zone, M) {
     zone.add(group);
     const b = batch();
     const back = bz - face * 0.19;
-    for (const dx of [-0.38, 0.38]) b.add(BOX(0.13, 0.25, 0.34), M.benchBase, bx + dx, 0.125, bz);
+    for (const dx of [-0.38, 0.38]) b.add(SOFT(0.13, 0.25, 0.34, 0.022), M.benchBase, bx + dx, 0.125, bz);
     b.add(cushion(wide, 0.49, 0.10, 0.035, 0.02), M.benchBase, bx, 0.29, bz + face * 0.025, 0, Math.PI / 2);
     b.add(cushion(wide - 0.06, 0.39, 0.07, 0.035, 0.018), M.bench, bx, 0.35, bz + face * 0.047, 0, Math.PI / 2);
     b.add(cushion(wide, high - 0.27, 0.13, 0.062, 0.024), M.benchBase, bx, (high + 0.27) / 2, back, 0, -face * 0.09);
     b.add(cushion(wide - 0.065, high - 0.35, 0.032, 0.042, 0.012), M.bench, bx, (high + 0.25) / 2, back + face * 0.068, 0, -face * 0.09);
-    b.add(BOX(wide - 0.14, 0.016, 0.029), M.benchCap, bx, high - 0.032, back + face * 0.025);
+    b.add(SOFT(wide - 0.14, 0.018, 0.029, 0.008), M.benchCap, bx, high - 0.032, back + face * 0.025);
     b.done(group);
     return group;
   });
@@ -662,25 +709,25 @@ function gameRoom(zone, M) {
   const [tx, tz] = TABLE.at;
   kit.add(cushion(TABLE.wide, TABLE.deep, 0.103, 0.044, 0.019), M.table, tx, TABLE.top - 0.0515, tz, 0, Math.PI / 2);
   kit.add(BOX(TABLE.wide - 0.047, 0.044, TABLE.deep - 0.047), M.benchBase, tx, TABLE.top - 0.107, tz);
-  kit.add(BOX(0.13, TABLE.top - 0.12, 0.16), M.benchBase, tx, (TABLE.top - 0.12) / 2, tz);
-  kit.add(BOX(0.031, TABLE.top - 0.13, 0.105), M.benchCap, tx - 0.076, (TABLE.top - 0.13) / 2, tz);
-  kit.add(BOX(0.22, 0.04, 0.42), M.benchBase, tx, 0.021, tz);
+  kit.add(SOFT(0.13, TABLE.top - 0.12, 0.16, 0.03, 3), M.benchBase, tx, (TABLE.top - 0.12) / 2, tz);
+  kit.add(SOFT(0.031, TABLE.top - 0.13, 0.105, 0.012), M.benchCap, tx - 0.076, (TABLE.top - 0.13) / 2, tz);
+  kit.add(SOFT(0.22, 0.04, 0.42, 0.017), M.benchBase, tx, 0.021, tz);
 
-  crateKit(kit, [1.14, 0, 3.26], [0.43, 0.37, 0.42], M.crate, M.batten);
-  crateKit(kit, [1.13, 0.37, 3.24], [0.37, 0.25, 0.37], M.crate, M.batten);
+  crate(kit, [1.14, 0, 3.26], [0.43, 0.37, 0.42], M.crate, M.batten);
+  crate(kit, [1.13, 0.37, 3.24], [0.37, 0.25, 0.37], M.crate, M.batten);
   const ox = 1.66;
-  kit.add(BOX(0.43, 0.3, 0.13), M.o2, ox, 1.49, z1 - 0.118);
-  kit.add(BOX(0.45, 0.035, 0.145), M.strut, ox, 1.65, z1 - 0.118);
+  kit.add(SOFT(0.43, 0.3, 0.13, 0.02, 3), M.o2, ox, 1.49, z1 - 0.118);
+  kit.add(SOFT(0.45, 0.035, 0.145, 0.014), M.strut, ox, 1.65, z1 - 0.118);
   kit.add(new THREE.PlaneGeometry(0.357, 0.206), M.o2Label, ox, 1.495, z1 - 0.184, Math.PI);
-  kit.add(BOX(0.08, 0.022, 0.014), M.benchBase, ox, 1.375, z1 - 0.188);
-  kit.bar([ox - 0.12, 1.66, z1 - 0.12], [ox - 0.12, 1.92, z1 - 0.12], 0.028, 0.028, M.pipe);
+  kit.add(SOFT(0.08, 0.022, 0.014, 0.006), M.benchBase, ox, 1.375, z1 - 0.188);
+  rod(kit, [ox - 0.12, 1.66, z1 - 0.12], [ox - 0.12, 1.92, z1 - 0.12], 0.015, M.pipe, 14);
 
   const cam = [1.64, 2.06, z0 + 0.17];
-  kit.add(BOX(0.12, 0.12, 0.022), M.camera, cam[0], cam[1], z0 + 0.072);
-  kit.bar([cam[0], cam[1], z0 + 0.085], [cam[0], cam[1] + 0.08, cam[2]], 0.026, 0.026, M.pipe);
-  kit.add(BOX(0.15, 0.1, 0.17), M.camera, cam[0], cam[1] + 0.078, cam[2] + 0.06, 0.4, 0.25);
-  kit.add(CYL(0.037, 0.043, 0.034, 10), M.benchBase, cam[0] + 0.043, cam[1] + 0.054, cam[2] + 0.142, 0.4, Math.PI / 2 + 0.25);
-  kit.add(CYL(0.025, 0.025, 0.036, 10), M.lens, cam[0] + 0.047, cam[1] + 0.051, cam[2] + 0.153, 0.4, Math.PI / 2 + 0.25);
+  kit.add(SOFT(0.12, 0.12, 0.022, 0.009), M.camera, cam[0], cam[1], z0 + 0.072);
+  rod(kit, [cam[0], cam[1], z0 + 0.085], [cam[0], cam[1] + 0.08, cam[2]], 0.014, M.pipe, 14);
+  kit.add(SOFT(0.15, 0.1, 0.17, 0.024, 3), M.camera, cam[0], cam[1] + 0.078, cam[2] + 0.06, 0.4, 0.25);
+  kit.add(CYL(0.037, 0.043, 0.034, 24), M.benchBase, cam[0] + 0.043, cam[1] + 0.054, cam[2] + 0.142, 0.4, Math.PI / 2 + 0.25);
+  kit.add(CYL(0.025, 0.025, 0.036, 20), M.lens, cam[0] + 0.047, cam[1] + 0.051, cam[2] + 0.153, 0.4, Math.PI / 2 + 0.25);
 
   kit.done(zone);
   const game = boardGame(zone, M);
@@ -731,51 +778,51 @@ function galley(zone, M) {
   // A low stores cabinet against the return carries provisions below the window line.
   const storageZ = z1 - 0.155;
   kit.add(cushion(0.66, 0.72, 0.26, 0.035, 0.018), M.messFrame, 2.26, 0.39, storageZ);
-  kit.add(BOX(0.7, 0.055, 0.29), M.messEdge, 2.26, 0.77, storageZ);
+  kit.add(SOFT(0.7, 0.055, 0.29, 0.02), M.messEdge, 2.26, 0.77, storageZ);
   for (const cx of [2.1, 2.42]) {
-    kit.add(BOX(0.267, 0.58, 0.02), M.tanRim, cx, 0.387, storageZ - 0.142);
-    kit.add(BOX(0.05, 0.15, 0.022), M.handle, cx, 0.44, storageZ - 0.156);
-    for (const y of [0.17, 0.21, 0.25]) kit.add(BOX(0.16, 0.008, 0.013), M.windowGasket, cx, y, storageZ - 0.156);
+    kit.add(cushion(0.267, 0.58, 0.022, 0.024, 0.009), M.tanRim, cx, 0.387, storageZ - 0.142);
+    kit.add(SOFT(0.05, 0.15, 0.024, 0.01), M.handle, cx, 0.44, storageZ - 0.156);
+    for (const y of [0.17, 0.21, 0.25]) kit.add(SOFT(0.16, 0.009, 0.013, 0.004, 1), M.windowGasket, cx, y, storageZ - 0.156);
   }
 
   const top = 0.74;
   kit.add(cushion(0.88, 1.1, 0.062, 0.084, 0.02), M.messTable, tx, top - 0.031, tz, 0, Math.PI / 2);
   kit.add(BOX(0.79, 0.033, 1.0), M.messEdge, tx, top - 0.066, tz);
-  kit.add(CYL(0.08, 0.105, top - 0.08, 12), M.handle, tx, (top - 0.08) / 2, tz);
-  kit.add(CYL(0.2, 0.225, 0.04, 14), M.messEdge, tx, 0.023, tz);
+  kit.add(CYL(0.08, 0.105, top - 0.08, 28), M.handle, tx, (top - 0.08) / 2, tz);
+  kit.add(turned(eased([[0.225, 0], [0.225, 0.022], [0.19, 0.04], [0.08, 0.044]]), 36), M.messEdge, tx, 0.003, tz);
   const bx = x - 0.195;
-  for (const bz of [tz - 0.49, tz + 0.49]) kit.add(BOX(0.29, 0.28, 0.14), M.messBench, bx, 0.14, bz);
+  for (const bz of [tz - 0.49, tz + 0.49]) kit.add(SOFT(0.29, 0.28, 0.14, 0.024), M.messBench, bx, 0.14, bz);
   kit.add(cushion(1.32, 0.34, 0.1, 0.06, 0.025), M.messBench, bx, 0.318, tz, Math.PI / 2, Math.PI / 2);
   kit.add(cushion(1.28, 0.31, 0.042, 0.06, 0.014), M.messSeat, bx - 0.008, 0.378, tz, Math.PI / 2, Math.PI / 2);
   kit.add(cushion(1.31, 0.42, 0.082, 0.07, 0.02), M.messSeat, x - 0.06, 0.59, tz, -Math.PI / 2, -0.1);
 
   for (const [i, pz] of [tz - 0.28, tz + 0.26].entries()) {
     const px = tx + 0.14;
-    kit.add(CYL(0.126, 0.102, 0.016, 18), M.messEdge, px, top + 0.01, pz);
+    kit.add(CYL(0.126, 0.102, 0.016, 36), M.messEdge, px, top + 0.01, pz);
     kit.add(new THREE.LatheGeometry([
       new THREE.Vector2(0, 0), new THREE.Vector2(0.091, 0), new THREE.Vector2(0.118, 0.014),
       new THREE.Vector2(0.126, 0.017), new THREE.Vector2(0.126, 0.021), new THREE.Vector2(0.09, 0.011),
       new THREE.Vector2(0, 0.011),
-    ], 18), M.plate, px, top + 0.014, pz);
+    ], 36), M.plate, px, top + 0.014, pz);
     for (let k = 0; k < 7; k += 1) {
       const a = (k / 7) * Math.PI * 2;
       const green = k % 2 ? M.greens : M.herbs;
-      kit.add(new THREE.IcosahedronGeometry(0.043, 0).scale(1.0, 0.34, 0.6), green,
+      kit.add(new THREE.IcosahedronGeometry(0.043, 1).scale(1.0, 0.34, 0.6), green,
         px + Math.cos(a) * 0.059, top + 0.034 + 0.008 * hash(k + i), pz + Math.sin(a) * 0.059, a);
     }
-    kit.add(new THREE.IcosahedronGeometry(0.06, 0).scale(1.13, 0.45, 0.73), i ? M.roast : M.red, px, top + 0.053, pz + 0.008, 0.35);
+    kit.add(new THREE.IcosahedronGeometry(0.06, 3).scale(1.13, 0.45, 0.73), i ? M.roast : M.red, px, top + 0.053, pz + 0.008, 0.35);
     const kz = pz - 0.145;
-    kit.add(BOX(0.143, 0.007, 0.011), M.steel, px - 0.021, top + 0.01, kz, -0.1);
-    kit.add(BOX(0.059, 0.009, 0.025), M.steel, px + 0.033, top + 0.01, kz - 0.007, -0.1);
+    kit.add(SOFT(0.143, 0.007, 0.011, 0.003, 1), M.steel, px - 0.021, top + 0.01, kz, -0.1);
+    kit.add(SOFT(0.059, 0.009, 0.025, 0.004, 1), M.steel, px + 0.033, top + 0.01, kz - 0.007, -0.1);
     const fz = pz + 0.145;
-    kit.add(BOX(0.116, 0.009, 0.01), M.steel, px - 0.041, top + 0.011, fz, 0.1);
-    kit.add(BOX(0.022, 0.008, 0.028), M.steel, px + 0.021, top + 0.011, fz - 0.008, 0.1);
+    kit.add(SOFT(0.116, 0.009, 0.01, 0.004, 1), M.steel, px - 0.041, top + 0.011, fz, 0.1);
+    kit.add(SOFT(0.022, 0.008, 0.028, 0.0035, 1), M.steel, px + 0.021, top + 0.011, fz - 0.008, 0.1);
     for (const dz of [-0.01, 0, 0.01]) kit.add(BOX(0.024, 0.006, 0.004), M.steel, px + 0.039, top + 0.016, fz - 0.011 + dz, 0.1);
   }
   for (const [gx, gz] of [[tx - 0.23, tz - 0.39], [tx - 0.17, tz + 0.02], [tx - 0.09, tz + 0.45]]) {
-    kit.add(new THREE.CylinderGeometry(0.047, 0.035, 0.116, 12, 1, true), M.glass, gx, top + 0.061, gz);
-    kit.add(CYL(0.041, 0.033, 0.07, 12), M.water, gx, top + 0.039, gz);
-    kit.add(new THREE.TorusGeometry(0.046, 0.003, 4, 12).rotateX(Math.PI / 2), M.glassEdge, gx, top + 0.12, gz);
+    kit.add(new THREE.CylinderGeometry(0.047, 0.035, 0.116, 28, 1, true), M.glass, gx, top + 0.061, gz);
+    kit.add(CYL(0.041, 0.033, 0.07, 28), M.water, gx, top + 0.039, gz);
+    kit.add(new THREE.TorusGeometry(0.046, 0.003, 6, 28).rotateX(Math.PI / 2), M.glassEdge, gx, top + 0.12, gz);
   }
   kit.done(zone);
   addLight(zone, '#DAFCE5', 1.22, 5.2, [1.72, ceil - 0.26, tz]);
@@ -804,7 +851,7 @@ function hammock(kit, M, x, y, z, sag) {
       const t = i / segments;
       return new THREE.Vector3(...bed(THREE.MathUtils.lerp(a[0], b[0], t), THREE.MathUtils.lerp(a[1], b[1], t)));
     });
-    kit.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), segments, radius, 3, false), material);
+    kit.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), segments, radius, radius > 0.01 ? 8 : 5, false), material);
   };
   for (const flip of [0, 1]) {
     for (let i = -2; i < 12; i += 1) {
@@ -812,25 +859,25 @@ function hammock(kit, M, x, y, z, sag) {
       const end = Math.min(1, (12 - i) / 3);
       const a = [(i + 3 * start) / 12, Math.abs(flip - start)];
       const b = [(i + 3 * end) / 12, Math.abs(flip - end)];
-      cord(a, b, Math.ceil((end - start) * 3), 0.006, M.netCord[flip]);
+      cord(a, b, Math.ceil((end - start) * 5), 0.006, M.netCord[flip]);
     }
   }
-  for (const v of [0, 1]) cord([0, v], [1, v], 12, 0.016, M.cord);
+  for (const v of [0, 1]) cord([0, v], [1, v], 26, 0.016, M.cord);
 
   for (const s of [-1, 1]) {
     const bz = z + s * spread;
     const end = z + s * length / 2;
     const hookZ = z + s * (length / 2 + 0.126);
     const hookY = y + 0.142;
-    kit.add(CYL(0.024, 0.024, wide * 0.94 + 0.067, 10), M.spreader, x, y, bz, 0, 0, Math.PI / 2);
-    kit.add(BOX(0.105, 0.104, 0.028), M.hook, x, hookY, hookZ);
-    kit.add(new THREE.TorusGeometry(0.026, 0.009, 4, 7), M.spreader, x, hookY, hookZ - s * 0.024);
+    kit.add(CYL(0.024, 0.024, wide * 0.94 + 0.067, 18), M.spreader, x, y, bz, 0, 0, Math.PI / 2);
+    kit.add(SOFT(0.105, 0.104, 0.028, 0.01, 1), M.hook, x, hookY, hookZ);
+    kit.add(new THREE.TorusGeometry(0.026, 0.009, 6, 16), M.spreader, x, hookY, hookZ - s * 0.024);
     for (const v of [0, 0.5, 1]) {
       const at = bed(s < 0 ? 0 : 1, v);
-      kit.bar(at, [x, hookY, end + s * 0.089], 0.014, 0.014, M.cord);
+      rod(kit, at, [x, hookY, end + s * 0.089], 0.0075, M.cord, 8);
       kit.add(BOX(0.021, 0.049, 0.047), M.netCord[1], at[0], y, bz);
     }
-    for (const dx of [-0.027, 0.027]) kit.add(new THREE.CircleGeometry(0.009, 6), M.ladderEdge, x + dx, hookY + 0.033, hookZ - s * 0.018, s > 0 ? Math.PI : 0);
+    for (const dx of [-0.027, 0.027]) kit.add(dome(0.009), M.ladderEdge, x + dx, hookY + 0.033, hookZ - s * 0.018, s > 0 ? Math.PI : 0);
   }
 }
 
@@ -851,9 +898,9 @@ function quarters(zone, M) {
     kit.add(BOX(1.62, 0.073, 0.046), M.bunkRib, -1.91, 0.056, z);
     for (const x of [-1.64, -2.53]) {
       kit.add(BOX(0.054, ceil - 0.08, 0.046), M.bunkRib, x, (ceil + 0.08) / 2, z);
-      for (let i = 0; i < 7; i += 1) kit.add(new THREE.CircleGeometry(0.01, 6), M.bunkBolt, x, 0.2 + 0.28 * i, z + Math.sign(door.z - z) * 0.026, z === az + 0.027 ? 0 : Math.PI);
+      for (let i = 0; i < 7; i += 1) kit.add(dome(0.01), M.bunkBolt, x, 0.2 + 0.28 * i, z + Math.sign(door.z - z) * 0.026, z === az + 0.027 ? 0 : Math.PI);
     }
-    for (let i = 0; i < 7; i += 1) kit.add(new THREE.CircleGeometry(0.01, 6), M.bunkBolt, -1.2 - 0.22 * i, 0.057, z + Math.sign(door.z - z) * 0.026, z === az + 0.027 ? 0 : Math.PI);
+    for (let i = 0; i < 7; i += 1) kit.add(dome(0.01), M.bunkBolt, -1.2 - 0.22 * i, 0.057, z + Math.sign(door.z - z) * 0.026, z === az + 0.027 ? 0 : Math.PI);
   }
 
   const [ladderHigh, spacing] = REFIT.quarters.ladder;
@@ -881,49 +928,49 @@ function quarters(zone, M) {
   for (const s of [-1, 1]) {
     const x = lx + s * 0.192;
     const rail = ladderHigh + 0.22;
-    kit.add(CYL(0.024, 0.024, rail, 8), M.ladder, x, 0.113 + rail / 2, lz);
-    kit.add(new THREE.TorusGeometry(0.044, 0.024, 6, 9, Math.PI * 0.55), M.ladder, x, 0.115, lz - 0.044, Math.PI / 2);
+    kit.add(CYL(0.024, 0.024, rail, 18), M.ladder, x, 0.113 + rail / 2, lz);
+    kit.add(new THREE.TorusGeometry(0.044, 0.024, 12, 10, Math.PI * 0.55), M.ladder, x, 0.115, lz - 0.044, Math.PI / 2);
     for (const y of [0.13, 0.98, 1.94]) {
-      kit.add(BOX(0.072, 0.07, 0.023), M.bunkBolt, x, y, az + 0.021);
-      kit.bar([x, y, az + 0.03], [x, y, lz], 0.033, 0.033, M.ladder);
+      kit.add(SOFT(0.072, 0.07, 0.023, 0.009, 1), M.bunkBolt, x, y, az + 0.021);
+      rod(kit, [x, y, az + 0.03], [x, y, lz], 0.017, M.ladder, 14);
     }
   }
   for (let i = 0; i < 8; i += 1) {
-    kit.add(CYL(0.018, 0.018, 0.38, 8), M.ladder, lx, 0.275 + spacing * i, lz, 0, 0, Math.PI / 2);
-    kit.add(BOX(0.303, 0.009, 0.016), M.ladderEdge, lx, 0.287 + spacing * i, lz + 0.008);
+    kit.add(CYL(0.018, 0.018, 0.38, 14), M.ladder, lx, 0.275 + spacing * i, lz, 0, 0, Math.PI / 2);
+    kit.add(SOFT(0.303, 0.01, 0.016, 0.0045, 1), M.ladderEdge, lx, 0.287 + spacing * i, lz + 0.008);
   }
 
   hammock(kit, M, -2.225, 0.72, -4.125, REFIT.quarters.hammock[2]);
   hammock(kit, M, -2.225, 1.96, -4.125, REFIT.quarters.hammock[2] * 0.91);
-  kit.add(BOX(0.37, 0.61, 0.025), M.bunkBolt, -1.86, 1.77, az + 0.017);
+  kit.add(SOFT(0.37, 0.61, 0.025, 0.01), M.bunkBolt, -1.86, 1.77, az + 0.017);
   kit.add(new THREE.PlaneGeometry(0.343, 0.57), M.poster, -1.86, 1.77, az + 0.031);
   kit.add(new THREE.PlaneGeometry(0.49, 0.19), M.pennant, -1.981, 1.18, az + 0.025);
 
   // Green-edged writing desk with two drawers and a small work lamp.
   const desk = { x: inner - 0.192, z: fz - 0.26, wide: 0.36, deep: 0.43 };
-  kit.add(BOX(desk.wide, 0.69, desk.deep), M.desk, desk.x, 0.348, desk.z);
+  kit.add(SOFT(desk.wide, 0.69, desk.deep, 0.022), M.desk, desk.x, 0.348, desk.z);
   kit.add(cushion(desk.wide + 0.05, desk.deep + 0.055, 0.048, 0.024, 0.012), M.deskTop, desk.x, 0.715, desk.z, 0, Math.PI / 2);
   for (const y of [0.32, 0.534]) {
-    kit.add(BOX(0.021, 0.176, 0.355), M.drawer, desk.x - 0.183, y, desk.z);
-    kit.add(BOX(0.032, 0.017, 0.12), M.ladderEdge, desk.x - 0.198, y + 0.032, desk.z);
+    kit.add(cushion(0.355, 0.176, 0.024, 0.02, 0.009), M.drawer, desk.x - 0.183, y, desk.z, -Math.PI / 2);
+    kit.add(SOFT(0.032, 0.018, 0.12, 0.008), M.ladderEdge, desk.x - 0.198, y + 0.032, desk.z);
   }
-  kit.add(BOX(0.15, 0.026, 0.105), M.red, desk.x, 0.756, desk.z - 0.08, 0.22);
+  kit.add(SOFT(0.15, 0.026, 0.105, 0.007), M.red, desk.x, 0.756, desk.z - 0.08, 0.22);
   kit.add(BOX(0.136, 0.012, 0.085), M.plate, desk.x, 0.759, desk.z - 0.08, 0.22);
-  kit.add(CYL(0.034, 0.05, 0.025, 10), M.ladder, desk.x + 0.06, 0.751, desk.z + 0.11);
-  kit.bar([desk.x + 0.06, 0.762, desk.z + 0.11], [desk.x - 0.043, 0.985, desk.z + 0.086], 0.013, 0.013, M.ladderEdge);
-  kit.add(CYL(0.034, 0.066, 0.064, 10), M.shade, desk.x - 0.045, 0.988, desk.z + 0.085, 0, 0, -0.25);
+  kit.add(CYL(0.034, 0.05, 0.025, 24), M.ladder, desk.x + 0.06, 0.751, desk.z + 0.11);
+  rod(kit, [desk.x + 0.06, 0.762, desk.z + 0.11], [desk.x - 0.043, 0.985, desk.z + 0.086], 0.007, M.ladderEdge, 10);
+  kit.add(CYL(0.034, 0.066, 0.064, 28), M.shade, desk.x - 0.045, 0.988, desk.z + 0.085, 0, 0, -0.25);
 
   // The dropped shirt has a collar and distinct folded sleeves.
   const shirt = [ [-0.16, -0.08], [-0.117, -0.18], [-0.046, -0.14], [-0.009, -0.155], [0.078, -0.117],
     [0.128, -0.142], [0.17, -0.058], [0.104, -0.022], [0.102, 0.102], [-0.079, 0.112], [-0.1, -0.031] ];
-  const cloth = new THREE.Shape(shirt.map(([x, z]) => new THREE.Vector2(x, z)));
-  const garment = new THREE.ExtrudeGeometry(cloth, { depth: 0.015, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 1 });
-  kit.add(garment, M.shirt, -1.8, 0.015, -3.79, 0.31, -Math.PI / 2);
-  kit.add(new THREE.TorusGeometry(0.033, 0.007, 4, 12), M.shirtHem, -1.791, 0.038, -3.676, 0, Math.PI / 2);
+  const cloth = new THREE.Shape(eased([...shirt, shirt[0]]).slice(0, -1).map(([x, z]) => new THREE.Vector2(x, z)));
+  const garment = new THREE.ExtrudeGeometry(cloth, { depth: 0.015, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 4 });
+  kit.add(smoothed(garment, 0.9), M.shirt, -1.8, 0.015, -3.79, 0.31, -Math.PI / 2);
+  kit.add(new THREE.TorusGeometry(0.033, 0.007, 8, 24), M.shirtHem, -1.791, 0.038, -3.676, 0, Math.PI / 2);
   kit.bar([-1.846, 0.038, -3.807], [-1.772, 0.032, -3.855], 0.011, 0.009, M.shirtHem);
 
-  kit.add(BOX(0.48, 0.035, 0.15), M.bunkRib, -1.88, ceil - 0.03, -4.15);
-  kit.add(BOX(0.4, 0.017, 0.097), M.bunkDiffuser, -1.88, ceil - 0.056, -4.15);
+  kit.add(SOFT(0.48, 0.035, 0.15, 0.015), M.bunkRib, -1.88, ceil - 0.03, -4.15);
+  kit.add(SOFT(0.4, 0.02, 0.097, 0.009), M.bunkDiffuser, -1.88, ceil - 0.056, -4.15);
   kit.done(zone);
   addLight(zone, '#B4C8F1', 0.65, 4.5, [-1.57, ceil - 0.26, -3.67]);
   const doorway = slidingDoor(zone, M, { name: 'quarters-door', x: Q.x1, z: door.z, wide: door.wide, high: door.high, room: -1, run: -1, travel: 0.66, pad: 1, block: DOOR_BLOCKS.quarters });
@@ -968,15 +1015,15 @@ function closet(zone, M) {
   kit.add(BOX(0.046, 1.91, 1.015), M.shelfBack, back - 0.036, 1.1, door.z);
   for (const z of [z0 + 0.048, z1 - 0.048]) {
     kit.add(BOX(0.322, 1.9, 0.036), M.shelf, sx, 1.095, z);
-    kit.add(BOX(0.021, 1.89, 0.047), M.shelfLip, front, 1.092, z);
+    kit.add(SOFT(0.021, 1.89, 0.047, 0.009, 1), M.shelfLip, front, 1.092, z);
   }
   for (const y of shelves) {
     kit.add(BOX(0.31, 0.039, 1.025), M.shelf, sx, y - 0.02, door.z);
-    kit.add(BOX(0.019, 0.036, 1.047), M.shelfLip, front, y - 0.019, door.z);
+    kit.add(SOFT(0.022, 0.036, 1.047, 0.01, 1), M.shelfLip, front, y - 0.019, door.z);
   }
   for (const y of [0.53, 1.04, 1.57, 1.98]) {
     kit.add(BOX(0.61, 0.029, 0.19), M.shelf, 1.681, y - 0.015, z0 + 0.105);
-    kit.add(BOX(0.64, 0.029, 0.018), M.shelfLip, 1.681, y - 0.016, z0 + 0.205);
+    kit.add(SOFT(0.64, 0.029, 0.02, 0.009, 1), M.shelfLip, 1.681, y - 0.016, z0 + 0.205);
   }
 
   const bottle = (x, y, z, w, h, kind, mat, facing) => {
@@ -988,38 +1035,37 @@ function closet(zone, M) {
     };
     const yaw = facing === 'fore' ? 0 : -Math.PI / 2;
     const thickness = kind === 'spray' || kind === 'flask' ? 0.66 : 1;
-    const profile = profiles[kind].map(([r, v]) => new THREE.Vector2(w * r, h * v));
-    kit.add(new THREE.LatheGeometry(profile, 8).scale(1, 1, thickness), mat, x, y, z, yaw);
+    kit.add(turned(eased(profiles[kind]).map(([r, v]) => [w * r, h * v]), 14).scale(1, 1, thickness), mat, x, y, z, yaw);
     const cap = kind === 'spray' ? M.white : kind === 'can' ? M.shelfLip : M.cap;
-    kit.add(CYL(w * 0.39, w * 0.45, 0.037, 6), cap, x, y + h + 0.012, z);
+    kit.add(CYL(w * 0.39, w * 0.45, 0.037, 12), cap, x, y + h + 0.012, z);
     if (kind === 'spray') {
       const nx = Math.sin(yaw);
       const nz = Math.cos(yaw);
-      kit.add(BOX(w * 1.02, 0.041, w * 1.61), M.white, x + nx * 0.021, y + h + 0.042, z + nz * 0.021, yaw);
+      kit.add(SOFT(w * 1.02, 0.041, w * 1.61, 0.014, 1), M.white, x + nx * 0.021, y + h + 0.042, z + nz * 0.021, yaw);
       kit.add(BOX(w * 0.27, 0.044, w * 0.22), M.cap, x + nx * 0.042, y + h + 0.018, z + nz * 0.042, yaw, 0.2);
     }
     const label = kind === 'can' ? M.canLabel : kind === 'spray' ? M.sprayLabel : M.label;
-    const offset = w * thickness + 0.001;
-    kit.add(new THREE.PlaneGeometry(w * 1.18, h * (kind === 'can' ? 0.55 : 0.42)), label,
-      x + offset * Math.sin(yaw), y + h * 0.44, z + offset * Math.cos(yaw), yaw);
+    const [round, half] = [w + 0.0015, 0.63];       // wrapped round the front, not a card before it
+    kit.add(new THREE.CylinderGeometry(round, round, h * (kind === 'can' ? 0.55 : 0.42), 6, 1, true, -half, half * 2).scale(1, 1, thickness), label,
+      x, y + h * 0.44, z, yaw);
   };
 
   // Tissues and staggered rolls share the tall compartment at eye height.
   for (const [i, z] of [z0 + 0.17, z0 + 0.37].entries()) {
     for (let j = 0; j < 2; j += 1) {
       const y = shelves[2] + j * 0.137 + 0.068;
-      kit.add(BOX(0.18, 0.132, 0.164), i === 0 ? M.tissue : M.tissueAlt, sx - 0.01 + j * 0.015, y, z + j * 0.014, j * 0.18);
+      kit.add(SOFT(0.18, 0.132, 0.164, 0.014), i === 0 ? M.tissue : M.tissueAlt, sx - 0.01 + j * 0.015, y, z + j * 0.014, j * 0.18);
       kit.add(new THREE.PlaneGeometry(0.083, 0.044), M.tissueLabel, sx - 0.103 + j * 0.008, y, z + j * 0.014, -Math.PI / 2);
       if (j === 1) {
-        kit.add(BOX(0.095, 0.012, 0.035), M.shelfBack, sx, y + 0.069, z + 0.01);
-        kit.add(BOX(0.071, 0.034, 0.009), M.white, sx, y + 0.084, z + 0.01, 0.28, 0.33);
+        kit.add(SOFT(0.095, 0.012, 0.035, 0.005, 1), M.shelfBack, sx, y + 0.064, z + 0.01);
+        kit.add(cushion(0.071, 0.044, 0.011, 0.02, 0.005), M.white, sx, y + 0.084, z + 0.01, 0.28, 0.33);
       }
     }
   }
   const roll = (x, y, z, h, r, tilt = 0) => {
-    const points = [[0.026, 0], [r, 0], [r, h - 0.008], [r - 0.006, h], [0.026, h], [0.026, h - 0.027]];
-    kit.add(new THREE.LatheGeometry(points.map(([a, b]) => new THREE.Vector2(a, b)), 9), M.roll, x, y, z, 0, 0, tilt);
-    kit.add(new THREE.CircleGeometry(0.027, 9).rotateX(-Math.PI / 2).translate(0, h - 0.028, 0), M.core, x, y, z, 0, 0, tilt);
+    const points = [[r - 0.006, 0], [r, 0.007], [r, h - 0.012], [r - 0.004, h - 0.003], [r - 0.012, h], [0.03, h], [0.026, h - 0.027]];
+    kit.add(turned(points, 24), M.roll, x, y, z, 0, 0, tilt);
+    kit.add(new THREE.CircleGeometry(0.027, 20).rotateX(-Math.PI / 2).translate(0, h - 0.028, 0), M.core, x, y, z, 0, 0, tilt);
   };
   for (const [i, z] of [z1 - 0.14, z1 - 0.288, z1 - 0.43].entries()) {
     for (let j = 0; j < (i === 2 ? 2 : 3); j += 1) {
@@ -1030,10 +1076,7 @@ function closet(zone, M) {
     for (let i = 0; i < n; i += 1) {
       const w = 0.108 + 0.009 * hash(i + 3);
       const d = 0.09;
-      const r = 0.019;
-      const outline = new THREE.Shape([[-w + r, -d], [w - r, -d], [w, -d + r], [w, d - r],
-        [w - r, d], [-w + r, d], [-w, d - r], [-w, -d + r]].map(([u, v]) => new THREE.Vector2(u, v)));
-      const fold = new THREE.ExtrudeGeometry(outline, { depth: 0.032, bevelEnabled: false }).translate(0, 0, -0.016);
+      const fold = SOFT(w * 2, d * 2, 0.034, 0.0165, 1);
       kit.add(fold, i % 3 ? M.towel : M.towelEdge, x + 0.018 * (hash(i + 5) - 0.5), y + 0.017 + i * 0.034, z + 0.02 * (hash(i) - 0.5), yaw + 0.05 * i, -Math.PI / 2);
     }
   };
@@ -1059,29 +1102,29 @@ function closet(zone, M) {
     [1.04, 1.828, 0.057, 0.227, 'can', M.can],
   ]) bottle(x, y, z0 + 0.12, r, h, kind, mat, 'fore');
 
-  crateKit(kit, [1.81, 0, z0 + 0.19], [0.27, 0.29, 0.3], M.storeBox, M.batten);
-  kit.add(BOX(0.021, 0.13, 0.06), M.towel, 1.665, 0.182, z0 + 0.19, 0, -0.2);
+  crate(kit, [1.81, 0, z0 + 0.19], [0.27, 0.29, 0.3], M.storeBox, M.batten, 1);
+  kit.add(SOFT(0.021, 0.13, 0.06, 0.009), M.towel, 1.665, 0.182, z0 + 0.19, 0, -0.2);
   const broom = [1.85, 0.095, z1 - 0.133];
-  kit.bar(broom, [1.94, 1.56, z1 - 0.051], 0.024, 0.024, M.mopStick);
-  kit.add(CYL(0.038, 0.054, 0.041, 8), M.shelfLip, broom[0], 0.11, broom[2]);
+  rod(kit, broom, [1.94, 1.56, z1 - 0.051], 0.0125, M.mopStick, 14);
+  kit.add(CYL(0.038, 0.054, 0.041, 20), M.shelfLip, broom[0], 0.11, broom[2]);
   for (let i = 0; i < 8; i += 1) {
     const a = i * Math.PI / 4;
     const dx = Math.cos(a);
     const dz = Math.sin(a);
-    kit.bar([broom[0] + 0.026 * dx, 0.1, broom[2] + 0.027 * dz],
-      [broom[0] + 0.084 * dx, 0.021, broom[2] + 0.064 * dz], 0.016, 0.018, i % 2 ? M.mop : M.towelEdge);
+    rod(kit, [broom[0] + 0.026 * dx, 0.1, broom[2] + 0.027 * dz],
+      [broom[0] + 0.084 * dx, 0.021, broom[2] + 0.064 * dz], 0.0105, i % 2 ? M.mop : M.towelEdge);
   }
   const [bx, bz] = [2.04, z1 - 0.255];
-  kit.add(new THREE.CylinderGeometry(0.126, 0.103, 0.221, 12, 1, true), M.bucket, bx, 0.118, bz);
-  kit.add(CYL(0.104, 0.104, 0.012, 12), M.shelfBack, bx, 0.033, bz);
-  kit.add(new THREE.TorusGeometry(0.126, 0.009, 4, 12).rotateX(Math.PI / 2), M.shelfLip, bx, 0.226, bz);
-  kit.add(new THREE.TorusGeometry(0.124, 0.006, 4, 12, Math.PI), M.steel, bx, 0.181, bz, Math.PI / 2, 0, -0.63);
-  kit.add(CYL(0.035, 0.035, 0.044, 8), M.cap, BULB.at[0], BULB.at[1] + 0.055, BULB.at[2]);
-  kit.bar([BULB.at[0], BULB.at[1] + 0.074, BULB.at[2]], [BULB.at[0], ceil, BULB.at[2]], 0.012, 0.012, M.cap);
+  kit.add(new THREE.CylinderGeometry(0.126, 0.103, 0.221, 32, 1, true), M.bucket, bx, 0.118, bz);
+  kit.add(CYL(0.104, 0.104, 0.012, 32), M.shelfBack, bx, 0.033, bz);
+  kit.add(new THREE.TorusGeometry(0.126, 0.009, 6, 28).rotateX(Math.PI / 2), M.shelfLip, bx, 0.226, bz);
+  kit.add(new THREE.TorusGeometry(0.124, 0.006, 6, 18, Math.PI), M.steel, bx, 0.181, bz, Math.PI / 2, 0, -0.63);
+  kit.add(CYL(0.035, 0.035, 0.044, 20), M.cap, BULB.at[0], BULB.at[1] + 0.055, BULB.at[2]);
+  rod(kit, [BULB.at[0], BULB.at[1] + 0.074, BULB.at[2]], [BULB.at[0], ceil, BULB.at[2]], 0.0065, M.cap, 8);
   kit.done(zone);
 
   const hung = closetDoor(zone, M, door);
-  const bulb = ball(zone, 0.043, basic('#5A5650'), BULB.at[0], BULB.at[1], BULB.at[2], 8, 5, false);
+  const bulb = ball(zone, 0.043, basic('#5A5650'), BULB.at[0], BULB.at[1], BULB.at[2], 20, 14, false);
   const halo = glow(zone, BULB.color, 0.4, BULB.at[0], BULB.at[1], BULB.at[2], 0);
   const light = addLight(zone, BULB.color, 0, BULB.reach, [BULB.at[0], BULB.at[1] - 0.08, BULB.at[2]]);
   return { door: hung.hinge, frame: hung.holder, bulb, halo, light };
@@ -1222,6 +1265,9 @@ function materials() {
     leafInset: soft('#454C42'),
     pull: soft('#778279'),
     keypad: printed(64, 104, keypad, { floor: 0.42 }),
+    key: cel(SOURCE.keypad, { floor: 0.42 }),
+    keyLamp: cel('#7CF08A', { floor: 0.42 }),
+    switchLamp: cel('#7CF0B0', { floor: 0.42 }),
   };
 }
 

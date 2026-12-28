@@ -230,7 +230,7 @@ export const COCKPIT = {
   id: 'cockpit',
   name: 'Cockpit',
   zone: 'cockpit',
-  budget: 17400,
+  budget: 48000,
   lights: 2,
   spawn: { at: [0.58, SILL, 1.40], facing: Math.PI / 2 },
   shapes: [
@@ -283,10 +283,10 @@ export const PORCH = {
 // by the ship's tests; together they stay under the contract's 12,000.
 export const BUDGET = {
   boarding: 400,                                    // the window round the cockpit
-  cockpit: 13500,                                   // the tub, seat, panel, consoles, scope, footwell, placards and lamps
-  canopy: 3500,                                     // the room's canopy: frame, bow, mirrors, grab handle, glazing (the windows)
+  cockpit: 37000,                                   // the tub, seat, panel, consoles, scope, footwell, placards and lamps
+  canopy: 9800,                                     // the room's canopy: frame, bow, mirrors, grab handle, glazing (the windows)
   entry: 800,                                       // what is built round the hull outside while boarding
-  seen: 17400,
+  seen: 48000,
 };
 export const HULL = {
   boarding: 1000,                                   // the ladder, its bay door, the sill step, the canopy's hinge groups

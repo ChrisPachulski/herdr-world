@@ -243,7 +243,7 @@ export const BRIDGE = {
   id: 'bridge',
   name: 'Bridge',
   zone: 'bridge',
-  budget: 28000,
+  budget: 64000,
   lights: 2,
   spawn: { at: [0, 0, 7.3], facing: Math.PI },
   shapes: [
@@ -273,7 +273,7 @@ export const CORRIDOR = {
   id: 'corridor',
   name: 'Hall',
   zone: 'corridor',
-  budget: 9000,
+  budget: 19500,
   lights: 2,
   spawn: { at: [-0.9, 0, 3.6], facing: 0 },
   shapes: [
@@ -293,7 +293,7 @@ export const HATCH = {
   id: 'hatch',
   name: 'Hatch room',
   zone: 'hatch',
-  budget: 6000,
+  budget: 27000,
   lights: 1,
   spawn: { at: [-1.6, 0, -1.1], facing: 0 },
   shapes: [
@@ -314,7 +314,7 @@ export const PASSAGE = {
   id: 'passage',
   name: 'Passage',
   zone: 'passage',
-  budget: 5000,
+  budget: 11500,
   lights: 1,
   spawn: { at: [0, 0, -4.1], facing: 0 },
   shapes: [
@@ -333,7 +333,7 @@ export const ENGINE = {
   id: 'engine',
   name: 'Engine room',
   zone: 'engine',
-  budget: 7000,
+  budget: 21000,
   lights: 1,
   spawn: { at: [0, 0, -5.7], facing: 0 },
   // narrowing aft with the hull, where a standing eye clears its top
@@ -354,7 +354,7 @@ export const LOUNGE = {
   id: 'lounge',
   name: 'Game room',
   zone: 'lounge',
-  budget: 8000,
+  budget: 43000,
   lights: 2,
   spawn: { at: [1.25, 0, 2.5], facing: -Math.PI / 2 },
   shapes: [
@@ -380,7 +380,7 @@ export const GALLEY = {
   id: 'galley',
   name: 'Galley',
   zone: 'galley',
-  budget: 7000,
+  budget: 17500,
   lights: 1,
   spawn: { at: [1.3, 0, 5.3], facing: -Math.PI / 2 },
   shapes: [
@@ -402,7 +402,7 @@ export const QUARTERS = {
   id: 'quarters',
   name: 'Crew quarters',
   zone: 'quarters',
-  budget: 5000,
+  budget: 19500,
   lights: 1,
   spawn: { at: [-1.5, 0, -4.1], facing: Math.PI / 2 },
   shapes: [
@@ -426,7 +426,7 @@ export const CLOSET = {
   id: 'closet',
   name: 'Supply closet',
   zone: 'closet',
-  budget: 4000,
+  budget: 18000,
   lights: 1,
   spawn: { at: [1.55, 0, -4.1], facing: -Math.PI / 2 },
   shapes: [
@@ -449,7 +449,7 @@ export const HOLD = {
   id: 'hold',
   name: 'Cargo hold',
   zone: 'hold',
-  budget: 12500,
+  budget: 37500,
   lights: 2,
   spawn: { at: [0, HOLD_Y, 5.6], facing: 0 },
   shapes: [
@@ -549,12 +549,12 @@ export const OWN = {
 export const BUDGET = {
   stair: 2500,                                      // stair.js: the hold's forward bulkhead, the doors and their button
   helm: 9000,                                       // helm.js: the window strip, the captain's chair, the column, yoke and throttle
-  bridge: 19000,                                    // bridge.js: the rest of the bridge
-  hold: 16000,                                      // hold.js: the cargo hold, the companionway and the hatch room
-  corridor: 19000,                                  // corridor.js: the hall, the passage and the engine room
-  lounge: 24000,                                    // lounge.js: the game room, the galley, the crew quarters and the supply closet
+  bridge: 58000,                                    // bridge.js: the rest of the bridge
+  hold: 63000,                                      // hold.js: the cargo hold, the companionway and the hatch room
+  corridor: 51000,                                  // corridor.js: the hall, the passage and the engine room
+  lounge: 97000,                                    // lounge.js: the game room, the galley, the crew quarters and the supply closet
   entry: 1500,                                      // what is built round the hull outside while boarding
-  seen: 86000,
+  seen: 174000,
 };
 
 export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };

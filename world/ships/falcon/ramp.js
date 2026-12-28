@@ -3,8 +3,8 @@
 // wraps around the well and meets the forward hold at its two ends. Static fittings are batched.
 
 import { bin, blinkStatus, block, bolts, hash, lampFlicker, lampLens, mesh, painted, quad, ramMaterials, ribbedHose, rod, soilAtFloor, surfaces, unit } from './kit.js';
-import { THREE, std, basic, box, canvasTex, glow } from '../../../storyboard/rig.js';
-import { wear, relief, cheaperLamps, occlude } from '../../../storyboard/shipkit.js';
+import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
+import { wear, relief, cheaperLamps, occlude, roundedBox } from '../../../storyboard/shipkit.js';
 import { STOW, DOWN, LIFT, OUT, HINGE, RAMP_LONG, rampPoint, bellyAt, RAMP, RAMP_RAMS, RING, ORIGIN, GROW, CORRIDOR, ARCH, OPENINGS, RAMP_HEAD, RAMP_WALL, PITB, B0, roundRing, rampSpot, rampMeasure, rampFloor, toRoom, overRamp, HOLD_JOINS, RING_LIMITS, THRESHOLD, SMUGGLING } from './plan.js';
 
 const TAU = Math.PI * 2;
@@ -59,7 +59,7 @@ const P = (d, y, n = [1, 0], v = y) => ({ d, y, n, v });
 
 // The arch over each wall: a quarter ellipse from the top of the wall, rising straight up from it,
 // to the crown, where it lies level (18, 20). `v` runs on in metres along it from the wall's top.
-const STEPS = 6;
+const STEPS = 10;
 const CURVE = (() => {
   const points = Array.from({ length: STEPS + 1 }, (_, i) => {
     const t = (Math.PI / 2) * (i / STEPS);
@@ -117,6 +117,12 @@ const metres = (wall) => (b) => (b - B0) * wall.r;
 // A block standing at bearing b on the ring: `r` out, `y` up, `w` along the ring, `d` out and `h` up.
 function onRing(into, b, r, y, w, d, h, skip = []) {
   block(into, at(b, r, y), [onward(b), [0, 1, 0], outward(b)], [w / 2, h / 2, d / 2], skip);
+}
+
+// A small lens or button on a wall at bearing b, moulded and round at its corners: its foot `d` in
+// from the wall, `w` along it, `h` up and `deep` thick.
+function stud(into, wall, b, d, y, w, h, deep) {
+  liner(into, onWall(wall, b, d, y), [onward(b), [0, 1, 0], inward(wall, b)], [w / 2, h / 2, deep], { corner: h * 0.25, curve: 2 });
 }
 
 // The deck's u: one bay of the grating texture to each bay of the ring.
@@ -216,6 +222,27 @@ function gutter(pen, w, h) {
   }
 }
 
+// The photographed grain each kind of surface takes (wear.js): bare steel, the pads' vinyl, the
+// backing cloth, rubbered hose, chipped cream paint and moulded plastic.
+const GRAIN = {
+  steel: { set: 'steel', setScale: 0.6, setStrength: [0.6, 1, 1] },
+  vinyl: { set: 'leather', setScale: 0.5, setStrength: [0.3, 1.3, 1] },
+  cloth: { set: 'canvas', setScale: 0.25, setStrength: [0.6, 1, 1] },
+  rubber: { set: 'grit', setScale: 0.25, setStrength: [0.4, 0.6, 0.8] },
+  paint: { set: 'painted', setScale: 1.1, setStrength: [0.03, 0.4, 0.6] },
+  plastic: { set: 'plastic', setScale: 0.3, setStrength: [0.6, 1.5, 1] },
+};
+
+// A painted material whose drawn seams, slots, ribs and bolts stand in relief.
+function raised(material, strength, depth = 0.6) {
+  const bumps = relief(material.map.image, { strength, wrap: true });
+  if (!bumps) return material;
+  bumps.wrapS = bumps.wrapT = THREE.RepeatWrapping;
+  material.normalMap = bumps;
+  material.normalScale.set(depth, depth);
+  return material;
+}
+
 let ringSteel;
 export function ringDeckMaterial() {
   ringSteel ??= painted((pen, w, h) => {
@@ -239,7 +266,7 @@ export function ringDeckMaterial() {
   }, [384, 256], { metal: 0.5, rough: 0.1 });
   // Dark, worn, with a soft sheen of the lamps in it.
   ringSteel.color.set('#5E5E5C');
-  wear(ringSteel, { room: 'room', ahead: 0, tint: '#FFF0E0', scale: 1.2, grime: 0.55, chips: 0.01, relief: 0.35, bare: '#6E6A64', dirt: '#2C2824', contrast: 1.5, mirror: 4.2, spread: 0.12, fill: 0.8 });
+  wear(ringSteel, { ...GRAIN.steel, setScale: 0.9, setStrength: [0.7, 0.8, 1], room: 'room', ahead: 0, tint: '#FFF0E0', scale: 1.2, grime: 0.55, chips: 0.01, relief: 0.12, bare: '#6E6A64', dirt: '#2C2824', contrast: 1.5, mirror: 4.2, spread: 0.12, fill: 0.8 });
   return ringSteel;
 }
 
@@ -354,34 +381,36 @@ function keypad(pen, w, h) {
 // as the set's padding is (17, 18): a grid over its face whose depth falls away in a quarter round
 // `roll` wide at the edge. `place(u, v, w)` lays it on a curved wall; `corner` sets how wide the
 // roll is, or `round` makes it that share of the pad's smaller half, for a fat cushion domed all over.
-// Its uvs run 0 to 1 across and up its face.
-export function liner(into, centre, axes, [half, high, depth], { place, corner = 0.053, round = 0, curve = 1, curveUp = curve } = {}) {
+// Its uvs run 0 to 1 across and up its face. Its corners are rounded as its edges are: the square
+// of each corner is folded onto a quarter of a disc. `spanUp` cuts the flat between the rolled
+// edges, for a pad that bends with what it lies on.
+export function liner(into, centre, axes, [half, high, depth], { place, corner = 0.053, round = 0, curve = 1, curveUp = curve, spanUp = 1 } = {}) {
   const at = (u, v, w) => (place ? place(u, v, w) : centre.map((p, d) => p + u * axes[0][d] + v * axes[1][d] + w * axes[2][d]));
   const roll = round ? Math.min(half, high) * round : Math.min(corner * 1.6, half * 0.45, high * 0.45);
-  const lift = (u, v) => {
-    const k = trimmed(Math.min(half - Math.abs(u), high - Math.abs(v)) / roll, 0, 1);
-    return depth * Math.sqrt(1 - (1 - k) ** 2);
-  };
   // The rolled edge in `curve` pieces round its quarter turn across the pad and `curveUp` up it
   // (one: a single chamfer).
-  const steps = (size, pieces) => {
+  const steps = (size, pieces, span) => {
     const edge = Array.from({ length: pieces }, (_, i) => roll * (1 - Math.cos((Math.PI / 2) * (i / pieces))));
-    return [...edge.map((k) => -size + k), -(size - roll), size - roll, ...[...edge].reverse().map((k) => size - k)];
+    return [...edge.map((k) => -size + k), ...Array.from({ length: span + 1 }, (_, i) => lerp(roll - size, size - roll, i / span)), ...[...edge].reverse().map((k) => size - k)];
   };
-  const us = steps(half, curve);
-  const vs = steps(high, curveUp);
-  const point = (u, v) => at(u, v, lift(u, v));
+  const us = steps(half, curve, 1);
+  const vs = steps(high, curveUp, spanUp);
   const e = Math.min(0.004, roll * 0.2);
-  const normalAt = (u, v) => {
-    const [u0, u1] = [Math.max(-half, u - e), Math.min(half, u + e)];
-    const [v0, v1] = [Math.max(-high, v - e), Math.min(high, v + e)];
-    const du = point(u1, v).map((p, d) => p - point(u0, v)[d]);
-    const dv = point(u, v1).map((p, d) => p - point(u, v0)[d]);
-    const n = unit([du[1] * dv[2] - du[2] * dv[1], du[2] * dv[0] - du[0] * dv[2], du[0] * dv[1] - du[1] * dv[0]]);
-    const out = at(u, v, 1).map((p, d) => p - at(u, v, 0)[d]);
-    return n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0 ? n.map((x) => -x) : n;
+  const pointAt = (u, v) => {
+    const [a, b] = [trimmed((Math.abs(u) - half + roll) / roll, 0, 1), trimmed((Math.abs(v) - high + roll) / roll, 0, 1)];
+    const [x, y] = [Math.sign(u) * a * Math.sqrt(1 - (b * b) / 2), Math.sign(v) * b * Math.sqrt(1 - (a * a) / 2)];
+    const rise = Math.sqrt(Math.max(0, 1 - x * x - y * y));
+    const [pu, pv, pw] = [a > 0 ? Math.sign(u) * (half - roll) + x * roll : u, b > 0 ? Math.sign(v) * (high - roll) + y * roll : v, depth * rise];
+    const way = (p, q) => unit(p.map((n, d) => n - q[d]));
+    const across = way(at(pu + e, pv, pw), at(pu - e, pv, pw));
+    const up = way(at(pu, pv + e, pw), at(pu, pv - e, pw));
+    const out = way(at(pu, pv, pw + e), at(pu, pv, pw));
+    let face = unit([across[1] * up[2] - across[2] * up[1], across[2] * up[0] - across[0] * up[2], across[0] * up[1] - across[1] * up[0]]);
+    if (face[0] * out[0] + face[1] * out[1] + face[2] * out[2] < 0) face = face.map((n) => -n);
+    const n = unit(face.map((f, d) => (across[d] * x + up[d] * y) / roll + (f * rise) / depth));
+    return { p: at(pu, pv, pw), n, uv: [0.5 + pu / (2 * half), 0.5 + pv / (2 * high)] };
   };
-  const grid = us.map((u) => vs.map((v) => ({ p: point(u, v), n: normalAt(u, v), uv: [0.5 + u / (2 * half), 0.5 + v / (2 * high)] })));
+  const grid = us.map((u) => vs.map((v) => pointAt(u, v)));
   for (let i = 1; i < us.length; i += 1) {
     for (let j = 1; j < vs.length; j += 1) {
       const corners = [grid[i - 1][j - 1], grid[i][j - 1], grid[i][j], grid[i - 1][j]];
@@ -391,7 +420,76 @@ export function liner(into, centre, axes, [half, high, depth], { place, corner =
   }
 }
 
-export function paddedArch(bins, centre, along, out, { half, high, deep, count = 17, rows = 1, thick, curveUp = 2 }) {
+// How finely the corridor's own pads and arches are drawn.
+const PAD = { curve: 3 };
+const FINE = { curve: 3, curveUp: 3, around: 28 };
+
+// A hose or cable in one skin along the points given: its corners bent round over up to `round`
+// metres, its rings turned with it so no joint opens at a bend, a moulded rib every `pitch` metres
+// (none at 0), and its ends closed.
+function sweep(into, points, radius, { sides = 10, pitch = 0, round = 0, steps = 3 } = {}) {
+  const between = (a, b, t) => a.map((v, d) => lerp(v, b[d], t));
+  const long = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const way = (a, b) => unit(b.map((v, d) => v - a[d]));
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const path = [points[0]];
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const [a, b, c] = points.slice(i - 1, i + 2);
+    const [la, lc] = [long(a, b), long(b, c)];
+    const cut = Math.min(round, la * 0.45, lc * 0.45);
+    if (cut < 0.004 || dot(way(a, b), way(b, c)) > 0.99) {
+      path.push(b);
+      continue;
+    }
+    const [from, to] = [between(b, a, cut / la), between(b, c, cut / lc)];
+    for (let k = 0; k <= steps; k += 1) path.push(between(between(from, b, k / steps), between(b, to, k / steps), k / steps));
+  }
+  path.push(points.at(-1));
+  // A rib's section: along the hose, how far it stands off it, and which way its side leans.
+  const rib = [[-0.018, 1, -0.4], [-0.008, 1.2, -0.4], [0.008, 1.2, 0.4], [0.018, 1, 0.4]];
+  const rings = [];
+  let due = pitch ? pitch / 2 : Infinity;
+  path.forEach((p, i) => {
+    const before = i ? way(path[i - 1], p) : null;
+    const after = i < path.length - 1 ? way(p, path[i + 1]) : null;
+    const along = unit([0, 1, 2].map((d) => (before?.[d] ?? 0) + (after?.[d] ?? 0)));
+    rings.push({ p, along, r: radius, lean: 0 });
+    if (!after) return;
+    const run = long(p, path[i + 1]);
+    while (due < run) {
+      if (run < 0.05) {
+        due = run;
+        break;
+      }
+      const s = trimmed(due, 0.02, run - 0.02);
+      for (const [off, wide, lean] of rib) rings.push({ p: between(p, path[i + 1], (s + off) / run), along: after, r: radius * wide, lean });
+      due = s + Math.max(pitch, 0.05);
+    }
+    due -= run;
+  });
+  let side = Math.abs(rings[0].along[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+  const skin = rings.map(({ p, along, r, lean }) => {
+    const off = dot(side, along);
+    side = unit(side.map((v, d) => v - off * along[d]));
+    const up = [along[1] * side[2] - along[2] * side[1], along[2] * side[0] - along[0] * side[2], along[0] * side[1] - along[1] * side[0]];
+    return Array.from({ length: sides + 1 }, (_, i) => {
+      const t = ((i % sides) / sides) * TAU;
+      const out = side.map((v, d) => Math.cos(t) * v + Math.sin(t) * up[d]);
+      return { p: p.map((v, d) => v + out[d] * r), n: unit(out.map((v, d) => v + lean * along[d])) };
+    });
+  });
+  for (let k = 1; k < skin.length; k += 1) {
+    for (let i = 1; i <= sides; i += 1) {
+      const q = [skin[k - 1][i - 1], skin[k][i - 1], skin[k][i], skin[k - 1][i]];
+      quad(into, q.map((c) => c.p), q[0].n.map((v, d) => v + q[2].n[d]), undefined, q.map((c) => c.n));
+    }
+  }
+  for (const [ring, k] of [[0, -1], [skin.length - 1, 1]]) {
+    for (let i = 1; i < sides - 1; i += 2) quad(into, [0, i, i + 1, i + 2].map((j) => skin[ring][j].p), rings[ring].along.map((v) => v * k));
+  }
+}
+
+export function paddedArch(bins, centre, along, out, { half, high, deep, count = 17, rows = 1, thick, curve = 1, curveUp = 2, around = 14 }) {
   const spring = high - half;
   const arc = Math.PI * half;
   const long = 2 * spring + arc;
@@ -403,8 +501,8 @@ export function paddedArch(bins, centre, along, out, { half, high, deep, count =
     const rise = s < spring ? s : s > spring + arc ? long - s : spring + (half + r) * y;
     return point([(half + r) * x, rise], [0, 0, 0], behind);
   };
-  const hoop = [[-half, 0, -1, 0], ...Array.from({ length: 15 }, (_, i) => {
-    const a = Math.PI * i / 14;
+  const hoop = [[-half, 0, -1, 0], ...Array.from({ length: around + 1 }, (_, i) => {
+    const a = (Math.PI * i) / around;
     return [-half * Math.cos(a), spring + half * Math.sin(a), -Math.cos(a), Math.sin(a)];
   }), [half, 0, 1, 0]];
   for (let i = 1; i < hoop.length; i += 1) {
@@ -413,7 +511,8 @@ export function paddedArch(bins, centre, along, out, { half, high, deep, count =
     const outer = (p) => point(p, axis(p[2] * (rows * thick + 0.035), p[3] * (rows * thick + 0.035)), deep * 0.19);
     const facing = axis(-a[2] - b[2], -a[3] - b[3]);
     quad(bins.rib, [inner(a, deep * 0.19), inner(b, deep * 0.19), outer(b), outer(a)], out);
-    quad(bins.rib, [inner(a, deep * 0.95), inner(b, deep * 0.95), inner(b, deep * 0.19), inner(a, deep * 0.19)], facing);
+    const [na, nb] = [a, b].map((p) => axis(-p[2], -p[3]));
+    quad(bins.rib, [inner(a, deep * 0.95), inner(b, deep * 0.95), inner(b, deep * 0.19), inner(a, deep * 0.19)], facing, undefined, [na, nb, nb, na]);
   }
   for (let row = 0; row < rows; row += 1) {
     const r = thick * (0.5 + row) + row * 0.012;
@@ -421,7 +520,8 @@ export function paddedArch(bins, centre, along, out, { half, high, deep, count =
     const railAt = (p, offset) => point(p, axis(p[2] * (rail + offset), p[3] * (rail + offset)), deep * 0.14);
     if (row === 0) {
       const path = hoop.map((p) => railAt(p, 0.02));
-      ribbedHose(bins.hose, path, 0.032, 0.24, 5, { even: true });
+      if (curve > 1) sweep(bins.hose, path, 0.032, { sides: 8, pitch: 0.24 });
+      else ribbedHose(bins.hose, path, 0.032, 0.24, 5, { even: true });
     }
     const n = count + 3 * row;
     const step = long / n;
@@ -436,6 +536,7 @@ export function paddedArch(bins, centre, along, out, { half, high, deep, count =
       liner(bins.cushion, c, [axis(y, -x), axis(x, y), out], [step / 2 - 0.008, thick / 2, deep * 0.46], {
         place: (u, v, w) => section(s + u * scale, r + v, deep * 0.27 - w),
         round: 0.85,
+        curve,
         curveUp,
       });
     }
@@ -512,34 +613,40 @@ export function padding() {
       made.normalMap = bumps;
       made.normalScale.set(0.55, 0.55);
     }
-    return wear(made, { room: 'room', ahead: 0, tint: '#FFF0E0', scale: 1.4, grime: 0.55, chips: 0, relief: 0.15, spread: 0.2, dirt: '#4A3C2C', contrast: 1.3, fill: 1.3, low: 0.35, under: 1.3 });
+    return wear(made, { ...GRAIN.vinyl, room: 'room', ahead: 0, tint: '#FFF0E0', scale: 1.4, grime: 0.55, chips: 0, relief: 0.15, spread: 0.2, dirt: '#4A3C2C', contrast: 1.3, fill: 1.3, low: 0.35, under: 1.3 });
   };
   covers = {
     pad: cover('#FFFFFF'),
     hoop: cover('#F2EEE6'),
-    ring: wear(std('#2E2B28', { rough: 0.5, metal: 0.55, flat: false }), { room: 'room', ahead: 0, tint: '#FFF0E0', scale: 2.2, grime: 0.85, chips: 0.02, relief: 0.5, bare: '#8A857D', dirt: '#3A2C20', contrast: 1.4, mirror: 0.4, fill: 1 }),
+    ring: wear(std('#2E2B28', { rough: 0.5, metal: 0.55, flat: false }), { ...GRAIN.steel, room: 'room', ahead: 0, tint: '#FFF0E0', scale: 2.2, grime: 0.85, chips: 0.02, relief: 0.5, bare: '#8A857D', dirt: '#3A2C20', contrast: 1.4, mirror: 0.4, fill: 1 }),
   };
   return covers;
 }
 
+// Five round lamps in a row, each a lit ring on a dark cup with a moulded rim.
 export function lensBank(bins, centre, along, up, into, lens, scale = 1) {
+  const sides = 18;
   const at = (u, v, n) => centre.map((p, i) => p + scale * (u * along[i] + v * up[i] + n * into[i]));
+  const band = (bin, u, [r0, d0, out0], [r1, d1, out1], sides = 18) => {
+    for (let i = 0; i < sides; i += 1) {
+      const point = (r, d, k) => at(u + r * Math.cos((k * TAU) / sides), r * 0.79 * Math.sin((k * TAU) / sides), d);
+      const lean = (out, k) => unit(into.map((n, d) => n * (1 - Math.abs(out)) + out * (along[d] * Math.cos((k * TAU) / sides) + up[d] * Math.sin((k * TAU) / sides))));
+      quad(bin, [point(r0, d0, i), point(r0, d0, i + 1), point(r1, d1, i + 1), point(r1, d1, i)], lean((out0 + out1) / 2, i + 0.5), undefined,
+        [lean(out0, i), lean(out0, i + 1), lean(out1, i + 1), lean(out1, i)]);
+    }
+  };
   for (let lamp = -2; lamp <= 2; lamp += 1) {
     const u = lamp * 0.185;
-    const ellipse = (r, d, i) => {
-      const t = i * TAU / 8;
-      return at(u + r * Math.cos(t), r * 0.79 * Math.sin(t), d);
-    };
-    for (let i = 0; i < 8; i += 1) {
-      const j = i + 1;
-      quad(lens, [ellipse(0.069, 0.013, i), ellipse(0.069, 0.013, j), ellipse(0.043, 0.014, j), ellipse(0.043, 0.014, i)], into);
-    }
-    for (const face of [[0, 1, 2, 7], [7, 2, 3, 6], [6, 3, 4, 5]]) {
-      quad(bins.lampPanel, face.map((i) => ellipse(0.084, 0.005, i)), into);
-    }
+    // The lit ring is eight plain pieces; the round rim and the round boss before it give it its outline.
+    band(lens, u, [0.0747, 0.013, 0], [0.041, 0.013, 0], 8);
+    band(bins.lampPanel, u, [0.069, 0.0145, -0.6], [0.076, 0.021, 0]);
+    band(bins.lampPanel, u, [0.076, 0.021, 0], [0.086, 0, 1]);
+    const cup = Array.from({ length: sides }, (_, i) => at(u + 0.043 * Math.cos((i * TAU) / sides), 0.043 * 0.79 * Math.sin((i * TAU) / sides), 0.0155));
+    for (let i = 1; i < sides - 1; i += 2) quad(bins.lampPanel, [cup[0], cup[i], cup[i + 1], cup[(i + 2) % sides]], into);
   }
 }
 
+///////////////
 // The hoops round the openings
 ///////////////
 
@@ -547,7 +654,7 @@ export function lensBank(bins, centre, along, up, into, lens, scale = 1) {
 // ways: `centre` the opening's middle on its floor, `along` across it, `out` through it, `half` its
 // half width, `spring` where its round top begins over `centre`.
 function fillArch(into, centre, along, out, half, spring, top, uv) {
-  const n = 10;
+  const n = FINE.around;
   const on = (x, y) => [0, 1, 2].map((d) => centre[d] + x * along[d] + (d === 1 ? y : 0));
   for (let i = 0; i < n; i += 1) {
     const [a0, a1] = [Math.PI - (Math.PI * i) / n, Math.PI - (Math.PI * (i + 1)) / n];
@@ -570,22 +677,23 @@ function opening(bins, o) {
   const centre = onWall(wall, o.b, HOOP.set, 0);
   const along = onward(o.b);
   const into = inward(wall, o.b);
-  paddedArch(bins, centre, along, into, { half, high: ARCH.high, deep: HOOP.deep, rows, count: 19, thick: HOOP.thick });
+  paddedArch(bins, centre, along, into, { half, high: ARCH.high, deep: HOOP.deep, rows, count: 19, thick: HOOP.thick, ...FINE });
   const spring = ARCH.high - half;
   const edge = half + rows * HOOP.thick + 0.04;
-  const on = (x, y) => centre.map((p, d) => p + x * along[d] + y * (d === 1));
-  const path = [[-edge, 0.18], ...Array.from({ length: 13 }, (_, i) => {
-    const a = -Math.PI / 2 + Math.PI * i / 12;
+  // The cable round it keeps to the curve of the wall, clear of the pads.
+  const on = (x, y) => onWall(wall, o.b + x / wall.r, HOOP.set, y);
+  const path = [[-edge, 0.18], ...Array.from({ length: 21 }, (_, i) => {
+    const a = -Math.PI / 2 + Math.PI * i / 20;
     return [edge * Math.sin(a), Math.min(ROOF - 0.04, spring + edge * Math.cos(a))];
   }), [edge, 0.18]];
-  ribbedHose(bins.cable, path.map(([x, y]) => on(x, y)), 0.035, 0.3, 5);
+  sweep(bins.cable, path.map(([x, y]) => on(x, y)), 0.035, { pitch: 0.3 });
   fillArch(bins.padded, onWall(wall, o.b, 0, 0), along, into, half, ARCH.high - half, WALL, (x) => (o.b - B0) * wall.r + x);
   doorLamps(bins, wall, o.b, ARCH.high);
   // The door pad, a box with a lit pad, beside it at the height of a hand.
   const pad = o.b - reach(o) - 0.12 / o.r;
   onRing(bins.kit, pad, wall.r + wall.k * 0.04, 1.2, 0.16, 0.08, 0.26);
-  onRing(bins.glow, pad, wall.r + wall.k * 0.085, 1.26, 0.08, 0.01, 0.06);
-  onRing(bins.status, pad, wall.r + wall.k * 0.085, 1.14, 0.03, 0.01, 0.02);
+  stud(bins.glow, wall, pad, 0.08, 1.26, 0.08, 0.06, 0.011);
+  stud(bins.status, wall, pad, 0.08, 1.14, 0.03, 0.02, 0.01);
 }
 
 ///////////////
@@ -613,10 +721,9 @@ function niche(bins, wall, a, b) {
   }
   // Across it: a ribbed hose, and three cables, one of them red.
   const across = (d, y) => [onWall(wall, a1, d, y), onWall(wall, (a1 + b1) / 2, d - 0.01, y - 0.02), onWall(wall, b1, d, y)];
-  ribbedHose(bins.hose, across(back + 0.07, 1.08), 0.04, 0.23, 4);
+  sweep(bins.hose, across(back + 0.07, 1.08), 0.04, { pitch: 0.23, round: 0.2 });
   for (const [y, into] of [[0.55, bins.cable], [0.68, bins.red], [1.32, bins.cable]]) {
-    const run = across(back + 0.05, y);
-    for (let i = 1; i < run.length; i += 1) rod(into, run[i - 1], run[i], 0.022, 5);
+    sweep(into, across(back + 0.05, y), 0.022, { sides: 8, round: 0.2 });
   }
   // A loose bundle of cables, grey, black, red and pale, drops in at one end from over the bay
   // and sags across it to the other, bound together where it comes in (21, 22).
@@ -628,24 +735,24 @@ function niche(bins, wall, a, b) {
     const run = [[0.07 + spread * 0.4, NICHE.high + 0.02], [0.09 + spread, NICHE.high - 0.42 + spread], [0.3 + spread, 0.78 + sag * 0.5 + spread],
       [(b1 - a1) * wall.r * 0.62, 0.5 + sag + spread * 0.5], [(b1 - a1) * wall.r - 0.06, 0.4 + 0.06 * j]]
       .map(([u, y]) => onWall(wall, b1 - u / wall.r, d, y));
-    for (let i = 1; i < run.length; i += 1) rod(into, run[i - 1], run[i], 0.011 + 0.004 * (j % 3), 5);
+    sweep(into, run, 0.011 + 0.004 * (j % 3), { sides: 8, round: 0.16, steps: 4 });
   });
   for (const y of [NICHE.high - 0.12, NICHE.high - 0.36]) block(bins.trim, onWall(wall, b1 - 0.09 / wall.r, back + 0.065, y), [onward(b1), [0, 1, 0], inward(wall, b1)], [0.06, 0.018, 0.04]);
   // The ceiling's hose comes down in front of it at one end, in under its hoop, along it and back
   // up and out at the other.
   const [x1, x2] = [a1 + 0.12 / wall.r, b1 - 0.12 / wall.r];
-  ribbedHose(bins.hose, [
+  sweep(bins.hose, [
     onWall(wall, x1 - 0.25 / wall.r, HOSE.d, HOSE.y), onWall(wall, x1, 0.028, 2.14), onWall(wall, x1, 0.028, 1.72), onWall(wall, x1, back + 0.07, 1.6),
     onWall(wall, (x1 + x2) / 2, back + 0.06, 1.55), onWall(wall, x2, back + 0.07, 1.6), onWall(wall, x2, 0.028, 1.72), onWall(wall, x2, 0.028, 2.14),
     onWall(wall, x2 + 0.25 / wall.r, HOSE.d, HOSE.y),
-  ], 0.042, 0.24, 4);
+  ], 0.042, { pitch: 0.24, round: 0.12, steps: 4 });
   // Framed, as the films' wall bays are, by a hoop of cushions that stands in for the ribs either
   // side, with five green lamps over it (17, 21, 22).
   const mid = (a + b) / 2;
   const half = ((b1 - a1) * wall.r) / 2;
   const along = onward(mid);
   const into = inward(wall, mid);
-  paddedArch(bins, onWall(wall, mid, -0.008, 0), along, into, { half, high: NICHE.high, deep: 0.2, count: 11, thick: 0.15, curveUp: 1 });
+  paddedArch(bins, onWall(wall, mid, -0.008, 0), along, into, { half, high: NICHE.high, deep: 0.2, count: 11, thick: 0.15, ...FINE });
   doorLamps(bins, wall, mid, NICHE.high + 0.15);
 }
 
@@ -667,15 +774,17 @@ function ribAt(bins, b, legs, upholstered) {
     const axes = (dir) => [onward(b), dir, into];
     // A wall bay's hoop stands in for the rib's leg either side of it.
     if (legs[wall.id]) ribLeg(bins, wall, b, axes, upholstered);
-    // Over the arch, a piece for each step of it, each standing off the ceiling along its normal.
-    const interval = RIB.wide / (wall.r * 2);
-    const rim = CURVE.map((p) => P(p.d + p.n[0] * RIB.deep, p.y + p.n[1] * RIB.deep, p.n, p.v));
+    // Over the arch, a piece for each step of it, standing off the ceiling along its normal, its two
+    // long edges eased: across it, how far round and off the ceiling, and which way it faces there.
+    const [w, h, e] = [RIB.wide / 2, RIB.deep, 0.016];
+    const section = [[-w, 0, -1, 0], [-w, h - e, -1, 0], [e - w, h, 0, 1], [w - e, h, 0, 1], [w, h - e, 1, 0], [w, 0, 1, 0]];
+    const point = ([x, off], c) => onWall(wall, b + x / wall.r, c.d + c.n[0] * off, c.y + c.n[1] * off);
+    const normal = ([, , side, face], c) => unit([0, 1, 2].map((d) => side * onward(b)[d] + face * (d === 1 ? c.n[1] : into[d] * c.n[0])));
     for (let i = 0; i < STEPS; i += 1) {
-      strip(bins.rib, wall, b - interval, b + interval, rim[i], rim[i + 1], metres(wall));
-      for (const side of [-1, 1]) {
-        const k = b + side * interval;
-        quad(bins.rib, [onWall(wall, k, CURVE[i].d, CURVE[i].y), onWall(wall, k, CURVE[i + 1].d, CURVE[i + 1].y),
-          onWall(wall, k, rim[i + 1].d, rim[i + 1].y), onWall(wall, k, rim[i].d, rim[i].y)], onward(k).map((n) => n * side));
+      for (let k = 1; k < section.length; k += 1) {
+        const corners = [[section[k - 1], CURVE[i]], [section[k], CURVE[i]], [section[k], CURVE[i + 1]], [section[k - 1], CURVE[i + 1]]];
+        const normals = corners.map(([s, c]) => normal(s, c));
+        quad(bins.rib, corners.map(([s, c]) => point(s, c)), normals[0].map((v, d) => v + normals[2][d]), corners.map(([s, c]) => [s[0], c.v]), normals);
       }
     }
   }
@@ -689,7 +798,7 @@ function ribLeg(bins, wall, b, axes, upholstered) {
     block(bins.rib, onWall(wall, b, 0.09, (GUTTER.high + 0.04) / 2), axes([0, 1, 0]), [RIB.wide / 2 + 0.02, (GUTTER.high + 0.04) / 2, 0.09], ['-w', '-v']);
     const rib = axes([0, 1, 0]);
     for (const y of upholstered ? [0.46, 0.89, 1.32, 1.75] : []) {
-      liner(bins.upholstery, onWall(wall, b, RIB.deep - 0.014, y), rib, [0.077, 0.192, 0.047], { corner: 0.027 });
+      liner(bins.upholstery, onWall(wall, b, RIB.deep - 0.014, y), rib, [0.077, 0.192, 0.047], { corner: 0.027, curve: 2 });
     }
   }
 }
@@ -718,7 +827,7 @@ function holdPassage(bins, { inner, outer, span, facing, at: door }) {
   quad(bins.deck, [point(0, 0, 0), point(0, 1, 0), point(1, 1, 0), point(1, 0, 0)], [0, 1, 0]);
   const origin = door.map((p, d) => p + into[d] * 0.024);
   const [half, high] = [span[0] / 2, span[1]];
-  paddedArch(bins, origin, across, into, { half, high, deep: 0.14, count: 19, thick: 0.15 });
+  paddedArch(bins, origin, across, into, { half, high, deep: 0.14, count: 19, thick: 0.15, ...FINE });
   fillArch(bins.padded, origin, across, into, half, high - half, HOLD_ROOF, (x) => x);
   for (const side of [0, 1]) {
     const [start, end] = side ? outer : inner;
@@ -731,11 +840,11 @@ function holdPassage(bins, { inner, outer, span, facing, at: door }) {
     const local = (y, depth) => [lerp(start[0], end[0], 0.56) + inWall[0] * depth, y, lerp(start[2], end[2], 0.56) + inWall[2] * depth];
     const axes = [line, [0, 1, 0], inWall];
     for (const y of [0.36, 0.76, 1.16]) {
-      liner(bins.upholstery, local(y, -0.020), axes, [d * 0.28, 0.171, 0.035], { corner: 0.069 });
+      liner(bins.upholstery, local(y, -0.020), axes, [d * 0.28, 0.171, 0.035], { corner: 0.069, ...PAD });
     }
     const hoseAt = (f, y) => start.map((p, i) => i === 1 ? y : lerp(p, end[i], f) + inWall[i] * 0.05);
-    ribbedHose(bins.hose, [hoseAt(0.16, 0.12), hoseAt(0.12, 0.31), hoseAt(0.12, 1.49),
-      hoseAt(0.16, 1.65), hoseAt(0.29, 1.70)], 0.022, 0.14, 5);
+    sweep(bins.hose, [hoseAt(0.16, 0.12), hoseAt(0.12, 0.31), hoseAt(0.12, 1.49),
+      hoseAt(0.16, 1.65), hoseAt(0.29, 1.70)], 0.022, { sides: 8, pitch: 0.14, round: 0.06 });
     lensBank(bins, local(1.95, 0.03), line, [0, 1, 0], inWall, bins.whiteLamp, Math.min(0.84, d * 0.78));
     lensBank(bins, local(2.12, 0.05), line, [0, 1, 0], inWall, bins.whiteLamp, Math.min(0.78, d * 0.78));
   }
@@ -793,26 +902,26 @@ function corridor(bins) {
             [width / 2 - 0.027 - Math.abs(lean) * 0.23, (top - bottom) / 2 - 0.023, 0.051], {
               place: (u, v, w) => onWall(wall, mid + (u + v * lean) / wall.r, d + w, y + v - u * lean),
               corner: 0.039,
+              ...PAD,
             });
         }
       }
     }
     for (const [a, b] of RUNS) {
       for (let i = 0; i < STEPS; i += 1) strip(bins.padded, wall, a, b, CURVE[i], CURVE[i + 1], metres(wall));
-      const path = bearings(a, b, BAY).map((b) => onWall(wall, b, HOSE.d, HOSE.y));
-      ribbedHose(bins.hose, path, HOSE.r, 1.24, 4);
+      const path = bearings(a, b).map((b) => onWall(wall, b, HOSE.d, HOSE.y));
+      sweep(bins.hose, path, HOSE.r, { sides: 14, pitch: 1.24 });
       // Over the outer wall, a bare pipe runs beside the hose where the ceiling meets the wall.
       if (wall.k === -1) {
         for (const [d, dy, r] of [[HOSE.d - 0.15, -0.03, 0.026]]) {
-          const run = bearings(a, b, BAY).map((b) => onWall(wall, b, d, HOSE.y + dy));
-          for (let i = 1; i < run.length; i += 1) rod(bins.trim, run[i - 1], run[i], r, 5);
+          sweep(bins.trim, bearings(a, b).map((b) => onWall(wall, b, d, HOSE.y + dy)), r);
         }
       }
     }
     for (let k = 0; k < BAYS; k += 1) {
       const mid = B0 + (k + 0.5) * BAY;
       if (!inRing(mid - BAY / 2) || !inRing(mid + BAY / 2)) continue;
-      for (const [i, j] of [[0, 3], [3, 6]]) {
+      for (const [i, j] of [[0, STEPS / 2], [STEPS / 2, STEPS]]) {
         const p = CURVE[i], q = CURVE[j];
         const n = flat([p.n[0] + q.n[0], p.n[1] + q.n[1]]);
         const out = inward(wall, mid);
@@ -827,6 +936,8 @@ function corridor(bins) {
             const d = lerp(p.d, q.d, t);
             return onWall(wall, mid + u / radius, d + w * n[0], archY(d) + w * n[1]);
           },
+          curve: 2,
+          spanUp: 4,
         });
       }
     }
@@ -837,7 +948,7 @@ function corridor(bins) {
     if (!inRing(b)) continue;
     [bins.red, bins.amber, bins.green].forEach((into, i) => {
       const x = b + (i * 0.07) / RING.r1;
-      rod(into, onWall(WALLS.outer, x, HOSE.d, HOSE.y), onWall(WALLS.outer, x + 0.04 / RING.r1, HOSE.d, HOSE.y), HOSE.r * 1.32, 6);
+      rod(into, onWall(WALLS.outer, x, HOSE.d, HOSE.y), onWall(WALLS.outer, x + 0.04 / RING.r1, HOSE.d, HOSE.y), HOSE.r * 1.32, 14);
     });
   }
   // The wall over the ramp's passage comes down only to the top of its hoop.
@@ -848,7 +959,8 @@ function corridor(bins) {
   }
   for (let k = 0; k < BAYS; k += 1) {
     const b = B0 + (k + 0.5) * BAY;
-    if (!inRing(b) || (!LAMPS.includes(b) && k % 3 !== 2)) continue;
+    // None where a wall bay's green lamps hang in the same place.
+    if (!inRing(b) || (!LAMPS.includes(b) && (k % 3 !== 2 || open(WALLS.inner, k)))) continue;
     const wall = WALLS.inner;
     const out = inward(wall, b);
     const normal = [out[0] * 0.5, -0.866, out[2] * 0.5];
@@ -863,7 +975,7 @@ function corridor(bins) {
       const axes = [along, up, normal];
       block(bins.rib, centre, axes, [wide / 2 + 0.028, 0.067, 0.022], ['-w']);
       const at = (d) => centre.map((p, i) => p + normal[i] * d);
-      block(lens, at(0.025), axes, [wide / 2, 0.042, 0.007], ['-w']);
+      liner(lens, at(0.018), axes, [wide / 2, 0.042, 0.014], { corner: 0.014, ...PAD });
     }
   }
   // The ribs, one at the start of every bay but where an opening's hoop or the ramp's passage is.
@@ -878,11 +990,11 @@ function corridor(bins) {
     const b = B0 + (k + 0.5) * BAY;
     if (!inRing(b)) continue;
     if (!open(WALLS.inner, k) && OPENINGS.every((o) => o.wall !== 'inner' || Math.abs(b - o.b) > reach(o) + 0.04)) {
-      onRing(k % 3 ? bins.glow : bins.telltale, b - BAY * 0.3, RING.r0 + 0.012, 0.3, 0.16, 0.02, 0.04, ['-w']);
+      stud(k % 3 ? bins.glow : bins.telltale, WALLS.inner, b - BAY * 0.3, 0, 0.3, 0.16, 0.04, 0.022);
     }
     if (b > GATE[0] - BAY && b < GATE[1] + BAY) continue;
     if (open(WALLS.outer, k) || OPENINGS.some((o) => o.wall === 'outer' && Math.abs(b - o.b) < reach(o) + 0.04)) continue;
-    onRing(k % 4 ? bins.running : bins.flicker, b, RING.r1 - 0.012, 0.3, 0.22, 0.02, 0.05, ['+w']);
+    stud(k % 4 ? bins.running : bins.flicker, WALLS.outer, b, 0, 0.3, 0.22, 0.05, 0.022);
   }
   for (const o of OPENINGS) opening(bins, o);
   // The low red readout among the starboard service panels (20).
@@ -927,6 +1039,24 @@ function ramp(bins) {
   // the passage's walls up to its roof: padded, as the corridor is; a steel lip along the deck's
   // edge where it stops, its ends striped.
   const steps = 16;
+  // A moulded panel standing off a side wall, from h0 to h1 along it and from share t0 to t1 of its
+  // height, its foot at `low(h)` and its head at `high`.
+  // `sunk` metres back, so a panel may lie flush with the side the feet come up against.
+  const panel = (s, [h0, h1], [t0, t1], low, high, sunk = 0) => {
+    const mid = (h0 + h1) / 2;
+    const tall = (high - low(mid)) * (t1 - t0);
+    if (tall < 0.16) return;
+    const seam = 0.011;
+    liner(bins.passage, null, null, [((h1 - h0) * GROW) / 2 - seam, tall / 2 - seam, 0.026], {
+      place: (u, v, w) => {
+        const h = mid + u / GROW;
+        const [x, z] = rampSpot(h, s * EDGE - (s * (w - sunk)) / GROW);
+        return [x, lerp(low(h), high, (t0 + t1) / 2 + (v / tall) * (t1 - t0)), z];
+      },
+      corner: 0.026,
+      ...PAD,
+    });
+  };
   for (const s of [-1, 1]) {
     const a = s * EDGE;
     const foot = hAt(a, RING.r1);
@@ -936,21 +1066,27 @@ function ramp(bins) {
     for (let i = 0; i < steps; i += 1) {
       const [h0, h1] = [list[i], list[i + 1]];
       const [p0, p1] = [onTread(h0, a), onTread(h1, a)];
-      quad(bins.passage, [p0, p1, [p1[0], 0, p1[2]], [p0[0], 0, p0[2]]], inside, [[pads(h0), p0[1]], [pads(h1), p1[1]], [pads(h1), 0], [pads(h0), 0]]);
+      // It leans back from the tread's edge, behind the panels, which lie flush with the way up.
+      const [q0, q1] = [h0, h1].map((h) => rampSpot(h, a + (s * 0.03) / GROW));
+      quad(bins.passage, [p0, p1, [q1[0], 0, q1[1]], [q0[0], 0, q0[1]]], inside, [[pads(h0), p0[1]], [pads(h1), p1[1]], [pads(h1), 0], [pads(h0), 0]]);
       const e = (h, up) => {
         const [x, z] = rampSpot(h, a + s * 0.09);
         return [x, up, z];
       };
       quad(i < 2 || i > 13 ? bins.hazard : bins.trim, [[p0[0], 0.004, p0[2]], [p1[0], 0.004, p1[2]], e(h1, 0.004), e(h0, 0.004)], [0, 1, 0], [[0, 0], [(h1 - h0) * 6, 0], [(h1 - h0) * 6, 1], [0, 1]]);
     }
+    for (let i = 0; i < steps; i += 4) panel(s, [list[i], list[i + 4]], [0, 1], (h) => onTread(h, a)[1], -0.012, 0.026);
     const out = Array.from({ length: 7 }, (_, i) => lerp(foot - 0.02, DOOR + 0.02, i / 6));
+    const wallFoot = (h) => {
+      const [x, , z] = overRamp(h, a, 0);
+      return Math.min(0, toRoom([x, bellyAt(x, z) - 0.045, z])[1]);
+    };
+    for (let i = 0; i < 6; i += 2) for (let k = 0; k < 3; k += 1) panel(s, [out[i], out[i + 2]], [k / 3, (k + 1) / 3], wallFoot, PASS);
     for (let i = 0; i < 6; i += 1) {
       const [h0, h1] = [out[i], out[i + 1]];
       const wallBottom = (h) => {
-        const [x, , z] = overRamp(h, a, 0);
-        const limit = toRoom([x, bellyAt(x, z) - 0.045, z])[1];
         const foot = onTread(h, a, -0.05);
-        foot[1] = Math.min(0, limit);
+        foot[1] = wallFoot(h);
         return foot;
       };
       const [p0, p1] = [wallBottom(h0), wallBottom(h1)];
@@ -980,6 +1116,22 @@ function ramp(bins) {
       quad(bins.lining, [overTread(l0[k], a0, PASS), overTread(l1[k], a1, PASS), overTread(l1[k + 1], a1, PASS), overTread(l0[k + 1], a0, PASS)], [0, -1, 0], [[l0[k], i / strips], [l1[k], (i + 1) / strips], [l1[k + 1], (i + 1) / strips], [l0[k + 1], i / strips]]);
     }
   }
+  // Moulded panels under it, two across and three along, their inner ends following the wall, behind
+  // the hoop at its head.
+  for (let i = 0; i < 2; i += 1) {
+    for (let k = 0; k < 3; k += 1) {
+      const wide = EDGE * GROW;
+      const long = ((DOOR - 0.17 - hAt(0, RING.r1)) * GROW) / 3;
+      liner(bins.lining, null, null, [wide / 2 - 0.012, long / 2 - 0.012, 0.024], {
+        place: (u, v, w) => {
+          const across = (i - 0.5) * EDGE + u / GROW;
+          return overTread(lerp(hAt(across, RING.r1) + 0.19, DOOR + 0.02, (k + 0.5 + v / long) / 3), across, PASS - w);
+        },
+        corner: 0.024,
+        ...PAD,
+      });
+    }
+  }
   const axes = [[OUT[0], 0, OUT[1]], [0, 1, 0], [ACROSS[0], 0, ACROSS[1]]];
   const wallAt = Math.max(RAMP_WALL.fore, RAMP_WALL.aft);
   // The crown's service lines turn down into the jamb before the exposed sill.
@@ -989,7 +1141,7 @@ function ramp(bins) {
     const conduit = [overTread(wallAt + 0.075, edge, PASS - 0.064),
       overTread(z - 0.18, edge, PASS - 0.064), overTread(z, edge, PASS - 0.19),
       overTread(z, edge, PASS - 0.49)];
-    for (let i = 1; i < conduit.length; i += 1) rod(bins.hose, conduit[i - 1], conduit[i], 0.027, 6);
+    sweep(bins.hose, conduit, 0.027, { round: 0.1, steps: 4 });
     for (const h of [wallAt + 0.17, (wallAt + z) / 2, z - 0.22]) {
       block(bins.trim, overTread(h, edge, PASS - 0.064), axes, [0.023, 0.041, 0.038]);
     }
@@ -1014,18 +1166,19 @@ function ramp(bins) {
   const back = [-OUT[0], 0, -OUT[1]];
   const half = EDGE * GROW - 0.02;
   const spring = PASS - cy - half;
-  const contour = [[-1, 0, 0], ...Array.from({ length: 13 }, (_, i) => {
-    const angle = Math.PI * (1 - i / 12);
+  const contour = [[-1, 0, 0], ...Array.from({ length: FINE.around + 1 }, (_, i) => {
+    const angle = Math.PI * (1 - i / FINE.around);
     return [Math.cos(angle), Math.sin(angle), spring];
   }), [1, 0, 0]];
   const carrier = ([x, y, rise], r, inset) => centre.map((p, d) => p + x * r * along[d] + (y * r + rise) * axes[1][d] + inset * back[d]);
   for (let i = 1; i < contour.length; i += 1) {
     const [a, b] = contour.slice(i - 1, i + 1);
     quad(bins.trim, [carrier(a, half, -0.062), carrier(b, half, -0.062), carrier(b, half + HOOP.thick, -0.062), carrier(a, half + HOOP.thick, -0.062)], back);
-    const inward = unit(along.map((v, d) => -(a[0] + b[0]) * v - (a[1] + b[1]) * axes[1][d]));
-    quad(bins.trim, [carrier(a, half, -0.14), carrier(b, half, -0.14), carrier(b, half, -0.062), carrier(a, half, -0.062)], inward);
+    const [na, nb] = [a, b].map((p) => along.map((v, d) => -p[0] * v - p[1] * axes[1][d]));
+    const inward = na.map((v, d) => v + nb[d]);
+    quad(bins.trim, [carrier(a, half, -0.14), carrier(b, half, -0.14), carrier(b, half, -0.062), carrier(a, half, -0.062)], inward, undefined, [na, nb, nb, na]);
   }
-  paddedArch(bins, centre, along, back, { half, high: PASS - cy, deep: HOOP.deep, count: 19, thick: HOOP.thick });
+  paddedArch(bins, centre, along, back, { half, high: PASS - cy, deep: HOOP.deep, count: 19, thick: HOOP.thick, ...FINE });
   // On the arch's frame either side: a ram standing up it, its barrel low and bright rod above,
   // pinned in clevises at each end, and a hose climbing beside it and over the top in clamps.
   const onFrame = (x, y, inset) => centre.map((p, d) => p + x * along[d] + y * axes[1][d] + inset * back[d]);
@@ -1036,17 +1189,17 @@ function ramp(bins) {
     const foot = 0.62;
     const top = PASS - cy - 0.3;
     const knee = foot + (top - foot) * 0.48;
-    rod(bins.kit, onFrame(x, foot, RAM_OFF), onFrame(x, knee, RAM_OFF), 0.045, 6);
-    rod(bins.gutter, onFrame(x, knee, RAM_OFF), onFrame(x, top, RAM_OFF), 0.018, 5);
+    rod(bins.kit, onFrame(x, foot, RAM_OFF), onFrame(x, knee, RAM_OFF), 0.045, 18);
+    rod(bins.gutter, onFrame(x, knee, RAM_OFF), onFrame(x, top, RAM_OFF), 0.018, 12);
     for (const y of [foot - 0.04, top + 0.03]) block(bins.trim, onFrame(x, y, RAM_OFF), axes, [0.032, 0.04, 0.05]);
   }
   const hoseR = half - 0.02;
-  const hoseUp = [[-hoseR, 0.62], [-hoseR, spring], ...Array.from({ length: 5 }, (_, i) => {
-    const angle = Math.PI * (1 - (i + 0.5) / 5);
+  const hoseUp = [[-hoseR, 0.62], [-hoseR, spring], ...Array.from({ length: 15 }, (_, i) => {
+    const angle = Math.PI * (1 - (i + 0.5) / 15);
     return [hoseR * Math.cos(angle), spring + hoseR * Math.sin(angle)];
   }), [hoseR, spring], [hoseR, 0.62]].map(([x, y]) => onFrame(x, y, RAM_OFF + 0.02));
-  for (let i = 1; i < hoseUp.length; i += 1) rod(bins.cable, hoseUp[i - 1], hoseUp[i], 0.024, 5);
-  for (const i of [1, 7]) block(bins.trim, hoseUp[i], axes, [0.03, 0.03, 0.04]);
+  sweep(bins.cable, hoseUp, 0.024);
+  for (const i of [1, 17]) block(bins.trim, hoseUp[i], axes, [0.03, 0.03, 0.04]);
   fillArch(bins.passage, centre, along, back, half, spring, PASS - cy + 0.02, (x) => x);
   const bearing = bearingOf([cx, cz]);
   const inwardAtHead = inward(WALLS.outer, bearing);
@@ -1072,24 +1225,24 @@ export function build({ zones }) {
   const metal = (m, o) => wear(m, { ...room, scale: 2, grime: 0.85, chips: 0.035, relief: 0.45, bare: '#9C978F', contrast: 1.4, fill: 1, ...o });
   const materials = {
     deck: ringDeckMaterial(),
-    padded: metal(std('#3A3631', { rough: 0.8, flat: false, vertexColors: true }), { chips: 0, low: 0.3 }),
+    padded: metal(std('#3A3631', { rough: 0.8, flat: false, vertexColors: true }), { ...GRAIN.cloth, chips: 0, low: 0.3 }),
     upholstery: covers.pad,
-    passage: metal(painted(lining, [192, 192], { rough: 0.7, metal: 0.3 }), { scale: 1.6, chips: 0.02, grime: 0.6, dirt: '#6A5848' }),
+    passage: metal(raised(painted(lining, [192, 192], { rough: 0.7, metal: 0.3 }), 2), { ...GRAIN.paint, scale: 1.6, chips: 0.02, grime: 0.6, dirt: '#6A5848' }),
     cushion: covers.hoop,
-    gutter: metal(painted(gutter, [256, 48], { rough: 0.45, metal: 0.6 }), { scale: 1.4, grime: 0.7, chips: 0.05, mirror: 0.6 }),
-    cables: painted(cables, [256, 256], { rough: 0.9, metal: 0.1 }),
-    reveal: metal(std('#24211E', { rough: 0.7, metal: 0.35, flat: false })),
+    gutter: metal(raised(painted(gutter, [256, 48], { rough: 0.45, metal: 0.6 }), 2), { ...GRAIN.steel, scale: 1.4, grime: 0.7, chips: 0.05, mirror: 0.6 }),
+    cables: metal(raised(painted(cables, [256, 256], { rough: 0.9, metal: 0.1 }), 2), { ...GRAIN.rubber, chips: 0, grime: 0.3, fill: 1.8 }),
+    reveal: metal(std('#24211E', { rough: 0.7, metal: 0.35, flat: false }), GRAIN.steel),
     rib: covers.ring,
-    hose: metal(std('#4E4A45', { rough: 0.55, metal: 0.2, flat: false }), { chips: 0, relief: 0.3, mirror: 0.3 }),
-    cable: metal(std('#2A2724', { rough: 0.5, metal: 0.1, flat: false }), { chips: 0, relief: 0.2 }),
-    red: std('#8E2A20', { rough: 0.6, flat: false }),
-    amber: std('#C9A23A', { rough: 0.6, flat: false }),
-    green: std('#3E7A46', { rough: 0.6, flat: false }),
-    tread: metal(painted(tread, [256, 256], { rough: 0.45, metal: 0.55 }), { scale: 1.6, grime: 0.9, chips: 0.04, relief: 0.4, mirror: 0.35, bare: '#A8A39A' }),
-    lining: metal(painted(lining, [256, 256], { rough: 0.6, metal: 0.4 }), { scale: 1.8, grime: 0.6, chips: 0.025, relief: 0.5, mirror: 0.3, dirt: '#6A5848' }),
-    hazard: metal(shared.hazard.clone(), { grime: 0.9, chips: 0.04 }),
-    trim: metal(shared.iron.clone(), { mirror: 0.4, chips: 0.05 }),
-    kit: metal(shared.frame.clone(), { chips: 0.06, mirror: 0.4 }),
+    hose: metal(std('#4E4A45', { rough: 0.55, metal: 0.2, flat: false }), { ...GRAIN.rubber, chips: 0, relief: 0.3, mirror: 0.3, fill: 1.6 }),
+    cable: metal(std('#2A2724', { rough: 0.5, metal: 0.1, flat: false }), { ...GRAIN.rubber, chips: 0, relief: 0.2, fill: 1.6 }),
+    red: metal(std('#8E2A20', { rough: 0.6, flat: false }), { ...GRAIN.plastic, chips: 0, grime: 0.3, relief: 0.2, fill: 1.6 }),
+    amber: metal(std('#C9A23A', { rough: 0.6, flat: false }), { ...GRAIN.plastic, chips: 0, grime: 0.3, relief: 0.2, fill: 1.6 }),
+    green: metal(std('#3E7A46', { rough: 0.6, flat: false }), { ...GRAIN.plastic, chips: 0, grime: 0.3, relief: 0.2, fill: 1.6 }),
+    tread: metal(raised(painted(tread, [256, 256], { rough: 0.45, metal: 0.55 }), 2.2), { ...GRAIN.steel, scale: 1.6, grime: 0.9, chips: 0.04, relief: 0.4, mirror: 0.35, bare: '#A8A39A' }),
+    lining: metal(raised(painted(lining, [256, 256], { rough: 0.6, metal: 0.4 }), 2), { ...GRAIN.paint, scale: 1.8, grime: 0.6, chips: 0.025, relief: 0.5, mirror: 0.3, dirt: '#6A5848' }),
+    hazard: metal(shared.hazard.clone(), { ...GRAIN.steel, grime: 0.9, chips: 0.04 }),
+    trim: metal(shared.iron.clone(), { ...GRAIN.steel, mirror: 0.4, chips: 0.05 }),
+    kit: metal(shared.frame.clone(), { ...GRAIN.steel, chips: 0.06, mirror: 0.4 }),
     lampPanel: shared.lampPanel,
     doorLamp: shared.doorLamp,
     whiteLamp: basic('#F1F4FF'),
@@ -1135,12 +1288,19 @@ export function build({ zones }) {
   control.name = 'falcon-ramp-control';
   control.position.set(...at(CONTROL_AT, RING.r0 + 0.06, 1.2));
   control.rotation.y = CONTROL_AT;
-  control.add(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.1), materials.kit));
-  const plate = painted(keypad, [96, 128], { rough: 0.6, metal: 0.1 });
+  const square = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const casing = bin();
+  block(casing, [0, 0, 0], square, [0.11, 0.17, 0.05]);
+  mesh(control, casing, materials.kit, 'falcon-ramp-control-case');
+  // Its six push-buttons stand off the face, each over the one drawn there.
+  const keys = bin();
+  for (const x of [-0.0306, 0.0306]) for (const y of [0.05, 0.0068, -0.0364]) liner(keys, [x, y, 0.0512], square, [0.0198, 0.0132, 0.008], { corner: 0.004, curve: 2 });
+  mesh(control, keys, metal(std('#E8E4D8', { rough: 0.5, flat: false }), { ...GRAIN.plastic, chips: 0, grime: 0.5, relief: 0.15 }), 'falcon-ramp-control-keys');
+  const plate = metal(painted(keypad, [96, 128], { rough: 0.6, metal: 0.1 }), { ...GRAIN.plastic, chips: 0, grime: 0.5, relief: 0.15 });
   const face = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.24), plate);
   face.position.set(0, 0.02, 0.051);
   control.add(face);
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.035, 0.012), basic('#FFB23A'));
+  const pad = new THREE.Mesh(roundedBox(0.1, 0.035, 0.012, 0.005, 2), basic('#FFB23A'));
   pad.position.set(0, -0.12, 0.055);
   control.add(pad);
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.025, 0.012), materials.hazard);
@@ -1163,7 +1323,6 @@ export function build({ zones }) {
   quad(leaf, [[-wide / 2, -tall, 0], [wide / 2, -tall, 0], [wide / 2, 0, 0], [-wide / 2, 0, 0]], [0, 0, 1], [[0, 0], [1, 0], [1, tall * 1.1], [0, tall * 1.1]]);
   mesh(hinge, leaf, materials.tread, 'falcon-ramp-face');
   const bars = bin();
-  const square = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   for (let y = 0.35; y < tall - 0.10; y += 0.434 * GROW) block(bars, [0, -y, 0.02], square, [wide / 2 - 0.08, 0.026, 0.014], ['-w']);
   for (const x of [-1, 1]) block(bars, [x * (wide / 2 - 0.03), -tall / 2, 0.03], square, [0.03, tall / 2, 0.03], ['-w']);
   mesh(hinge, bars, materials.trim, 'falcon-ramp-bars');
@@ -1345,10 +1504,8 @@ export function doors(ajar, parts) {
 // the saucer: a ribbed ceiling with lamp panels down it and ribbed sides; the four hydraulic rams
 // that lower the ramp, from gold-capped collars in the ceiling down to its sides; and the steam.
 export function cockpit(g, m, parts = {}) {
-  const lit = painted(lining, [192, 144], { rough: 0.83, metal: 0.16 });
-  lit.emissive.set('#8B9095');
-  lit.emissiveMap = lit.map;
-  lit.emissiveIntensity = 0.53;
+  // Lit by the wear's own fill, not from within.
+  const lit = wear(raised(painted(lining, [192, 144], { rough: 0.83, metal: 0.16 }), 2), { ...GRAIN.paint, room: 'room', ahead: 0, tint: '#FFF0E0', scale: 1.6, grime: 0.6, chips: 0.02, relief: 0.4, dirt: '#6A5848', fill: 8 });
   const dark = std('#505660', { rough: 0.67, metal: 0.28, flat: false });
   const { piston, sleeve, flange, bushing } = ramMaterials();
   const glowing = basic('#FFD7A2');
@@ -1418,16 +1575,20 @@ export function cockpit(g, m, parts = {}) {
           axes, [0.128, 0.112, 0.048], ['+v']);
       }
       const top = new THREE.Vector3(...over(RAMP_RAMS.mount[k], cheek, mountY - 0.087));
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.049, 0.049, 1, 8, 1, true), piston);
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.129, 0.115, 1, 10), sleeve);
-      const gland = new THREE.Mesh(new THREE.CylinderGeometry(0.104, 0.131, 0.095, 10), flange);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.049, 0.049, 1, 16, 1, true), piston);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.129, 0.115, 1, 16), sleeve);
+      const gland = new THREE.Mesh(new THREE.CylinderGeometry(0.104, 0.131, 0.095, 16), flange);
       const clevis = new THREE.Group();
-      for (const ear of [-0.078, 0.078]) box(clevis, 0.062, 0.196, 0.175, flange, ear, 0, 0, false);
-      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.069, 0.069, 0.26, 8), bushing);
+      for (const ear of [-0.078, 0.078]) {
+        const cheekPlate = new THREE.Mesh(roundedBox(0.062, 0.196, 0.175, 0.014), flange);
+        cheekPlate.position.x = ear;
+        clevis.add(cheekPlate);
+      }
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.069, 0.069, 0.26, 12), bushing);
       pin.rotation.z = Math.PI / 2;
       clevis.add(pin);
-      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.163, 0.163, 0.07, 10), flange);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.145, 0.065, 10), bushing);
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.163, 0.163, 0.07, 16), flange);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.145, 0.065, 16), bushing);
       collar.position.copy(top);
       cap.position.copy(top).add(new THREE.Vector3(0, -0.05, 0));
       g.add(rod, body, gland, clevis, collar, cap);

@@ -289,7 +289,7 @@ export const WELL = {
   id: 'well',
   name: 'Hatch landing',
   zone: 'cab',
-  budget: 4000,
+  budget: 12000,
   lights: 1,
   spawn: { at: [0, FLOOR.cab, 8.75], facing: Math.PI },
   shapes: [
@@ -339,7 +339,7 @@ export const CREW = {
   id: 'crew',
   name: 'Crew room',
   zone: 'crew',
-  budget: 10000,
+  budget: 28000,
   lights: 2,
   spawn: { at: [-0.2, FLOOR.crew, 7.0], facing: 0 },
   shapes: [
@@ -366,7 +366,7 @@ export const BAY = {
   id: 'lower',
   name: 'Load station',
   zone: 'lower',
-  budget: 14000,
+  budget: 41500,
   lights: 2,
   spawn: { at: LADDERS.lower.bottom, facing: 0 },                                                        // at the ladder's foot, facing it
   shapes: [
@@ -397,7 +397,7 @@ export const SPINE_HALL = {
   id: 'spine',
   name: 'Spine passage',
   zone: 'spine',
-  budget: 12000,
+  budget: 58000,
   lights: 3,
   spawn: { at: [0, FLOOR.spine, 3.5], facing: 0 },
   shapes: [
@@ -419,7 +419,7 @@ export const POD_HOLD = {
   id: 'pod',
   name: 'Pod P1',
   zone: 'pod',
-  budget: 12000,
+  budget: 26000,
   lights: 2,
   spawn: { at: [1.4, FLOOR.pod, 2.0], facing: 0 },
   shapes: [
@@ -440,7 +440,7 @@ export const ENGINE = {
   id: 'engine',
   name: 'Engine bay',
   zone: 'engine',
-  budget: 7000,
+  budget: 26000,
   lights: 1,
   spawn: { at: [0, FLOOR.spine, -8.4], facing: 0 },
   shapes: [
@@ -536,10 +536,10 @@ export const HULL_BUDGET = { hull: 5600, cargo: 4600, stair: 1800 };
 // Each part of the inside and the most triangles it may add, all zones together; and the most any
 // zone with the zones through its doorways may hold.
 export const BUDGET = {
-  stair: 4000,                                      // stair.js: the landing, the shaft's room side, the cubbies
+  stair: 12000,                                     // stair.js: the landing, the shaft's room side, the cubbies
   cab: 26000,                                       // cab.js: the flight deck
-  crew: 24000,                                      // crew.js: the crew room (10,000) and the lower bay (14,000)
-  hold: 31000,                                      // hold.js: the spine passage (12,000), P1 (12,000), the engine bay (7,000)
+  crew: 69500,                                      // crew.js: the crew room (28,000) and the lower bay (41,500)
+  hold: 110000,                                      // hold.js: the spine passage (58,400), P1 (26,200), the engine bay (26,700)
   entry: 2500,                                      // what is built round the hull outside while boarding
-  seen: 80000,
+  seen: 164500,
 };

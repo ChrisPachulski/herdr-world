@@ -247,7 +247,7 @@ export const AREAS = {
       id: 'lift',
       name: 'The lift',
       zone: 'lift',
-      budget: 6000,
+      budget: 18000,
       lights: 1,
       spawn: { at: [0, 0, PADZ], facing: PI },
       // The pad at the deck (none in flight) and at the top, flush with the vestibule's floor; and
@@ -270,7 +270,7 @@ export const AREAS = {
       id: 'vestibule',
       name: 'The vestibule',
       zone: 'vestibule',
-      budget: 16000,
+      budget: 47000,
       lights: 2,
       spawn: { at: [0.2, F, 7.6], facing: 0 },
       shapes: [
@@ -298,7 +298,7 @@ export const AREAS = {
       id: 'cockpit',
       name: 'The cockpit',
       zone: 'cockpit',
-      budget: 24000,
+      budget: 72000,
       lights: 2,
       spawn: { at: [0.25, CF, 10.9], facing: PI },
       // The three treads up from the vestibule, and the flight deck over them.
@@ -325,7 +325,7 @@ export const AREAS = {
       id: 'archive',
       name: 'The archive',
       zone: 'archive',
-      budget: 34000,
+      budget: 127000,
       lights: 5,
       spawn: { at: [0, F, 3.7], facing: 0 },
       shapes: [{ ...rect(-AISLE, AISLE, round(LAYOUT.aftHatch.z + CLEAR), LAYOUT.frames[0] + LAP), y: F }],
@@ -338,7 +338,7 @@ export const AREAS = {
       id: 'core',
       name: 'The core room',
       zone: 'core',
-      budget: 14000,
+      budget: 42000,
       lights: 2,
       spawn: { at: [0.7, F, -9.0], facing: 0 },
       // The hatch's sill, and the room aft of it.
@@ -421,11 +421,11 @@ export const MONITOR = [0, round(CF + 0.95), 12.6];
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  lift: 6000,       // the pad, its threads and post, the window planes, the shaft
-  vestibule: 16000, // the hatch, the reading stations, the catalogue
-  cockpit: 24000,   // the stair, the seats, the panel, the canopy from inside
-  archive: 34000,   // the five bays
-  core: 14000,      // the core room and the aft hatch
+  lift: 18000,      // the pad, its threads and post, the window planes, the shaft
+  vestibule: 47000, // the hatch, the reading stations, the catalogue
+  cockpit: 72000,   // the stair, the seats, the panel, the canopy from inside
+  archive: 127000,  // the five bays
+  core: 42000,      // the core room and the aft hatch
   entry: 1500,      // what is hung round the hull outside while boarding
-  seen: 82000,
+  seen: 267000,
 };

@@ -24,6 +24,7 @@
 //
 // Everything is in the room's coordinates (plan.js).
 import { THREE, std, basic, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
+import { relief, roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { surfaces, bin, mesh, meshes, quad, block, cube, rod, pipe, plate, drum, annulus, floorRing, pod, hitBox, lamp, titled, mission, twinScreen, holdScreen, circle, unit, hash, SCREEN, LAMPS, MONO } from './kit.js';
 import { rocky } from './lab.js';
 import { AWAY, SPACING, beetleStates } from './beetle.js';
@@ -93,7 +94,8 @@ const leafGap = (p) => {
 const onDrum = (a, r, z) => [r * Math.sin(a), AX - r * Math.cos(a), z];
 
 // A flat round cap of radius r about c, facing n.
-function cap(into, c, n, r, sides = 8) {
+function cap(into, c, n, r, least = 8) {
+  const sides = Math.max(least, r >= 0.015 ? 24 : r >= 0.008 ? 14 : 8);
   const u = unit(Math.abs(n[1]) > 0.9 ? cross(n, [1, 0, 0]) : cross(n, [0, 1, 0]));
   const v = cross(n, u);
   const at = (i) => add(add(c, u, r * Math.cos((i / sides) * TAU)), v, r * Math.sin((i / sides) * TAU));
@@ -103,6 +105,19 @@ function cap(into, c, n, r, sides = 8) {
       into.normal.push(...n);
       into.uv.push(0, 0);
     }
+  }
+}
+
+// A triangle or a four-cornered piece with a normal of its own at every corner, so the light rolls
+// across it, wound to face `facing`.
+function facet(into, points, normals, facing) {
+  const out = dot(cross(sub(points[1], points[0]), sub(points[2], points[0])), facing) >= 0;
+  const order = points.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3];
+  if (!out) order.reverse();
+  for (const k of order) {
+    into.position.push(...points[k]);
+    into.normal.push(...normals[k]);
+    into.uv.push(0, 0);
   }
 }
 
@@ -123,6 +138,19 @@ const kindOf = (k) => {
   return ['lamp', 'keyboard', 'course', 'blank'][k - CELL.lamp] ?? MIX[Math.floor(hash(k * 3 + 1) * MIX.length)];
 };
 
+// The fall of a lamp's light across the lens in front of it: full in the middle, dying to its edges.
+function falloff(pen, x, y, w, h, deep = 0.5) {
+  const [cx, cy] = [x + w * 0.5, y + h * 0.46];
+  const shade = pen.createRadialGradient(cx, cy, Math.min(w, h) * 0.12, cx, cy, Math.hypot(w, h) * 0.56);
+  shade.addColorStop(0, 'rgba(24,10,2,0)');
+  shade.addColorStop(1, `rgba(24,10,2,${deep})`);
+  pen.fillStyle = shade;
+  pen.fillRect(x, y, w, h);
+}
+
+// Where the toggles and the lamps of a 'switch' panel stand across its face, and how far down it.
+const SWITCH = { at: (i) => (16 + (i * (ATLAS.w - 32)) / 6) / ATLAS.w + 0.03, toggle: 0.49, lamp: 0.78 };
+
 // A row of `n` small keys, lit or dark, across x0 to x1 at y.
 function keyRow(pen, x0, x1, y, kh, n, k, lit = '#FFE2A8') {
   const kw = (x1 - x0) / n;
@@ -135,6 +163,7 @@ function keyRow(pen, x0, x1, y, kh, n, k, lit = '#FFE2A8') {
     pen.fillRect(left + 2, y, kw - 4, kh);
     pen.fillStyle = on ? lit : '#3B3932';
     pen.fillRect(left + 3, y + 1, kw - 6, kh * 0.76);
+    if (on) falloff(pen, left + 3, y + 1, kw - 6, kh * 0.76);
   }
 }
 
@@ -225,6 +254,7 @@ function face(pen, x, y, w, h, k) {
       for (let j = 0; j < 4; j += 1) {
         pen.fillStyle = r(20 + i * 4 + j) > 0.25 ? '#FFD58A' : '#4E3A1E';
         pen.fillRect(x + w * (0.62 + i * 0.17), y + 14 + j * ((h - 28) / 4), w * 0.13, (h - 28) / 4 - 6);
+        falloff(pen, x + w * (0.62 + i * 0.17), y + 14 + j * ((h - 28) / 4), w * 0.13, (h - 28) / 4 - 6);
       }
     }
   } else if (kind === 'crt') {
@@ -245,17 +275,22 @@ function face(pen, x, y, w, h, k) {
     // A white lit caption, a row of toggles, and red, amber and green lamps.
     pen.fillStyle = '#E8E4D8';
     pen.fillRect(x + 12, y + 12, w * 0.6, h * 0.12);
+    falloff(pen, x + 12, y + 12, w * 0.6, h * 0.12, 0.45);
     pen.fillStyle = '#3A3830';
     pen.fillRect(x + 18, y + 12 + h * 0.04, w * 0.4, h * 0.04);
     for (let i = 0; i < 6; i += 1) {
       const tx = x + 16 + i * ((w - 32) / 6);
       pen.fillStyle = '#0B0C0E';
       pen.fillRect(tx, y + h * 0.36, w * 0.06, h * 0.26);
-      pen.fillStyle = '#9AA2A8';
-      pen.fillRect(tx + w * 0.015, y + h * (r(30 + i) > 0.5 ? 0.38 : 0.5), w * 0.03, h * 0.1);
       pen.fillStyle = ['#FF4A36', '#FFB627', '#6DFFA8', '#3A1210'][Math.floor(r(40 + i) * 4)];
       pen.beginPath();
-      pen.arc(tx + w * 0.03, y + h * 0.78, h * 0.05, 0, TAU);
+      pen.arc(tx + w * 0.03, y + h * SWITCH.lamp, h * 0.05, 0, TAU);
+      pen.fill();
+      const lens = pen.createRadialGradient(tx + w * 0.03, y + h * SWITCH.lamp, h * 0.008, tx + w * 0.03, y + h * SWITCH.lamp, h * 0.055);
+      lens.addColorStop(0, 'rgba(255,246,224,0.45)');
+      lens.addColorStop(0.4, 'rgba(255,246,224,0)');
+      lens.addColorStop(1, 'rgba(8,4,2,0.6)');
+      pen.fillStyle = lens;
       pen.fill();
     }
   } else if (kind === 'skirt') {
@@ -266,8 +301,10 @@ function face(pen, x, y, w, h, k) {
     }
     pen.fillStyle = '#FFB627';
     pen.fillRect(x + w * 0.78, y + h * 0.3, w * 0.08, h * 0.08);
+    falloff(pen, x + w * 0.78, y + h * 0.3, w * 0.08, h * 0.08);
     pen.fillStyle = r(2) > 0.5 ? '#FF4A36' : '#6FE3F2';
     pen.fillRect(x + w * 0.78, y + h * 0.55, w * 0.08, h * 0.08);
+    falloff(pen, x + w * 0.78, y + h * 0.55, w * 0.08, h * 0.08);
   } else if (kind === 'lamp') {
     // The overhead lamp's warm diffuser behind its grille.
     pen.fillStyle = '#FFE6C0';
@@ -301,15 +338,19 @@ function face(pen, x, y, w, h, k) {
   }
 }
 
-// The picture every panel's face is a cell of, made once.
+// The panels' faces: enamel the colour of the consoles that takes the room's light, and on it the
+// picture every face is a cell of, giving only the light of its keys, lamps and screens, each key
+// and slot standing in relief. Made once.
 let panelFaces = null;
 function panelMaterial() {
   if (panelFaces) return panelFaces;
-  const map = canvasTex(ATLAS.cols * ATLAS.w, ATLAS.rows * ATLAS.h, (pen) => {
+  const lit = canvasTex(ATLAS.cols * ATLAS.w, ATLAS.rows * ATLAS.h, (pen) => {
     for (let k = 0; k < ATLAS.cols * ATLAS.rows; k += 1) face(pen, (k % ATLAS.cols) * ATLAS.w, Math.floor(k / ATLAS.cols) * ATLAS.h, ATLAS.w, ATLAS.h, k);
   });
-  panelFaces = new THREE.MeshBasicMaterial({ map, color: '#E6DBCC', toneMapped: false, fog: false });
-  return panelFaces;
+  panelFaces = new THREE.MeshStandardMaterial({ color: '#181A1C', roughness: 0.5, metalness: 0.15, emissive: '#E6DBCC', emissiveMap: lit, toneMapped: false, fog: false });
+  const keys = relief(lit.image, { strength: 3 });
+  if (keys) panelFaces.normalMap = keys;
+  return wear(panelFaces, { ...USED, set: 'plastic', setScale: 0.6, setStrength: [0.9, 1.6, 1.4], mirror: 0.2 });
 }
 
 // Cell k's corners in the picture, in the order quad takes them: lower left, lower right, upper
@@ -326,38 +367,93 @@ function cell(k) {
 // Panels
 ///////////////
 
+// A moulded panel: its face of cell k (or plain, in `edge`, when k is null) through four `corners`
+// looking along n, its edges rolled over into sides that run back to the four corners of `back`. Gives
+// the corners its face is drawn between.
+function moulded(faces, edge, corners, back, n, k) {
+  const side = corners.map((p, i) => sub(corners[(i + 1) % 4], p));
+  const long = side.map((v) => Math.hypot(...v));
+  const deep = corners.map((p, i) => sub(back[i], p));
+  const r = Math.min(0.011, 0.3 * Math.min(...long), 0.6 * Math.min(...deep.map((v) => Math.hypot(...v))));
+  const inner = corners.map((p, i) => add(add(p, unit(side[i]), r), unit(side[(i + 3) % 4]), -r));
+  const under = corners.map((p, i) => add(p, unit(deep[i]), r));
+  if (k === null) quad(edge, inner, n);
+  else quad(faces, inner, n, cell(k));
+  const middle = add(corners[0], sub(corners[2], corners[0]), 0.5);
+  for (let i = 0; i < 4; i += 1) {
+    const j = (i + 1) % 4;
+    const across = unit(cross(side[i], deep[i]));
+    const out = dot(across, sub(corners[i], middle)) >= 0 ? across : across.map((v) => -v);
+    facet(edge, [inner[i], inner[j], under[j], under[i]], [n, n, out, out], add(n, out));
+    facet(edge, [under[i], under[j], back[j], back[i]], [out, out, out, out], out);
+  }
+  return inner;
+}
+
 // A panel on the drum from bearing a0 to a1 and from z0 to z1, standing `d` proud of it: its face of
-// cell k (or plain, in `edge`, when k is null), turned so it reads upright and left to right to an
-// eye on the axis, and its four edges back into the drum.
+// cell k (or plain when k is null), turned so it reads upright and left to right to an eye on the
+// axis, and its sides back into the drum.
 function drumPanel(faces, edge, a0, a1, z0, z1, d, k) {
-  const r = R - d;
-  const back = R + 0.01;
   const mid = (a0 + a1) / 2;
   const inward = [-Math.sin(mid), Math.cos(mid), 0];
-  const corners = mid < PI
+  const at = (r) => (mid < PI
     ? [onDrum(a0, r, z0), onDrum(a0, r, z1), onDrum(a1, r, z1), onDrum(a1, r, z0)]
-    : [onDrum(a1, r, z1), onDrum(a1, r, z0), onDrum(a0, r, z0), onDrum(a0, r, z1)];
-  if (k === null) quad(edge, corners, inward);
-  else quad(faces, corners, inward, cell(k));
-  quad(edge, [onDrum(a0, r, z0), onDrum(a1, r, z0), onDrum(a1, back, z0), onDrum(a0, back, z0)], [0, 0, -1]);
-  quad(edge, [onDrum(a0, r, z1), onDrum(a1, r, z1), onDrum(a1, back, z1), onDrum(a0, back, z1)], [0, 0, 1]);
-  quad(edge, [onDrum(a0, r, z0), onDrum(a0, r, z1), onDrum(a0, back, z1), onDrum(a0, back, z0)], [-Math.cos(a0), -Math.sin(a0), 0]);
-  quad(edge, [onDrum(a1, r, z0), onDrum(a1, r, z1), onDrum(a1, back, z1), onDrum(a1, back, z0)], [Math.cos(a1), Math.sin(a1), 0]);
+    : [onDrum(a1, r, z1), onDrum(a1, r, z0), onDrum(a0, r, z0), onDrum(a0, r, z1)]);
+  return moulded(faces, edge, at(R - d), at(R + 0.01), inward, k);
+}
+
+// What stands off a 'switch' panel's face: six toggles thrown up or down in their slots, and under
+// them six domed lamps, each showing the lamp drawn beneath it. The toggles stand `reach` out of it.
+function switchgear(faces, steel, corners, n, k, reach = 0.017) {
+  if (k === null || kindOf(k) !== 'switch') return;
+  // The face is drawn as two triangles, so a point of its picture is found on the one it falls in.
+  const [low, right, top, left] = [[0, 1], [1, 2], [3, 2], [0, 3]].map(([a, b]) => sub(corners[b], corners[a]));
+  const at = (u, w) => (u >= w ? add(add(corners[0], low, u), right, w) : add(add(corners[0], left, w), top, u));
+  const [across, rise] = [unit(low), unit(left)];
+  // A cell is cut a little inside its edges (cell, above): from the drawing's fractions to the face's.
+  const inset = (v, size) => (v * size - 3) / (size - 6);
+  const [toggles, lamps] = [SWITCH.toggle, SWITCH.lamp].map((v) => 1 - inset(v, ATLAS.h));
+  const [[u0, v0], , [u1, v1]] = cell(k);
+  const wide = Math.hypot(...low) * (1 - lamps) + Math.hypot(...top) * lamps;
+  const tall = Math.hypot(...left);
+  const r = Math.min(0.033 * wide, 0.052 * tall);
+  const sides = 12;
+  for (let i = 0; i < 6; i += 1) {
+    const u = inset(SWITCH.at(i), ATLAS.w);
+    const pivot = at(u, toggles);
+    const tip = add(add(pivot, n, reach), rise, hash(k * 31 + 30 + i) > 0.5 ? 0.009 : -0.009);
+    rod(steel, pivot, tip, 0.0042, 8);
+    cap(steel, tip, n, 0.0042);
+    const middle = at(u, lamps);
+    const point = (ring, j) => {
+      const [out, lift] = [Math.cos((ring * PI) / 4), Math.sin((ring * PI) / 4)];
+      const [c, s] = [Math.cos((j / sides) * TAU), Math.sin((j / sides) * TAU)];
+      const flat = add(across.map((v) => v * c), rise, s);
+      return {
+        p: add(add(middle, flat, r * out), n, r * 0.7 * lift),
+        n: unit(add(flat.map((v) => v * out * 0.7), n, lift + 0.05)),
+        uv: [u0 + (u1 - u0) * (u + (r * out * c) / wide), v0 + (v1 - v0) * (lamps + (r * out * s) / tall)],
+      };
+    };
+    for (let ring = 0; ring < 2; ring += 1) {
+      for (let j = 0; j < sides; j += 1) {
+        const [a, b, c, d] = [point(ring, j), point(ring, j + 1), point(ring + 1, j + 1), point(ring + 1, j)];
+        for (const q of ring ? [a, b, c] : [a, b, c, a, c, d]) {
+          faces.position.push(...q.p);
+          faces.normal.push(...q.n);
+          faces.uv.push(...q.uv);
+        }
+      }
+    }
+  }
 }
 
 // A flat panel `w` by `h` about c, with `right` and `up` along its face, standing `d` proud of the
-// surface it is set on: its face of cell k (plain when null) and its four edges.
+// surface it is set on: its face of cell k (plain when null) and its four sides.
 function flatPanel(faces, edge, c, right, up, w, h, d, k) {
   const n = cross(right, up);
-  const at = (i, j, lift) => [0, 1, 2].map((q) => c[q] + i * (w / 2) * right[q] + j * (h / 2) * up[q] + lift * n[q]);
-  const corners = [at(-1, -1, d), at(1, -1, d), at(1, 1, d), at(-1, 1, d)];
-  if (k === null) quad(edge, corners, n);
-  else quad(faces, corners, n, cell(k));
-  const back = -0.01;
-  quad(edge, [at(-1, -1, d), at(-1, 1, d), at(-1, 1, back), at(-1, -1, back)], right.map((v) => -v));
-  quad(edge, [at(1, -1, d), at(1, 1, d), at(1, 1, back), at(1, -1, back)], right);
-  quad(edge, [at(-1, -1, d), at(1, -1, d), at(1, -1, back), at(-1, -1, back)], up.map((v) => -v));
-  quad(edge, [at(-1, 1, d), at(1, 1, d), at(1, 1, back), at(-1, 1, back)], up);
+  const at = (lift) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => add(add(add(c, right, i * (w / 2)), up, j * (h / 2)), n, lift));
+  return moulded(faces, edge, at(d), at(-0.01), n, k);
 }
 
 // On the bank's face (or the end wall over it): square to the room, facing +z, from x0 to x1 and
@@ -430,22 +526,14 @@ function liningPanels(faces, into) {
         const d = [want, 0.04, 0.02, 0.008].find((v) => v <= want && clears(v));
         if (d === undefined) continue;
         const edge = (seed + i) % 5 === 0 ? into.mount : into.bezel;
-        drumPanel(faces, edge, row.a0, row.a1, za, zb, d, k);
+        const front = drumPanel(faces, edge, row.a0, row.a1, za, zb, d, k);
         if (!row.skirt && k !== CELL.lamp && hash(seed * 7.9 + i) > 0.62 && d === want && clears(d + 0.035)) {
           const lip = 0.016;
           const [ha, hb] = row.a0 < PI ? [row.a1 - lip, row.a1] : [row.a0, row.a0 + lip];
           drumPanel(faces, into.mount, ha, hb, za, zb, d + 0.035, null);
         }
-        if (kindOf(k) === 'switch' && clears(d + 0.024)) {
-          const a = (row.a0 + row.a1) * 0.5;
-          const n = [-Math.sin(a), Math.cos(a), 0];
-          const up = [Math.cos(a), Math.sin(a), 0];
-          for (let j = 1; j <= 3; j += 1) {
-            const screw = onDrum(a + 0.025, R - d + 0.007, za + (zb - za) * j / 4);
-            block(into.mount, add(screw, n, 0.009), [[0, 0, 1], up, n], [0.011, 0.018, 0.01]);
-            rod(into.steel, add(screw, n, 0.015), add(add(screw, n, 0.029), up, j % 2 ? 0.009 : -0.009), 0.004, 5);
-          }
-        }
+        const a = (row.a0 + row.a1) / 2;
+        switchgear(faces, into.steel, front, [-Math.sin(a), Math.cos(a), 0], k, clears(d + 0.024) ? 0.017 : 0.004);
       }
     }
   }
@@ -454,7 +542,9 @@ function liningPanels(faces, into) {
 // The ring frames over the drum, each a deep box section curving from the floor up the wall, over
 // and down the other side; made shallow where the open leaf stands close.
 function ringFrames(into) {
-  const sides = 42;
+  const sides = 84;
+  const ease = 0.014;
+  const inn = (t) => [-Math.sin(t), Math.cos(t), 0];
   for (const z of RINGS) {
     const [z0, z1] = [z - RING.wide / 2, z + RING.wide / 2];
     for (let i = 0; i < sides; i += 1) {
@@ -463,13 +553,17 @@ function ringFrames(into) {
       const d = [RING.deep, 0.05, 0.03].find(clears) ?? 0.015;
       const r = R - d;
       const mid = (a + b) / 2;
-      const inside = [-Math.sin(mid), Math.cos(mid), 0];
-      quad(into.mount, [onDrum(a, r, z0), onDrum(b, r, z0), onDrum(b, r, z1), onDrum(a, r, z1)], inside);
-      if (z > BANK + 0.1) quad(into.bezel, [onDrum(a, r, z0), onDrum(b, r, z0), onDrum(b, R, z0), onDrum(a, R, z0)], [0, 0, -1]);
-      quad(into.bezel, [onDrum(a, r, z1), onDrum(b, r, z1), onDrum(b, R, z1), onDrum(a, R, z1)], [0, 0, 1]);
-      if (d === RING.deep && i % 2 === 0) {
-        cap(into.steel, onDrum(mid, r - 0.004, z), inside, 0.006, 5);
+      const strip = (heap, [ra, za], [rb, zb], na, nb) => {
+        const lean = (t, [k, w]) => unit(add([0, 0, w], inn(t), k));
+        facet(heap, [onDrum(a, ra, za), onDrum(b, ra, za), onDrum(b, rb, zb), onDrum(a, rb, zb)], [lean(a, na), lean(b, na), lean(b, nb), lean(a, nb)], add(lean(mid, na), lean(mid, nb)));
+      };
+      strip(into.mount, [r, z0 + ease], [r, z1 - ease], [1, 0], [1, 0]);
+      for (const [zz, way] of [[z0, -1], [z1, 1]]) {
+        if (way < 0 && z <= BANK + 0.1) continue;
+        strip(into.mount, [r, zz - way * ease], [r + ease, zz], [1, 0], [0, way]);
+        strip(into.bezel, [r + ease, zz], [R, zz], [0, way], [0, way]);
       }
+      if (d === RING.deep && i % 4 === 1) cap(into.steel, onDrum(b, r - 0.004, z), inn(b), 0.006, 8);
     }
   }
 }
@@ -478,8 +572,8 @@ function ringFrames(into) {
 // at the hatch's ring, and a ring of panels round it, each a sector, above the floor and clear of
 // the open leaf.
 function endWall(into, faces) {
-  annulus(into.bezel, [0, AX], LAYOUT.inner.ring, R + 0.05, END, -1, 40);
-  annulus(into.rib, [0, AX], LAYOUT.inner.ring, LAYOUT.inner.ring + 0.06, END - 0.004, -1, 40);
+  annulus(into.bezel, [0, AX], LAYOUT.inner.ring, R + 0.05, END, -1, 72);
+  annulus(into.rib, [0, AX], LAYOUT.inner.ring, LAYOUT.inner.ring + 0.06, END - 0.004, -1, 72);
   const [r0, r1, d] = [LAYOUT.inner.ring + 0.08, R - 0.07, 0.022];
   const z = END - d;
   const p = (r, t, zz = z) => [r * Math.cos(t), AX + r * Math.sin(t), zz];
@@ -488,12 +582,9 @@ function endWall(into, faces) {
     const [t0, t1] = [(i / sides) * TAU + 0.01, ((i + 1) / sides) * TAU - 0.01];
     const corners = [p(r0, t0), p(r0, t1), p(r1, t1), p(r1, t0)];
     if (Math.min(...corners.map((c) => c[1])) < Y + 0.04 || corners.some((c) => leafGap(c) < 0.02)) continue;
-    const m = (t0 + t1) / 2;
-    quad(faces, corners, [0, 0, -1], cell(Math.floor(hash(900 + i) * CELL.amber)));
-    quad(into.bezel, [p(r0, t0), p(r0, t1), p(r0, t1, END), p(r0, t0, END)], [-Math.cos(m), -Math.sin(m), 0]);
-    quad(into.bezel, [p(r1, t0), p(r1, t1), p(r1, t1, END), p(r1, t0, END)], [Math.cos(m), Math.sin(m), 0]);
-    quad(into.bezel, [p(r0, t0), p(r1, t0), p(r1, t0, END), p(r0, t0, END)], [Math.sin(t0), -Math.cos(t0), 0]);
-    quad(into.bezel, [p(r0, t1), p(r1, t1), p(r1, t1, END), p(r0, t1, END)], [-Math.sin(t1), Math.cos(t1), 0]);
+    const k = Math.floor(hash(900 + i) * CELL.amber);
+    const front = moulded(faces, into.bezel, corners, [p(r0, t0, END), p(r0, t1, END), p(r1, t1, END), p(r1, t0, END)], [0, 0, -1], k);
+    switchgear(faces, into.steel, front, [0, 0, -1], k, corners.some((c) => leafGap(add(c, [0, 0, -0.024])) < 0.02) ? 0.004 : 0.017);
   }
 }
 
@@ -878,30 +969,23 @@ function link(into, a, b, wide, thick) {
   block(into, add(a, sub(b, a), 0.5), [u, v, w], [Math.hypot(...sub(b, a)) / 2, thick / 2, wide / 2]);
 }
 
-// Thick pads with chamfered corners and a second rounded shoulder leading into each face.
-function cushion(into, c, axes, [width, height, depth], bevel) {
-  const [right, up, front] = axes;
-  const ring = (w, h, z) => {
-    const cut = Math.min(bevel, w * 0.3, h * 0.3);
-    return [[-w + cut, -h], [w - cut, -h], [w, -h + cut], [w, h - cut], [w - cut, h], [-w + cut, h], [-w, h - cut], [-w, -h + cut]]
-      .map(([x, y]) => add(add(add(c, right, x), up, y), front, z));
-  };
-  const rings = [
-    ring(width - bevel, height - bevel, -depth),
-    ring(width, height, -depth + bevel),
-    ring(width, height, depth - bevel),
-    ring(width - bevel, height - bevel, depth),
-  ];
-  for (let j = 0; j < rings.length - 1; j += 1) {
-    for (let i = 0; i < 8; i += 1) {
-      const next = (i + 1) % 8;
-      const corners = [rings[j][i], rings[j][next], rings[j + 1][next], rings[j + 1][i]];
-      const middle = add(corners[0], sub(corners[2], corners[0]), 0.5);
-      quad(into, corners, sub(middle, c));
+// A padded cushion: half sizes along its three axes, every edge and corner rolled over by `bevel`
+// and half as much again, so the leather turns the light from its face round to its back.
+const PADS = new Map();
+function cushion(into, c, axes, half, bevel) {
+  const r = Math.min(bevel * 1.6, ...half.map((v) => v * 0.96));
+  const key = [...half, r].join();
+  if (!PADS.has(key)) PADS.set(key, roundedBox(...half.map((v) => v * 2), r, r > 0.02 ? 3 : 2));
+  const { position, normal } = PADS.get(key).attributes;
+  // Turned by a left-handed set of axes a triangle would show its back: its corners go round the other way.
+  const order = dot(cross(axes[0], axes[1]), axes[2]) >= 0 ? [0, 1, 2] : [0, 2, 1];
+  const turn = ([x, y, z]) => [0, 1, 2].map((d) => x * axes[0][d] + y * axes[1][d] + z * axes[2][d]);
+  for (let i = 0; i < position.count; i += 3) {
+    for (const k of order) {
+      into.position.push(...add(c, turn([position.getX(i + k), position.getY(i + k), position.getZ(i + k)])));
+      into.normal.push(...turn([normal.getX(i + k), normal.getY(i + k), normal.getZ(i + k)]));
+      into.uv.push(0, 0);
     }
-  }
-  for (const [face, sign] of [[rings[0], -1], [rings[3], 1]]) {
-    for (let i = 1; i < 7; i += 1) triangle(into, face[0], face[i], face[i + 1], front.map((v) => v * sign));
   }
 }
 
@@ -915,8 +999,25 @@ function triangle(into, a, b, c, facing) {
   }
 }
 
-// Cast side plate, with real cut-outs and a different material on its cut edges.
-function tiltPlate(into, x, outline, holes, half) {
+// An outline of [z, y] points with its corners turned on a radius.
+function filleted(loop, radius, steps = 4) {
+  return loop.flatMap((p, i) => {
+    const ends = [loop[(i + loop.length - 1) % loop.length], loop[(i + 1) % loop.length]].map((q) => {
+      const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const k = Math.min(radius, long * 0.42) / long;
+      return [p[0] + k * (q[0] - p[0]), p[1] + k * (q[1] - p[1])];
+    });
+    return Array.from({ length: steps + 1 }, (_, j) => {
+      const t = j / steps;
+      return [0, 1].map((d) => (1 - t) ** 2 * ends[0][d] + 2 * t * (1 - t) * p[d] + t ** 2 * ends[1][d]);
+    });
+  });
+}
+
+// Cast side plate, its corners turned, with real cut-outs and a different material on its cut edges.
+function tiltPlate(into, x, sharp, cuts, half) {
+  const outline = filleted(sharp, 0.035);
+  const holes = cuts.map((loop) => filleted(loop, 0.022));
   const uv = (rows) => rows.map(([z, y]) => new THREE.Vector2(z, y));
   const p = (xx, [z, y]) => [xx, Y + y, z];
   const all = [...outline, ...holes.flat()];
@@ -928,28 +1029,49 @@ function tiltPlate(into, x, outline, holes, half) {
     }
   }
   for (const loop of [outline, ...holes]) {
+    const n = loop === outline ? 1 : -1;
+    const ways = loop.map((a, i) => {
+      const b = loop[(i + 1) % loop.length];
+      return unit([0, n * (b[0] - a[0]), n * (a[1] - b[1])]);
+    });
     for (let i = 0; i < loop.length; i += 1) {
-      const a = loop[i], b = loop[(i + 1) % loop.length];
-      const n = loop === outline ? 1 : -1;
-      quad(into.steel, [p(x - half, a), p(x + half, a), p(x + half, b), p(x - half, b)], [0, n * (b[0] - a[0]), n * (a[1] - b[1])]);
+      const j = (i + 1) % loop.length;
+      const [a, b] = [loop[i], loop[j]];
+      const na = unit(add(ways[i], ways[(i + loop.length - 1) % loop.length]));
+      const nb = unit(add(ways[i], ways[j]));
+      facet(into.steel, [p(x - half, a), p(x + half, a), p(x + half, b), p(x - half, b)], [na, na, nb, nb], ways[i]);
     }
   }
 }
 
+// A belt of webbing drawn along `path` in one bending length, its edges rolled, a bright thread
+// down each side of it.
 function harness(into, path, width) {
-  for (let i = 1; i < path.length; i += 1) {
-    const a = path[i - 1], b = path[i];
-    const along = unit(sub(b, a));
+  const curve = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+  const steps = (path.length - 1) * 5;
+  const h = width / 2;
+  // Across the belt and up off it, with the way each corner looks: over the face and round its edges.
+  const section = [[-h, -0.004, -1, 0], [-h, 0.004, -1, 0.3], [-h + 0.004, 0.008, -0.3, 1], [h - 0.004, 0.008, 0.3, 1], [h, 0.004, 1, 0.3], [h, -0.004, 1, 0], [h - 0.004, -0.008, 0.3, -1], [-h + 0.004, -0.008, -0.3, -1]];
+  const thread = (s) => [[s * width * 0.42 - 0.002, 0.008, -1, 0.4], [s * width * 0.42, 0.0102, 0, 1], [s * width * 0.42 + 0.002, 0.008, 1, 0.4]];
+  const rows = Array.from({ length: steps + 1 }, (_, i) => {
+    const along = curve.getTangent(i / steps).toArray();
     const normal = unit(cross(along, RIGHT));
-    const across = cross(normal, along);
-    const center = add(a, sub(b, a), 0.5);
-    const length = Math.hypot(...sub(b, a)) * 0.5 + 0.004;
-    block(into.orange, center, [across, along, normal], [width * 0.5, length, 0.008]);
-    for (const side of [-1, 1]) {
-      const seam = add(add(center, across, side * width * 0.42), normal, 0.008);
-      block(into.webEdge, seam, [across, along, normal], [0.002, length, 0.002]);
+    return { c: curve.getPoint(i / steps).toArray(), normal, across: cross(normal, along) };
+  });
+  const sew = (heap, corners, closed) => {
+    for (let i = 1; i < rows.length; i += 1) {
+      for (let j = closed ? 0 : 1; j < corners.length; j += 1) {
+        const pair = [corners[(j + corners.length - 1) % corners.length], corners[j]];
+        const at = (row, [u, v]) => add(add(row.c, row.across, u), row.normal, v);
+        const way = (row, [, , u, v]) => unit(add(row.across.map((k) => k * u), row.normal, v));
+        const [a, b] = [rows[i - 1], rows[i]];
+        const normals = [way(a, pair[0]), way(a, pair[1]), way(b, pair[1]), way(b, pair[0])];
+        facet(heap, [at(a, pair[0]), at(a, pair[1]), at(b, pair[1]), at(b, pair[0])], normals, add(add(normals[0], normals[1]), add(normals[2], normals[3])));
+      }
     }
-  }
+  };
+  sew(into.orange, section, true);
+  for (const side of [-1, 1]) sew(into.webEdge, thread(side), false);
 }
 
 function chair(into, [cx, , cz]) {
@@ -1146,7 +1268,9 @@ function controlPod(zone, mats) {
   rod(into.mount, [x - 0.28, level - 0.30, z + 0.30], [x + 0.28, level - 0.30, z + 0.30], 0.033, 10);
   rod(into.podLight, [x - 0.19, level - 0.29, z - 0.295], [x + 0.16, level - 0.29, z - 0.295], 0.007, 6);
   pipe(into.dark, [lower, [x + 0.30, Y + 0.16, z + 0.38], [x + 0.14, Y + 0.46, z + 0.42], [x, level - 0.28, z + 0.35]], 0.016, 7);
-  meshes(room, into, mats, 'control-pod');
+  const { shell } = meshes(room, into, mats, 'control-pod');
+  // Rocky's plates run into one another as worn stone does, creased only where they turn sharply.
+  shell.geometry = smoothed(shell.geometry, 0.75);
   return room;
 }
 
@@ -1154,18 +1278,21 @@ function controlPod(zone, mats) {
 // Building
 ///////////////
 
+// How the room's own materials are used, as the kit's are (kit.js): clean, handled, never grimy.
+const USED = { ship: 'hailmary', ahead: 0, room: 'room', grime: 0.16, spread: 0.06, chips: 0, relief: 0.1, dirt: '#2C2824' };
+
 let controlSurfaces;
 function fittings() {
   controlSurfaces ??= {
-    drumSkin: std('#222421', { rough: 0.82, metal: 0.08 }),
-    mount: std('#434440', { rough: 0.62, metal: 0.23, emissive: '#201E16', ei: 0.35 }),
-    seam: std('#888173', { rough: 0.9 }),
-    webEdge: std('#F49D56', { rough: 0.86, emissive: '#773006', ei: 0.55 }),
+    drumSkin: wear(std('#222421', { rough: 0.82, metal: 0.08 }), { ...USED, set: 'steel', setScale: 0.9, setStrength: [0.5, 1, 0.8] }),
+    mount: wear(std('#434440', { rough: 0.62, metal: 0.23 }), { ...USED, set: 'steel', setScale: 0.7, setStrength: [0.5, 1.2, 1], mirror: 0.35, fill: 1.5 }),
+    seam: wear(std('#888173', { rough: 0.9 }), { ...USED, set: 'canvas', setScale: 0.1, setStrength: [0.7, 1.4, 0.6] }),
+    webEdge: wear(std('#F49D56', { rough: 0.86 }), { ...USED, set: 'canvas', setScale: 0.1, setStrength: [0.7, 1.4, 0.6], fill: 1.5 }),
     warmKey: basic('#FFE4B9', { fog: false }),
     warning: basic('#EB472D', { fog: false }),
-    podEdge: std('#9F8459', { rough: 0.42, metal: 0.22, emissive: '#4E3518', ei: 0.52 }),
+    podEdge: wear(std('#9F8459', { rough: 0.42, metal: 0.22 }), { ...USED, set: 'metal', setScale: 0.3, setStrength: [1.2, 1.6, 1.2], mirror: 0.5, fill: 2 }),
     podLight: basic('#D6BC83', { fog: false }),
-    shell: std('#9A7F63', { rough: 0.92, emissive: '#3A2618', ei: 0.48 }),
+    shell: wear(std('#9A7F63', { rough: 0.92 }), { ...USED, set: 'grit', setScale: 0.45, setStrength: [0.7, 1.8, 0.8], fill: 1.2 }),
   };
   return { ...surfaces(), ...controlSurfaces };
 }
@@ -1183,14 +1310,14 @@ export function build({ scene, zones }) {
   const half = drumHalf(Y);
   const hole = circle(HATCH.r, 28, [HATCH.x, HATCH.z]);
   plate(into.floor, [[-half, DRUM.z[0]], [half, DRUM.z[0]], [half, DRUM.z[1]], [-half, DRUM.z[1]]], Y, 1, [hole]);
-  floorRing(into.rib, [HATCH.x, HATCH.z], Y + 0.004, HATCH.r, HATCH.r + 0.1, 1, { bolts: 12, boltInto: into.steel });
+  floorRing(into.rib, [HATCH.x, HATCH.z], Y + 0.004, HATCH.r, HATCH.r + 0.1, 1, { bolts: 12, boltInto: into.steel, sides: 56 });
 
   // The drum: its two walls (the lining) and its overhead, the console picture under everything;
   // the ring frames; the panels over it all; the +z end wall round the inner hatch's ring.
   const lining = bin();
-  drum(lining, AX, R, DRUM.z[0], DRUM.z[1], { a0: FOOT, a1: WALL, sides: 40 });
-  drum(lining, AX, R, DRUM.z[0], DRUM.z[1], { a0: TAU - WALL, a1: TAU - FOOT, sides: 40 });
-  drum(into.dark, AX, R, DRUM.z[0], DRUM.z[1], { a0: WALL, a1: TAU - WALL, sides: 40 });
+  drum(lining, AX, R, DRUM.z[0], DRUM.z[1], { a0: FOOT, a1: WALL, sides: 80 });
+  drum(lining, AX, R, DRUM.z[0], DRUM.z[1], { a0: TAU - WALL, a1: TAU - FOOT, sides: 80 });
+  drum(into.dark, AX, R, DRUM.z[0], DRUM.z[1], { a0: WALL, a1: TAU - WALL, sides: 80 });
   mesh(zone, lining, mats.drumSkin, 'hm-control-lining');
   ringFrames(into);
   liningPanels(faces, into);
@@ -1217,7 +1344,7 @@ export function build({ scene, zones }) {
   const kick = (2 * D.half - 0.04) / 5;
   for (let i = 0; i < 5; i += 1) bankPanel(faces, into.bezel, -D.half + 0.02 + i * kick + 0.01, -D.half + 0.02 + (i + 1) * kick - 0.01, Y + 0.05, D.low - 0.07, 0.015, CELL.skirt + (i % 4), D.front);
   rod(into.seat, [-D.half, D.low, D.front], [D.half, D.low, D.front], 0.026, 8);
-  for (const s of [-1, 1]) bankPanel(faces, into.bezel, s > 0 ? D.half + 0.02 : -1.48, s > 0 ? 1.48 : -D.half - 0.02, Y + 0.2, D.high - 0.02, 0.03, 40 + s);
+  for (const s of [-1, 1]) switchgear(faces, into.steel, bankPanel(faces, into.bezel, s > 0 ? D.half + 0.02 : -1.48, s > 0 ? 1.48 : -D.half - 0.02, Y + 0.2, D.high - 0.02, 0.03, 40 + s), [0, 0, 1], 40 + s);
 
   // The tall course plot beside the stacked avionics and range displays, the forward viewer,
   // and the dedicated attitude display.
@@ -1273,7 +1400,7 @@ export function build({ scene, zones }) {
   onDesk(courseKey, 0.30, 0.33, CELL.course);
   onDesk(px, POWER.w + 0.024, 0.30, CELL.blank);
   onDesk(0.48, 0.68, 0.34, CELL.blank);
-  onDesk(1.022, 0.33, 0.34, 12);
+  switchgear(faces, into.steel, onDesk(1.022, 0.33, 0.34, 12), FACING, 12);
   const aft = camera(zone, 0.63, 0.29, deskAt(0.48, S, 0.028), 'hm-aft-camera', TILT, ['HULL AFT', 'EXT.2']);
   aft.userData.view = 'aft';
   panelScreen(zone, POWER.w, POWER.h, powerFace, deskAt(px, S + 0.019, 0.024), { rx: -TILT, ppm: 850 });
@@ -1285,9 +1412,9 @@ export function build({ scene, zones }) {
         const base = deskAt(px + (u - 0.5) * POWER.w, S + 0.019 + (0.5 - v) * POWER.h, 0.025);
         const fascia = add(base, FACING, 0.008);
         const button = add(base, FACING, 0.009);
-        rod(into.mount, base, fascia, bright, 16);
-        const rim = (i, r) => add(add(fascia, RIGHT, r * Math.cos(TAU * i / 16)), UPHILL, r * Math.sin(TAU * i / 16));
-        for (let i = 0; i < 16; i += 1) {
+        rod(into.mount, base, fascia, bright, 28);
+        const rim = (i, r) => add(add(fascia, RIGHT, r * Math.cos(TAU * i / 28)), UPHILL, r * Math.sin(TAU * i / 28));
+        for (let i = 0; i < 28; i += 1) {
           quad(into.warmKey, [rim(i, key), rim(i, bright), rim(i + 1, bright), rim(i + 1, key)], FACING);
         }
         cap(into.dark, button, FACING, key, 16);
@@ -1298,7 +1425,7 @@ export function build({ scene, zones }) {
   const tray = [-0.15, D.low - 0.03, D.front + 0.0575];
   cube(into.bezel, 0.98, 0.04, 0.055, tray[0], tray[1] - 0.02, tray[2], ['+v']);
   flatPanel(faces, into.bezel, tray, RIGHT, [0, 0, -1], 0.84, 0.05, 0.004, CELL.keyboard);
-  const sent = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.03), new THREE.MeshBasicMaterial({ color: LAMPS.green, toneMapped: false }));
+  const sent = new THREE.Mesh(roundedBox(0.05, 0.012, 0.03, 0.005, 2), new THREE.MeshBasicMaterial({ color: LAMPS.green, toneMapped: false }));
   sent.position.set(tray[0] + 0.45, tray[1] + 0.006, tray[2]);
   sent.visible = false;
   zone.add(sent);
@@ -1315,9 +1442,9 @@ export function build({ scene, zones }) {
   const oy = Y + 1.61;
   const port = sign(zone, 0.44, 0.44, (pen, w, h) => portFace(pen, w, h), { x: ox, y: oy, z: oz, ry: -PI / 2, ppm: 600, transparent: true, fog: false });
   const origin = [ox + 0.003, oy, oz];
-  rod(into.mount, origin, [ox + 0.128, oy, oz], 0.201, 28);
+  rod(into.mount, origin, [ox + 0.128, oy, oz], 0.201, 56);
   for (const offset of [0.009, 0.07, 0.115]) {
-    rod(into.bezel, [ox + offset, oy, oz], [ox + offset + 0.008, oy, oz], 0.206, 28);
+    rod(into.bezel, [ox + offset, oy, oz], [ox + offset + 0.008, oy, oz], 0.206, 56);
   }
   const wall = [1.52, oy + 0.05, oz - 0.05];
   rod(into.mount, [ox + 0.14, oy, oz], wall, 0.035, 9);
@@ -1345,8 +1472,8 @@ export function build({ scene, zones }) {
   // by the hatch, behind its diffuser. The room is lit by its screens and keys.
   const [[fx, fz], [bx, bz]] = LAYOUT.lamps.control;
   const lights = [
-    lamp(zone, [fx + 0.55, AX + 0.59, fz - 0.44], '#A8E6BF', { power: 1.4, distance: 2.6, lens: false }),
-    lamp(zone, [bx - 0.62, AX + R - 0.38, bz - 0.98], '#FFD19B', { power: 3.0, distance: 2.75, lens: false }),
+    lamp(zone, [fx + 0.55, AX + 0.59, fz - 0.44], '#A8E6BF', { power: 1.8, distance: 3.4, lens: false }),
+    lamp(zone, [bx - 0.62, AX + R - 0.38, bz - 0.98], '#FFD19B', { power: 3.8, distance: 3.6, lens: false }),
   ];
   for (const light of lights) light.userData.rest = light.position.toArray();
 

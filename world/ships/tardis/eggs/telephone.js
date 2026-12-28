@@ -1,43 +1,16 @@
-// A black bakelite telephone of the nineteen forties, left on the floor by the wall. Its plaited cord
-// ends in three bare wires and goes nowhere, which has never stopped it. It rings when the other
-// telephone has been dialled, and once for an owner somebody is waiting for. Click one: the handset
-// lifts, a far voice talks, the handset follows its own cord to the bare end and lies down puzzled.
-// Click two: the dial turns by itself through three figures, and somewhere else a telephone rings.
-// Click three: the line itself has a question, and crackles it out of the bare wires.
-import { THREE, mat, metals, lathe, cut, shape, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, tiled, cloud, scratch, disc, sheet, bar, crew, hash, mix, ease, back, bounce, bump, clamp, TAU } from './craft.js';
+// A wall telephone taken down and laid on its back. The severed line rings anyway.
+// The receiver investigates the wires, the transmitter dials back, and a question
+// crackles out of the broken end.
+import { THREE, mat, metals, stuffs, lathe, block, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, tiled, disc, bar, crew, hash, mix, ease, back, bounce, bump, clamp, TAU } from './craft.js';
 
-const TILT = 0.777;                                 // how far the dial leans back
-const REST = 0.1275;                                // the handset's middle, lying in its cradle
-const END = [0.112, 0.0045, 0.082];                 // where the cord stops
-const HOLE = 0.0243;                                // the finger holes, from the middle of the dial
+const REST = 0.044;
+const LEAN = -0.13;
+const END = [0.134, 0.0045, 0.124];
 const angle = (n) => (60 + 30 * ((n + 9) % 10)) * Math.PI / 180;
 const travel = (n) => angle(n) - 15 * Math.PI / 180;
 
-// The case, bottom to top: height, half its width, its front and its back.
-const CASE = [
-  [0.0030, 0.0760, 0.0930, -0.0830], [0.0036, 0.0790, 0.0962, -0.0862], [0.0070, 0.0802, 0.0975, -0.0875],
-  [0.0112, 0.0800, 0.0970, -0.0872], [0.0126, 0.0780, 0.0946, -0.0852], [0.0140, 0.0778, 0.0940, -0.0850],
-  [0.0200, 0.0758, 0.0890, -0.0838], [0.0300, 0.0715, 0.0800, -0.0800], [0.0450, 0.0655, 0.0653, -0.0735],
-  [0.0600, 0.0602, 0.0505, -0.0665], [0.0750, 0.0560, 0.0358, -0.0600], [0.0850, 0.0538, 0.0262, -0.0565],
-  [0.0930, 0.0525, 0.0200, -0.0540], [0.0975, 0.0508, 0.0168, -0.0518], [0.1002, 0.0470, 0.0125, -0.0480], [0.1022, 0.0390, 0.0045, -0.0400], [0.1040, 0.0250, -0.0060, -0.0300], [0.1046, 0.0110, -0.0120, -0.0240], [0.1047, 0.0001, -0.0179, -0.0181],
-];
-const pow = (v) => Math.sign(v) * Math.abs(v) ** 0.42;
-const casing = () => sheet(60, CASE.length - 1, (u, v) => {
-  const [y, w, front, rear] = CASE[Math.round(v * (CASE.length - 1))];
-  const a = u * TAU;
-  return [pow(Math.sin(a)) * w, y, (front + rear) / 2 + pow(Math.cos(a)) * (front - rear) / 2];
-}, (u, v) => [u * 2, v], true);
-
-// Bakelite: near black, with the brown wood flour that shows in it where a lamp falls.
-const bakelite = () => mat('#FFFFFF', { rough: 0.22, shine: 0.95, map: tiled(canvasTex(256, 256, (pen, w, h) => {
-  pen.fillStyle = '#17110E';
-  pen.fillRect(0, 0, w, h);
-  cloud(pen, w, h, 40, 'rgba(84,44,22,', 0.2, 5);
-  cloud(pen, w, h, 26, 'rgba(4,3,3,', 0.4, 9);
-  for (let k = 0; k < 46; k += 1) scratch(pen, w, h, k, 'rgba(190,150,120,0.1)');
-})) });
 // Brown cotton, plaited, with a gold thread in it.
-const plait = () => mat('#FFFFFF', { rough: 0.9, shine: 0.8, map: tiled(canvasTex(64, 64, (pen, w, h) => {
+const plait = () => mat('#997C64', { rough: 0.85, shine: 0.42, map: tiled(canvasTex(64, 64, (pen, w, h) => {
   pen.fillStyle = '#24120A';
   pen.fillRect(0, 0, w, h);
   for (let j = 0; j < 8; j += 1) for (let i = 0; i < 4; i += 1) {
@@ -51,62 +24,130 @@ const plait = () => mat('#FFFFFF', { rough: 0.9, shine: 0.8, map: tiled(canvasTe
     pen.restore();
   }
 })) });
-const plate = () => canvasTex(512, 512, (pen, w) => {
-  pen.fillStyle = '#EFE6CF';
-  pen.fillRect(0, 0, w, w);
-  cloud(pen, w, w, 18, 'rgba(120,80,30,', 0.12, 3);
-  pen.fillStyle = '#17120F';
-  pen.textAlign = 'center';
-  pen.textBaseline = 'middle';
-  pen.font = '700 74px Gill Sans, Helvetica, sans-serif';
-  for (let n = 0; n < 10; n += 1) pen.fillText(String(n), w / 2 + Math.cos(angle(n)) * w * 0.358, w / 2 - Math.sin(angle(n)) * w * 0.358 + 4);
-});
-const card = () => canvasTex(256, 256, (pen, w) => {
-  pen.fillStyle = '#F3EAD2';
-  pen.fillRect(0, 0, w, w);
-  cloud(pen, w, w, 10, 'rgba(130,86,30,', 0.16, 7);
-  pen.strokeStyle = '#8E2A1E';
-  pen.lineWidth = 5;
-  pen.beginPath();
-  pen.arc(w / 2, w / 2, w * 0.43, 0, TAU);
-  pen.stroke();
-  pen.fillStyle = '#2A1D16';
-  pen.textAlign = 'center';
-  pen.textBaseline = 'middle';
-  pen.font = '700 34px Gill Sans, Helvetica, sans-serif';
-  pen.fillText('NUMBER', w / 2, 80);
-  pen.font = 'italic 700 50px Georgia, serif';
-  pen.fillText('not yet', w / 2, 126);
-  pen.font = '700 34px Gill Sans, Helvetica, sans-serif';
-  pen.fillText('ISSUED', w / 2, 178);
-});
-// Chrome spun on a wheel: bright and dark fans of light, and the fine rings the tool left.
-const spun = () => canvasTex(256, 256, (pen, w) => {
-  pen.fillStyle = '#A39C90';
-  pen.fillRect(0, 0, w, w);
-  for (let k = 0; k < 90; k += 1) {
-    const a = (k / 90) * TAU;
-    const v = 0.5 + 0.5 * Math.sin(a * 4 + 0.7) * Math.cos(a * 2 - 0.4);
-    pen.fillStyle = v > 0.5 ? 'rgba(255,246,228,' + (v - 0.5) * 1.1 + ')' : 'rgba(26,18,14,' + (0.5 - v) * 1.5 + ')';
-    pen.beginPath();
-    pen.moveTo(w / 2, w / 2);
-    pen.arc(w / 2, w / 2, w * 0.7, a, a + TAU / 88);
-    pen.fill();
-  }
-  for (let k = 0; k < 40; k += 1) {
-    pen.strokeStyle = k % 2 ? 'rgba(20,14,10,0.16)' : 'rgba(255,250,240,0.14)';
-    pen.lineWidth = 0.8;
-    pen.beginPath();
-    pen.arc(w / 2, w / 2, (0.2 + 0.31 * (k / 40)) * w, 0, TAU);
-    pen.stroke();
-  }
-});
 const pierced = () => canvasTex(128, 128, (pen, w) => {
-  pen.fillStyle = '#1B1410';
+  pen.fillStyle = '#111215';
   pen.fillRect(0, 0, w, w);
   pen.fillStyle = '#000000';
   for (const [n, r] of [[1, 0], [6, 0.13], [12, 0.26]]) for (let k = 0; k < n; k += 1) disc(pen, w / 2 + Math.cos((k / n) * TAU) * r * w, w / 2 + Math.sin((k / n) * TAU) * r * w, 5.4);
 });
+
+// Upright, centred on the backboard, +z facing the caller. Only the loose set
+// carries the broken line, so the same mechanism can hang inside a cupboard.
+export function wallTelephone(parent) {
+  const phone = group(parent);
+  const still = crew(phone);
+  const walnut = stuffs.walnut().clone();
+  walnut.color.set('#533F37');
+  walnut.roughnessMap = null;
+  walnut.roughness = 0.64;
+  walnut.envMapIntensity = 0.24;
+  walnut.normalScale.set(0.4, 0.4);
+  const edge = stuffs.ebony();
+  const black = mat('#0A0B0D', { rough: 0.32, shine: 0.48 });
+  const brass = mat('#947043', { rough: 0.39, metal: 0.91, shine: 0.54 });
+  const bronze = mat('#826435', { rough: 0.33, metal: 0.9, shine: 0.64 });
+  const nickel = mat('#5A646C', { rough: 0.29, metal: 0.94, shine: 0.62 });
+  const cotton = plait();
+  const front = [Math.PI / 2, 0, 0];
+
+  // The case is a hinged door on a broad, stepped board. The top is left clear for the bells.
+  still.put(walnut, block(0.238, 0.292, 0.016, 0.004), [0, 0, 0.008]);
+  still.put(edge, block(0.229, 0.283, 0.009, 0.003), [0, 0, 0.018]);
+  still.put(walnut, block(0.219, 0.274, 0.008, 0.002), [0, 0, 0.024]);
+  still.put(walnut, block(0.174, 0.204, 0.048, 0.004), [0.009, -0.029, 0.05]);
+  still.put(edge, block(0.18, 0.211, 0.008, 0.002), [0.009, -0.029, 0.075]);
+  still.put(walnut, block(0.176, 0.206, 0.012, 0.003), [0.009, -0.029, 0.084]);
+  for (const x of [-0.109, 0.109]) for (const y of [-0.137, 0.137]) {
+    still.put(bronze, lathe([[0.0038, 0], [0.0033, 0.0016], [0, 0.002]], 14, 1), [x, y, 0.022], front);
+    still.put(black, block(0.005, 0.0007, 0.0004, 0.0001), [x, y, 0.024], [0, 0, x * 7 + y * 4]);
+  }
+  for (const y of [-0.09, 0.036]) {
+    still.put(bronze, block(0.005, 0.035, 0.022, 0.001), [0.097, y, 0.072]);
+    still.put(brass, new THREE.CylinderGeometry(0.0026, 0.0026, 0.037, 12), [0.099, y, 0.079]);
+  }
+
+  // The bells lean out over the top of the cabinet. Each has a lip and a screw
+  // through the crown. Their mounts run back to the board behind them.
+  for (const x of [-0.03, 0.05]) {
+    const gong = (metal, profile) => still.put(metal, lathe(profile, 36, 2), [x, 0.094, 0.065], [0.75, 0, 0]);
+    still.put(bronze, block(0.011, 0.022, 0.045, 0.002), [x, 0.099, 0.047]);
+    gong(black, [[0, 0.001], [0.031, 0.001], [0.031, 0.004]]);
+    gong(bronze, [[0.027, 0], [0.032, 0, 1], [0.033, 0.003], [0.031, 0.014], [0.025, 0.023], [0.014, 0.029], [0, 0.03]]);
+    gong(brass, [[0.032, 0.001], [0.0334, 0.002], [0.033, 0.003]]);
+    gong(brass, [[0.006, 0.029], [0.006, 0.032], [0.004, 0.034], [0, 0.035]]);
+  }
+  const striker = group(phone, [0.01, 0.074, 0.071]);
+  put(striker, new THREE.CylinderGeometry(0.0012, 0.0012, 0.026, 8), nickel, [0, 0.013, 0]);
+  put(striker, new THREE.SphereGeometry(0.0046, 12, 8), brass, [0, 0.026, 0]);
+
+  // The transmitter's knurled locking ring turns with the pulses of the exchange.
+  const mouth = [0.007, 0.015, 0.09];
+  still.put(nickel, lathe([[0.034, 0], [0.034, 0.002], [0.032, 0.004], [0.029, 0.005]], 48, 1), mouth, front);
+  still.put(black, lathe([[0.031, 0.002], [0.029, 0.007], [0.022, 0.011], [0.018, 0.016], [0.016, 0.021], [0.017, 0.026], [0.018, 0.028], [0.016, 0.03], [0.014, 0.029], [0.009, 0.021], [0.006, 0.019]], 44, 2), mouth, front);
+  const wheel = group(phone, mouth);
+  const collar = crew(wheel);
+  for (let k = 0; k < 24; k += 1) {
+    const a = k * TAU / 24;
+    collar.put(k === 0 ? brass : black, block(0.002, 0.004, 0.003, 0.0006), [0.029 * Math.sin(a), 0.029 * Math.cos(a), 0.006], [0, 0, -a]);
+  }
+  collar.done();
+  const gauze = mat('#746A5A', { rough: 0.85, shine: 0.06, map: pierced() });
+  still.put(gauze, new THREE.CircleGeometry(0.009, 24), [mouth[0], mouth[1], 0.11]);
+  for (const x of [-0.022, 0.036]) {
+    still.put(black, lathe([[0.012, 0], [0.011, 0.004], [0.007, 0.007], [0.008, 0.01], [0, 0.011]], 24, 1), [x, -0.097, 0.09], front);
+    still.put(bronze, new THREE.CylinderGeometry(0.004, 0.004, 0.002, 12), [x, -0.097, 0.101], front);
+  }
+  still.done();
+
+  // Switch hook and the separate, tapering receiver. The cord leaves its narrow end.
+  const hook = group(phone, [-0.074, 0.061, 0.065]);
+  const fork = crew(hook);
+  for (const z of [-1, 1]) fork.put(brass, bar([[0, 0, 0], [-0.015, 0, z * 0.014], [-0.036, 0, z * 0.016], [-0.046, 0.006, z * 0.014]], 0.0032, 12, 8));
+  fork.done();
+  const hand = group(phone, [-0.105, REST, 0.065], [0, 0, LEAN]);
+  const grip = crew(hand);
+  grip.put(black, lathe([[0, -0.061], [0.006, -0.061], [0.009, -0.051], [0.008, -0.04], [0.011, 0.025], [0.017, 0.046], [0.022, 0.054], [0.019, 0.056], [0, 0.054]], 32, 2));
+  grip.put(nickel, lathe([[0.009, -0.043], [0.011, -0.041], [0.014, 0.012], [0.015, 0.018], [0.018, 0.021], [0.018, 0.025], [0.016, 0.027]], 36, 1));
+  grip.put(nickel, lathe([[0.015, 0.025], [0.018, 0.03], [0.02, 0.045], [0.022, 0.048], [0.021, 0.049]], 36, 2));
+  grip.put(gauze, new THREE.CircleGeometry(0.014, 28), [0, 0.056, 0], [-Math.PI / 2, 0, 0]);
+  for (const [y, r] of [[-0.048, 0.009], [0.023, 0.018], [0.052, 0.022]]) grip.put(bronze, new THREE.TorusGeometry(r, 0.0012, 6, 28), [0, y, 0], front);
+  grip.done();
+
+  const tie = new THREE.Vector3();
+  const anchor = () => tie.set(0, -0.06, 0).applyEuler(hand.rotation).add(hand.position);
+  const hang = (start) => {
+    const points = [start.toArray()];
+    for (let i = 0; i <= 72; i += 1) {
+      const t = i / 72;
+      const a = TAU * 8 * t;
+      const radius = 0.009 * Math.min(1, t * 10, (1 - t) * 10);
+      points.push([mix(start.x, -0.108, t) + radius * Math.sin(a), mix(start.y - 0.006, -0.135, t), mix(start.z, 0.047, t) + radius * Math.cos(a)]);
+    }
+    points.push([-0.1, -0.142, 0.045], [-0.084, -0.132, 0.045], [-0.074, -0.117, 0.045]);
+    return bar(points, 0.0026, 128, 7, { strands: 3, twist: 90 });
+  };
+  // Stretch the existing turns from the moving socket down to the fixed return.
+  const atRest = anchor().clone();
+  const lead = put(phone, hang(atRest), cotton);
+  lead.frustumCulled = false;
+  const cord = lead.geometry.attributes.position;
+  const rest = cord.array.slice();
+  const offset = new THREE.Vector3();
+  const previous = new THREE.Vector3();
+  const follow = () => {
+    offset.subVectors(anchor(), atRest);
+    if (offset.distanceToSquared(previous) < 1e-10) return;
+    previous.copy(offset);
+    for (let i = 0; i < cord.count; i += 1) {
+      const j = i * 3;
+      const weight = clamp((rest[j + 1] + 0.135) / (atRest.y + 0.135 - 0.006)) * clamp((0.96 - i / cord.count) / 0.06);
+      cord.setXYZ(i, rest[j] + weight * offset.x, rest[j + 1] + weight * offset.y, rest[j + 2] + weight * offset.z);
+    }
+    cord.needsUpdate = true;
+    lead.geometry.computeVertexNormals();
+  };
+  return { phone, hand, hook, striker, wheel, follow, cotton };
+}
 
 // The question mark, drawn from its foot up and round, u 0 to 1; its dot is laid apart.
 const HOOK = new THREE.CatmullRomCurve3([[0, 0.017], [0, 0.024], [0.004, 0.0305], [0.0105, 0.037], [0.0125, 0.045], [0.0085, 0.0525], [0, 0.0555], [-0.0085, 0.0525], [-0.012, 0.0455]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
@@ -115,81 +156,16 @@ export default {
   id: 'telephone',
   line: 'Connected to nothing. Expecting a call',
   build() {
-    const g = new THREE.Group();
-    shade(g, 0.088, 0.1, 0.8, [0, 0.004]);
-    const black = bakelite();
-    const chrome = metals.silver();
-    const plated = mat('#B9B2A6', { rough: 0.3, metal: 0.9, shine: 0.75, map: spun() });
-    const cotton = plait();
-    const phone = group(g);
-    const still = crew(phone);
-    still.put(black, casing(), [0, 0, 0]);
-    const rubber = mat('#2A2422', { rough: 0.9 });
-    for (const [x, z] of [[-0.058, 0.07], [0.058, 0.07], [-0.058, -0.062], [0.058, -0.062]]) still.put(rubber, new THREE.CylinderGeometry(0.008, 0.009, 0.0045, 20), [x, 0.0022, z]);
-    // Where the cords go in, and the two screws that hold the base on.
-    for (const x of [-0.034, 0.034]) still.put(rubber, lathe([[0.0062, 0], [0.0066, 0.0018], [0.0056, 0.0042], [0.0036, 0.0052]], 18, 1).rotateX(-Math.PI / 2), [x, 0.0125, -0.0838]);
-    for (const x of [-0.05, 0.05]) still.put(metals.oldBrass(), lathe([[0.0036, 0], [0.0034, 0.0008], [0.002, 0.0014], [0, 0.0016]], 18, 1).rotateX(-Math.PI / 2 + 0.16), [x, 0.022, -0.0822]);
-    // The cradle: a pair of horns at each end, and the two plungers the handset sits on.
-    for (const s of [-1, 1]) {
-      still.put(black, bar([[0, 0.034, -0.0275], [0, 0.0285, -0.0262], [0, 0.0145, -0.0195], [0, 0.0075, -0.009], [0, 0.006, 0], [0, 0.0075, 0.009], [0, 0.0145, 0.0195], [0, 0.0285, 0.0262], [0, 0.034, 0.0275]], (v) => 0.0062 - 0.0022 * Math.abs(v * 2 - 1) ** 4, 18, 10), [s * 0.036, 0.1, -0.018]);
-      for (const z of [-1, 1]) still.put(black, new THREE.SphereGeometry(0.0046, 10, 6), [s * 0.036, 0.134, -0.018 + z * 0.0275]);
-    }
-    still.done();
-    const pins = group(phone, [0, 0.107, -0.018]);
-    const pin = crew(pins);
-    for (const s of [-1, 1]) pin.put(chrome, lathe([[0.0032, -0.008], [0.0032, 0.006], [0.0026, 0.0078], [0, 0.0083]], 16, 1), [s * 0.024, 0, 0]);
-    pin.done();
-
-    // The dial: a black collar, an enamel plate with the figures, the chrome wheel over it.
-    const dial = group(phone, [0, 0.0560, 0.0548], [-TILT, 0, 0]);
-    const set = crew(dial);
-    set.put(black, lathe([[0.0425, -0.004], [0.0425, 0.003], [0.0405, 0.0062], [0.0378, 0.0072], [0.0364, 0.0062], [0.036, 0.003]], 52, 2).rotateX(Math.PI / 2), [0, 0, 0]);
-    set.put(chrome, new THREE.TorusGeometry(0.0366, 0.0008, 5, 48), [0, 0, 0.0068]);
-    set.put(chrome, bar([[0.0375, 0.0098, 0.0066], [0.034, 0.0092, 0.0088], [0.0285, 0.0076, 0.0092], [0.0215, 0.0058, 0.0086]], (v) => 0.0017 - 0.0006 * v, 12, 10), [0, 0, 0]);
-    set.done();
-    put(dial, new THREE.CircleGeometry(0.0362, 56), mat('#FFFFFF', { rough: 0.3, map: plate() }), [0, 0, 0.0032]);
-    const wheel = group(dial, [0, 0, 0.0052]);
-    const round = (r, n, x = 0, y = 0, way = 1) => Array.from({ length: n }, (_, k) => new THREE.Vector2(x + Math.cos((k / n) * TAU * way) * r, y + Math.sin((k / n) * TAU * way) * r));
-    const holes = Array.from({ length: 10 }, (_, n) => new THREE.Path(round(0.0056, 16, Math.cos(angle(n)) * HOLE, Math.sin(angle(n)) * HOLE, -1)));
-    const disk = cut(shape(new THREE.Shape(round(0.0332, 56)), holes), 0.0016, 0.0004, 1);
-    const flat = disk.attributes.uv;
-    for (let k = 0; k < flat.count; k += 1) flat.setXY(k, disk.attributes.position.getX(k) / 0.0668 + 0.5, disk.attributes.position.getY(k) / 0.0668 + 0.5);
-    put(wheel, disk, plated);
-    put(wheel, lathe([[0.0152, 0.0012], [0.0152, 0.0022], [0.0144, 0.0028], [0.0134, 0.0024]], 40, 1).rotateX(Math.PI / 2), chrome);
-    put(wheel, new THREE.CircleGeometry(0.0138, 44), mat('#FFFFFF', { rough: 0.35, map: card() }), [0, 0, 0.0023]);
-
-    // The handset: an ear at its right, a mouth at its left.
-    const hand = group(phone, [0, REST, -0.018]);
-    const grip = crew(hand);
-    grip.put(black, bar([[-0.095, -0.0165, 0], [-0.087, -0.0062, 0], [-0.072, 0, 0], [-0.05, 0.0012, 0], [0, 0.002, 0], [0.05, 0.0012, 0], [0.072, 0, 0], [0.087, -0.0062, 0], [0.095, -0.0165, 0]], (v) => (0.0098 + 0.0036 * Math.abs(v * 2 - 1) ** 3) * Math.min(1, 0.1 + Math.min(v, 1 - v) * 14), 24, 16), [0, 0, 0]);
-    grip.put(black, lathe([[0, -0.0225], [0.013, -0.0228], [0.0205, -0.0262], [0.0238, -0.0238], [0.0246, -0.0165, 1], [0.0236, -0.0155], [0.0234, -0.0105], [0.0205, 0], [0.0145, 0.0072], [0.007, 0.0103], [0, 0.0108, 1]], 40, 2), [0.09, -0.004, 0], [0, 0, -0.26]);
-    grip.put(black, lathe([[0, -0.0275], [0.012, -0.028], [0.0195, -0.0325], [0.0232, -0.0305], [0.0238, -0.0225, 1], [0.0222, -0.0215], [0.0195, -0.014], [0.0172, -0.003], [0.0135, 0.0058], [0.007, 0.0098], [0, 0.0106, 1]], 40, 2), [-0.09, -0.004, 0], [0, 0, 0.26]);
-    grip.put(rubber, lathe([[0.0042, 0], [0.0036, 0.005], [0.0029, 0.012]], 12, 1), [-0.108, -0.006, 0], [0, 0, 1.75]);
-    grip.done();
-    const gauze = mat('#FFFFFF', { rough: 0.4, map: pierced() });
-    for (const [s, deep] of [[1, 0.0231], [-1, 0.0282]]) {
-      const face = group(hand, [s * 0.09, -0.004, 0], [0, 0, -s * 0.26]);
-      put(face, new THREE.CircleGeometry(0.0128, 30).rotateX(Math.PI / 2), gauze, [0, -deep, 0]);
-    }
-
-    // The two cords. The handset's follows the handset; the other sets off for the wall and gives up.
-    const tie = new THREE.Vector3();
-    const hang = (up) => {
-      tie.set(-0.119, -0.004, 0).applyEuler(hand.rotation).add(hand.position);
-      const [x, y, z] = [tie.x, tie.y, tie.z];
-      return bar([[x, y, z], [x - 0.012, y - 0.022, z - 0.006], [mix(x - 0.012, -0.12, 0.6), 0.034 + up * 0.55, -0.04], [-0.122, 0.0045 + up * 0.12, -0.072], [-0.088, 0.0036, -0.108], [-0.052, 0.006, -0.105], [-0.034, 0.0125, -0.08]], 0.0029, 32, 6, { strands: 3, twist: 90 });
-    };
-    const lead = put(phone, hang(0), cotton);
-    lead.frustumCulled = false;
-    let drawn = '';
-    const follow = () => {
-      const now = [...hand.position.toArray(), hand.rotation.x, hand.rotation.y, hand.rotation.z].map((v) => v.toFixed(5)).join();
-      if (now === drawn) return;
-      drawn = now;
-      const next = hang(hand.position.y - REST);
-      for (const name of ['position', 'normal']) { lead.geometry.attributes[name].array.set(next.attributes[name].array); lead.geometry.attributes[name].needsUpdate = true; }
-    };
-    put(g, bar([[0.034, 0.0125, -0.08], [0.05, 0.006, -0.1], [0.082, 0.0034, -0.104], [0.116, 0.0034, -0.074], [0.118, 0.0034, -0.034], [0.1, 0.0034, 0.004], [0.1, 0.0034, 0.04], [0.107, 0.0036, 0.062], END], 0.0031, 44, 6, { strands: 3, twist: 90 }), cotton);
+    const rootGroup = new THREE.Group();
+    const g = group(rootGroup);
+    const shadow = shade(rootGroup, 0.119, 0.15, 0.86);
+    // On the floor the backboard lies flat. In the hand it sits upright.
+    const { phone, hand, hook, striker, wheel, follow, cotton } = wallTelephone(g);
+    phone.rotation.x = -Math.PI / 2;
+    const eye = new THREE.Vector3();
+    const inverse = new THREE.Quaternion();
+    // The broken line emerges from behind the board.
+    put(g, bar([[0.109, 0.012, -0.08], [0.128, 0.006, -0.093], [0.157, 0.0034, -0.084], [0.166, 0.0034, -0.044], [0.149, 0.0034, 0.014], [0.133, 0.0034, 0.06], END], 0.0031, 44, 6, { strands: 3, twist: 90 }), cotton);
     const ends = group(g, END, [0, 0.24, 0]);
     const wires = crew(ends);
     wires.put(mat('#B98B4A', { rough: 0.8 }), lathe([[0.0034, -0.004], [0.0039, -0.003], [0.0034, -0.002], [0.0039, -0.001], [0.0034, 0], [0.0039, 0.001], [0.0034, 0.002], [0.002, 0.003]], 16, 1).rotateX(Math.PI / 2), [0, 0, 0]);
@@ -261,7 +237,7 @@ export default {
     };
 
     return {
-      group: g,
+      group: rootGroup,
       line: () => ['Connected to nothing. Expecting a call', 'It has a number in mind. Let it dial', 'The line has a question'][state.count % 3],
       click(part, ctx) {
         if (play.busy) return;
@@ -270,8 +246,7 @@ export default {
         const n = state.count % 3;
         const lap = Math.floor(state.count / 3);
         state.count += 1;
-        const { eye } = ctx;
-        state.face = eye ? clamp(Math.atan2(eye.x, eye.z), -0.6, 0.6) : 0;
+        state.face = ctx.eye ? clamp(Math.atan2(ctx.eye.x, ctx.eye.z), -0.6, 0.6) : 0;
         if (n === 0) {
           lift(0.062);
           play.go(0.7, (p) => { state.nod = 0.34 * ease(p); }, 0.5);
@@ -324,9 +299,13 @@ export default {
         const shake = state.ringing * Math.sin(t * 150);
         const wob = sway.tick(dt) * 0.05;
         const hover = clamp(state.up / 0.03);
-        hand.position.set(shake * 0.0015, REST + state.up + state.ringing * 0.0012 * Math.abs(Math.sin(t * 95)) + hover * (0.0016 * Math.sin(t * 2.3) + 0.003 * state.voice), -0.018 + hover * 0.012);
-        hand.rotation.set(hover * 0.1 * Math.sin(t * 1.7), state.look, state.nod + (hover ? 0.05 * state.voice : 0) + wob * hover + shake * 0.02);
-        pins.position.y = 0.107 + 0.006 * press.tick(dt);
+        const held = ctx.k ?? 0;
+        g.rotation.set(held * 1.08, (1 - held) * 0.84, 0, 'YXZ');
+        shadow.rotation.y = g.rotation.y;
+        hand.position.set(-0.105 + shake * 0.0015, REST + state.up + state.ringing * 0.0012 * Math.abs(Math.sin(t * 95)) + hover * (0.0016 * Math.sin(t * 2.3) + 0.003 * state.voice), 0.065 + hover * 0.068);
+        hand.rotation.set(hover * 0.1 * Math.sin(t * 1.7), state.look, LEAN + state.nod + (hover ? 0.05 * state.voice : 0) + wob * hover + shake * 0.02);
+        hook.rotation.z = -0.18 * press.tick(dt);
+        striker.rotation.z = shake * 0.2;
         phone.rotation.z = shake * 0.0022;
         wheel.rotation.z = state.turn;
         follow();
@@ -340,10 +319,11 @@ export default {
         glow.material.opacity = on * flick * 0.42;
         thread.material.opacity = on * flick;
         const line = thread.geometry.attributes.position;
-        const turn = ctx.eye ? Math.atan2(ctx.eye.x - END[0], ctx.eye.z - END[2] - 0.02) : 0;
+        if (ctx.eye) eye.copy(ctx.eye).applyQuaternion(inverse.copy(g.quaternion).invert());
+        const turn = ctx.eye ? Math.atan2(eye.x - END[0], eye.z - END[2] - 0.02) : 0;
         const [c, d] = [Math.cos(turn), Math.sin(turn)];
         // It leans back to face whoever stands over it.
-        const lean = ctx.eye ? 0.75 * Math.atan2(Math.max(0, ctx.eye.y - 0.06), Math.hypot(ctx.eye.x - END[0], ctx.eye.z - END[2])) : 0;
+        const lean = ctx.eye ? 0.75 * Math.atan2(Math.max(0, eye.y - 0.06), Math.hypot(eye.x - END[0], eye.z - END[2])) : 0;
         const [tall, off] = [Math.cos(lean), Math.sin(lean)];
         const from = tips[1];
         const beat = Math.floor(t * 20);

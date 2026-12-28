@@ -1,7 +1,8 @@
 // The forward command room, from the episode frames 20–25 and 27–29. The shell,
 // fittings and live stations share one zone with the controls built by helm.js.
 import { THREE, std, basic, sign, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
-import { FACE, lit, batch, hash, smoothNormals, cel, tube, behind } from './kit.js';
+import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
+import { FACE, lit, batch, hash, cel, tube, behind } from './kit.js';
 import { OWN, LAYOUT, REFIT, DOOR_BLOCKS, WIN, toRoom, winAt } from './plan.js';
 import { SECONDS as BURN, shine } from './darkmatter.js';
 
@@ -67,14 +68,21 @@ export const DOORWAYS = OWN.bridge.doorways;
 
 const v = (x, y) => new THREE.Vector2(x, y);
 const shapeOf = (points) => new THREE.Shape(points.map(([x, y]) => v(x, y)));
-// A low-segment bevel for fittings made from rounded rectangular stock.
+// A fitting made from rounded rectangular stock, w by h and d deep: its corners turned to `r` and its
+// edges rolled over by `pad`, in more steps the larger they are.
 function cushion(w, h, d, r, pad) {
   const x = w / 2 - pad;
   const y = h / 2 - pad;
   const c = Math.min(r, x, y);
-  const profile = shapeOf([[-x + c, -y], [x - c, -y], [x, -y + c], [x, y - c], [x - c, y], [-x + c, y], [-x, y - c], [-x, -y + c]]);
+  const steps = c + pad > 0.03 ? 4 : 2;
+  const profile = shapeOf([[x, y, 0], [-x, y, 1], [-x, -y, 2], [x, -y, 3]].flatMap(([cx, cy, quarter]) =>
+    Array.from({ length: steps + 1 }, (_, i) => {
+      const a = (Math.PI / 2) * (quarter + i / steps);
+      return [cx - Math.sign(cx) * c + c * Math.cos(a), cy - Math.sign(cy) * c + c * Math.sin(a)];
+    })));
   const depth = Math.max(0.001, d - 2 * pad);
-  return smoothNormals(new THREE.ExtrudeGeometry(profile, { depth, bevelEnabled: true, bevelThickness: pad, bevelSize: pad, bevelSegments: 1 }).translate(0, 0, -depth / 2));
+  const rolls = pad > 0.02 ? 3 : pad > 0.007 ? 2 : 1;
+  return smoothed(new THREE.ExtrudeGeometry(profile, { depth, bevelEnabled: true, bevelThickness: pad, bevelSize: pad, bevelSegments: rolls }).translate(0, 0, -depth / 2), 0.9);
 }
 
 const smooth = (geometry) => {
@@ -105,8 +113,53 @@ function surface(rows) {
   return smooth(geometry);
 }
 
+// A moulding of w by h run along a line in one piece, its long edges rounded and its bends smooth.
+const ALONG = new THREE.Vector3(0, 0, 1);
 function barRun(kit, line, w, h, mat) {
-  for (let i = 1; i < line.length; i += 1) kit.bar(line[i - 1], line[i], w, h, mat, 0.012);
+  const points = line.map((p) => new THREE.Vector3(...p));
+  const r = Math.min(w, h) * 0.3;
+  const section = [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]].flatMap(([sx, sy, quarter]) => [0, 1, 2].map((i) => {
+    const a = (Math.PI / 2) * (quarter + i / 2);
+    return { at: [sx * (w / 2 - r) + r * Math.cos(a), sy * (h / 2 - r) + r * Math.sin(a)], out: [Math.cos(a), Math.sin(a)] };
+  }));
+  const rings = points.map((point, i) => {
+    const way = points[Math.min(i + 1, points.length - 1)].clone().sub(points[Math.max(i - 1, 0)]).normalize();
+    const turn = new THREE.Quaternion().setFromUnitVectors(ALONG, way);
+    const end = i === 0 ? -0.006 : i === points.length - 1 ? 0.006 : 0;
+    return {
+      way,
+      middle: point.clone().addScaledVector(way, end),
+      ring: section.map(({ at, out }) => ({
+        p: new THREE.Vector3(...at, end).applyQuaternion(turn).add(point),
+        n: new THREE.Vector3(...out, 0).applyQuaternion(turn),
+      })),
+    };
+  });
+  const position = [];
+  const normal = [];
+  const corner = ({ p, n }) => {
+    position.push(p.x, p.y, p.z);
+    normal.push(n.x, n.y, n.z);
+  };
+  const count = section.length;
+  for (let i = 1; i < rings.length; i += 1) {
+    const [near, far] = [rings[i - 1].ring, rings[i].ring];
+    for (let k = 0; k < count; k += 1) {
+      const next = (k + 1) % count;
+      [near[k], near[next], far[next], near[k], far[next], far[k]].forEach(corner);
+    }
+  }
+  for (const [end, side] of [[rings[0], -1], [rings.at(-1), 1]]) {
+    const n = end.way.clone().multiplyScalar(side);
+    for (let k = 0; k < count; k += 1) {
+      const pair = [end.ring[k].p, end.ring[(k + 1) % count].p];
+      if (side < 0) pair.reverse();
+      [end.middle, ...pair].forEach((p) => corner({ p, n }));
+    }
+  }
+  kit.add(new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)), mat);
 }
 
 function groupAt(parent, x, y, z) {
@@ -507,10 +560,10 @@ function overhead(kit, m) {
   const fascia = [0, 2.28, 10.51];
   kit.add(cushion(0.8, 0.112, 0.086, 0.025, 0.012), m.housing, ...fascia);
   for (const [x, color] of [[-0.035, '#D15D9D'], [0.155, '#AE579B']]) {
-    const triangle = new THREE.ExtrudeGeometry(shapeOf([[-0.053, 0.032], [0.053, 0.032], [0, -0.036]]), { depth: 0.008, bevelEnabled: false });
-    kit.add(triangle, lit(color), x, fascia[1], fascia[2] - 0.045, Math.PI);
+    const triangle = new THREE.ExtrudeGeometry(shapeOf([[-0.053, 0.032], [0.053, 0.032], [0, -0.036]]), { depth: 0.002, bevelEnabled: true, bevelSize: 0.006, bevelOffset: -0.006, bevelThickness: 0.004, bevelSegments: 3 });
+    kit.add(smoothed(triangle, 0.9), lens(color), x, fascia[1], fascia[2] - 0.045, Math.PI);
   }
-  for (const x of [-0.3, -0.195]) kit.add(new THREE.BoxGeometry(0.068, 0.052, 0.018), lit('#4987AB'), x, fascia[1], fascia[2] - 0.043);
+  for (const x of [-0.3, -0.195]) kit.add(roundedBox(0.068, 0.052, 0.018, 0.008), lens('#4987AB'), x, fascia[1], fascia[2] - 0.043);
   kit.add(new THREE.CylinderGeometry(0.019, 0.024, 0.27, 10), m.dark, -0.79, 2.345, 9.1);
   for (const y of [2.32, 2.35, 2.38, 2.41]) kit.add(new THREE.CylinderGeometry(0.028, 0.028, 0.016, 10), m.cable, -0.79, y, 9.1);
   kit.add(cushion(0.145, 0.094, 0.105, 0.02, 0.012), m.bevel, -0.79, 2.204, 9.1);
@@ -518,10 +571,10 @@ function overhead(kit, m) {
   kit.add(new THREE.CylinderGeometry(0.013, 0.013, 0.014, 10).rotateX(Math.PI / 2), m.dark, -0.75, 2.204, 9.044);
 
   const curve = new THREE.CatmullRomCurve3([[-2.1, 2.41, 8.98], [-2.29, 2.13, 9.24], [-2.32, 1.45, 9.7], [-2.17, 0.98, 10.05]].map((p) => new THREE.Vector3(...p)));
-  kit.add(new THREE.TubeGeometry(curve, 18, 0.031, 8, false), m.hose);
+  kit.add(new THREE.TubeGeometry(curve, 28, 0.031, 14, false), m.hose);
   for (const t of [0.04, 0.24, 0.46, 0.7, 0.94]) {
     const orient = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), curve.getTangent(t));
-    kit.put(new THREE.TorusGeometry(0.032, 0.009, 4, 10), m.steel, new THREE.Matrix4().compose(curve.getPoint(t), orient, new THREE.Vector3(1, 1, 1)));
+    kit.put(new THREE.TorusGeometry(0.032, 0.009, 8, 18), m.steel, new THREE.Matrix4().compose(curve.getPoint(t), orient, new THREE.Vector3(1, 1, 1)));
   }
 }
 
@@ -560,8 +613,8 @@ function desk(zone, m, side) {
   const width = 1.3;
   const depth = 0.55;
   const profile = shapeOf([[-0.23, 0], [0.24, 0], [0.29, back], [-0.26, front]]);
-  const body = new THREE.ExtrudeGeometry(profile, { depth: width, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.021, bevelSegments: 2 });
-  place(group, smooth(body.translate(0, 0, -width / 2).rotateY(-Math.PI / 2)), m.desk);
+  const body = new THREE.ExtrudeGeometry(profile, { depth: width, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.021, bevelSegments: 3 });
+  place(group, smoothed(body.translate(0, 0, -width / 2).rotateY(-Math.PI / 2), 0.7), m.desk);
   const top = groupAt(group, 0, (front + back) / 2 + 0.018, 0.018);
   top.rotation.x = -Math.atan2(back - front, depth);
   const trim = batch();
@@ -570,7 +623,7 @@ function desk(zone, m, side) {
   trim.add(cushion(1.15, 0.23, 0.035, 0.028, 0.012), m.inset, 0, 0.37, -0.254);
   trim.add(cushion(1.22, 0.1, 0.05, 0.03, 0.012), m.tan, 0, 0.059, 0.225);
   for (let i = 0; i < 14; i += 1) {
-    trim.add(new THREE.BoxGeometry(0.031, 0.017, 0.039), i % 5 === 4 ? m.housing : lit('#70BF91'), (i - 6.5) * 0.078, 0.109, 0.22);
+    trim.add(roundedBox(0.031, 0.017, 0.039, 0.006), i % 5 === 4 ? m.housing : lens('#70BF91'), (i - 6.5) * 0.078, 0.109, 0.22);
   }
   trim.done(top);
   const returnX = -side * 0.725;
@@ -582,7 +635,7 @@ function desk(zone, m, side) {
 
 function stationLamps(top, x, z) {
   return ['#70BF91', '#C9A34E', '#B85D48', '#69A2C5', '#75B990'].map((tone, i) =>
-    place(top, new THREE.BoxGeometry(0.033, 0.016, 0.03), lit(tone), x + (i % 3) * 0.054, 0.033, z + Math.floor(i / 3) * 0.045));
+    place(top, roundedBox(0.033, 0.016, 0.03, 0.006), lens(tone), x + (i % 3) * 0.054, 0.033, z + Math.floor(i / 3) * 0.045));
 }
 
 function portStation(zone, m) {
@@ -590,8 +643,8 @@ function portStation(zone, m) {
   const parts = batch();
   const face = groupAt(top, 0.23, 0.143, 0.064);
   face.rotation.x = Math.PI * 0.30;
-  parts.add(new THREE.CylinderGeometry(0.183, 0.186, 0.083, 24).rotateX(Math.PI / 2), m.monitor, 0, 0, 0);
-  parts.add(new THREE.TorusGeometry(0.15, 0.021, 8, 24), m.bevel, 0, 0, -0.046);
+  parts.add(new THREE.CylinderGeometry(0.183, 0.186, 0.083, 40).rotateX(Math.PI / 2), m.monitor, 0, 0, 0);
+  parts.add(new THREE.TorusGeometry(0.15, 0.021, 12, 40), m.bevel, 0, 0, -0.046);
   parts.done(face);
   sign(face, 0.28, 0.28, drawScope, { z: -0.047, ry: Math.PI, ppm: 640, transparent: true });
   const sweep = groupAt(face, 0, 0, -0.049);
@@ -603,8 +656,8 @@ function portStation(zone, m) {
   for (let i = 0; i < 14; i += 1) {
     const x = -0.493 + i * 0.077;
     const z = -0.193 + 0.098 * (x / 0.58) ** 2;
-    kit.add(new THREE.BoxGeometry(0.071, 0.029, 0.094), m.keys, x, 0.036, z, 0, i % 2 ? 0.06 : 0);
-    kit.add(new THREE.BoxGeometry(0.061, 0.011, 0.024), m.tan, x, 0.053, z + 0.025);
+    kit.add(roundedBox(0.071, 0.029, 0.094, 0.008), m.keys, x, 0.036, z, 0, i % 2 ? 0.06 : 0);
+    kit.add(roundedBox(0.061, 0.011, 0.024, 0.004), m.tan, x, 0.053, z + 0.025);
   }
   kit.done(top);
   sign(top, 0.143, 0.086, (pen, w, h) => {
@@ -647,7 +700,7 @@ function starboardStation(zone, m) {
     kit.add(new THREE.CylinderGeometry(0.01, 0.013, 0.105, 10), m.steel, x, 0.096, -0.09, 0, -0.2);
     kit.add(cushion(0.078, 0.026, 0.026, 0.012, 0.007), m.orange, x, 0.149, -0.105);
   }
-  for (const x of [0.036, 0.071, 0.106, 0.141]) kit.add(new THREE.BoxGeometry(0.026, 0.016, 0.032), m.keys, x, 0.052, -0.091);
+  for (const x of [0.036, 0.071, 0.106, 0.141]) kit.add(roundedBox(0.026, 0.016, 0.032, 0.005), m.keys, x, 0.052, -0.091);
   kit.add(cushion(0.347, 0.193, 0.035, 0.025, 0.009).rotateX(Math.PI / 2), m.bevel, -0.371, 0.031, -0.009);
   kit.done(top);
   sign(top, 0.319, 0.166, drawKeys, { x: -0.371, y: 0.051, z: -0.009, rx: -Math.PI / 2, ppm: 600 });
@@ -658,7 +711,7 @@ function crewSeat(zone, m, { at, name }) {
   const seat = groupAt(zone, at[0], 0, at[1]);
   seat.name = name;
   const kit = batch();
-  kit.add(new THREE.CylinderGeometry(0.174, 0.223, 0.069, 20), m.pedestal, 0, 0.037, 0);
+  kit.add(new THREE.CylinderGeometry(0.174, 0.223, 0.069, 36), m.pedestal, 0, 0.037, 0);
   kit.add(new THREE.CylinderGeometry(0.057, 0.077, 0.36, 16), m.bevel, 0, 0.225, 0);
   kit.add(cushion(0.515, 0.46, 0.105, 0.081, 0.026).rotateX(Math.PI / 2), m.tan, 0, 0.441, 0.035);
   kit.add(cushion(0.437, 0.385, 0.08, 0.074, 0.027).rotateX(Math.PI / 2), m.seatPad, 0, 0.512, 0.029);
@@ -698,15 +751,15 @@ function captainChair(helm, m) {
   shell.holes.push(opening);
 
   const kit = batch();
-  kit.add(new THREE.CylinderGeometry(0.213, 0.273, 0.073, 22), m.pedestal, 0, 0.041, 0.012);
+  kit.add(new THREE.CylinderGeometry(0.213, 0.273, 0.073, 40), m.pedestal, 0, 0.041, 0.012);
   kit.add(new THREE.CylinderGeometry(0.08, 0.09, 0.33, 18), m.hose, 0, 0.23, 0.012);
-  kit.add(new THREE.CylinderGeometry(0.265, 0.277, 0.018, 22), m.bevel, 0, 0.011, 0.012);
+  kit.add(new THREE.CylinderGeometry(0.265, 0.277, 0.018, 40), m.bevel, 0, 0.011, 0.012);
   kit.add(cushion(0.66, 0.56, 0.097, 0.098, 0.025).rotateX(Math.PI / 2), m.chair, 0, 0.455, 0.023);
   kit.add(cushion(0.575, 0.513, 0.1, 0.09, 0.031).rotateX(Math.PI / 2), m.upholstery, 0, 0.523, 0.035);
   const back = groupAt(target, 0, 0, -0.2);
   back.rotation.x = -0.16;
-  const molding = new THREE.ExtrudeGeometry(shell, { depth: 0.105, bevelEnabled: true, bevelThickness: 0.027, bevelSize: 0.025, bevelSegments: 2, curveSegments: 4 });
-  place(back, smoothNormals(molding.translate(0, 0, -0.0525)), m.chair);
+  const molding = new THREE.ExtrudeGeometry(shell, { depth: 0.105, bevelEnabled: true, bevelThickness: 0.027, bevelSize: 0.025, bevelSegments: 4, curveSegments: 8 });
+  place(back, smoothed(molding.translate(0, 0, -0.0525), 0.9), m.chair);
   const trim = batch();
   trim.add(cushion(0.297, 0.157, 0.142, 0.065, 0.026), m.chair, 0, high - 0.073, 0.018);
   const pads = [0.174, 0.254, 0.319, 0.376, 0.408];
@@ -718,7 +771,7 @@ function captainChair(helm, m) {
   for (const side of [-1, 1]) {
     kit.add(cushion(0.135, 0.103, 0.438, 0.049, 0.029), m.chair, side * 0.333, 0.665, 0.064, side * -0.04, -0.08);
     kit.add(cushion(0.078, 0.018, 0.13, 0.009, 0.005), m.seam, side * 0.333, 0.716, 0.165);
-    for (const [i, tone] of ['#7AB68A', '#C9AD56', '#AA6157'].entries()) kit.add(new THREE.BoxGeometry(0.024, 0.014, 0.024), lit(tone), side * 0.333, 0.728, 0.122 + i * 0.038);
+    for (const [i, tone] of ['#7AB68A', '#C9AD56', '#AA6157'].entries()) kit.add(roundedBox(0.024, 0.014, 0.024, 0.005), lens(tone), side * 0.333, 0.728, 0.122 + i * 0.038);
   }
   trim.done(back);
   kit.done(target);
@@ -773,7 +826,7 @@ function helmColumn(helm, m) {
   outline.bezierCurveTo(0.075, 1.017, 0.161, 0.989, 0.211, 0.72);
   outline.bezierCurveTo(0.28, 0.45, 0.286, 0.24, 0.239, 0.08);
   outline.lineTo(-0.239, 0.08);
-  kit.add(new THREE.ExtrudeGeometry(outline, { depth: 0.18, bevelEnabled: true, bevelSize: 0.045, bevelThickness: 0.037, bevelSegments: 2, curveSegments: 5 }), m.column, 0, 0, -0.018);
+  kit.add(smoothed(new THREE.ExtrudeGeometry(outline, { depth: 0.18, bevelEnabled: true, bevelSize: 0.045, bevelThickness: 0.037, bevelSegments: 5, curveSegments: 10 }), 0.9), m.column, 0, 0, -0.018);
   kit.add(cushion(0.535, 0.46, 0.069, 0.061, 0.016).rotateX(Math.PI / 2), m.bevel, 0, 0.039, -0.023);
   kit.add(cushion(0.44, 0.37, 0.053, 0.045, 0.014).rotateX(Math.PI / 2), m.dark, 0, 0.08, -0.021);
 
@@ -796,7 +849,7 @@ function helmColumn(helm, m) {
 
   const yoke = [[-0.206, 0.984, -0.257], [-0.184, 0.89, -0.257], [-0.126, 0.854, -0.26], [0, 0.838, -0.264], [0.126, 0.854, -0.26], [0.184, 0.89, -0.257], [0.206, 0.984, -0.257]];
   kit.add(new THREE.CylinderGeometry(0.042, 0.048, 0.19, 16).rotateX(Math.PI / 2), m.dark, 0, 0.823, -0.185);
-  kit.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(yoke.map((p) => new THREE.Vector3(...p))), 20, 0.023, 10), m.grip);
+  kit.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(yoke.map((p) => new THREE.Vector3(...p))), 32, 0.023, 14), m.grip);
   for (const side of [-1, 1]) {
     kit.add(cushion(0.057, 0.138, 0.057, 0.022, 0.018), m.grip, side * 0.208, 1.01, -0.255, 0, 0, -side * 0.17);
     kit.add(new THREE.SphereGeometry(0.019, 12, 8), m.tan, side * 0.218, 1.079, -0.254);
@@ -879,7 +932,7 @@ function aftBulkhead(zone, fittings, m) {
   const outer = arched(0, ARCH.half + ARCH.frame, ARCH.spring);
   const inner = arched(0, ARCH.half, ARCH.spring).reverse();
   const arch = shapeOf([...outer, ...inner]);
-  frame.add(new THREE.ExtrudeGeometry(arch, { depth: 0.174, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 }), m.doorFrame, ARCH_X, 0, ARCH.z - 0.09);
+  frame.add(smoothed(new THREE.ExtrudeGeometry(arch, { depth: 0.174, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 3 })), m.doorFrame, ARCH_X, 0, ARCH.z - 0.09);
 
   // The long slots follow the jambs and the curve of the arch.
   const r = ARCH.half + ARCH.frame * 0.55;
@@ -911,10 +964,10 @@ function aftBulkhead(zone, fittings, m) {
     });
     const panel = shapeOf([[side * 0.006, 0], [side * w, 0], ...top, [side * 0.006, ARCH.spring + w]]);
     const trim = batch();
-    trim.add(new THREE.ExtrudeGeometry(panel, { depth: 0.048, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.003, bevelSegments: 1 }), m.door, 0, 0, -0.024);
+    trim.add(smoothed(new THREE.ExtrudeGeometry(panel, { depth: 0.042, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.003, bevelSegments: 3 })), m.door, 0, 0, -0.021);
     for (const dir of [-1, 1]) {
       const symbol = shapeOf([[0, 1.69], [dir * side * 0.101, 1.858], [0, 1.884]]);
-      trim.add(new THREE.ExtrudeGeometry(symbol, { depth: 0.005, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.004, bevelSegments: 2 }), m.mark, 0, 0, dir * 0.033, dir < 0 ? Math.PI : 0);
+      trim.add(smoothed(new THREE.ExtrudeGeometry(symbol, { depth: 0.005, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.004, bevelSegments: 2 }), 0.9), m.mark, 0, 0, dir * 0.033, dir < 0 ? Math.PI : 0);
     }
     trim.done(leaf);
     return { leaf, side };
@@ -926,10 +979,10 @@ function aftBulkhead(zone, fittings, m) {
   const fx = -0.53;
   for (const x of [0.34, -0.21, -1.18, -2.02]) {
     service.add(new THREE.BoxGeometry(0.008, 2.23, 0.007), m.housing, x, 1.115, z);
-    for (let i = 0; i < 7; i += 1) service.add(new THREE.IcosahedronGeometry(0.0088), m.bevel, x - 0.02, 0.18 + i * 0.31, z + 0.004);
+    for (let i = 0; i < 7; i += 1) service.add(new THREE.SphereGeometry(0.0088, 8, 6), m.bevel, x - 0.02, 0.18 + i * 0.31, z + 0.004);
   }
   service.add(cushion(0.198, 0.55, 0.045, 0.022, 0.009), m.bevel, ex, 1.365, z + 0.015);
-  service.add(new THREE.TorusGeometry(0.036, 0.009, 8, 16), m.steel, ex, 1.474, z + 0.048);
+  service.add(new THREE.TorusGeometry(0.036, 0.009, 10, 28), m.steel, ex, 1.474, z + 0.048);
   service.add(new THREE.SphereGeometry(0.03, 18, 9, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2), m.eyeLens, ex, 1.474, z + 0.053);
   service.add(new THREE.SphereGeometry(0.007, 10, 5), lit('#F7B384'), ex - 0.008, 1.482, z + 0.081);
 
@@ -945,9 +998,9 @@ function aftBulkhead(zone, fittings, m) {
   // Two red pressure bottles on a common bracket and the connecting pipe (21, 25).
   const tx = -1.52;
   for (const y of [1.48, 1.74]) {
-    service.add(new THREE.CapsuleGeometry(0.102, 0.42, 4, 14).rotateZ(Math.PI / 2), m.tank, tx, y, z + 0.151);
+    service.add(new THREE.CapsuleGeometry(0.102, 0.42, 8, 28).rotateZ(Math.PI / 2), m.tank, tx, y, z + 0.151);
     for (const dx of [-0.17, 0.15]) {
-      service.add(new THREE.TorusGeometry(0.104, 0.014, 5, 14).rotateY(Math.PI / 2), m.steel, tx + dx, y, z + 0.151);
+      service.add(new THREE.TorusGeometry(0.104, 0.014, 8, 28).rotateY(Math.PI / 2), m.steel, tx + dx, y, z + 0.151);
       service.add(new THREE.BoxGeometry(0.035, 0.256, 0.06), m.housing, tx + dx, y, z + 0.027);
     }
     service.add(new THREE.CylinderGeometry(0.029, 0.029, 0.075, 12).rotateZ(Math.PI / 2), m.dark, tx + 0.319, y, z + 0.151);
@@ -956,7 +1009,7 @@ function aftBulkhead(zone, fittings, m) {
   service.add(new THREE.CylinderGeometry(0.041, 0.043, 0.047, 10).rotateZ(Math.PI / 2), m.dark, tx + 0.405, 1.61, z + 0.151);
   for (const y of [1.37, 1.57]) {
     service.add(new THREE.CylinderGeometry(0.035, 0.035, 0.20, 10).rotateZ(Math.PI / 2), m.cable, fx - 0.257, y, z + 0.068);
-    for (let i = 0; i < 4; i += 1) service.add(new THREE.TorusGeometry(0.036, 0.008, 5, 10).rotateY(Math.PI / 2), m.steel, fx - 0.185 - i * 0.04, y, z + 0.068);
+    for (let i = 0; i < 4; i += 1) service.add(new THREE.TorusGeometry(0.036, 0.008, 8, 18).rotateY(Math.PI / 2), m.steel, fx - 0.185 - i * 0.04, y, z + 0.068);
   }
   tube(service, [0.96, CEIL - 0.104, ARCH.z + 0.22], 1.19, '#BDD575', m.housing);
   service.done(fittings);
@@ -968,6 +1021,27 @@ function aftBulkhead(zone, fittings, m) {
     text(pen, label, w / 2, h * 0.67, { font: fitFont(pen, label, w * 0.79, Math.round(h * 0.53), FACE), color: '#ADC1AE', align: 'center' });
   }, { x: ex, y: 1.052, z: z + 0.012, ppm: 750 });
   return { leaves, aft };
+}
+
+// A lit key or lens: moulded in its own colour and glowing from within, so its edges still show.
+const lenses = new Map();
+function lens(color) {
+  if (!lenses.has(color)) lenses.set(color, std(color, { rough: 0.3, flat: false, emissive: color, ei: 0.55 }));
+  return lenses.get(color);
+}
+
+// The fittings made here in the same light as the kit's surfaces: flat drawn colour, no photographed grain.
+const HANDLED = { ship: 'planetexpress', room: 'room', ahead: 0, dirt: '#3B3A2C', scale: 1.4, grime: 0, chips: 0, relief: 0, spread: 0, fill: 0.5 };
+const STUFF = {
+  enamel: { rough: 0.5, mirror: 0.25 },
+  metal: { rough: 0.42, metal: 0.25, mirror: 0.45 },
+  hide: { rough: 0.6, mirror: 0.2 },
+};
+function made(color, stuff, o = {}) {
+  const { rough, metal = 0, ...grain } = { ...STUFF[stuff], ...o };
+  const tone = new THREE.Color(color);
+  const tint = new THREE.Color(1, 1, 1).lerp(tone.multiplyScalar(1 / Math.max(tone.r, tone.g, tone.b)), 0.6);
+  return wear(std(color, { rough, metal, flat: false }), { ...HANDLED, ...grain, tint });
 }
 
 function materials() {
@@ -983,32 +1057,32 @@ function materials() {
     rail: cel('#815047', { floor: 0.35 }),
     housing: cel('#3A5951', { floor: 0.32 }),
     inset: cel('#43565A', { floor: 0.35 }),
-    monitor: std('#4B7479', { rough: 0.68, flat: false }),
-    bevel: std('#6F8790', { rough: 0.59, flat: false }),
+    monitor: made('#4B7479', 'enamel'),
+    bevel: made('#6F8790', 'metal'),
     desk: cel('#284B50', { floor: 0.38 }),
-    deskTop: std('#588288', { rough: 0.67, flat: false }),
+    deskTop: made('#588288', 'enamel'),
     dark: cel('#29333B', { floor: 0.44 }),
     cable: cel('#42424A', { floor: 0.39 }),
-    hose: std('#64484B', { rough: 0.72, flat: false }),
-    steel: std('#83999D', { rough: 0.51, metal: 0.22, flat: false }),
-    doorFrame: std('#456171', { rough: 0.54, flat: false }),
-    door: std('#345C6D', { rough: 0.72, flat: false }),
+    hose: made('#64484B', 'hide'),
+    steel: made('#83999D', 'metal'),
+    doorFrame: made('#456171', 'enamel'),
+    door: made('#345C6D', 'enamel'),
     mark: cel('#B7BEB8', { floor: 0.42 }),
-    fuse: std('#747F72', { rough: 0.71, flat: false }),
+    fuse: made('#747F72', 'enamel'),
     eyeLens: std('#A43732', { rough: 0.31, flat: false }),
-    tank: std('#A24948', { rough: 0.53, flat: false }),
+    tank: made('#A24948', 'enamel', { rough: 0.36, mirror: 0.5 }),
     redPanel: cel('#834440', { floor: 0.4 }),
-    orange: std('#B87B49', { rough: 0.51, flat: false }),
-    tan: std('#9E895C', { rough: 0.74, flat: false }),
-    seatPad: std('#786849', { rough: 0.8, flat: false }),
-    chair: std('#9A884F', { rough: 0.67, flat: false }),
-    upholstery: std('#765942', { rough: 0.81, flat: false }),
+    orange: made('#B87B49', 'enamel'),
+    tan: made('#9E895C', 'hide'),
+    seatPad: made('#786849', 'hide'),
+    chair: made('#9A884F', 'enamel'),
+    upholstery: made('#765942', 'hide'),
     seam: cel('#594C3A', { floor: 0.37 }),
-    pedestal: std('#485456', { rough: 0.56, metal: 0.15, flat: false }),
-    column: std('#555862', { rough: 0.59, flat: false }),
-    grip: std('#713740', { rough: 0.61, flat: false }),
-    paddle: std('#35373C', { rough: 0.55, flat: false }),
-    keys: std('#B5535C', { rough: 0.54, flat: false }),
+    pedestal: made('#485456', 'metal'),
+    column: made('#555862', 'enamel'),
+    grip: made('#713740', 'hide'),
+    paddle: made('#35373C', 'enamel'),
+    keys: made('#B5535C', 'enamel'),
     buttonBlue: std('#4983B1', { rough: 0.49, flat: false }),
     buttonYellow: std('#C5A356', { rough: 0.49, flat: false }),
   };

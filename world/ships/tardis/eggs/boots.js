@@ -1,5 +1,5 @@
-// A pair of cream canvas baseball boots, size 44, by the chaise: white rubber toe caps and foxing, a blue
-// line round the sole, a heel worn by a great deal of corridor. They have run so much that they cannot
+// A pair of maroon canvas baseball boots, size 44, by the chaise: white rubber toe caps and foxing,
+// a heel worn by a great deal of corridor. They have run so much that they cannot
 // quite stop. First click: the laces tie themselves and one toe taps. Second: they walk on the spot, then
 // run on it, and squeak. Third: they are off, twice round a ring of 70 cm, and stop dead where they began,
 // toe against toe, laces undone, as if nothing had been. A segment of the key passes for one of them.
@@ -109,14 +109,17 @@ function stuffsOf() {
   weave.repeat.set(22, 11);
   // One side of the upper laid flat: heel at the left, toe at the right, the sole along the foot of it.
   const panel = canvasTex(1024, 512, (pen, w, h) => {
-    pen.fillStyle = '#D9C59A';
+    pen.fillStyle = '#561533';
     pen.fillRect(0, 0, w, h);
-    for (let k = 0; k < 256; k += 1) { pen.fillStyle = 'rgba(120,96,60,' + (0.03 + 0.05 * hash(k)) + ')'; pen.fillRect(k * 4, 0, 1.4, h); pen.fillRect(0, k * 2, w, 0.8); }
-    cloud(pen, w, h, 14, 'rgba(112,82,44,', 0.2, 5);
+    for (let k = 0; k < 256; k += 1) { pen.fillStyle = 'rgba(132,65,78,' + (0.03 + 0.05 * hash(k)) + ')'; pen.fillRect(k * 4, 0, 1.4, h); pen.fillRect(0, k * 2, w, 0.8); }
+    cloud(pen, w, h, 14, 'rgba(81,27,44,', 0.2, 5);
+    // The white underlay shows at the join in the rubber over the toe.
+    pen.fillStyle = '#F6F3EF';
+    pen.fillRect(w * 0.81, 0, w * 0.19, h);
     // Dirt along the sole and in the creases.
     const g = pen.createLinearGradient(0, h, 0, h * 0.62);
-    g.addColorStop(0, 'rgba(92,70,44,0.5)');
-    g.addColorStop(1, 'rgba(92,70,44,0)');
+    g.addColorStop(0, 'rgba(52,25,34,0.5)');
+    g.addColorStop(1, 'rgba(52,25,34,0)');
     pen.fillStyle = g;
     pen.fillRect(0, h * 0.6, w, h * 0.4);
     const seam = (points, gap = 0) => {
@@ -132,7 +135,7 @@ function stuffsOf() {
     seam([[0.7, 0.75], [0.66, 0.5], [0.6, 0.25], [0.56, 0]]); seam([[0.712, 0.75], [0.672, 0.5], [0.612, 0.25], [0.572, 0]]);
   });
   const rubber = canvasTex(512, 128, (pen, w, h) => {
-    pen.fillStyle = '#F6F2E6';
+    pen.fillStyle = '#FCFAF5';
     pen.fillRect(0, 0, w, h);
     cloud(pen, w, h, 12, 'rgba(112,92,62,', 0.22, 21);
     for (let k = 0; k < 60; k += 1) { pen.strokeStyle = 'rgba(60,46,30,' + 0.5 * hash(k) + ')'; pen.lineWidth = 0.6 + hash(k * 3); const [x, y] = [hash(k * 7) * w, hash(k * 9) * h]; pen.beginPath(); pen.moveTo(x, y); pen.lineTo(x + 26 * hash(k * 5), y + 5 * hash(k * 2)); pen.stroke(); }
@@ -154,17 +157,16 @@ function stuffsOf() {
   });
   const canvas = mat('#FFFFFF', { map: panel, rough: 0.92, shine: 0.85 });
   if (!LOW) { canvas.bumpMap = weave; canvas.bumpScale = 0.6; }
-  const tongue = mat('#D8C499', { rough: 0.92, side: THREE.DoubleSide, shine: 0.8 });
+  const tongue = mat('#4C102B', { rough: 0.92, side: THREE.DoubleSide, shine: 0.8 });
   if (!LOW) { tongue.bumpMap = weave; tongue.bumpScale = 0.6; }
   cloth = {
     canvas,
-    lining: mat('#8E7850', { rough: 0.96, side: THREE.BackSide, shine: 0.45 }),
+    lining: mat('#42202D', { rough: 0.96, side: THREE.BackSide, shine: 0.45 }),
     insole: mat('#7A6A50', { rough: 0.95, shine: 0.4 }),
     tongue,
     rubber: mat('#FFFFFF', { map: rubber, rough: 0.3, shine: 0.88 }),
     ribs: mat('#FFFFFF', { map: ribs, rough: 0.5, shine: 0.85 }),
-    blue: mat('#23539A', { rough: 0.45, shine: 1 }),
-    lace: mat('#FFF9EA', { rough: 0.85, shine: 0.95 }),
+    lace: mat('#F8F6F4', { rough: 0.85, shine: 0.95 }),
     badge: mat('#FFFFFF', { map: badge, rough: 0.6 }),
   };
   return cloth;
@@ -196,7 +198,7 @@ function lace(parent, material, steps = 26, sides = 6) {
         const end = j > steps - 3 ? 0.55 : 1;                      // the bound tip
         for (let i = 0; i <= sides; i += 1, k += 1) {
           const t = -(i / sides) * TAU;
-          n.copy(a).multiplyScalar(Math.cos(t) * 0.003 * end).addScaledVector(b, Math.sin(t) * 0.0013);
+          n.copy(a).multiplyScalar(Math.cos(t) * 0.0048 * end).addScaledVector(b, Math.sin(t) * 0.0013);
           place.setXYZ(k, p.x + n.x, p.y + n.y, p.z + n.z);
           n.copy(a).multiplyScalar(Math.cos(t) * 0.5).addScaledVector(b, Math.sin(t)).normalize();
           face.setXYZ(k, n.x, n.y, n.z);
@@ -208,10 +210,10 @@ function lace(parent, material, steps = 26, sides = 6) {
 }
 // Where a lace runs undone (over the outer side to the floor, or down over the toe) and tied in a bow.
 const LOOSE = {
-  outer: [[0.021, 0.158, 0.012], [0.036, 0.166, 0.022], [0.052, 0.128, 0.036], [0.058, 0.076, 0.05], [0.061, 0.028, 0.068], [0.066, 0.0025, 0.094], [0.058, 0.0025, 0.128], [0.076, 0.0025, 0.15]],
-  inner: [[0.021, 0.158, 0.012], [0.022, 0.166, 0.028], [0.012, 0.13, 0.042], [0.006, 0.1, 0.06], [0.016, 0.083, 0.084], [0.031, 0.066, 0.098], [0.044, 0.05, 0.104], [0.049, 0.032, 0.104]],
+  outer: [[0.026, 0.153, 0.001], [0.035, 0.16, 0.011], [0.043, 0.128, 0.019], [0.05, 0.076, 0.013], [0.055, 0.028, 0.015], [0.059, 0.0025, 0.023], [0.072, 0.0025, 0.051], [0.069, 0.0025, 0.085]],
+  inner: [[0.026, 0.153, 0.001], [0.032, 0.161, 0.017], [0.038, 0.137, 0.034], [0.039, 0.111, 0.042], [0.045, 0.082, 0.053], [0.049, 0.064, 0.075], [0.051, 0.05, 0.094], [0.05, 0.032, 0.104]],
 };
-const BOW = [[0.021, 0.158, 0.012], [0.002, 0.164, 0.024], [0.026, 0.182, 0.04], [0.053, 0.166, 0.05], [0.042, 0.142, 0.05], [0.004, 0.161, 0.03], [0.018, 0.134, 0.052], [0.027, 0.104, 0.066]];
+const BOW = [[0.026, 0.153, 0.001], [0.002, 0.164, 0.024], [0.026, 0.182, 0.04], [0.053, 0.166, 0.05], [0.042, 0.142, 0.05], [0.004, 0.161, 0.03], [0.018, 0.134, 0.052], [0.027, 0.104, 0.066]];
 
 ///////////////
 // A boot
@@ -265,10 +267,7 @@ function made(g, m, c) {
   }
   pile.put(c.rubber, band(m, [[null, 0.0006], [0.012, 0.0004], [0.003, 0.0004], [0, 0.003], [-0.0004, 0.018], [0, 0.0332], [0.0014, 0.0354], [0.007, 0.0357]]));
   pile.put(c.insole, band(m, [[0.004, 0.0362], [null, 0.0368]]));
-  pile.put(c.blue, band(m, [[0.0002, 0.0262], [-0.0011, 0.0266], [-0.0011, 0.0294], [0.0002, 0.0298]]));
   pile.put(c.ribs, band(m, [[0, 0.0048], [-0.0017, 0.0058], [-0.0019, 0.013], [-0.0017, 0.0225], [0, 0.0235]], 0.36, 0.64, 9));
-  // The plate at the heel, blue on white.
-  pile.put(c.blue, band(m, [[0, 0.0085], [-0.0015, 0.0092], [-0.0015, 0.021], [0, 0.0217]], -0.045, 0.045));
   // The tongue, a little proud of the collar.
   const spine = new THREE.CatmullRomCurve3([V(0, 0.056, 0.084), V(0, 0.0755, 0.056), V(0, 0.105, 0.029), V(0, 0.143, 0.008), V(0, 0.17, -0.006), V(0, 0.187, -0.006)]);
   const flap = (i, j) => { const p = spine.getPoint(j); const w = (0.017 + 0.011 * j) * (j > 0.9 ? 0.25 + 0.75 * Math.sqrt(1 - ((j - 0.9) / 0.102) ** 2) : 1); const x = i * 2 - 1; return V(x * w, p.y - 0.003 * x * x * (1 - j), p.z - 0.007 * x * x); };
@@ -283,11 +282,23 @@ function made(g, m, c) {
   for (const pair of holes) for (const { p, n } of pair) {
     facing.setFromUnitVectors(V(0, 0, 1), n);
     turn.compose(p, facing, V(1, 1, 1));
-    pile.lay(metals.silver(), new THREE.TorusGeometry(0.0028, 0.001, 4, 11), turn);
+    pile.lay(metals.silver(), new THREE.TorusGeometry(0.0035, 0.0011, 5, 12), turn);
   }
-  const over = (a, b) => { const q = a.p.clone().lerp(b.p, 0.5); q.y += 0.0035; q.z += 0.004; pile.put(c.lace, cord([a.p.clone(), a.p.clone().lerp(q, 0.4).add(V(0, 0.0016, 0.002)), q, b.p.clone().lerp(q, 0.4).add(V(0, 0.0008, 0.001)), b.p.clone()], 0.0018, 7, 4)); };
-  over(holes[0][0], holes[0][1]);
-  for (let k = 0; k < 6; k += 1) { over(holes[k][0], holes[k + 1][1]); over(holes[k][1], holes[k + 1][0]); }
+  // A broad tape pulled across each pair of eyelets. It gathers to a pinch at
+  // either end and turns up the instep with the tongue.
+  holes.forEach(([left, right], k) => {
+    const slope = 0.8 - 0.05 * k;
+    const along = V(0, Math.cos(slope), -Math.sin(slope));
+    const up = V(0, Math.sin(slope), Math.cos(slope));
+    pile.put(c.lace, sheet(12, 8, (u, v) => {
+      const p = left.p.clone().lerp(right.p, u);
+      const arch = Math.sin(Math.PI * u) ** 0.55;
+      const width = 0.0023 + 0.0028 * Math.min(1, 2 * arch);
+      p.addScaledVector(along, width * Math.cos(TAU * v));
+      p.addScaledVector(up, (0.005 + 0.0015 * k) * arch - 0.0012 * Math.sin(TAU * v));
+      return p.toArray();
+    }));
+  });
   pile.done();
   return [...g.children];
 }
@@ -305,7 +316,7 @@ export default {
   id: 'boots', line: 'Size 44. Still warm',
   build() {
     const g = new THREE.Group();
-    const all = group(g, [0, 0, 0], [0, 0.62, 0]);
+    const all = group(g, [0, 0, 0], [0, -0.48, 0]);
     const run = group(all);
     shade(run, 0.115, 0.155, 0.62);
     const first = boot(run, 1);

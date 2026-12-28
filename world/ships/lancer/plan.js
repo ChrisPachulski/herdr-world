@@ -366,7 +366,7 @@ export const SEAT_AREA = {
   id: 'seat',
   name: 'Cockpit',
   zone: 'cockpit',
-  budget: 16500,
+  budget: 85000,
   lights: 2,
   spawn: { at: LANDING.seat, facing: Math.PI },
   shapes: [{ kind: 'rect', at: [0, 2.23], half: [0.14, 0.23], y: LANDING.seat[1] }],
@@ -432,10 +432,10 @@ export const PORCH = {
 // Each file and the most triangles it may add to the room, all zones together; what cockpit() adds
 // round the hull while boarding; and the most any zone with the zones through its doorways may hold.
 export const BUDGET = {
-  cockpit: 13000,                                  // the tub, the panel, the consoles, the controls, the canopy and windscreen inside, the HUD
-  seat: 4500,                                      // the ejection seat, its harness and handles, the pilot's own things
+  cockpit: 66500,                                  // the tub, the panel, the consoles, the controls, the canopy and windscreen inside, the HUD
+  seat: 18200,                                     // the ejection seat, its harness and handles, the pilot's own things
   entry: 600,                                      // what is built round the hull outside while boarding
-  seen: 17500,
+  seen: 87500,
 };
 // The hull's 12,000 triangles (check.mjs), shared out between the files that build on it.
 export const HULL_BUDGET = {
@@ -443,7 +443,7 @@ export const HULL_BUDGET = {
   bays: 3100,                                      // the gear and its wells and doors, the intake ducts, the nozzle's inside, the spine panels, the belly
   boarding: 1600,                                  // the door, the well, the ladder, the canopy and windscreen
   flight: 500,                                     // the nozzle's petals and the plume
-  berth: 900,                                      // chocks, the power cart and cable, intake blanks, the pitot cover, the deck lines, the drum
+  berth: 2700,                                     // chocks, the power cart and cable, intake blanks, the pitot cover, the deck lines, the drum
   underGlass: 550,                                 // what is seen of the cockpit through the shut glass from outside (cockpit.js 400, seat.js 150)
 };
 

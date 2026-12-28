@@ -1,4 +1,4 @@
-// A heavy torch of chrome and red enamel left on the library floor, and a carved queen strayed from
+// A heavy torch of black anodised metal left on the library floor, and a carved queen strayed from
 // some chess set, standing before it. First click: the switch slides home, a cone of light, and the
 // queen's shadow lies long across the floor. Second: count again. A stout little shadow that is nobody's
 // slips out from behind hers, is noticed, does its best to pass for a chess piece, gives up and waves.
@@ -11,7 +11,7 @@ const LENS = 0.055;                                 // where the lens is, along 
 const QUEEN = [0.118, -0.016];                      // where she stands, along and across
 const POOL = [0.046, 0.4, 0.36];                    // where the pool begins, how long, how wide
 const S = 1600;                                     // the pool's picture, points to a metre
-const WARM = '#FFD79A';
+const BEAM = '#97CEFF';
 
 // The queen, turned in boxwood: how wide at each height.
 const CARVED = [[0, 0.001], [0.0142, 0.001, 1], [0.0149, 0.0028], [0.0144, 0.0052], [0.0124, 0.0068, 1], [0.0129, 0.0083], [0.0112, 0.0102, 1], [0.0086, 0.014], [0.0063, 0.022], [0.0052, 0.033], [0.0057, 0.0415, 1], [0.0088, 0.0428], [0.0089, 0.0444], [0.0062, 0.0458, 1], [0.0075, 0.0472], [0.0074, 0.0484], [0.0056, 0.0496, 1], [0.0056, 0.053], [0.0074, 0.0592], [0.0094, 0.0632, 1], [0.0084, 0.0638], [0.0066, 0.0625, 1], [0.0045, 0.0646], [0, 0.0656]];
@@ -22,9 +22,9 @@ export default {
   build() {
     const g = new THREE.Group();
     const play = clockwork();
-    const rig = group(g, [0, 0, 0], [0, TURN, 0]);
-    const chrome = mat('#B4BAC0', { rough: 0.13, metal: 1, shine: 1.15 });
-    const dark = mat('#17130F', { rough: 0.6, metal: 0.2 });
+    const rig = group(g, [0.03, 0, -0.033], [0, TURN, 0]);
+    const casing = mat('#121927', { rough: 0.38, metal: 0.56, shine: 0.38 });
+    const rubber = mat('#090D16', { rough: 0.76, shine: 0.17 });
     shade(rig, 0.1, 0.03, 0.8, [-0.04, 0]);
     shade(rig, 0.02, 0.02, 0.75, QUEEN);
 
@@ -32,61 +32,65 @@ export default {
     // The torch
     ///////////////
     // It lies on its rim and its tail, so it looks up a little.
-    const barrel = group(rig, [LENS - 0.19, 0.0176, 0], [0, 0, -Math.PI / 2 + 0.061]);
+    const barrel = group(rig, [LENS - 0.19, 0.0176, 0], [0, 0, -Math.PI / 2 + 0.098]);
     const pile = crew(barrel);
-    pile.put(chrome, lathe([[0, 0], [0.0095, 0, 1], [0.011, 0.0012], [0.0158, 0.002], [0.0176, 0.0048], [0.0178, 0.0068, 1], [0.0171, 0.0075], [0.0171, 0.0165, 1], [0.0179, 0.0172], [0.0179, 0.0198], [0.0166, 0.0212]], 40, 1));
-    for (let k = 0; k < 4; k += 1) pile.put(chrome, lathe([[0.0171, -0.0007], [0.0178, 0], [0.0171, 0.0007]], 32, 1), [0, 0.0088 + k * 0.0022, 0]);
-    pile.put(chrome, lathe([[0.0166, 0.1165], [0.0182, 0.1172], [0.0184, 0.119], [0.0174, 0.1206, 1], [0.0176, 0.124], [0.0192, 0.133], [0.0236, 0.146], [0.0264, 0.157], [0.0268, 0.1665, 1], [0.0258, 0.1675], [0.0258, 0.1692, 1], [0.0278, 0.1702], [0.0285, 0.173], [0.0285, 0.185], [0.0277, 0.1888], [0.0262, 0.19], [0.0247, 0.1888], [0.0243, 0.183]], 44, 1));
-    // The milled grip of its rim.
-    for (let k = 0; k < 32; k += 1) { const a = ((k + 0.5) / 32) * TAU; pile.put(chrome, new THREE.CapsuleGeometry(0.0007, 0.0085, 1, 5), [Math.sin(a) * 0.0285, 0.179, Math.cos(a) * 0.0285]); }
+    pile.put(casing, lathe([[0, 0], [0.0095, 0, 1], [0.011, 0.0012], [0.0158, 0.002], [0.0176, 0.0048], [0.0178, 0.0068, 1], [0.0171, 0.0075], [0.0171, 0.0165, 1], [0.0179, 0.0172], [0.0179, 0.0198], [0.0166, 0.0212]], 40, 1));
+    for (let k = 0; k < 4; k += 1) pile.put(casing, lathe([[0.0171, -0.0007], [0.0178, 0], [0.0171, 0.0007]], 32, 1), [0, 0.0088 + k * 0.0022, 0]);
+    // Straight neck and a short, broad head with grip rings behind the lip.
+    pile.put(casing, lathe([[0.0166, 0.1165], [0.0184, 0.1175], [0.0184, 0.1205, 1],
+      [0.0174, 0.1215], [0.0174, 0.146, 1], [0.02, 0.149], [0.031, 0.155],
+      [0.032, 0.158, 1], [0.032, 0.169, 1], [0.034, 0.17], [0.034, 0.187, 1],
+      [0.033, 0.19], [0.0305, 0.19, 1], [0.029, 0.1888], [0.029, 0.186]], 56, 1));
+    for (let k = 0; k < 3; k += 1) pile.put(rubber, lathe([[0.032, 0], [0.033, 0.0006],
+      [0.033, 0.0022], [0.032, 0.0028]], 48, 1), [0, 0.158 + k * 0.0038, 0]);
     // A ring to hang it by, folded down against the floor side.
-    pile.put(chrome, new THREE.TorusGeometry(0.0085, 0.0011, 6, 26), [0, -0.0055, 0], [0, 1.35, 0]);
-    pile.put(chrome, new THREE.CapsuleGeometry(0.0022, 0.005, 4, 12).rotateX(Math.PI / 2), [0, 0.0006, 0]);
+    pile.put(casing, new THREE.TorusGeometry(0.0085, 0.0011, 6, 26), [0, -0.0055, 0], [0, 1.35, 0]);
+    pile.put(casing, new THREE.CapsuleGeometry(0.0022, 0.005, 4, 12).rotateX(Math.PI / 2), [0, 0.0006, 0]);
     pile.done();
-    // Red enamel over fluted brass, chipped where it has been dropped.
-    const enamel = mat('#FFFFFF', { rough: 0.24, metal: 0.1, shine: 0.62, map: canvasTex(512, 512, (pen, w, h) => {
-      pen.fillStyle = '#960E16';
+    // Fluted grip with small scuffs through the black finish.
+    const grip = mat('#FFFFFF', { rough: 0.54, metal: 0.32, shine: 0.32, map: canvasTex(512, 512, (pen, w, h) => {
+      pen.fillStyle = '#101727';
       pen.fillRect(0, 0, w, h);
-      cloud(pen, w, h, 40, 'rgba(60,0,6,', 0.22, 5);
-      for (const y of [0, h]) { const s = pen.createLinearGradient(0, y, 0, Math.abs(y - 36)); s.addColorStop(0, 'rgba(24,4,4,0.75)'); s.addColorStop(1, 'rgba(24,4,4,0)'); pen.fillStyle = s; pen.fillRect(0, y ? h - 36 : 0, w, 36); }
+      cloud(pen, w, h, 40, 'rgba(32,42,52,', 0.22, 5);
+      for (const y of [0, h]) { const s = pen.createLinearGradient(0, y, 0, Math.abs(y - 36)); s.addColorStop(0, 'rgba(4,6,11,0.75)'); s.addColorStop(1, 'rgba(4,6,11,0)'); pen.fillStyle = s; pen.fillRect(0, y ? h - 36 : 0, w, 36); }
       for (let k = 0; k < 26; k += 1) {
         const [x, y, r] = [hash(k * 3.3) * w, k % 2 ? hash(k * 7.1) ** 3 * h : h - hash(k * 5.9) ** 3 * h, 1.5 + 4.5 * hash(k * 9.7) ** 2];
-        pen.fillStyle = '#3A0A0A'; disc(pen, x, y, r + 1.3);
-        pen.fillStyle = '#B9A07A'; disc(pen, x + 0.6, y + 0.5, r);
+        pen.fillStyle = '#070B12'; disc(pen, x, y, r + 1.3);
+        pen.fillStyle = '#485461'; disc(pen, x + 0.6, y + 0.5, r);
       }
     }) });
     const sleeve = turned([[0.0162, 0.02], [0.0166, 0.0215], [0.0167, 0.026], [0.0167, 0.05], [0.0167, 0.085], [0.0167, 0.112], [0.0166, 0.1165], [0.0162, 0.118]], LOW ? 80 : 120, [0.0225, 0.1155, 20, 0.075]);
     const uv = sleeve.attributes.uv;
     const across = LOW ? 81 : 121;
     for (let k = 0; k < uv.count; k += 1) uv.setXY(k, (k % across) / (across - 1), (sleeve.attributes.position.getY(k) - 0.02) / 0.098);
-    put(barrel, sleeve, enamel);
-    // The switch: a chrome bed let into the top, and a ribbed slide in its slot.
+    put(barrel, sleeve, grip);
+    // Ribbed thumb slide recessed into the grip.
     const bed = group(barrel, [-0.0158, 0.085, 0], [0, -Math.PI / 2, 0]);
-    put(bed, cut(roundRect(0.0135, 0.046, 0.0066), 0.003, 0.0009, 8), chrome);
-    put(bed, new THREE.ShapeGeometry(roundRect(0.0062, 0.024, 0.003), 8).translate(0, 0, 0.0006), dark, [0, 0.003, 0.0026]);
-    const words = canvasTex(128, 256, (pen, w, h) => {
-      pen.clearRect(0, 0, w, h);
-      pen.fillStyle = '#2A1210';
-      pen.textAlign = 'center';
-      pen.font = '700 44px Georgia, serif';
-      pen.fillText('ON', w / 2, 44);
-      pen.fillText('OFF', w / 2, h - 12);
-    });
-    put(bed, new THREE.PlaneGeometry(0.0125, 0.04), new THREE.MeshBasicMaterial({ map: words, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), [0, 0.0015, 0.0031]);
+    put(bed, cut(roundRect(0.0135, 0.046, 0.0066), 0.003, 0.0009, 8), rubber);
+    put(bed, new THREE.ShapeGeometry(roundRect(0.0062, 0.024, 0.003), 8).translate(0, 0, 0.0006), casing, [0, 0.003, 0.0026]);
     const knob = group(bed, [0, -0.003, 0.003]);
     const kp = crew(knob);
-    const red = mat('#960E16', { rough: 0.28, shine: 0.7 });
-    kp.put(red, cut(roundRect(0.0088, 0.0125, 0.0024), 0.0034, 0.0009, 5));
-    for (let k = -2; k <= 2; k += 1) kp.put(red, new THREE.CapsuleGeometry(0.0006, 0.0055, 2, 6).rotateZ(Math.PI / 2), [0, k * 0.0021, 0.0035]);
+    const slideGrip = mat('#293040', { rough: 0.52, shine: 0.38 });
+    kp.put(slideGrip, cut(roundRect(0.0088, 0.0125, 0.0024), 0.0034, 0.0009, 5));
+    for (let k = -2; k <= 2; k += 1) kp.put(slideGrip, new THREE.CapsuleGeometry(0.0006, 0.0055, 2, 6).rotateZ(Math.PI / 2), [0, k * 0.0021, 0.0035]);
     kp.done();
-    // Behind the lens: a silvered bowl, and a bulb no larger than a pea.
-    const bowl = mat('#F2F2EE', { rough: 0.08, metal: 1, side: THREE.DoubleSide, shine: 1.1, glow: '#FFC878', power: 0 });
-    put(barrel, lathe([[0.0246, 0.185], [0.022, 0.175], [0.0165, 0.1655], [0.009, 0.1595], [0.0035, 0.158]], 40, 2), bowl);
-    const bulb = lit('#6A5A44', 1);
-    put(barrel, lathe([[0.002, 0.156], [0.0021, 0.161], [0.0034, 0.1645], [0.0034, 0.168], [0.0018, 0.1705], [0, 0.171]], 14, 2), bulb);
-    const lens = put(barrel, lathe([[0.0248, 0.1835, 1], [0.0246, 0.1862], [0.019, 0.1888], [0.01, 0.1904], [0, 0.1909]], 40, 2), glass('#F4F2E6', { body: 0.1, edge: 0.7, shine: 1.4 }));
-    lens.renderOrder = 4;
-    const glare = halo(barrel, '#FFE2AE', 0.13, [0, 0.194, 0], 0);
+    // A shallow reflector behind a flat frosted diffuser. Even at a grazing angle
+    // the whole disc lights, with a narrow blue falloff to the black bezel.
+    const bowl = mat('#8091A6', { rough: 0.23, metal: 0.9, side: THREE.DoubleSide, shine: 0.55, glow: BEAM, power: 0 });
+    put(barrel, lathe([[0.0295, 0.186], [0.025, 0.176], [0.016, 0.169], [0.004, 0.167]], 48, 2), bowl);
+    const diffuser = lit('#FFFFFF', 1, { transparent: true, opacity: 0, depthWrite: false, map: canvasTex(128, 128, (pen) => {
+      const fade = pen.createRadialGradient(64, 64, 0, 64, 64, 64);
+      for (const [t, c] of [[0, '#FFFFFF'], [0.85, '#EDF9FF'], [0.96, '#AAEFFF'], [1, '#467AFF']]) fade.addColorStop(t, c);
+      pen.fillStyle = fade;
+      pen.fillRect(0, 0, 128, 128);
+    }) });
+    const lamp = put(barrel, new THREE.CircleGeometry(0.0294, 64).rotateX(-Math.PI / 2), diffuser, [0, 0.187, 0]);
+    lamp.renderOrder = 4;
+    const lens = put(barrel, new THREE.CircleGeometry(0.0294, 64).rotateX(-Math.PI / 2),
+      glass('#AACFFF', { body: 0.12, edge: 0.3, shine: 0.4 }), [0, 0.188, 0]);
+    lens.renderOrder = 5;
+    const glare = halo(barrel, '#538AFF', 0.19, [0, 0.195, 0], 0);
+    glare.renderOrder = 6;
 
     ///////////////
     // The queen
@@ -102,7 +106,7 @@ export default {
     lady.done();
     // The lamplight on the side of her that has it.
     const lamplit = new THREE.ShaderMaterial({
-      uniforms: { uK: { value: 0 }, uInk: { value: new THREE.Color(WARM) } },
+      uniforms: { uK: { value: 0 }, uInk: { value: new THREE.Color(BEAM) } },
       vertexShader: 'varying float k; void main() { k = max(0.0, dot(normal, normalize(vec3(-1.0, -0.12, 0.14)))) * (0.55 + 0.45 * smoothstep(0.07, 0.0, position.y)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform float uK; uniform vec3 uInk; varying float k; void main() { gl_FragColor = vec4(uInk * k * uK, 1.0); }',
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
@@ -118,20 +122,20 @@ export default {
     const pool = put(rig, new THREE.PlaneGeometry(POOL[1], POOL[2]).rotateX(-Math.PI / 2), poolInk, [POOL[0] + POOL[1] / 2, 0.0018, 0]);
     pool.raycast = () => {};
     const coneInk = new THREE.ShaderMaterial({
-      uniforms: { uK: { value: 0 }, uInk: { value: new THREE.Color(WARM) } },
+      uniforms: { uK: { value: 0 }, uInk: { value: new THREE.Color(BEAM) } },
       vertexShader: 'varying vec3 n; varying vec3 e; varying float along; void main() { along = uv.y; vec4 p = modelViewMatrix * vec4(position, 1.0); n = normalMatrix * normal; e = -p.xyz; gl_Position = projectionMatrix * p; }',
       fragmentShader: 'uniform float uK; uniform vec3 uInk; varying vec3 n; varying vec3 e; varying float along; void main() { float f = abs(dot(normalize(n), normalize(e))); gl_FragColor = vec4(uInk * uK * pow(f, 2.2) * pow(1.0 - along, 2.0), 1.0); }',
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     });
     barrel.updateMatrix();
-    const beam = new THREE.CylinderGeometry(0.078, 0.024, 0.27, 32, 5, true).translate(0, 0.327, 0).applyMatrix4(barrel.matrix);
+    const beam = new THREE.CylinderGeometry(0.078, 0.029, 0.27, 32, 5, true).translate(0, 0.327, 0).applyMatrix4(barrel.matrix);
     // It stops at the floor.
     const spots = beam.attributes.position;
     for (let k = 0; k < spots.count; k += 1) spots.setY(k, Math.max(0.002, spots.getY(k)));
     const cone = put(rig, beam, coneInk);
     cone.raycast = () => {};
     cone.renderOrder = 3;
-    const dust = motes(barrel, 26, '#FFE6B8');
+    const dust = motes(barrel, 26, BEAM);
     // Two small lights in the dark.
     const eyes = [-1, 1].map((k) => {
       const e = group(rig);
@@ -220,9 +224,20 @@ export default {
       pen.translate(w * 0.47, h / 2);
       pen.scale(w * 0.47, h * 0.485);
       const light = pen.createRadialGradient(-0.42, 0, 0, 0, 0, 1);
-      for (const [t, c] of [[0, '#FFDFA2'], [0.2, '#E8BC78'], [0.42, '#BE9156'], [0.5, '#C2955A'], [0.68, '#8F6838'], [0.8, '#85602F'], [0.9, '#3E2A12'], [1, '#000000']]) light.addColorStop(t, c);
+      for (const [t, c] of [[0, '#AFF4FF'], [0.18, '#458FFF'], [0.42, '#294C9D'], [0.5, '#2F50AA'], [0.68, '#283B78'], [0.8, '#1F3060'], [0.94, '#0E1734'], [1, '#000000']]) light.addColorStop(t, c);
       pen.fillStyle = light;
       pen.beginPath(); pen.arc(0, 0, 1, 0, TAU); pen.fill();
+      pen.restore();
+      // The lens leaves a short blue reflection across the grain just ahead of the queen.
+      pen.save();
+      pen.translate(w * 0.26, h * 0.5);
+      pen.scale(w * 0.06, h * 0.21);
+      const streak = pen.createRadialGradient(0, 0, 0, 0, 0, 1);
+      streak.addColorStop(0, '#EAFFFF');
+      streak.addColorStop(0.42, 'rgba(114,228,255,0.66)');
+      streak.addColorStop(1, 'rgba(65,115,255,0)');
+      pen.fillStyle = streak;
+      pen.fillRect(-1, -1, 2, 2);
       pen.restore();
       pen.fillStyle = pen.strokeStyle = '#000000';
       pen.shadowColor = '#000000';
@@ -337,9 +352,10 @@ export default {
         poolInk.color.setScalar(k * 0.95);
         coneInk.uniforms.uK.value = k * 0.2;
         lamplit.uniforms.uK.value = k * 0.5;
-        glare.material.opacity = k * 0.8;
+        glare.material.opacity = k * 1.85;
         bowl.emissiveIntensity = k * 1.1;
-        bulb.color.set('#6A5A44').lerp(new THREE.Color('#FFF2D0'), clamp(k * 1.4)).multiplyScalar(1 + k);
+        diffuser.opacity = clamp(k * 1.14);
+        lens.visible = k < 0.9;
         if (k > 0.002) {
           for (let i = 0; i < dust.n; i += 1) {
             const f = (hash(i * 3.7) + t * 0.011 * (0.5 + hash(i))) % 1;

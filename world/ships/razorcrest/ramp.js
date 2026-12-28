@@ -3,9 +3,10 @@
 // two telescoping rams and their vents follow the door. Inside, the same ramp skin closes the
 // opening while the raised door is hidden by the hull.
 import { THREE, basic, canvasTex, std } from '../../../storyboard/rig.js';
+import { roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { hinge } from '../stock.js';
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, DECK, FIT, HOLD, RAMS, RAMP, STERN, rampTurn } from './plan.js';
-import { bin, block, cube, grime, hash, mesh, painted, quad, surfaces, wallPlate } from './kit.js';
+import { bin, block, cube, grime, hash, mesh, painted, quad, surfaces, unit, wallPlate } from './kit.js';
 
 export const AREAS = PLAN_AREAS.ramp;
 export const DOORWAYS = PLAN_DOORWAYS.ramp;
@@ -31,10 +32,25 @@ function batches(parent, prefix, materials, fill) {
   for (const [name, heap] of Object.entries(bins)) mesh(parent, heap, materials[name], `${prefix}-${name}`);
 }
 
+// A box with a wide, truly round edge, for the parts an eye comes close to.
+function soft(into, c, axes, half, radius, steps = 2) {
+  const { position, normal } = roundedBox(half[0] * 2, half[1] * 2, half[2] * 2, radius, steps).attributes;
+  const [u, v, w] = axes;
+  const turned = (a, i) => [0, 1, 2].map((d) => a.getX(i) * u[d] + a.getY(i) * v[d] + a.getZ(i) * w[d]);
+  const mirrored = new THREE.Vector3(...u).cross(new THREE.Vector3(...v)).dot(new THREE.Vector3(...w)) < 0;
+  for (let i = 0; i < position.count; i += 3) {
+    for (const k of mirrored ? [i, i + 2, i + 1] : [i, i + 1, i + 2]) {
+      into.position.push(...turned(position, k).map((x, d) => x + c[d]));
+      into.normal.push(...turned(normal, k));
+      into.uv.push(0.5 + position.getX(k) / (2 * half[0]), 0.5 + position.getY(k) / (2 * half[1]));
+    }
+  }
+}
+const softCube = (into, w, h, d, x, y, z, radius, steps) => soft(into, [x, y, z], [X, Y, Z], [w / 2, h / 2, d / 2], radius, steps);
+
 let loaderMaterials;
 function loaderLooks() {
   if (loaderMaterials) return loaderMaterials;
-  const alloy = (colour, metal, rough = 0.67) => std(colour, { rough, metal, flat: false });
   const rubbed = (colour, seed) => painted((pen, w, h) => {
     wallPlate(pen, w, h, colour);
     for (let i = 0; i < 330; i += 1) {
@@ -45,9 +61,16 @@ function loaderLooks() {
     }
     grime(pen, w, h, 0, 24, seed);
   }, [192, 192], { rough: 0.76, metal: 0.28, bump: 0.008, metre: true });
+  const rim = rubbed('#77736A', 86);
+  // Plain metal, worn and lit as the painted plate is, with a photographed grain of its own.
+  const grained = (material, how) => wear(material, { ...rim.userData.wearWith, ...how });
+  const cast = { set: 'steel', setScale: 0.8, setStrength: [0.8, 1.2, 0.8], grime: 0.45 };
+  const drawn = { set: 'metal', setScale: 0.4, setStrength: [1, 1.4, 0.9], mirror: 0.5 };
+  const alloy = (colour, metal, how, rough = 0.67) => grained(std(colour, { rough, metal, flat: false }), how);
   loaderMaterials = {
-    deck: rubbed('#595750', 59),
-    rim: rubbed('#77736A', 86),
+    deck: grained(rubbed('#595750', 59), { set: 'plate', setScale: 0.7, setStrength: [0.7, 1.5, 0.8], chips: 0.02 }),
+    rim,
+    cast: alloy('#77736A', 0.28, cast),
     rail: painted((pen, w, h) => {
       wallPlate(pen, w, h, '#706C63');
       const head = pen.createRadialGradient(w * 0.48, h * 0.46, 1, w * 0.53, h * 0.51, w * 0.29);
@@ -61,13 +84,13 @@ function loaderLooks() {
       pen.fillRect(w * 0.41, h * 0.49, w * 0.15, Math.max(1, h * 0.008));
     }, [64, 128], { rough: 0.72, metal: 0.31, bump: 0.008 }),
     skin: rubbed('#606264', 104),
-    dark: alloy('#393A39', 0.24),
-    bar: alloy('#53534F', 0.31),
-    edge: alloy('#88857A', 0.30),
-    brass: alloy('#847256', 0.45),
-    steel: alloy('#9C9F9D', 0.48, 0.29),
+    dark: alloy('#393A39', 0.24, cast),
+    bar: alloy('#53534F', 0.31, { ...cast, chips: 0.03 }),
+    edge: alloy('#88857A', 0.30, drawn),
+    brass: alloy('#847256', 0.45, drawn),
+    steel: alloy('#9C9F9D', 0.48, { ...drawn, grime: 0.25 }, 0.29),
     lens: basic('#E9C79A'),
-    shade: std('#676154', { rough: 0.78, metal: 0.26, emissive: '#241A10' }),
+    shade: alloy('#676154', 0.26, { ...cast, fill: 8 }, 0.78),
   };
   return loaderMaterials;
 }
@@ -79,13 +102,21 @@ function roundedBar(into, at, axes, d, half, wide, high) {
     [-w, -r + bevel], [-w + bevel, -r], [w - bevel, -r], [w, -r + bevel],
     [w, r - bevel], [w - bevel, r], [-w + bevel, r], [-w, r - bevel],
   ].map(([x, z]) => at(d + z, lift, x));
-  const lower = outline(half, wide / 2, 0.001, 0.014);
-  const upper = outline(half - 0.014, wide / 2 - 0.008, high, 0.01);
+  const rings = [
+    outline(half, wide / 2, 0.001, 0.014),
+    outline(half - 0.004, wide / 2 - 0.003, high * 0.65, 0.012),
+    outline(half - 0.014, wide / 2 - 0.011, high, 0.009),
+  ];
+  const rise = [0, 0.6, 3];
   const normal = (x, z) => axes[0].map((v, i) => x * v + z * axes[2][i]);
   const normals = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
-  for (let i = 0; i < lower.length; i += 1) {
-    const j = (i + 1) % lower.length;
-    quad(into, [lower[i], lower[j], upper[j], upper[i]], normal(...normals[i]));
+  const upper = rings[2];
+  for (let i = 0; i < upper.length; i += 1) {
+    const j = (i + 1) % upper.length;
+    const out = unit(normal(...normals[i]));
+    const [foot, waist, crown] = rise.map((r) => unit(out.map((n, d) => n + r * axes[1][d])));
+    quad(into, [rings[0][i], rings[0][j], rings[1][j], rings[1][i]], out, undefined, [foot, foot, waist, waist]);
+    quad(into, [rings[1][i], rings[1][j], upper[j], upper[i]], waist, undefined, [waist, waist, crown, crown]);
   }
   for (const ids of [[0, 3, 4, 7], [0, 1, 2, 3], [7, 4, 5, 6]]) {
     quad(into, ids.map((i) => upper[i]), axes[1]);
@@ -103,11 +134,14 @@ function kerbs(into, at, axes, from, to, lamps) {
     const crest = side * (WIDE - 0.024);
     const inset = side * (KERB - 0.054);
     const normal = across.map((n) => n * side);
+    // The light rolls over the kerb: its two slopes and its crest share their normals where they meet.
+    const lean = (out) => unit(up.map((n, d) => n + normal[d] * out));
+    const [inward, turnIn, turnOut, outward] = [-1.1, -0.45, 0.45, 0.96].map(lean);
     block(into.rim, at((from + to) / 2, 0.032, (outer + inner) / 2), axes, [(WIDE - Math.abs(inner)) / 2, 0.036, len / 2], ['-v', '+v']);
-    quad(into.rim, [at(from, 0.068, inner), at(to, 0.068, inner), at(to, 0.091, inset), at(from, 0.091, inset)], up);
+    quad(into.rim, [at(from, 0.068, inner), at(to, 0.068, inner), at(to, 0.091, inset), at(from, 0.091, inset)], up, undefined, [inward, inward, turnIn, turnIn]);
     quad(into.rail, [at(from, 0.091, inset), at(to, 0.091, inset), at(to, 0.091, crest), at(from, 0.091, crest)], up,
-      [[0, 0], [0, len / 0.2], [1, len / 0.2], [1, 0]]);
-    quad(into.edge, [at(from, 0.091, crest), at(to, 0.091, crest), at(to, 0.068, outer), at(from, 0.068, outer)], normal);
+      [[0, 0], [0, len / 0.2], [1, len / 0.2], [1, 0]], [turnIn, turnIn, turnOut, turnOut]);
+    quad(into.edge, [at(from, 0.091, crest), at(to, 0.091, crest), at(to, 0.068, outer), at(from, 0.068, outer)], normal, undefined, [turnOut, turnOut, outward, outward]);
     quad(into.rim, [at(from, 0.068, inner), at(from, 0.091, inset), at(from, 0.091, crest), at(from, 0.068, outer)], axes[2].map((n) => -n));
     quad(into.rim, [at(to, 0.068, outer), at(to, 0.091, crest), at(to, 0.091, inset), at(to, 0.068, inner)], axes[2]);
     for (const d of lamps) {
@@ -178,16 +212,16 @@ function sill(into) {
       const [[y0, w0], [y1, w1]] = [shoulders[i - 1], shoulders[i]];
       quad(into.olive, [[x, y0, face], [side * w0, y0, face], [side * w1, y1, face], [x, y1, face]], Z);
     }
-    cube(into.rim, 0.095, LINTEL, 0.18, side * (JAMB + 0.0475), LINTEL / 2, AFT + 0.068);
+    softCube(into.rim, 0.095, LINTEL, 0.18, side * (JAMB + 0.0475), LINTEL / 2, AFT + 0.068, 0.024, 3);
     cube(into.dark, 0.11, 0.83, 0.025, side * (JAMB + 0.17), 0.71, face + 0.012, ['-w']);
     for (let k = 0; k < 8; k += 1) {
       cube(into.rim, 0.096, 0.037, 0.019, side * (JAMB + 0.17), 0.38 + k * 0.094, face + 0.028, ['-w']);
     }
-    cube(into.rim, 0.34, 0.25, 0.085, side * (JAMB + 0.107), 0.15, face + 0.055, ['-w']);
+    softCube(into.rim, 0.34, 0.25, 0.085, side * (JAMB + 0.107), 0.15, face + 0.055, 0.022);
   }
   const head = shoulders[2][1];
   quad(into.olive, [[-head, LINTEL, face], [head, LINTEL, face], [1.05, HOLD.roof, face], [-1.05, HOLD.roof, face]], Z);
-  cube(into.rim, JAMB * 2 + 0.19, 0.11, 0.22, 0, LINTEL + 0.055, AFT + 0.085);
+  softCube(into.rim, JAMB * 2 + 0.19, 0.11, 0.22, 0, LINTEL + 0.055, AFT + 0.085, 0.026, 3);
   cube(into.rim, JAMB * 2, 0.04, 0.38, 0, -0.013, AFT + 0.189, ['-v']);
   for (const side of [-1, 1]) {
     cube(into.dark, 0.066, 0.01, 0.24, side * (JAMB - 0.102), 0.01, AFT + 0.154, ['-v']);
@@ -199,15 +233,15 @@ function sill(into) {
   const down = [0, -1, 0];
   for (const z of [AFT + 0.43, AFT + 1.1, AFT + 1.62]) {
     const axes = [Z, [0.6, 0.8, 0], [-0.8, 0.6, 0]];
-    block(into.shade, [-1.12, 2.22, z], axes, [0.25, 0.075, 0.1], ['+v']);
+    soft(into.shade, [-1.12, 2.22, z], axes, [0.25, 0.075, 0.1], 0.03, 3);
     for (const dz of [-0.12, 0, 0.12]) {
       block(into.lens, [-1.17, 2.156, z + dz], axes, [0.053, 0.009, 0.052], ['+v']);
     }
   }
   for (const z of [AFT + 0.28, AFT + 0.56]) {
-    cube(into.dark, 2.05, 0.067, 0.084, 0, LINTEL + 0.033, z, ['+v']);
-    quad(into.shade, [[-1.025, LINTEL - 0.003, z - 0.034], [1.025, LINTEL - 0.003, z - 0.034],
-      [1.025, LINTEL - 0.003, z + 0.034], [-1.025, LINTEL - 0.003, z + 0.034]], down);
+    softCube(into.dark, 2.05, 0.067, 0.084, 0, LINTEL + 0.033, z, 0.018, 3);
+    quad(into.shade, [[-1.005, LINTEL - 0.003, z - 0.026], [1.005, LINTEL - 0.003, z - 0.026],
+      [1.005, LINTEL - 0.003, z + 0.026], [-1.005, LINTEL - 0.003, z + 0.026]], down);
   }
 }
 
@@ -216,15 +250,15 @@ function controlOn(zone, looks) {
   control.name = 'razorcrest-ramp-control';
   control.position.set(...FIT.rampControl);
   zone.add(control);
-  batches(control, 'razorcrest-loader-switch', { dark: looks.dark, rim: looks.rim, edge: looks.edge, lens: looks.lens }, (into) => {
-    cube(into.dark, 0.195, 0.33, 0.095, 0, 0, 0, ['-w']);
-    cube(into.rim, 0.163, 0.276, 0.026, 0, 0, 0.049, ['-w']);
+  batches(control, 'razorcrest-loader-switch', { dark: looks.dark, cast: looks.cast, edge: looks.edge, lens: looks.lens }, (into) => {
+    softCube(into.dark, 0.195, 0.33, 0.095, 0, 0, 0, 0.02, 3);
+    softCube(into.cast, 0.163, 0.276, 0.026, 0, 0, 0.049, 0.011, 3);
     cube(into.dark, 0.105, 0.108, 0.012, 0, 0.065, 0.066, ['-w']);
     for (const x of [-0.055, 0, 0.055]) cube(into.lens, 0.026, 0.014, 0.009, x, -0.055, 0.066, ['-w']);
     for (const x of [-0.065, 0.065]) cube(into.edge, 0.014, 0.014, 0.012, x, -0.103, 0.066, ['-w']);
   });
   const lamp = basic('#FFB23A');
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.062, 0.023), lamp);
+  const pad = new THREE.Mesh(roundedBox(0.075, 0.062, 0.023, 0.009, 3), lamp);
   pad.position.set(0, 0.065, 0.079);
   control.add(pad);
   return { pad, lamp };
@@ -309,6 +343,15 @@ function cylinder(parent, top, bottom, length, material, segments, at, open = fa
   return part;
 }
 
+// A ring turned about its own length, its ends eased down to what it is clamped round.
+function collar(parent, within, radius, length, material, at) {
+  const [half, ease] = [length / 2, 0.018];
+  const line = [[within, -half], [radius - ease * 0.3, -half + ease * 0.3], [radius, -half + ease], [radius, half - ease], [radius - ease * 0.3, half - ease * 0.3], [within, half]];
+  const part = new THREE.Mesh(new THREE.LatheGeometry(line.map(([x, y]) => new THREE.Vector2(x, y)), 32), material);
+  part.position.set(...at);
+  parent.add(part);
+}
+
 const lug = (side) => slope(RAMS.up, -RAMP.thick - 0.071, side * RAMS.across);
 
 function hydraulics(group, ramp, looks) {
@@ -317,29 +360,29 @@ function hydraulics(group, ramp, looks) {
     for (const side of [-1, 1]) {
       const x = side * (RAMS.across + 0.078);
       const [y, z] = RAMS.mount;
-      cube(into.skin, 0.31, 0.44, 0.15, x, y + 0.117, z + 0.054, ['+w']);
-      cube(into.dark, 0.25, 0.245, 0.17, x, y, z - 0.03, ['+w']);
-      cube(into.rim, 0.045, 0.32, 0.23, x + side * 0.122, y + 0.022, z - 0.028, ['+w']);
+      softCube(into.skin, 0.31, 0.44, 0.15, x, y + 0.117, z + 0.054, 0.03);
+      softCube(into.dark, 0.25, 0.245, 0.17, x, y, z - 0.03, 0.03);
+      softCube(into.rim, 0.045, 0.32, 0.23, x + side * 0.122, y + 0.022, z - 0.028, 0.016);
     }
   });
   batches(ramp, 'razorcrest-ram-lug', { rim: looks.rim, dark: looks.dark }, (into) => {
     for (const side of [-1, 1]) {
       block(into.dark, slope(RAMS.up, -0.11, side * (RAMS.across - 0.028)), SLOPE_AXES, [0.078, 0.087, 0.13], ['+v']);
-      block(into.rim, lug(side), SLOPE_AXES, [0.068, 0.063, 0.106], ['+v']);
+      soft(into.rim, lug(side), SLOPE_AXES, [0.068, 0.063, 0.106], 0.02);
     }
   });
 
   return [-1, 1].map((side) => {
     const top = new THREE.Vector3(side * RAMS.across, ...RAMS.mount);
-    const boss = cylinder(group, 0.11, 0.11, 0.22, looks.rim, 8, top.toArray());
+    const boss = cylinder(group, 0.11, 0.11, 0.22, looks.cast, 32, top.toArray());
     boss.rotation.z = Math.PI / 2;
-    const rod = cylinder(group, 0.056, 0.056, 1, looks.steel, 10, [0, 0, 0], true);
+    const rod = cylinder(group, 0.056, 0.056, 1, looks.steel, 24, [0, 0, 0], true);
     const sleeve = new THREE.Group();
     group.add(sleeve);
-    cylinder(sleeve, 0.139, 0.121, 1, looks.dark, 10, [0, 0.5, 0], true);
-    cylinder(sleeve, 0.151, 0.14, 0.105, looks.rim, 10, [0, 0.13, 0], true);
-    cylinder(sleeve, 0.131, 0.119, 0.09, looks.brass, 10, [0, 0.955, 0]);
-    const pin = cylinder(ramp, 0.064, 0.064, 0.166, looks.steel, 8, lug(side));
+    cylinder(sleeve, 0.139, 0.121, 1, looks.dark, 32, [0, 0.5, 0], true);
+    collar(sleeve, 0.12, 0.151, 0.105, looks.cast, [0, 0.13, 0]);
+    cylinder(sleeve, 0.131, 0.119, 0.09, looks.brass, 32, [0, 0.955, 0]);
+    const pin = cylinder(ramp, 0.064, 0.064, 0.166, looks.steel, 24, lug(side));
     pin.rotation.z = Math.PI / 2;
     return { side, top, rod, sleeve };
   });

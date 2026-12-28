@@ -32,10 +32,12 @@ function dress(g, deep = null, dry = false) {
   for (let i = 0; i < p.count; i += 1) {
     const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
     const d = clamp(deep ? deep[i] : 0.12);
-    const wet = dry ? 0 : clamp(d * 2.2 - 0.5) * step(0.42, 0.7, noise(x, y, z));
-    tint.setRGB(1 - 0.84 * d, 1 - 0.87 * d, 1 - 0.92 * d).multiplyScalar(0.84 + 0.16 * n.getY(i));
-    ink.set([mix(tint.r, 0.3, wet * 0.85), mix(tint.g, 0.42, wet * 0.85), mix(tint.b, 0.1, wet * 0.85)], i * 3);
-    uv.setXY(i, (x * 0.8 + z * 0.6) * 9, (y + z * 0.35) * 9);
+    const stain = noise(x, y, z);
+    const wet = dry ? 0 : clamp(d * 2.2 - 0.35) * step(0.32, 0.7, stain);
+    const light = (0.81 + 0.19 * n.getY(i)) * (0.53 + 0.72 * stain) * (1 - 0.96 * d) ** 2;
+    tint.setRGB(1 - 0.48 * wet, 1 - 0.24 * wet, 1 - 0.54 * wet).multiplyScalar(light);
+    tint.toArray(ink, i * 3);
+    uv.setXY(i, (x * 0.8 + z * 0.6) * 17, (y + z * 0.35) * 17);
   }
   g.setAttribute('color', new THREE.BufferAttribute(ink, 3));
   return g;
@@ -51,18 +53,18 @@ function limestone() {
   const draw = (pen, w, h, tall) => {
     pen.fillStyle = tall ? '#A0A0A0' : '#FFFFFF';
     pen.fillRect(0, 0, w, h);
-    cloud(pen, w, h, 50, tall ? 'rgba(60,60,60,' : 'rgba(92,84,66,', 0.2, 4);
-    cloud(pen, w, h, 30, tall ? 'rgba(220,220,220,' : 'rgba(255,250,232,', 0.22, 9);
-    for (let k = 0; k < 700; k += 1) {
+    cloud(pen, w, h, 50, tall ? 'rgba(60,60,60,' : 'rgba(42,54,56,', 0.36, 4);
+    cloud(pen, w, h, 30, tall ? 'rgba(220,220,220,' : 'rgba(212,224,230,', 0.22, 9);
+    for (let k = 0; k < 1300; k += 1) {
       pen.fillStyle = tall ? 'rgba(30,30,30,' + 0.5 * hash(k) + ')' : (k % 3 ? 'rgba(70,62,48,' : 'rgba(255,252,240,') + 0.3 * hash(k) + ')';
       disc(pen, hash(k * 3.3) * w, hash(k * 5.9) * h, 0.4 + 1.3 * hash(k * 7.7) ** 3);
     }
-    // Lichen: pale and ochre rosettes, each a ring of small lobes.
+    // Lichen: ash and olive rosettes, each a ring of small lobes.
     for (let k = 0; k < 15; k += 1) {
       const [x, y, r] = [hash(k * 9.1 + 2) * w, hash(k * 4.7 + 5) * h, 3 + 8 * hash(k * 6.3)];
       for (let i = 0; i < 26; i += 1) {
         const [a, q] = [hash(k * 31 + i) * TAU, r * Math.sqrt(hash(k * 17 + i * 3))];
-        pen.fillStyle = tall ? 'rgba(210,210,210,0.35)' : (k % 3 ? 'rgba(206,208,178,0.34)' : 'rgba(204,156,62,0.32)');
+        pen.fillStyle = tall ? 'rgba(210,210,210,0.35)' : (k % 3 ? 'rgba(145,161,134,0.5)' : 'rgba(91,105,79,0.45)');
         disc(pen, x + Math.cos(a) * q, y + Math.sin(a) * q, 1 + r * 0.16);
       }
     }
@@ -70,8 +72,8 @@ function limestone() {
   const map = tiled(canvasTex(256, 256, (pen, w, h) => draw(pen, w, h, false)));
   const relief = reliefOf(256, 256, (pen, w, h) => draw(pen, w, h, true), 1.6);
   if (relief) tiled(relief);
-  const stone = mat('#BBB8AB', { rough: 0.9, map, relief, deep: 0.55, tinted: true, shine: 1.7 });
-  if (LOW) stone.emissive.multiplyScalar(0.35);
+  const stone = mat('#576874', { rough: 0.56, map, relief, deep: 0.85, tinted: true, shine: 0.73 });
+  if (LOW) stone.emissive.copy(stone.color).multiplyScalar(0.08);
   return stone;
 }
 
@@ -174,29 +176,48 @@ function hair(pile, stone) {
   }
 }
 
-// One feather: a long rounded blade with its quill proud down the middle, hanging from its root.
-function feather(long, wide) {
-  return carved(4, 4, (u, down) => {
-    const a = u * TAU;
-    const v = [0, 0.4, 0.76, 0.93, 1][Math.round(down * 4)];
-    const w = wide * 0.5 * (0.12 + 0.88 * step(0, 0.36, v)) * Math.sqrt(Math.max(0, 1 - clamp((v - 0.62) / 0.38) ** 2.2));
-    const c = Math.sin(a);
-    return [c * w, -v * long, Math.cos(a) * 0.0009 * (1 - 0.5 * v) * (1 + 0.7 * bell(c, 0.2)) - 0.0028 * v * v, 0.08 + 0.42 * Math.abs(c) ** 3 + 0.35 * (1 - step(0, 0.3, v))];
+// Round the blade over its shaft, curling the tip back into the next rank.
+function feather(long, wide, s) {
+  return carved(10, 7, (u, down) => {
+    const a = -u * TAU;
+    const v = [0, 0.15, 0.34, 0.58, 0.78, 0.9, 0.97, 1][Math.round(down * 7)];
+    const side = Math.sin(a);
+    const out = Math.cos(a);
+    const r = Math.sqrt(1 - (v * 2 - 1) ** 4);
+    const w = wide * r * (0.34 + 0.23 * v);
+    const ridge = bell(side, 0.22);
+    const x = side * w + s * long * (0.08 * v - 0.16 * v * v);
+    const z = out * w * (0.48 + 0.19 * ridge) + s * side * w * 0.24 - 0.003 * v * v;
+    const hollow = 0.07 + 0.5 * (1 - r) + 0.58 * side ** 4 + 0.08 * (1 - ridge);
+    return [x, -v * long, z, hollow];
   }, true);
 }
-// A folded wing on the side s: four rows, the long ones undermost.
+// The high shoulder of each wing curves forward over four overlapping ranks.
+// The small coverts lie nearest the viewer, hiding the roots of the primaries.
 function wing(pile, stone, s) {
-  const rows = [[9, 0.104, 0.0098, 0.178, 0], [8, 0.056, 0.0094, 0.187, 1], [8, 0.032, 0.0088, 0.194, 2], [7, 0.018, 0.0082, 0.2, 3]];
-  const place = (p, y, up) => [s * (0.007 + p * 0.9), y, -0.0165 - p * 0.3 + 0.006 * Math.sin(p * 80) - up * 0.0019];
-  for (const [n, long, wide, top, up] of rows) for (let k = 0; k < n; k += 1) {
-    const q = k / (n - 1);
-    const arch = 0.012 * Math.sin(q * 2.6) - 0.016 * q * q;
-    const l = long * (0.7 + 0.42 * Math.sin(q * 2.3)) * (0.97 + 0.06 * hash(k * 3 + up));
-    const [x, y, z] = place(q * 0.034, top - 0.0112 + arch, up + (k % 2) * 0.35);
-    pile.put(stone, feather(l, wide), [x, y, z], [0.06 + up * 0.03, Math.PI + s * 0.3, s * (0.13 - q * 0.3) * -1]);
+  const rows = [[8, 0.127, 0.014, 0.174], [7, 0.085, 0.016, 0.19],
+    [7, 0.057, 0.015, 0.203], [6, 0.035, 0.017, 0.21]];
+  const place = (q, top, rank) => [
+    s * (0.009 + q * 0.05),
+    top + 0.028 * Math.sin(q * 2.84) - 0.019 * q,
+    -0.033 - 0.007 * Math.sin(q * Math.PI) + rank * 0.005 + 0.013 * q * q + 0.009 * bell(q, 0.15),
+  ];
+  rows.forEach(([n, long, wide, top], rank) => {
+    for (let k = 0; k < n; k += 1) {
+      const q = (k + 0.35 * (rank % 2)) / (n - 0.5);
+      const l = long * (0.78 + 0.28 * Math.sin(q * 2.8)) * (0.93 + 0.14 * hash(k * 3 + rank));
+      pile.put(stone, feather(l, wide, s), place(q, top, rank), [0.035, -s * 0.2, s * (q * 0.12 - 0.07)]);
+    }
+  });
+  const edge = [[0, 0.17], [0, 0.199], [0.19, 0.211], [0.48, 0.212], [0.71, 0.211], [0.93, 0.205], [1, 0.176]]
+    .map(([q, y]) => place(q, y, 2));
+  pile.put(stone, dress(bar(edge, (t) => 0.0068 * (1 - 0.84 * t ** 3), 28, 10)));
+  // A fringe of short, blunt feathers follows the bend over the shoulder.
+  for (let k = 0; k < 7; k += 1) {
+    const q = (k + 0.6) / 8;
+    const at = place(q, 0.213, 3.25);
+    pile.put(stone, feather(0.02 + 0.006 * hash(k), 0.012, s), at, [0.03, -s * 0.2, s * (0.4 - q * 0.83)]);
   }
-  const edge = [[0.001, 0.176], [0.007, 0.1885], [0.018, 0.1955], [0.029, 0.189], [0.0345, 0.174], [0.0345, 0.15]].map(([p, y]) => place(p, y, 0.4));
-  pile.put(stone, dress(bar(edge, (t) => 0.0044 * (1 - 0.72 * t) * (0.55 + 0.45 * step(0, 0.15, t)), 14, 7)));
 }
 
 // A hand, fingers up +y, its palm to +z, its thumb on the side k: flat, spread, point or cup.
@@ -205,7 +226,7 @@ function hand(k, kind) {
   pile.push(carved(10, 6, (u, v) => {
     const a = u * TAU;
     const r = Math.sqrt(Math.max(0, 1 - Math.abs(v * 2 - 1) ** 3.2));
-    return [Math.sin(a) * mix(0.0024, 0.0041, v) * r, -0.0012 + v * 0.0115, Math.cos(a) * 0.0018 * r, 0.12];
+    return [Math.sin(a) * mix(0.0028, 0.0045, v) * r, -0.0012 + v * 0.0115, Math.cos(a) * 0.0021 * r, 0.12];
   }, true));
   for (let i = 0; i < 4; i += 1) {
     const x = k * (1.5 - i) * 0.00195;
@@ -214,8 +235,8 @@ function hand(k, kind) {
     const curl = kind === 'point' && i ? 1 : 0;
     const bend = kind === 'cup' ? 0.0035 : 0.0009;
     const path = curl ? [[x, 0.0085, 0], [x, 0.0122, 0.0008], [x, 0.0128, 0.0033], [x, 0.0098, 0.0042], [x, 0.0078, 0.003]]
-      : [0, 0.35, 0.7, 1].map((t) => [x + Math.sin(fan) * long * t, 0.0085 + long * t * Math.cos(fan), bend * t * t]);
-    pile.push(dress(bar(path, (t) => 0.00138 * (1 - 0.16 * t) * Math.sqrt(Math.max(0.24, 1 - clamp((t - 0.82) / 0.18) ** 2)), 6, 5)));
+      : [0, 0.35, 0.7, 1].map((t) => [x + Math.sin(fan) * long * t, 0.0076 + long * t * Math.cos(fan), bend * t * t]);
+    pile.push(dress(bar(path, (t) => 0.00142 * (1 - 0.19 * t + 0.08 * bell(t - 0.4, 0.12)) * Math.sqrt(Math.max(0, 1 - clamp((t - 0.81) / 0.19) ** 2)), 9, 7)));
   }
   const thumb = kind === 'point' ? [[0.0026, 0.002, 0.0006], [0.0042, 0.006, 0.0026], [0.0022, 0.0092, 0.0046]] : [[0.0026, 0.0015, 0.0004], [0.005, 0.0052, 0.0014], [0.006, 0.0094, 0.0016]];
   pile.push(dress(bar(thumb.map(([x, y, z]) => [x * k, y, z]), (t) => 0.00135 * (1 - 0.25 * t) * Math.sqrt(Math.max(0.24, 1 - clamp((t - 0.8) / 0.2) ** 2)), 5, 5)));
@@ -224,11 +245,11 @@ function hand(k, kind) {
 
 // Poses. Wrists of its left (x +) and right hands, the way the fingers point, where the palm looks and
 // what the hand does; "h" is measured from the neck and goes with the head.
-const veil = (s, kind = 'flat', low = 0) => ({ h: 1, at: [s * 0.0104, 0.0078 - low, 0.0192], to: [-s * 0.46, 0.9, -0.06], palm: [0, -0.05, -1], kind });
+const veil = (s, kind = 'flat', low = 0) => ({ h: 1, at: [s * 0.0076, 0.0048 - low, 0.016], to: [-s * 0.19, 0.97, -0.14], palm: [0, -0.05, -1], kind });
 const rest = (s) => ({ at: [s * 0.033, 0.123, 0.0135], to: [-s * 0.2, -1, 0.28], palm: [-s, 0, 0], kind: 'flat' });
 const POSES = [
-  { head: [0.3, 0, 0], arms: [veil(1), veil(-1)] },
-  { head: [0.2, 0.1, 0.1], arms: [veil(1, 'spread', 0.001), veil(-1, 'spread', 0.0025)] },
+  { head: [-0.54, 0, 0], arms: [veil(1), veil(-1)] },
+  { head: [-0.35, 0.1, 0.1], arms: [veil(1, 'spread', 0.001), veil(-1, 'spread', 0.0025)] },
   { head: [0.1, -0.06, -0.1], arms: [rest(1), { h: 1, at: [-0.0012, -0.0068, 0.0212], to: [0.02, 1, -0.12], palm: [1, 0, 0.1], kind: 'point' }] },
   { head: [0.22, 0.12, 0.12], arms: [rest(1), { at: [-0.0165, 0.157, 0.043], to: [0.12, 0.08, 1], palm: [0, 1, -0.05], kind: 'cup' }] },
   { head: [-0.14, -1.05, 0.06], arms: [{ at: [-0.006, 0.158, 0.0285], to: [-1, 0.12, -0.35], palm: [-0.3, 0, -1], kind: 'flat' }, { at: [0.008, 0.151, 0.025], to: [1, 0.1, -0.35], palm: [0.3, 0, -1], kind: 'flat' }] },
@@ -339,6 +360,7 @@ export default {
         aim(arm.fore, elbow, line.subVectors(wrist, elbow), pole);
         aim(arm.hand, wrist, way, palm);
         arm.hand.geometry = arm.hands[p.kind];
+        arm.hand.scale.setScalar(p.kind === 'flat' && p.h ? 1.22 : 1);
         if (p.kind === 'cup') sweet.position.copy(wrist).addScaledVector(way, 0.0085).add(pole.set(0, 0.002, 0));
       });
       sweet.visible = want.some((p) => p.kind === 'cup');
@@ -364,7 +386,7 @@ export default {
     const grit = (level = 1) => { sounds.air(1900, { to: 700, len: 0.13, level: 0.035 * level, q: 0.9 }); sounds.air(3600, { at: 0.05, to: 2200, len: 0.07, level: 0.02 * level, q: 2 }); sounds.thud(0.11, 0.035 * level, 150); };
     const knock = (at = 0, level = 1, f = 520) => { sounds.struck(f, { at, of: 'wood', level: 0.12 * level, len: 0.8 }); sounds.air(2600, { at, len: 0.03, level: 0.05 * level, q: 1.5 }); };
 
-    const state = { pose: 0, moved: false, hidden: 0, seen: new Set(), turn: 0, near: 0, clicks: 0, smile: false, deaf: false, owner: 0, black: false };
+    const state = { pose: 0, moved: false, hidden: 0, seen: new Set(), turn: Math.PI / 2 + 0.12, near: 0, clicks: 0, smile: false, deaf: false, owner: 0, black: false };
     const hold = () => { strike(state.deaf ? DEAF : POSES[state.pose], state.smile); fig.rotation.y = state.turn; fig.position.set(Math.sin(state.owner) * state.near, 0, Math.cos(state.owner) * state.near); };
     const next = (share) => {
       state.moved = true;
@@ -413,7 +435,8 @@ export default {
           const [x, y, z] = [fig.position.x - e.x, 0.13 - e.y, fig.position.z - e.z];
           if (f) seen = (x * f.x + y * f.y + z * f.z) / (Math.hypot(x, y, z) * Math.hypot(f.x, f.y, f.z) || 1) > Math.cos((38 * Math.PI) / 180);
         }
-        if (seen) { state.hidden = 0; if (!state.black) state.seen.add(state.pose); } else if (!play.busy) {
+        // Let the first visitor see the veiled face before the first change.
+        if (seen) { state.hidden = 0; if (!state.black) state.seen.add(state.pose); } else if (!play.busy && (state.seen.size || state.moved || ctx.cloister)) {
           const was = state.hidden;
           state.hidden += d;
           if (was < 0.7 && state.hidden >= 0.7) {
@@ -429,7 +452,7 @@ export default {
         dark.visible = state.black;
         dark.scale.setScalar(state.black ? 0.62 : 0.01);
         dark.material.opacity = state.black ? 1 : 0;
-        stone.envMapIntensity = state.black ? 0.02 : 0.95;
+        stone.envMapIntensity = state.black ? 0.02 : 0.73;
         grains.forEach((p, k) => {
           if (p.life > 0) {
             p.life -= d;

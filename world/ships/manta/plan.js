@@ -483,7 +483,7 @@ export const AREAS = {
     id: 'cockpit',
     name: 'Cockpit',
     zone: 'cockpit',
-    budget: 18000,
+    budget: 48000,
     lights: 2,
     spawn: { at: [0.2, WELL, 3.45], facing: Math.PI - 0.12 },
     shapes: [
@@ -510,7 +510,7 @@ export const AREAS = {
     id: 'companion',
     name: 'Companion',
     zone: 'quarters',
-    budget: 2000,
+    budget: 4000,
     lights: 0,
     spawn: { at: [0, companionStep(2.3), 2.3], facing: 0 },
     shapes: [{ kind: 'rect', at: [0, (COMPANION.z[0] + COMPANION.z[1]) / 2], half: [0.18, (COMPANION.z[1] - COMPANION.z[0]) / 2], floor: (x, z) => companionStep(z) }],
@@ -519,7 +519,7 @@ export const AREAS = {
     id: 'quarters',
     name: 'Quarters',
     zone: 'quarters',
-    budget: 12000,
+    budget: 36000,
     lights: 2,
     spawn: { at: [0.2, DECK, 0.6], facing: facing([0.2, DECK, 0.6], [0, DECK, -2]) },
     // The aisle only, kept 16 cm (the camera's near plane and 5 cm) off the lining, the curtain and the lockers.
@@ -539,7 +539,7 @@ export const AREAS = {
     id: 'airlock',
     name: 'Airlock',
     zone: 'airlock',
-    budget: 5000,
+    budget: 15600,
     lights: 1,
     spawn: { at: [0, DECK, -1.35], facing: 0 },
     // It runs through both hatches' frames to meet the floors either side.
@@ -575,12 +575,12 @@ export const DOORWAYS = {
 // zones through its doorways may hold; and outside, what each file adds to the hull (all of it
 // together is held to 12,000 by the check).
 export const BUDGET = {
-  boarding: 2500,                                   // the canopy as seen from inside: frame, glass, latches, handle
-  cockpit: 15500,                                   // the well, seat, panel, consoles, overhead, the hatch and the bay
-  quarters: 19000,                                  // the companion, the quarters and the airlock with both hatches
+  boarding: 7000,                                   // the canopy as seen from inside: frame, glass, latches, handle
+  cockpit: 42000,                                   // the well, seat, panel, consoles, overhead, the hatch and the bay
+  quarters: 54000,                                  // the companion, the quarters and the airlock with both hatches
   hold: 24000,                                      // the hold, its cargo, the ramp's inner face and the net
   entry: 800,                                       // what is built round the hull outside while boarding
-  seen: 62000,
+  seen: 100000,
 };
 export const HULL_BUDGET = {
   hull: 6700,                                       // skin, hump, beak, intakes, nacelles, jet pipes, fins, ramp, lamps, markings

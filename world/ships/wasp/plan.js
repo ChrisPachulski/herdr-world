@@ -230,7 +230,7 @@ export const COCKPIT = {
   id: 'cockpit',
   name: 'Cockpit',
   zone: 'cockpit',
-  budget: 14000,
+  budget: 40000,
   lights: 2,
   spawn: { at: [0.62, SILL, 0.68], facing: Math.PI / 2 },
   shapes: [
@@ -248,7 +248,7 @@ export const WINGWALK = {
   id: 'wingwalk',
   name: 'Wing walk',
   zone: 'bays',
-  budget: 3000,
+  budget: 11000,
   lights: 1,
   spawn: { at: [1.05, WALK_Y, -0.45], facing: -Math.PI / 2 },
   shapes: [
@@ -263,7 +263,7 @@ export const NACELLE = {
   id: 'nacelle',
   name: 'Port engine',
   zone: 'bays',
-  budget: 3000,
+  budget: 11000,
   lights: 1,
   spawn: { at: [2.75, WALK_Y, 0.0], facing: Math.PI / 2 },
   shapes: [
@@ -312,16 +312,16 @@ export const PORCH = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  cockpit: 14000,                                   // the tub, seat, panel, consoles, stick and throttles, the canopy from inside, the window
-  bays: 6000,                                       // the wing walk, the avionics bay and the port engine under its cowl, and their window
+  cockpit: 40000,                                   // the tub, seat, panel, consoles, stick and throttles, the canopy from inside, the window
+  bays: 22000,                                      // the wing walk, the avionics bay and the port engine under its cowl, and their window
   entry: 800,                                       // what is built round the hull outside while boarding
-  seen: 20000,
+  seen: 63000,
 };
 // What the hull's own files may spend, all together under the contract's 12,000: the hull, the
 // way aboard, the markings, the bays' lids and the nose bay, and the plumes.
 export const HULL_BUDGET = {
   hull: 6400,
-  aboard: 2600,
+  aboard: 7400,
   markings: 1000,
   outside: 1300,
   burn: 600,

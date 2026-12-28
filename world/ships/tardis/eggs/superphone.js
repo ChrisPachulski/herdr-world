@@ -1,15 +1,11 @@
-// A silver flip phone of about 2005 on the jump seat, tinkered with so that it rings through to any year
-// at all. Worked, it buzzes along, its aerial runs out, it flips open and the bars go up and up while the
-// year runs away; again and Mum is on, seventeen missed calls and a good deal to say, which sets the
-// telephone in the corridor ringing; a third time, or in the middle of Mum, it snaps shut on her. A session that waits is who is calling.
-import { THREE, mat, carry, metals, glass, lit, put, group, shade, halo, clockwork, spring, sounds, canvasTex, sheet, bar, lathe, block, crew, weld, circle, cut, roundRect, hash, mix, ease, bump, clamp, out, disc, TAU, FACE, LOW } from './craft.js';
+// A pocket phone on the jump seat, its battery cover missing. When it rings it turns itself
+// over. The bars go up as the year runs away. Mum can get through to any of them.
+import { THREE, mat, metals, lit, put, group, shade, halo, clockwork, spring, sounds, canvasTex, sheet, lathe, block, crew, weld, cut, roundRect, hash, mix, ease, clamp, disc, TAU, FACE } from './craft.js';
 
-const [WIDE, LONG] = [0.047, 0.09];
-const BASE = 0.0112;                                // how thick the half with the keys is
-const LID = 0.0088;
-const HINGE = [BASE + 0.0004, -0.0415];             // its height and how far back
-const OPEN = 2.2;
-const MAST = 0.0278;                                // how far to the side the aerial stands
+const [WIDE, LONG] = [0.048, 0.122];
+const BASE = 0.014;
+const OPEN = Math.PI;
+const REST = -2.47;
 
 // A case moulded round: w by l with corners of r, its section [[how far in, how high], ...] from the
 // foot up. Lies in the xz plane.
@@ -46,7 +42,7 @@ function rubbed(geometry, under = 0.42, much = 1) {
 }
 
 ///////////////
-// What its two screens show
+// The LCD and the label under the missing cover
 ///////////////
 
 const DIGITS = '600 {}px "Courier New", monospace';
@@ -138,17 +134,33 @@ const inside = {
     words(pen, under, w / 2, 254, 28, '#B8F0D0');
   },
 };
-function outside(pen, w, h, mode, t, name, missed) {
-  pen.setTransform?.(w / 160, 0, 0, h / 96, 0, 0);
-  [w, h] = [160, 96];
-  pen.fillStyle = '#04080E';
-  pen.fillRect(0, 0, w, h);
-  if (mode === 'off') return;
-  sky(pen, w, h, mode === 'calling' ? '#8CF0B8' : '#9CD4FF', mode === 'calling' ? '#2C9A68' : '#3C7CC8');
-  const ink = '#06182C';
-  if (mode === 'clock') { words(pen, '2005', w / 2, 52, 44, ink, w - 12); words(pen, 'give or take', w / 2, 78, 18, ink, w - 12); }
-  if (mode === 'missed') { words(pen, missed + ' missed', w / 2, 48, 32, ink, w - 12); words(pen, 'Mum', w / 2, 78, 24, ink, w - 12); }
-  if (mode === 'calling') { words(pen, name, w / 2, 48, 34, ink, w - 14); words(pen, 'is calling' + '...'.slice(0, 1 + (Math.floor(t * 3) % 3)), w / 2, 78, 20, ink, w - 12); }
+// The ink has rubbed away where the spring presses against the cell.
+function label(pen, w, h) {
+  sky(pen, w, h, '#E0DCD4', '#FFFCF5');
+  pen.fillStyle = '#514A48';
+  pen.font = 'bold 19px Arial, sans-serif';
+  pen.fillText('Li-ion    3.7 V     900 mAh', 63, 100);
+  pen.font = '16px monospace';
+  pen.fillText('TYPE  BL-5C              0670401', 63, 123);
+  for (let x = 64, i = 0; x < w - 49; i += 1) {
+    const width = 2 + 2 * Math.floor(4 * hash(i + 5));
+    pen.fillRect(x, 134, width, 34);
+    x += width + 2 + 2 * Math.floor(3 * hash(i * 1.7));
+  }
+  pen.font = '16px monospace';
+  pen.fillText('6 405 111 298 026    5.5 / APPLE / 26', 64, 187);
+  pen.fillText('RECHARGEABLE BATTERY', 64, 210);
+  pen.fillText('Do not short circuit.', 64, 231);
+  pen.fillText('Do not dispose of in fire.', 64, 251);
+  pen.textAlign = 'right';
+  pen.font = 'bold 28px Arial, sans-serif';
+  pen.fillText('NOKIA', w - 42, 249);
+  pen.font = 'bold 20px Arial, sans-serif';
+  pen.fillText('CE  0434', w - 47, 222);
+  for (let k = 0; k < 150; k += 1) {
+    pen.fillStyle = 'rgba(255,250,240,0.26)';
+    pen.fillRect(w * hash(k), h * hash(k * 2.7), 4 + 39 * hash(k * 7), 1.5);
+  }
 }
 
 export default {
@@ -157,27 +169,56 @@ export default {
   build() {
     const g = new THREE.Group();
     const play = clockwork();
-    const under = shade(g, 0.027, 0.047, 0.75);
-    const body = group(g, [0, 0, 0], [0, 0.22, 0]);
-    const brushed = canvasTex(256, 256, (pen, w, h) => { pen.fillStyle = '#F2F2F2'; pen.fillRect(0, 0, w, h); for (let k = 0; k < 900; k += 1) { pen.fillStyle = hash(k) > 0.5 ? 'rgba(255,255,255,0.13)' : 'rgba(60,70,84,0.1)'; pen.fillRect(hash(k * 3) * w, hash(k * 7) * h, 1, 20 + 90 * hash(k * 5)); } for (let k = 0; k < 26; k += 1) { pen.strokeStyle = 'rgba(40,46,56,' + 0.7 * hash(k * 9) + ')'; pen.lineWidth = 0.8; pen.beginPath(); const [x, y] = [hash(k * 2.1) * w, hash(k * 4.7) * h]; pen.moveTo(x, y); pen.lineTo(x + 50 * (hash(k * 6) - 0.5), y + 40 * (hash(k * 8) - 0.5)); pen.stroke(); } });
-    brushed.wrapS = brushed.wrapT = THREE.RepeatWrapping;
-    brushed.repeat.set(1.6, 1.6);
-    const paint = mat('#8E969E', { rough: 0.36, metal: 0.86, tinted: true, shine: 0.62, map: brushed });
-    if (LOW) { paint.map = paint.emissiveMap = null; paint.color.set('#A2A8AE'); paint.emissive.set('#A2A8AE').multiplyScalar(0.14); }
-    const dark = mat('#1B1E24', { rough: 0.5, metal: 0.1, shine: 0.4 });
+    const under = shade(g, 0.026, 0.064, 0.76);
+    const pivot = group(g, [0, 0.009, 0], [0, REST, Math.PI]);
+    const body = group(pivot, [0, -BASE / 2, 0]);
+    const paint = mat('#696974', { rough: 0.8, tinted: true, shine: 0.25 });
+    const rim = mat('#41414B', { rough: 0.72, tinted: true, shine: 0.29 });
+    const grey = mat('#545562', { rough: 0.71, shine: 0.35 });
+    const dark = mat('#303239', { rough: 0.62, shine: 0.38 });
     const chrome = metals.silver();
-    const black = mat('#07080B', { rough: 0.2, metal: 0, shine: 0.6 });
+    const black = mat('#05060A', { rough: 0.52, metal: 0.9, shine: 0.12 });
 
-    // The half with the keys: silver below, a dark deck let into it, a groove round where they meet.
-    put(body, rubbed(shell(WIDE, LONG, 0.0125, rolled(BASE, 0.0034, 0.0011, WIDE / 2), 6)), paint);
+    put(body, rubbed(shell(WIDE, LONG, 0.011, rolled(BASE, 0.0035, 0.0028, WIDE / 2), 7)), rim);
     const still = crew(body);
-    still.put(dark, shell(WIDE - 0.0042, LONG - 0.015, 0.0085, [[0.0004, 0], [0, 0.0002], [0.0002, 0.0005], [0.0214, 0.0005]], 5), [0, BASE - 0.0002, 0.0052]);
-    // Rubber feet for the lid to land on, the socket for the charger, the volume rocker.
-    for (const x of [-0.0168, 0.0168]) still.put(black, new THREE.SphereGeometry(0.0012, 16, 6, 0, TAU, 0, Math.PI / 2).scale(1, 0.4, 1), [x, BASE + 0.0002, 0.0388]);
-    still.put(dark, new THREE.CylinderGeometry(0.0013, 0.0013, 0.0012, 20).rotateX(Math.PI / 2), [0, BASE * 0.5, LONG / 2 - 0.0002]);
-    still.put(chrome, new THREE.TorusGeometry(0.0014, 0.0003, 8, 24), [0, BASE * 0.5, LONG / 2 + 0.0002]);
-    still.put(dark, shell(0.0026, 0.015, 0.0012, [[0.0012, 0], [0.0002, 0], [0, 0.0004], [0.0004, 0.0009], [0.0012, 0.0011]], 4).rotateZ(Math.PI / 2), [-WIDE / 2 + 0.0004, BASE * 0.56, -0.01]);
+    still.put(dark, shell(WIDE + 0.0002, LONG + 0.0002, 0.011, [[0.0005, 0], [0, 0.0003], [0, 0.001], [0.0005, 0.0013]]), [0, 0.005, 0]);
+    still.put(dark, new THREE.CylinderGeometry(0.0017, 0.0017, 0.001, 16).rotateX(Math.PI / 2), [0, 0.007, LONG / 2]);
+    still.put(grey, block(0.0016, 0.004, 0.018, 0.0009), [-WIDE / 2, 0.008, -0.022]);
 
+    // On the back the camera housing stops abruptly at the open battery well.
+    const capShape = shell(0.046, 0.041, 0.009, rolled(0.0032, 0.00045, 0.0011, 0.023));
+    // Straight edge across the cell, rounded corners only at the end of the phone.
+    const pos = capShape.attributes.position;
+    for (let i = 0; i < pos.count; i += 1) {
+      if (pos.getZ(i) < -0.011) pos.setZ(i, -0.0205 + (pos.getZ(i) + 0.0205) * 0.08);
+    }
+    capShape.computeVertexNormals();
+    put(body, rubbed(capShape).rotateX(Math.PI), paint, [0, 0.0004, -0.0395]);
+    const eye = [0.009, -0.00284, -0.029];
+    still.put(dark, lathe([[0.0065, 0], [0.0061, 0.00055], [0.0054, 0.00068], [0.0049, 0.0002]], 36, 2), eye, [Math.PI, 0, 0]);
+    still.put(black, lathe([[0.0053, 0], [0.005, 0.00034], [0.0034, 0.00056], [0, 0.00067]], 36, 2), eye, [Math.PI, 0, 0]);
+    still.put(black, new THREE.CylinderGeometry(0.0032, 0.0032, 0.0002, 28), [eye[0], -0.00349, eye[2]]);
+    still.put(dark, block(0.043, 0.0013, 0.067, 0.0006), [0, -0.0005, 0.0145]);
+    for (const side of [-1, 1]) {
+      still.put(grey, block(0.0022, 0.0028, 0.069, 0.0005), [side * 0.0211, -0.0009, 0.015]);
+      for (const z of [-0.009, 0.031]) still.put(dark, block(0.0023, 0.00045, 0.008, 0.0001), [side * 0.0211, -0.0022, z]);
+    }
+    still.put(grey, block(0.039, 0.0016, 0.064, 0.00065), [0, -0.0016, 0.0145]);
+    const sticker = mat('#F4E6E4', { rough: 0.91, shine: 0.4, map: canvasTex(576, 342, label) });
+    put(body, new THREE.PlaneGeometry(0.062, 0.037).rotateX(Math.PI / 2).rotateY(Math.PI / 2), sticker, [0, -0.00248, 0.0145]);
+    // Spring catch at the foot, and the two slots the cover used to clip into.
+    still.put(grey, block(0.03, 0.0016, 0.008, 0.0007), [0, -0.0007, 0.052]);
+    still.put(dark, block(0.018, 0.0007, 0.0045, 0.0003), [0, -0.0017, 0.052]);
+    still.put(grey, block(0.016, 0.0012, 0.0034, 0.0004), [0, -0.0021, 0.052]);
+    for (const x of [-0.016, 0.016]) {
+      still.put(black, block(0.002, 0.001, 0.003, 0.0003), [x, -0.00045, 0.051]);
+      still.put(dark, new THREE.CylinderGeometry(0.00165, 0.00165, 0.0006, 14), [x, 0, 0.055]);
+      still.put(grey, new THREE.CylinderGeometry(0.0012, 0.0012, 0.0007, 12), [x, 0, 0.055]);
+    }
+    for (let i = -1; i <= 1; i += 1) still.put(dark, block(0.009, 0.0003, 0.00042, 0.00008), [0, -0.0027, 0.052 + i * 0.00087]);
+
+    const deck = group(body, [0, 0, 0.017]);
+    still.put(dark, block(0.041, 0.0006, 0.052, 0.00025), [0, BASE - 0.00005, 0.029]);
     // The keys, their figures lit from beneath, all from one drawing laid over the whole deck.
     const keys = [];
     const [kw, kd] = [0.0122, 0.0062];
@@ -209,101 +250,28 @@ export default {
     const pads = weld(keys);
     const pv = pads.attributes.position;
     for (let i = 0; i < pv.count; i += 1) pads.attributes.uv.setXY(i, pv.getX(i) / padWide + 0.5, 0.5 - (pv.getZ(i) - padMid) / padLong);
-    put(body, pads, cap);
+    put(deck, pads, cap);
     // The round key that goes four ways, a chrome ring with a jewel in it.
-    still.put(chrome, lathe([[0.0036, 0], [0.0064, 0, 1], [0.0066, 0.0006], [0.0062, 0.0014], [0.005, 0.0017], [0.0038, 0.0013], [0.0034, 0.0006]], 40, 2), [0, BASE + 0.0002, -0.0062]);
-    still.put(dark, lathe([[0.0032, 0], [0.003, 0.0011], [0, 0.0015]], 32, 3), [0, BASE + 0.0002, -0.0062]);
+    still.put(chrome, lathe([[0.0036, 0], [0.0064, 0, 1], [0.0066, 0.0006], [0.0062, 0.0014], [0.005, 0.0017], [0.0038, 0.0013], [0.0034, 0.0006]], 40, 2), [0, BASE + 0.0002, 0.0108]);
+    still.put(dark, lathe([[0.0032, 0], [0.003, 0.0011], [0, 0.0015]], 32, 3), [0, BASE + 0.0002, 0.0108]);
 
-    // The hinge: two knuckles on this half, one on the other, chrome between.
-    const knuckle = (from, to, r) => lathe([[0, from], [r * 0.8, from, 1], [r, from + 0.0006, 1], [r, to - 0.0006, 1], [r * 0.8, to, 1], [0, to]], 28, 1).rotateZ(-Math.PI / 2);
-    still.put(paint, knuckle(-0.0225, -0.0125, 0.0049), [0, HINGE[0], HINGE[1]]);
-    still.put(paint, knuckle(0.0125, 0.0225, 0.0049), [0, HINGE[0], HINGE[1]]);
-    still.put(chrome, knuckle(-0.023, 0.023, 0.0034), [0, HINGE[0], HINGE[1]]);
-    // The washer the aerial turns against, and the lug the cord goes through.
-    still.put(chrome, knuckle(0.0228, 0.0244, 0.0036), [0, HINGE[0], HINGE[1]]);
-    still.put(chrome, new THREE.TorusGeometry(0.0018, 0.0005, 8, 24).rotateY(Math.PI / 2), [-WIDE / 2 - 0.0008, BASE * 0.55, 0.03]);
+    // The one display and the speaker grille above it.
+    still.put(dark, cut(roundRect(0.041, 0.052, 0.004), 0.001, 0.0004, 5).rotateX(-Math.PI / 2), [0, BASE, -0.024]);
+    for (let i = -2; i <= 2; i += 1) still.put(black, block(0.0012, 0.0005, 0.003, 0.0002), [i * 0.0022, BASE, -0.054]);
     still.done();
-    // The aerial turns on the end of the hinge, clear of the lid: three draws of it under a round black cap.
-    const pole = group(body, [MAST, HINGE[0], HINGE[1]]);
-    put(pole, knuckle(-0.0033, 0.0033, 0.0043), dark);
-    put(pole, lathe([[0, 0], [0.0021, 0, 1], [0.0023, 0.0004], [0.0023, 0.0014], [0.0014, 0.002], [0, 0.0021]], 28, 2).rotateX(-Math.PI / 2), chrome, [0, 0, -0.0036]);
-    const mast = [0.00125, 0.0009, 0.0006].map((r) => put(pole, new THREE.CylinderGeometry(r, r, 0.024, 16).rotateX(Math.PI / 2).translate(0, 0, -0.012), chrome));
-    const stub = put(pole, lathe([[0, 0], [0.0025, 0, 1], [0.0028, 0.0006], [0.0028, 0.0022, 1], [0.0025, 0.0026, 1], [0.0025, 0.0034, 1], [0.0028, 0.0038, 1], [0.0029, 0.0112], [0.0024, 0.0142], [0.0014, 0.015], [0, 0.0152]], 32, 1).rotateX(-Math.PI / 2), dark);
-
-    // The lid, on its hinge: silver over, dark within, two screens.
-    const lid = group(body, [0, HINGE[0], HINGE[1]]);
-    const mid = LONG / 2 + 0.0006;
-    put(lid, rubbed(shell(WIDE, LONG - 0.0035, 0.0125, rolled(LID, 0.0009, 0.0036, WIDE / 2), 6).translate(0, 0.0003, mid - 0.0022)), paint);
-    const top = crew(lid);
-    top.put(paint, knuckle(-0.0119, 0.0119, 0.0049));
-    top.put(chrome, shell(0.0352, 0.0262, 0.0072, [[0, 0], [0.0001, 0.0006], [0.0006, 0.0009], [0.0014, 0.0008], [0.0017, 0.0004]], 7), [0, LID, 0.0335]);
-    top.put(black, shell(0.032, 0.023, 0.0057, [[0, 0], [0.0115, 0]], 7), [0, LID + 0.00062, 0.0335]);
-    // Its eye, and the small light that winks.
-    top.put(chrome, new THREE.TorusGeometry(0.0033, 0.0007, 8, 32).rotateX(Math.PI / 2), [0, LID + 0.0005, 0.0585]);
-    top.put(black, new THREE.SphereGeometry(0.003, 24, 8, 0, TAU, 0, Math.PI / 2).scale(1, 0.35, 1), [0, LID + 0.0003, 0.0585]);
-    // Within: the frame of the screen, the slots she is heard through, two screws.
-    top.put(dark, shell(WIDE - 0.0042, LONG - 0.0165, 0.0085, [[0.0214, 0], [0.0004, 0], [0, 0.0004]], 5), [0, 0.0001, mid + 0.0008]);
-    for (let k = -2; k <= 2; k += 1) top.put(black, new THREE.CapsuleGeometry(0.0005, 0.0036, 2, 8).rotateX(Math.PI / 2), [k * 0.0022, 0, 0.0795]);
-    for (const x of [-0.0168, 0.0168]) top.put(chrome, new THREE.CylinderGeometry(0.0011, 0.0011, 0.0005, 20), [x, 0, 0.0795]);
-    top.put(chrome, cut(Object.assign(roundRect(0.0388, 0.048, 0.003), { holes: [new THREE.Path(roundRect(0.0366, 0.0458, 0.0022).getPoints(6))] }), 0.0006, 0.0002, 5).rotateX(Math.PI / 2), [0, 0.0002, 0.0502]);
-    // What was done to it by somebody clever: a gold wafer let in under the screen, and one red wire.
-    const gilt = mat('#D9A63C', { rough: 0.3, metal: 0.85, shine: 0.9 });
-    top.put(black, block(0.0142, 0.0008, 0.0096, 0.0002), [0, 0, 0.0163]);
-    for (const x of [-1, 0, 1]) for (const z of [-1, 1]) top.put(gilt, block(0.0036, 0.0006, 0.0036, 0.00015), [x * 0.0042, -0.0005, 0.0163 + z * 0.0021]);
-    top.put(mat('#C0242C', { rough: 0.6, shine: 0.6 }), bar([[0.0066, -0.0005, 0.0185], [0.0105, -0.0012, 0.0192], [0.0132, -0.0011, 0.0165], [0.0128, -0.0008, 0.0115], [0.0138, 0.0004, 0.0075]], 0.0004, 20, 6), [0, 0, 0]);
-    top.done();
-    const spark = lit('#6CC8FF', 0.001);
-    put(lid, new THREE.SphereGeometry(0.0009, 14, 8), spark, [-0.0112, -0.0002, 0.0163]);
-    const wide = canvasTex(240, 300, (pen, w, h) => inside.idle(pen, w, h));
-    const small = canvasTex(320, 192, (pen, w, h) => outside(pen, w, h, 'off'));
+    const wide = canvasTex(240, 300, inside.idle);
     const screen = lit('#FFFFFF', 0.001, { map: wide });
-    const window2 = lit('#FFFFFF', 1, { map: small });
-    put(lid, new THREE.PlaneGeometry(0.0366, 0.0458).rotateX(Math.PI / 2), screen, [0, -0.0003, 0.0502]);
-    put(lid, new THREE.PlaneGeometry(0.0272, 0.0166).rotateX(-Math.PI / 2), window2, [0, LID + 0.0008, 0.0335]);
-    const pane = put(lid, shell(0.0318, 0.0228, 0.0056, [[0, 0], [0.0008, 0.0004], [0.0114, 0.0005]], 7), glass('#DCEBFF', { body: 0.02, edge: 0.4, shine: 0.45 }), [0, LID + 0.0009, 0.0335]);
-    pane.renderOrder = 2;
-    const wink = halo(lid, '#58B4FF', 0.008, [0.0125, LID + 0.0024, 0.0585], 0);
-    const bead = lit('#6CC8FF', 0.1);
-    put(lid, new THREE.SphereGeometry(0.0011, 20, 6, 0, TAU, 0, Math.PI / 2).scale(1, 0.5, 1), bead, [0.0125, LID + 0.0002, 0.0585]);
-    const shine = halo(body, '#7AB8FF', 0.1, [0, 0.03, -0.02], 0);
-    const flood = halo(body, '#8CC4FF', 0.075, [0, LID + BASE + 0.004, -0.008], 0);
+    put(body, new THREE.PlaneGeometry(0.0366, 0.0458).rotateX(-Math.PI / 2), screen, [0, BASE + 0.0011, -0.024]);
+    const shine = halo(body, '#7AB8FF', 0.092, [0, BASE + 0.009, -0.024], 0);
 
-    // The cord, plaited, and on it a small blue box.
-    const cord = mat('#8E1824', { rough: 0.9, shine: 0.4 });
-    const loop = [[-WIDE / 2 - 0.0008, BASE * 0.55, 0.03], [-0.0285, 0.0035, 0.0345], [-0.0345, 0.0012, 0.0415], [-0.0365, 0.0012, 0.0495], [-0.0325, 0.0012, 0.0555]];
-    put(body, bar(loop, 0.001, 44, 9, { strands: 3, twist: 180 }), cord);
-    const charm = group(body, [-0.0325, 0, 0.0555], [0, 0.55, 0]);
-    shade(charm, 0.006, 0.009, 0.7, [0, 0.0085]);
-    const lie = group(charm, [0, 0.0043, 0.003], [Math.PI / 2, 0, 0]);
-    const trinket = crew(lie);
-    const blue = mat('#0F3F8E', { rough: 0.3, metal: 0.35, shine: 1.3 });
-    trinket.put(blue, block(0.0076, 0.0008, 0.0076, 0.0002), [0, 0.0004, 0]);
-    trinket.put(blue, block(0.0064, 0.0104, 0.0064, 0.0003), [0, 0.006, 0]);
-    for (let q = 0; q < 4; q += 1) {
-      const a = (q * Math.PI) / 2;
-      const put2 = (m, geo, x, y, z) => trinket.put(m, geo, [Math.cos(a) * x + Math.sin(a) * z, y, -Math.sin(a) * x + Math.cos(a) * z], [0, a, 0]);
-      put2(blue, block(0.0009, 0.011, 0.0009, 0.0002), 0.0033, 0.0062, 0.0033);
-      for (const s of [-1, 1]) { put2(chrome, block(0.0022, 0.0015, 0.0002, 0.00006), s * 0.0014, 0.0096, 0.0033); for (const y of [0.0026, 0.005, 0.0074]) put2(blue, block(0.0021, 0.0018, 0.0003, 0.00012), s * 0.0014, y, 0.0033); }
-      put2(chrome, block(0.0058, 0.0008, 0.0004, 0.0001), 0, 0.0114, 0.0035);
-    }
-    trinket.put(blue, block(0.0074, 0.0011, 0.0074, 0.0002), [0, 0.0116, 0]);
-    trinket.put(blue, new THREE.ConeGeometry(0.0046, 0.0011, 4).rotateY(Math.PI / 4), [0, 0.0127, 0]);
-    trinket.put(chrome, new THREE.SphereGeometry(0.0007, 14, 10), [0, 0.0137, 0]);
-    trinket.done();
-    lie.scale.setScalar(1.12);
-    // It lies with its foot away from the ring in its roof.
-    lie.rotation.set(-Math.PI / 2, Math.PI, 0);
-    lie.position.set(0, 0.0043, 0.0148 * 1.12);
-
-    const flip = spring(0, 15, 0.52);
-    const mastUp = spring(0, 11, 0.6);
+    const flip = spring(0, 13, 0.74);
     const jig = spring(0, 21, 0.14);
-    const state = { count: 0, now: 0, from: null, mode: 'idle', open: 0, shake: 0, step: 0, slide: 0, turn: 0, light: 0, call: 0, sig: 0, missed: 17, outer: 0, outMode: 'off', drawn: '', answered: 0, tick: 0, began: null };
+    const state = { count: 0, now: 0, from: null, mode: 'idle', open: 0, shake: 0, slide: 0, turn: 0, light: 0, call: 0, sig: 0, missed: 17, notice: 0, noticeMode: 'off', drawn: '', answered: 0, tick: 0, began: null };
     const redraw = (texture, draw) => { const c = texture.image; const pen = c?.getContext?.('2d'); if (!pen) return; draw(pen, c.width, c.height); texture.needsUpdate = true; };
     // Buzzing on a seat: a low motor, and the case rattling on what it lies on.
     const buzz = (at, len) => { sounds.tone(148, { at, len, level: 0.06, wave: 'sawtooth', band: 520, attack: 0.02 }); sounds.tone(74, { at, len, level: 0.06, wave: 'square', band: 240, attack: 0.02 }); for (let k = 0; k < len * 24; k += 1) sounds.air(1900, { at: at + k / 24, len: 0.02, level: 0.012 }); play.go(len, (p) => { state.shake = p < 1 ? Math.min(1, p * 8, (1 - p) * 8) : 0; }, at); };
-    const unfold = (at) => { play.at(at, () => { flip.to = OPEN; state.open = 1; jig.push(2); }); sounds.click(at, 0.06, 2600); sounds.air(700, { at, to: 1800, len: 0.12, level: 0.03 }); sounds.click(at + 0.17, 0.07, 1700); [0, 4, 7].forEach((n, k) => sounds.tone(1319 * 2 ** (n / 12), { at: at + 0.24 + k * 0.05, len: 0.09, level: 0.022, wave: 'triangle' })); };
-    const snap = (at) => { play.at(at, () => { flip.to = -0.02; state.open = 0; mastUp.to = 0; }); play.at(at + 0.19, () => { jig.push(4); state.step = 1; }); sounds.air(1500, { at, to: 500, len: 0.16, level: 0.03 }); sounds.click(at + 0.17, 0.13, 1500); sounds.thud(at + 0.17, 0.07, 170); };
+    const answer = (at) => { play.at(at, () => { flip.to = OPEN; state.open = 1; jig.push(2); }); sounds.click(at, 0.06, 2600); sounds.air(700, { at, to: 1800, len: 0.12, level: 0.03 }); sounds.click(at + 0.17, 0.07, 1700); [0, 4, 7].forEach((n, k) => sounds.tone(1319 * 2 ** (n / 12), { at: at + 0.24 + k * 0.05, len: 0.09, level: 0.022, wave: 'triangle' })); };
+    const snap = (at) => { play.at(at, () => { state.open = 0; }); play.at(at + 0.19, () => { jig.push(4); }); sounds.air(1500, { at, to: 500, len: 0.16, level: 0.03 }); sounds.click(at + 0.17, 0.13, 1500); sounds.thud(at + 0.17, 0.07, 170); };
     const chatter = (at, len) => {
       const from = state.now;
       // A voice with no words in it: up at the ends, hardly a breath between.
@@ -323,21 +291,20 @@ export default {
       line: (ctx) => (ctx.waiting ? ctx.waiting + ' is calling' : ['Somebody left their phone. In 2005', 'Five bars. And the rest', 'You could always hang up'][state.count % 3]),
       click(part, ctx) {
         // In the middle of Mum it hangs up on her. Any other move is let finish.
-        const cut = state.mode === 'mum' && state.call > 0.03 && state.call < 1 && state.open;
-        if (play.busy && !cut) return;
-        if (cut) { play.clear(); state.shake = 0; state.from = null; ctx.say?.('She is going to mention this'); }
+        const hangUp = state.mode === 'mum' && state.call > 0.03 && state.call < 1 && state.open;
+        if (play.busy && !hangUp) return;
+        if (hangUp) { play.clear(); state.shake = 0; state.from = null; ctx.say?.('She is going to mention this'); }
         const n = state.count % 3;
         state.count += 1;
         if (n === 0) {
           state.mode = ctx.waiting ? 'calling' : 'signal';
           state.sig = 0;
-          state.outMode = ctx.waiting ? 'calling' : 'clock';
-          play.go(0.25, (p) => { state.outer = p; });
+          state.noticeMode = ctx.waiting ? 'calling' : 'clock';
+          play.go(0.25, (p) => { state.notice = Math.max(state.notice, p); });
           buzz(0.05, 0.42);
           buzz(0.62, 0.42);
           play.go(1.05, (p) => { state.slide = 0.0065 * p; state.turn = -0.09 * p; }, 0.05);
-          unfold(1.25);
-          play.at(1.7, () => { mastUp.to = 1; });
+          answer(1.25);
           sounds.ratchet(9, 0.03, { at: 1.72, level: 0.02, f: 3600 });
           play.go(3.4, (p) => { state.sig = p; }, 1.9);
           if (!ctx.waiting) for (let k = 0; k < 13; k += 1) sounds.tone(440 * 2 ** ((k * 2) / 12), { at: 1.95 + k * 0.185, len: 0.13, level: 0.02 + 0.0008 * k, wave: 'triangle' });
@@ -359,10 +326,10 @@ export default {
         } else {
           state.missed += 1;
           snap(0.1);
-          play.at(0.16, () => { state.outMode = 'missed'; state.outer = 1; });
+          play.at(0.16, () => { state.noticeMode = 'missed'; state.notice = 1; });
           buzz(1.5, 0.2);
           play.go(0.9, (p) => { state.slide = 0.0065 * (1 - ease(p)); state.turn = -0.09 * (1 - ease(p)); }, 1.5);
-          play.go(0.5, (p) => { state.outer = 1 - p; }, 5.2);
+          play.go(0.5, (p) => { state.notice = 1 - p; }, 5.2);
         }
       },
       frame(t, dt, ctx) {
@@ -375,14 +342,14 @@ export default {
           if (ctx.t - back < 20 && !state.open) {
             state.mode = 'calling';
             state.from = 'the corridor';
-            state.outMode = 'calling';
-            play.go(0.2, (p) => { state.outer = p; });
+            state.noticeMode = 'calling';
+            play.go(0.2, (p) => { state.notice = Math.max(state.notice, p); });
             buzz(0.1, 0.5);
             buzz(0.9, 0.5);
-            unfold(1.7);
+            answer(1.7);
             chatter(2.6, 1.2);
             snap(5);
-            play.go(0.5, (p) => { state.outer = 1 - p; if (p === 1) state.from = null; }, 6);
+            play.go(0.5, (p) => { state.notice = 1 - p; if (p === 1) state.from = null; }, 6);
           } else if (ctx.t - back < 20) {
             // Already open: the corridor cuts in, has its say, and rings off.
             const was = state.mode;
@@ -396,49 +363,55 @@ export default {
         }
         // A session waits: it lights up, and shifts about every few seconds.
         if (ctx.waiting && !play.busy && !state.open) {
-          state.outMode = 'calling';
-          state.outer = Math.min(1, state.outer + dt * 4);
+          state.noticeMode = 'calling';
+          state.notice = Math.min(1, state.notice + dt * 4);
           state.began ??= t;
           if (t - state.began > 7) { state.began = t; buzz(0, 0.35); buzz(0.5, 0.35); }
-        } else if (!ctx.waiting && !play.busy && state.outMode === 'calling' && !state.open) state.outer = Math.max(0, state.outer - dt * 3);
+        } else if (!ctx.waiting && !play.busy && state.noticeMode === 'calling' && !state.open) state.notice = Math.max(0, state.notice - dt * 3);
         // Open already when a session begins to wait: its name comes up, and goes when it is answered.
         if (state.open && !play.busy) { if (ctx.waiting) state.mode = 'calling'; else if (state.mode === 'calling') { state.mode = 'signal'; state.sig = 1; } }
-        const a = clamp(flip.tick(dt), -0.004, 2.7);
-        if (a <= -0.003 && flip.to < 0) flip.value = Math.max(flip.value, -0.004);
-        lid.rotation.x = -Math.max(0, a);
-        const m = clamp(mastUp.tick(dt), 0, 1.15);
-        mast.forEach((r, k) => { r.position.z = -0.004 - 0.021 * k * m; r.scale.z = 0.05 + 0.95 * m; });
-        stub.position.z = -0.0056 - 0.0625 * m;
-        pole.rotation.x = 0.8 * m;
+        // Roll the entire handset. A waiting caller turns it over too, just long enough
+        // to show the name. Lift the low edge clear of the seat throughout the roll.
         const s = state.shake;
-        body.position.set(state.slide + s * 0.00035 * Math.sin(t * 173), 0.0003 * s * Math.abs(Math.sin(t * 151)), 0);
-        body.rotation.y = 0.22 + state.turn + s * 0.006 * Math.sin(t * 139);
-        under.position.x = body.position.x;
         if (s > 0.2 && Math.sin(t * 40) > 0.9) jig.push(0.9);
-        const j = jig.tick(dt);
-        charm.rotation.y = 0.55 + j * 0.1;
-        // Screens and keys: on with the lid, drawn a dozen times a second while anything moves in them.
-        state.light += ((state.open ? 1 : 0) - state.light) * (1 - Math.exp(-dt * 9));
+        if (!state.open) {
+          // The clock, the caller and missed calls all use the front display. Tip the
+          // handset part way over for a notification and finish the roll to answer.
+          const preview = state.noticeMode === 'clock' ? 0.74 : state.noticeMode === 'missed' ? 0.8 : 0.92;
+          flip.to = OPEN * preview * ease(state.notice);
+        }
+        const a = Math.max(0, flip.tick(dt));
+        const up = clamp(a / OPEN);
+        const tilt = 0.48 * up;
+        const yaw = mix(REST, 0, Math.max(ctx.k ?? 0, up));
+        pivot.rotation.set(tilt, yaw + state.turn + s * 0.006 * Math.sin(t * 139), OPEN - a + jig.tick(dt) * 0.08, 'YXZ');
+        const lift = 0.009 + 0.024 * Math.abs(Math.sin(a)) + 0.002 * up + 0.062 * Math.sin(tilt);
+        pivot.position.set(state.slide + s * 0.00035 * Math.sin(t * 173), lift + 0.0003 * s * Math.abs(Math.sin(t * 151)), 0);
+        under.position.x = pivot.position.x;
+        under.rotation.y = yaw + state.turn;
+        state.light += ((state.open ? 1 : state.notice) - state.light) * (1 - Math.exp(-dt * 9));
         screen.color.setScalar(0.001 + 1.02 * state.light);
         cap.emissiveIntensity = 1.5 * state.light;
-        spark.color.set('#6CC8FF').multiplyScalar(0.12 + state.light * (0.7 + 0.5 * Math.sin(t * 5)));
         shine.material.opacity = 0.2 * state.light;
-        shine.position.set(0, 0.034, -0.032);
-        window2.color.setScalar((LOW ? 0.02 : 0.12) + 0.95 * state.outer);
-        flood.material.opacity = 0.22 * state.outer * (1 - state.light);
-        wink.material.opacity = Math.max(state.outer * 0.6, bump(clamp(((t * 0.3) % 1) * 6)) * 0.9);
-        bead.color.set('#6CC8FF').multiplyScalar(0.12 + wink.material.opacity);
         state.tick += dt;
         if (state.tick > 1 / 14) {
           state.tick = 0;
           const name = state.from ?? ctx.waiting ?? 'nobody';
-          if (state.light > 0.02) {
-            const key = state.mode === 'signal' && state.sig >= 1 ? 'landed' : state.mode === 'mum' && state.call >= 1 ? 'ended' : null;
-            if (key === null || state.drawn !== key) redraw(wide, (pen, w, h) => { if (state.mode === 'mum' && state.call < 1) inside.mum(pen, w, h, state.call, t); else if (state.mode === 'mum') { inside.ended(pen, w, h); } else if (state.mode === 'calling') inside.calling(pen, w, h, name, t, state.from === 'Mum' ? state.missed + ' missed' : undefined); else inside.signal(pen, w, h, state.sig, t); });
-            state.drawn = key ?? '';
-          }
-          const says = state.outer > 0.01 ? state.outMode + name + state.missed + (state.outMode === 'calling' ? Math.floor(t * 3) % 3 : '') : 'off';
-          if (says !== state.says) { state.says = says; redraw(small, (pen, w, h) => outside(pen, w, h, state.outer > 0.01 ? state.outMode : 'off', t, name, state.missed)); }
+          if (state.light <= 0.02) return;
+          const mode = state.open ? state.mode : state.noticeMode;
+          const key = mode === 'signal' && state.sig >= 1 ? 'landed' : mode === 'mum' && state.call >= 1 ? 'ended' : null;
+          if (key === null || state.drawn !== key) redraw(wide, (pen, w, h) => {
+            if (mode === 'mum' && state.call < 1) inside.mum(pen, w, h, state.call, t);
+            else if (mode === 'mum') inside.ended(pen, w, h);
+            else if (mode === 'calling') inside.calling(pen, w, h, name, t, state.from === 'Mum' ? state.missed + ' missed' : undefined);
+            else if (mode === 'missed' || mode === 'clock') {
+              sky(pen, w, h, '#123A7C', '#04102C');
+              status(pen, w, 5);
+              words(pen, mode === 'clock' ? '2005' : state.missed + ' missed', w / 2, 140, 40);
+              words(pen, mode === 'clock' ? 'give or take' : 'Mum', w / 2, 188, 27);
+            } else inside.signal(pen, w, h, state.sig, t);
+          });
+          state.drawn = key ?? '';
         }
       },
     };

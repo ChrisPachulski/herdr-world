@@ -1,22 +1,22 @@
-// A heavy gold signet ring somebody lost by the coats, propped on a horn button that came off with it:
-// a round green stone cut with a circle of script in a beaded collar, chased shoulders, marks inside.
+// A scorched silver signet ring somebody lost by the coats, propped on a horn button that came off with it:
+// seven engraved seals set into a black-green face, with ash still in the pits of the shoulders.
 // First click: it gets up on its edge, rolls a slow circle and falls ringing down like a coin. Second: it
 // taps four times on the button, four times softer, and from far away four answer. Third: green light in
 // the stone, a very small laugh, and gold sparks draw a pointed beard and a smile that wink out. While the
 // cloister bell rings it is already tapping.
-import { THREE, canvasTex, reliefOf, clamp, mix, ease, bump, mat, lit, metals, lathe, put, group, shade, halo, motes, clockwork, spring, sounds, crew, sheet, hash, TAU, LOW } from './craft.js';
+import { THREE, canvasTex, reliefOf, clamp, mix, ease, bump, mat, lathe, put, group, shade, halo, motes, clockwork, spring, sounds, crew, sheet, hash, TAU } from './craft.js';
 
 const IN = 0.0088;                                  // inside of the hoop
-const COLLAR = 0.0068;                              // half across the collar that holds the stone
+const COLLAR = 0.0088;                              // half across the collar that holds the stone
 const TOP = 0.0131;                                 // the collar's rim, from the middle of the hoop
 const BUTTON = { x: 0.0042, z: 0.0125, r: 0.0105, h: 0.0042 };
 const LOOP = 0.0216;                                // half across the circle it rolls: twice round the hoop
-const swell = (a) => { const d = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); return ease(clamp(1 - (d - 0.32) / 1.15)); };
-const wide = (a) => mix(0.0019, 0.0058, swell(a));
-const thick = (a) => mix(0.0018, 0.0030, swell(a));
+const swell = (a) => { const d = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); return ease(clamp(1 - (d - 0.46) / 1.52)); };
+const wide = (a) => mix(0.0034, 0.0082, swell(a));
+const thick = (a) => mix(0.002, 0.0037, swell(a));
 
-// The script in the stone: rings within a ring, their arcs broken, joined by fine lines.
-function script(pen, w, ink, bold = 1) {
+// The script cut into each seal: rings within a ring, their arcs broken, joined by fine lines.
+function script(pen, w, ink, bold, count) {
   const c = w / 2;
   const r = w * 0.4;
   pen.strokeStyle = pen.fillStyle = ink;
@@ -26,9 +26,9 @@ function script(pen, w, ink, bold = 1) {
   round(c, c, r * 0.87, 0.9);
   round(c, c, r * 0.24, 1.6);
   dot(c, c, r * 0.07);
-  for (let k = 0; k < 6; k += 1) {
-    const a = k * (TAU / 6) + 0.3;
-    const s = r * (k % 2 ? 0.14 : 0.2);
+  for (let k = 0; k < count; k += 1) {
+    const a = k * (TAU / count) + 0.3;
+    const s = r * (k % 2 ? 0.14 : 0.2) * (count < 5 ? 1.4 : 1);
     const [x, y] = [c + Math.cos(a) * r * 0.56, c + Math.sin(a) * r * 0.56];
     round(x, y, s, 1.5, k % 3 === 1 ? a + 0.7 : 0, k % 3 === 1 ? a + TAU - 0.7 : TAU);
     if (k % 2 === 0) round(x, y, s * 0.5, 0.9); else dot(x, y, s * 0.3);
@@ -42,24 +42,31 @@ function script(pen, w, ink, bold = 1) {
   for (let k = 0; k < 48; k += 1) if (k % 6 < 4) dot(c + Math.cos((k / 48) * TAU) * r * 0.935, c + Math.sin((k / 48) * TAU) * r * 0.935, w * 0.006 * bold);
 }
 
-// The chasing on the hoop: a fluted leaf down each shoulder with grains beside it, a line along each edge, marks struck inside.
-function chase(pen, w, h, ink, line) {
-  pen.strokeStyle = pen.fillStyle = ink;
-  pen.lineWidth = line;
-  for (const v of [0.33, 0.67]) { pen.beginPath(); pen.moveTo(0, h * v); pen.lineTo(w, h * v); pen.stroke(); }
-  for (const way of [-1, 1]) {
-    const x = (d) => (way > 0 ? d : 1 - d) * w;
-    for (let k = -3; k <= 3; k += 1) {
-      const far = 0.285 - 0.028 * Math.abs(k);
-      pen.beginPath();
-      pen.moveTo(x(0.06), h * (0.5 + k * 0.04));
-      pen.quadraticCurveTo(x(0.17), h * (0.5 + k * 0.036), x(far), h * (0.5 + k * 0.008));
-      pen.stroke();
-      pen.beginPath(); pen.arc(x(far + 0.007), h * (0.5 + k * 0.012), line * 0.9, 0, TAU); pen.fill();
-    }
-    for (let k = 0; k < 9; k += 1) for (const side of [-1, 1]) { pen.beginPath(); pen.arc(x(0.1 + k * 0.017), h * (0.5 + side * (0.143 - k * 0.0035)), line * 0.7, 0, TAU); pen.fill(); }
+// Oxide settles in the larger craters. Use the same pits in the colour and relief maps.
+function ash(pen, w, h, height = false) {
+  pen.fillStyle = height ? '#B0B0B0' : '#8CA8BD';
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 6400; i += 1) {
+    const x = hash(i * 7.31) * w;
+    const y = hash(i * 3.17) * h;
+    const r = (i < 320 ? 0.022 : 0.0048) * w * (0.2 + hash(i * 5.4) ** 2);
+    pen.globalAlpha = (i < 320 ? 0.24 : 0.55) * hash(i * 1.27);
+    pen.fillStyle = i % 4 ? (height ? '#212121' : '#0A121A') : '#FFFFFF';
+    pen.beginPath(); pen.arc(x, y, r, 0, TAU); pen.fill();
   }
-  for (let k = 0; k < 4; k += 1) { pen.strokeRect(w * (0.42 + k * 0.028), h * 0.955, w * 0.018, h * 0.035); }
+  // Burnt patches on both shoulders, with a little copper showing through.
+  for (const u of [0.135, 0.865]) {
+    const x = w * u;
+    const y = h * 0.48;
+    const mark = pen.createRadialGradient(x, y, 0, x, y, h * 0.072);
+    mark.addColorStop(0, height ? '#000000' : '#744538');
+    mark.addColorStop(0.35, '#11171D');
+    mark.addColorStop(1, 'rgba(12,19,26,0)');
+    pen.globalAlpha = 0.9;
+    pen.fillStyle = mark;
+    pen.fillRect(x - h * 0.2, y - h * 0.2, h * 0.4, h * 0.4);
+  }
+  pen.globalAlpha = 1;
 }
 
 // The face the sparks draw, in units of its half width: two eyes under arched brows, a moustache curled
@@ -110,50 +117,63 @@ export default {
 
     // The ring. Its hoop stands in the xy plane, the stone at the top.
     const ring = group(g);
-    const gold = mat('#FFFFFF', { rough: 0.2, metal: 0.98, shine: 1.15, deep: 0.8, map: canvasTex(1024, 256, (pen, w, h) => {
-      pen.fillStyle = '#EDB64C';
-      pen.fillRect(0, 0, w, h);
-      for (let k = 0; k < 90; k += 1) { pen.fillStyle = 'rgba(110,60,16,' + 0.09 * hash(k) + ')'; pen.beginPath(); pen.arc(hash(k * 3) * w, hash(k * 7) * h, 4 + 26 * hash(k * 5), 0, TAU); pen.fill(); }
-      chase(pen, w, h, 'rgba(84,42,8,0.8)', 2.6);
-    }), relief: reliefOf(512, 128, (pen, w, h) => { pen.fillStyle = '#C0C0C0'; pen.fillRect(0, 0, w, h); chase(pen, w, h, '#303030', 1.8); }, 2) });
-    const pow = (v, k) => Math.sign(v) * Math.abs(v) ** k;
-    put(ring, sheet(64, 14, (u, v) => {
+    const silver = mat('#FFFFFF', {
+      rough: 0.41, metal: 0.79, shine: 0.75, map: canvasTex(768, 256, ash),
+      relief: reliefOf(768, 256, (pen, w, h) => ash(pen, w, h, true), 2.4),
+    });
+    // Nearly flat sides on the shank, swelling into the same casting as the lip.
+    const pow = (v) => Math.sign(v) * Math.abs(v) ** 0.34;
+    put(ring, sheet(72, 16, (u, v) => {
       const [a, b] = [u * TAU, v * TAU + Math.PI];
       const t = thick(a) / 2;
-      const r = IN + t + t * pow(Math.cos(b), 0.75);
-      return [Math.sin(a) * r, Math.cos(a) * r, -wide(a) * pow(Math.sin(b), 0.75)];
-    }, (u, v) => [u, v], true), gold);
-    const made = crew(ring);
-    const bright = metals.gold();
-    made.put(bright, lathe([[0.0048, 0.0098], [0.0059, 0.0106], [0.0062, 0.0114], [0.0066, 0.0119], [COLLAR, 0.0125], [0.0067, TOP], [0.0061, TOP + 0.0002], [0.0058, TOP - 0.0002, 1], [0.0056, 0.0122]], 48, 2));
-    for (let k = 0; k < 36; k += 1) { const a = (k / 36) * TAU; made.put(bright, new THREE.SphereGeometry(0.00036, 5, 4), [Math.cos(a) * 0.0064, TOP + 0.0001, Math.sin(a) * 0.0064]); }
-    made.done();
-    const stone = mat('#FFFFFF', { rough: 0.06, shine: 1.25, deep: 0.9, glow: '#1CFF84', power: 0.05, map: canvasTex(512, 512, (pen, w) => {
-      const deep = pen.createRadialGradient(w * 0.42, w * 0.4, 0, w / 2, w / 2, w * 0.52);
-      for (const [t, c] of [[0, '#0C7A48'], [0.5, '#06482C'], [1, '#021A10']]) deep.addColorStop(t, c);
-      pen.fillStyle = deep;
-      pen.fillRect(0, 0, w, w);
-      for (let k = 0; k < 26; k += 1) { pen.strokeStyle = 'rgba(150,255,205,' + 0.12 * hash(k) + ')'; pen.lineWidth = 1 + 3 * hash(k * 5); pen.beginPath(); pen.moveTo(hash(k) * w, hash(k * 3) * w); pen.lineTo(hash(k * 7) * w, hash(k * 9) * w); pen.stroke(); }
-      script(pen, w, 'rgba(0,20,12,0.85)', 1.7);
-      script(pen, w, '#6FCB98', 0.6);
-    }), relief: reliefOf(256, 256, (pen, w) => { pen.fillStyle = '#D0D0D0'; pen.fillRect(0, 0, w, w); script(pen, w, '#202020', 1.4); }, 2) });
-    stone.emissiveMap = canvasTex(256, 256, (pen, w) => { pen.fillStyle = '#12301F'; pen.fillRect(0, 0, w, w); script(pen, w, '#FFFFFF', 0.9); });
-    const gem = lathe([[0, TOP + 0.0017], [0.002, TOP + 0.0016], [0.0038, TOP + 0.0012], [0.005, TOP + 0.0006], [0.0058, TOP - 0.0003]], 40, 2);
-    const p = gem.attributes.position;
-    for (let k = 0; k < p.count; k += 1) gem.attributes.uv.setXY(k, 0.5 + p.getX(k) / 0.0118, 0.5 - p.getZ(k) / 0.0118);
-    // The profile runs from the middle outwards, so its faces are turned over.
-    if (gem.index) { const i = gem.index.array; for (let k = 0; k < i.length; k += 3) [i[k + 1], i[k + 2]] = [i[k + 2], i[k + 1]]; }
-    gem.computeVertexNormals();
-    put(ring, gem, stone);
+      const r = IN + t + t * pow(Math.cos(b));
+      return [Math.sin(a) * r, Math.cos(a) * r, -wide(a) * pow(Math.sin(b))];
+    }, (u, v) => [u, v], true), silver);
+    put(ring, lathe([[0.0069, 0.0089], [0.0081, 0.0105], [0.0086, 0.0124], [COLLAR, TOP],
+      [0.0086, TOP + 0.00028], [0.008, TOP + 0.00024], [0.00785, TOP - 0.0005]], 64, 2), silver);
+
+    // Blackened enamel with a seam of green between the raised seals.
+    const stone = mat('#02090B', { rough: 0.35, shine: 0.38, glow: '#0CBB8D', power: 0.05 });
+    put(ring, new THREE.CylinderGeometry(0.0081, 0.008, 0.0008, 56), stone, [0, TOP - 0.00063, 0]);
+    const seals = crew(ring);
+    // Four different punches on a single strip, shared by the seven seals.
+    const punches = (pen, w, h, height = false) => {
+      pen.fillStyle = height ? '#CCCCCC' : '#69849E';
+      pen.fillRect(0, 0, w, h);
+      for (let i = 0; i < 4; i += 1) {
+        pen.save();
+        pen.translate(i * h, 0);
+        script(pen, h, '#101926', 2.2, 3 + i);
+        if (!height) {
+          pen.translate(-1.5, -2);
+          script(pen, h, '#B1C3D4', 0.55, 3 + i);
+        }
+        pen.restore();
+      }
+    };
+    const engraved = mat('#FFFFFF', {
+      rough: 0.43, metal: 0.75, shine: 0.82, map: canvasTex(768, 192, punches),
+      relief: reliefOf(768, 192, (pen, w, h) => punches(pen, w, h, true), 1.7),
+    });
+    const seal = lathe([[0.96, 0], [1, 0.27], [0.93, 0.36], [0.85, 0.35, 1], [0, 0.36]], 28, 1);
+    const p = seal.attributes.position;
+    for (let i = 0; i < 7; i += 1) {
+      for (let k = 0; k < p.count; k += 1) seal.attributes.uv.setXY(k, (i % 4 + 0.5 + p.getX(k) / 2) / 4, 0.5 - p.getZ(k) / 2);
+      const angle = (i / 6) * TAU + 0.34;
+      const d = i ? 0.00535 : 0;
+      const r = i ? (i % 2 ? 0.00245 : 0.00193) : 0.00282;
+      seals.put(engraved, seal, [Math.cos(angle) * d, TOP - 0.00025, Math.sin(angle) * d], [0, i * 1.7, 0], [r, r, r]);
+    }
+    seals.done();
     const shine = halo(ring, '#46FFA4', 0.05, [0, TOP + 0.002, 0], 0);
     shine.material.depthTest = false;                // or the floor would cut it across
 
     // The glint it is found by: a lamp caught on the collar, now and then.
-    const glint = halo(ring, '#FFF0C8', 0.004, [-0.0047, TOP + 0.0008, -0.0047], 0);
+    const glint = halo(ring, '#E7F6FF', 0.004, [-0.0059, TOP + 0.0004, -0.0059], 0);
     // The points it can stand on, to keep it on the floor (and on the button) however it is turned.
     const feet = [];
-    for (let k = 0; k < 48; k += 1) { const a = (k / 48) * TAU; for (const [q, s] of [[1.85, 0.55], [1.2, 0.95]]) for (const e of [-1, 1]) { const r = IN + (thick(a) / 2) * q; feet.push(new THREE.Vector3(Math.sin(a) * r, Math.cos(a) * r, e * wide(a) * s)); } }
-    for (let k = 0; k < 24; k += 1) { const a = (k / 24) * TAU; feet.push(new THREE.Vector3(Math.cos(a) * COLLAR, 0.0127, Math.sin(a) * COLLAR)); }
+    for (let k = 0; k < 48; k += 1) { const a = (k / 48) * TAU; for (const [q, s] of [[1.97, 0.75], [1.75, 0.975]]) for (const e of [-1, 1]) { const r = IN + (thick(a) / 2) * q; feet.push(new THREE.Vector3(Math.sin(a) * r, Math.cos(a) * r, e * wide(a) * s)); } }
+    for (let k = 0; k < 24; k += 1) { const a = (k / 24) * TAU; feet.push(new THREE.Vector3(Math.cos(a) * COLLAR, TOP + 0.0002, Math.sin(a) * COLLAR)); }
     const foot = new THREE.Vector3();
     const stand = (x, z, button = true) => {
       let need = -1;
@@ -274,7 +294,7 @@ export default {
         state.light += (state.want - state.light) * (1 - Math.exp(-step * 3.5));
         state.flash *= Math.exp(-step * 6);
         const near = clamp(1.4 - ctx.eye.length() * 1.6);
-        const power = 0.05 + 0.12 * near * (0.6 + 0.4 * Math.sin(t * 1.1)) + 0.95 * state.light + 0.7 * state.flash;
+        const power = 0.04 + 0.12 * near * (0.6 + 0.4 * Math.sin(t * 1.1)) + 0.95 * state.light + 0.7 * state.flash;
         stone.emissiveIntensity = power;
         shine.scale.setScalar(0.004 + 0.046 * clamp(state.light + state.flash));
         shine.material.opacity = 0.42 * state.light + 0.34 * state.flash;

@@ -1,7 +1,8 @@
 // The Medical Bay (37–43): three recessed berths, the care arm on its ceiling rail, the
 // padded aft pressure hatch, and the ladder up to the lab and down to observation.
 import { THREE, std, basic, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
-import { surfaces, bin, mesh, meshes, quad, block, cube, rod, pipe, plate, room, roundHole, wall, floorRing, hitBox, lamp, circle, tiled, pillows, titled, overlay, unit, hash, MONO, SCREEN } from './kit.js';
+import { relief, roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
+import { COLOURS, surfaces, bin, mesh, meshes, quad, block, cube, rod, pipe, plate, room, roundHole, wall, floorRing, hitBox, lamp, circle, tiled, pillows, titled, overlay, unit, hash, MONO, SCREEN } from './kit.js';
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, DECKS, CEILING, BOXES, HATCH, BED, LADDER, REFERENCE_OPENINGS } from './plan.js';
 
 export const AREAS = PLAN_AREAS.dorm;
@@ -34,7 +35,7 @@ function padding(pen, w, h) {
   pillows(pen, w, h, 4, [222, 221, 215]);
 }
 
-// The lit faces of the bay, all drawn once on one canvas: [x, y, w, h] in its pixels.
+// The faces of the bay, painted plates and screens, all drawn once on one canvas: [x, y, w, h] in its pixels.
 const ATLAS = [1024, 512];
 const AT = {
   unit: [512, 0, 256, 192],                         // the robot's unit: its lamps
@@ -166,7 +167,43 @@ function comaFace(pen, w, h, word) {
   text(pen, line[0], w * 0.06, h * 0.84, { font: fitFont(pen, line[0], w * 0.88, Math.round(h * 0.12), MONO, 700), color: line[1], base: 'middle' });
 }
 
-// The bay's own materials, made once: the padded floor, the atlas of lit faces, the FWD stencil.
+// What of the atlas's painted plates shines: the lamps, keys and small screens, as circles [x, y, r] and
+// rectangles [x, y, w, h] in its pixels. The paint round them is lit by the room like any other.
+function litParts() {
+  const [ux, uy, uw, uh] = AT.unit;
+  const [cx, cy, cw, ch] = AT.console;
+  const [px, py, pw, ph] = AT.panel;
+  return [
+    ...Array.from({ length: 8 }, (_, i) => [ux + uw * (0.14 + (i % 2) * 0.17), uy + uh * (0.2 + Math.floor(i / 2) * 0.2), uh * 0.052]),
+    [ux + uw * 0.48, uy + uh * 0.12, uw * 0.44, uh * 0.36],
+    ...Array.from({ length: 4 }, (_, i) => [cx + cw * 0.075, cy + ch * (0.13 + i * 0.21), cw * 0.07, ch * 0.1]),
+    [cx + cw * 0.8, cy + ch * 0.36, ch * 0.05],
+    [px + pw * 0.1, py + ph * 0.1, pw * 0.8, ph * 0.55],
+  ];
+}
+
+// How the bay's stuffs are used and what each is made of (storyboard/wear): a photographed set laid over
+// the colour it has. A sick bay a few years out: clean, handled, never grimy.
+const USED = { ship: 'hailmary', ahead: 0, room: 'room', grime: 0.18, spread: 0.06, chips: 0, relief: 0.12, dirt: '#2C2824', fill: 1.3 };
+const ENAMEL = { set: 'plastic', setScale: 0.6, setStrength: [1.2, 2.8, 2], mirror: 0.25 };
+const BRUSHED = { set: 'metal', setScale: 0.35, setStrength: [1.5, 2, 1.4], mirror: 0.55 };
+const HIDE = { set: 'leather', setScale: 0.4, setStrength: [0.8, 4, 1.8], mirror: 0.15, fill: 1.8 };
+const CANVAS = { set: 'canvas', setScale: 0.22, setStrength: [0.7, 1.8, 0.7] };
+const CLOTH = { set: 'suede', setScale: 0.35, setStrength: [0.9, 2.4, 0.8] };
+
+// The material worn so; `deep` presses the drawing on its map into it, seams sunk and pillows raised.
+function worn(material, how, deep = 0) {
+  material.flatShading = false;
+  const bump = deep ? relief(material.map?.image, { strength: deep, wrap: true }) : null;
+  if (bump) {
+    bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+    bump.repeat.copy(material.map.repeat);
+    material.normalMap = bump;
+  }
+  return wear(material, { ...USED, ...how });
+}
+
+// The bay's own materials, made once: the padded floor, the atlas of faces, the paint, cloth and metal.
 let made = null;
 function local() {
   if (made) return made;
@@ -182,15 +219,33 @@ function local() {
       pen.restore();
     }
   });
+  const shining = canvasTex(ATLAS[0], ATLAS[1], (pen, w, h) => {
+    pen.fillStyle = '#000000';
+    pen.fillRect(0, 0, w, h);
+    pen.beginPath();
+    for (const part of litParts()) {
+      pen.moveTo(part[0] + (part.length === 3 ? part[2] : 0), part[1]);
+      if (part.length === 3) pen.arc(...part, 0, TAU);
+      else pen.rect(...part);
+    }
+    pen.clip();
+    pen.drawImage(atlas.image, 0, 0);
+  });
   made = {
-    porcelain: std('#C4C7BB', { rough: 0.62, emissive: '#626862', ei: 0.14 }),
-    gasket: std('#292F30', { rough: 0.74, emissive: '#465152', ei: 0.24 }),
-    liner: Object.assign(std('#A5A49D', { rough: 0.92, emissive: '#4E4F47', ei: 0.14 }), {
+    white: worn(std('#DAD8CC', { rough: 0.72 }), ENAMEL),
+    porcelain: worn(std('#C4C7BB', { rough: 0.62 }), ENAMEL),
+    gasket: worn(std('#292F30', { rough: 0.74 }), { ...HIDE, setScale: 0.25, fill: 3 }),
+    liner: worn(Object.assign(std('#A5A49D', { rough: 0.92 }), {
       map: tiled(256, 256, (pen, w, h) => pillows(pen, w, h, 4, [214, 211, 196]), [0.72, 0.82]),
-    }),
-    cuff: std('#BFA981', { rough: 0.45, metal: 0.24, emissive: '#816B49', ei: 0.13 }),
-    flange: std('#777B76', { rough: 0.55, metal: 0.38, emissive: '#62655D', ei: 0.2 }),
-    webbing: Object.assign(std('#5C91AD', { rough: 0.88, emissive: '#335F80', ei: 0.28 }), {
+    }), CANVAS, 4),
+    leaf: worn(std('#77736A', { rough: 0.8 }), { ...HIDE, setScale: 0.5, fill: 1.3 }),  // the wheel hatch's stuffed skin
+    gold: worn(std('#A87943', { rough: 0.5, metal: 0.32 }), { set: 'foil', setScale: 0.7, setStrength: [0.5, 0.8, 0.6], mirror: 0.6 }),
+    cuff: worn(std('#BFA981', { rough: 0.45, metal: 0.24 }), BRUSHED),
+    flange: worn(std('#777B76', { rough: 0.55, metal: 0.38 }), BRUSHED),
+    cushion: worn(std('#514D44', { rough: 0.75 }), { ...HIDE, setStrength: [1, 6, 2.6], fill: 2.6, tint: '#FFE9CE' }),
+    linen: worn(std('#B8B3A5', { rough: 0.91 }), CANVAS),
+    blanket: worn(std(COLOURS.red, { rough: 0.92 }), CLOTH),
+    webbing: worn(Object.assign(std('#5C91AD', { rough: 0.88 }), {
       map: canvasTex(64, 256, (pen, w, h) => {
         pen.fillStyle = '#B2CCD6';
         pen.fillRect(0, 0, w, h);
@@ -199,9 +254,10 @@ function local() {
         pen.fillRect(3, 0, 3, h);
         pen.fillRect(w - 6, 0, 3, h);
       }),
-    }),
+    }), { ...CANVAS, setScale: 0.12, setStrength: [0.3, 1.8, 0.7], fill: 5, tint: '#C4E2FF' }),
     lens: new THREE.MeshBasicMaterial({ color: '#D1C6FF' }),
-    pad: Object.assign(std('#FFFFFF', { rough: 0.85 }), { map: tiled(256, 128, padding, [1.2, 0.6]) }),
+    pad: worn(Object.assign(std('#FFFFFF', { rough: 0.8 }), { map: tiled(256, 128, padding, [1.2, 0.6]) }), { ...HIDE, setStrength: [0.7, 2.4, 1.4], fill: 1.2, grime: 0.3 }, 4),
+    plates: worn(Object.assign(std('#FFFFFF', { rough: 0.6, emissive: '#FFFFFF', ei: 0.7 }), { map: atlas, emissiveMap: shining }), ENAMEL),
     faces: new THREE.MeshBasicMaterial({ map: atlas, toneMapped: false }),
   };
   return made;
@@ -210,6 +266,73 @@ function local() {
 ///////////////
 // Shapes the bay is built of
 ///////////////
+
+// What `draw` puts in heaps, each reached through `to(heap)`, with the light rolling over every edge that
+// turns less than `crease`, from one material's part to the next.
+function eased(crease, draw) {
+  const heaps = new Map();
+  draw((into) => heaps.get(into) ?? heaps.set(into, bin()).get(into));
+  const loose = new THREE.BufferGeometry();
+  loose.setAttribute('position', new THREE.Float32BufferAttribute([...heaps.values()].flatMap((heap) => heap.position), 3));
+  const normals = smoothed(loose, crease).attributes.normal.array;
+  let at = 0;
+  for (const [into, { position, uv }] of heaps) {
+    for (const value of position) into.position.push(value);
+    for (const value of uv) into.uv.push(value);
+    for (let i = 0; i < position.length; i += 1) into.normal.push(normals[at + i]);
+    at += position.length;
+  }
+}
+
+// A box about c, its first two axes along `u` and `v`, its edges and corners rounded to `radius`.
+function rounded(into, c, [u, v], size, radius, steps = 2) {
+  const w = cross(u, v);
+  const { position, normal } = roundedBox(...size, radius, steps).attributes;
+  const turn = (from, i) => add(add(u.map((x) => x * from.getX(i)), v, from.getY(i)), w, from.getZ(i));
+  for (let i = 0; i < position.count; i += 1) {
+    into.position.push(...add(c, turn(position, i)));
+    into.normal.push(...turn(normal, i));
+    into.uv.push(0, 0);
+  }
+}
+
+// A moulded or stuffed pad about c, `w` along `u`, `d` along `v` and `h` thick: its outline's corners
+// rounded to `corner`, its rim rolled over `roll`, its middle standing `crown` over the rim, and its
+// underside rolled too when `under`.
+function pad(into, c, [u, v], [w, d, h], { corner, roll, crown = 0, under = false, turns = 4 }) {
+  const n = cross(u, v);
+  const outline = ([inset, height]) => {
+    const [a, b] = [w / 2 - inset, d / 2 - inset];
+    const r = Math.min(Math.max(corner - inset, 0.003), a, b);
+    return [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([i, j], q) => Array.from({ length: turns + 1 }, (_, k) => {
+      const t = (q + k / turns) * (PI / 2);
+      return add(add(add(c, u, i * (a - r) + r * Math.cos(t)), v, j * (b - r) + r * Math.sin(t)), n, height);
+    }));
+  };
+  const top = h / 2 - crown;
+  const levels = under ? [[roll * 0.6, -h / 2], [roll * 0.18, -h / 2 + roll * 0.25], [0, -h / 2 + roll * 0.7]] : [[0, -h / 2]];
+  for (const t of [0, PI / 6, PI / 3, PI / 2]) levels.push([roll * (1 - Math.cos(t)), top - roll * (1 - Math.sin(t))]);
+  if (crown) for (const k of [0.25, 0.6]) levels.push([roll + (Math.min(w, d) / 2 - roll) * k, top + crown * (1 - (1 - k) ** 2)]);
+  const rings = levels.map(outline);
+  eased(0.9, (to) => {
+    const heap = to(into);
+    const count = rings[0].length;
+    for (let k = 1; k < rings.length; k += 1) {
+      const [rise, lean] = [levels[k][1] - levels[k - 1][1], levels[k][0] - levels[k - 1][0]];
+      for (let i = 0; i < count; i += 1) {
+        const j = (i + 1) % count;
+        const out = unit(cross(sub(rings[0][j], rings[0][i]), n));
+        quad(heap, [rings[k - 1][i], rings[k - 1][j], rings[k][j], rings[k][i]], add(out.map((x) => x * rise), n, lean));
+      }
+    }
+    const last = rings.at(-1);
+    const middle = add(c, n, h / 2);
+    for (let i = 0; i < count; i += 1) {
+      const j = (i + 1) % count;
+      quad(heap, [last[i], last[j], middle, middle], n);
+    }
+  });
+}
 
 // A picture from the atlas, `w` by `h` about c, its right and up along `right` and `up`, from the
 // atlas rectangle `at`.
@@ -226,7 +349,10 @@ function beam(into, a, b, w, d, across = [1, 0, 0], skip = []) {
   const side = unit(cross(along, across));
   const over = cross(side, along);
   const c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-  block(into, c, [over, along, side], [w / 2, Math.hypot(...sub(b, a)) / 2, d / 2], skip);
+  const long = Math.hypot(...sub(b, a));
+  // A limb thick enough to show it is rounded further than a kit box is.
+  if (Math.min(w, d) >= 0.05) rounded(into, c, [over, along], [w, long, d], Math.min(w, d) * 0.32);
+  else block(into, c, [over, along, side], [w / 2, long / 2, d / 2], skip);
 }
 
 // The two directions across `n`.
@@ -246,42 +372,61 @@ function ring(into, c, n, r0, r1, sides = 28) {
 function band(into, a, b, r, { inward = true, sides = 28 } = {}) {
   const [u, v] = across(unit(sub(b, a)));
   const dir = (k) => add(u.map((x) => x * Math.cos((k / sides) * TAU)), v, Math.sin((k / sides) * TAU));
-  for (let i = 0; i < sides; i += 1) {
-    const mid = dir(i + 0.5);
-    const [s0, s1] = [(i / sides) * TAU * r, ((i + 1) / sides) * TAU * r];
-    quad(into, [add(a, dir(i), r), add(a, dir(i + 1), r), add(b, dir(i + 1), r), add(b, dir(i), r)], inward ? mid.map((x) => -x) : mid, [[s0, 0], [s1, 0], [s1, 1], [s0, 1]]);
-  }
+  eased(0.5, (to) => {
+    for (let i = 0; i < sides; i += 1) {
+      const mid = dir(i + 0.5);
+      const [s0, s1] = [(i / sides) * TAU * r, ((i + 1) / sides) * TAU * r];
+      quad(to(into), [add(a, dir(i), r), add(a, dir(i + 1), r), add(b, dir(i + 1), r), add(b, dir(i), r)], inward ? mid.map((x) => -x) : mid, [[s0, 0], [s1, 0], [s1, 1], [s0, 1]]);
+    }
+  });
 }
 
-// A round disc of radius r round c, facing `n`.
+// A round disc of radius r round c, facing `n`, its picture laid a metre to a metre.
 function disc(into, c, n, r, sides = 28) {
   const [u, v] = across(n);
   const p = (k) => add(add(c, u, r * Math.cos((k / sides) * TAU)), v, r * Math.sin((k / sides) * TAU));
+  const pic = (k) => [r * Math.cos((k / sides) * TAU), r * Math.sin((k / sides) * TAU)];
   for (let i = 0; i < sides; i += 1) {
     into.position.push(...c, ...p(i), ...p(i + 1));
     into.normal.push(...n, ...n, ...n);
-    into.uv.push(0.5, 0.5, 1, 0, 0, 1);
+    into.uv.push(0, 0, ...pic(i), ...pic(i + 1));
   }
 }
 
 // A continuous turned profile, from the outside edge toward the bore. The offsets are
-// measured along the face normal. Successive bands catch different light at the lip.
+// measured along the face normal. Each corner between two bands is rolled, so the light
+// runs over the lip from one to the next.
 function collar(c, n, profile, sides = SIDES) {
   const [u, v] = across(n);
   const at = (r, h, a) => add(add(add(c, n, h), u, r * Math.cos(a)), v, r * Math.sin(a));
+  const run = [profile[0]];
   for (let f = 1; f < profile.length; f += 1) {
-    const [r0, h0] = profile[f - 1];
-    const [r1, h1, into] = profile[f];
-    if (!into) continue;
-    for (let i = 0; i < sides; i += 1) {
-      const [a, b] = [(i / sides) * TAU, ((i + 1) / sides) * TAU];
-      const mid = (a + b) / 2;
-      const radial = add(u.map((x) => x * Math.cos(mid)), v, Math.sin(mid));
-      const normal = add(n.map((x) => x * (r0 - r1)), radial, h1 - h0);
-      quad(into, [at(r0, h0, a), at(r0, h0, b), at(r1, h1, b), at(r1, h1, a)], normal,
-        [[a * r0, h0], [b * r0, h0], [b * r1, h1], [a * r1, h1]]);
+    const [r, h, into] = profile[f];
+    if (f === profile.length - 1) {
+      run.push(profile[f]);
+      continue;
     }
+    const toward = ([r1, h1]) => {
+      const k = Math.min(0.3, 0.008 / (Math.hypot(r1 - r, h1 - h) || 1));
+      return [r + (r1 - r) * k, h + (h1 - h) * k, into];
+    };
+    run.push(toward(profile[f - 1]), toward(profile[f + 1]));
   }
+  eased(1, (to) => {
+    for (let f = 1; f < run.length; f += 1) {
+      const [r0, h0] = run[f - 1];
+      const [r1, h1, into] = run[f];
+      if (!into) continue;
+      for (let i = 0; i < sides; i += 1) {
+        const [a, b] = [(i / sides) * TAU, ((i + 1) / sides) * TAU];
+        const mid = (a + b) / 2;
+        const radial = add(u.map((x) => x * Math.cos(mid)), v, Math.sin(mid));
+        const normal = add(n.map((x) => x * (r0 - r1)), radial, h1 - h0);
+        quad(to(into), [at(r0, h0, a), at(r0, h0, b), at(r1, h1, b), at(r1, h1, a)], normal,
+          [[a * r0, h0], [b * r0, h0], [b * r1, h1], [a * r1, h1]]);
+      }
+    }
+  });
 }
 
 // The deep berth has a padded outer lip, a dark pressure seal and an independent ribbed liner.
@@ -302,13 +447,13 @@ function berth(into, z) {
     collar([X0 + x, y, z], n, [
       [r - 0.012, 0.023], [r - 0.035, 0.015, into.flange],
       [r - 0.012, -0.023, into.gasket],
-    ], 24);
+    ]);
   }
   disc(into.liner, back, n, r - 0.014, 32);
   for (const sz of [-1, 1]) for (const sy of [-1, 1]) {
     const a = 0.63;
     const q = [X0 + 0.128, y + sy * (r + 0.034) * Math.sin(a), z + sz * (r + 0.034) * Math.cos(a)];
-    disc(into.flange, q, n, 0.011, 6);
+    disc(into.flange, q, n, 0.011, 14);
   }
   for (const sz of [-1, 1]) {
     const j = z + sz * 0.68;
@@ -317,27 +462,11 @@ function berth(into, z) {
   }
 }
 
-// Rounded, upholstered pads on a stepped bed chassis. The sleeves project independently
-// below the fascia, exposing the telescoping runners and the braced crossmember.
-function mattress(into, center, size) {
-  const [x, y, z] = center;
-  const [w, h, d] = size;
-  const round = (k, height) => {
-    const a = w / 2 - k;
-    const b = d / 2 - k;
-    const r = Math.min(w, d) * 0.12;
-    return [[-a + r, -b], [a - r, -b], [a, -b + r], [a, b - r],
-      [a - r, b], [-a + r, b], [-a, b - r], [-a, -b + r]].map(([u, v]) => [x + u, y + height, z + v]);
-  };
-  const rings = [round(0.021, -h / 2), round(0, -h * 0.24), round(0.008, h * 0.26), round(0.038, h / 2)];
-  for (let i = 0; i < 8; i += 1) {
-    const j = (i + 1) % 8;
-    const normal = [rings[1][i][0] + rings[1][j][0] - 2 * x, 0, rings[1][i][2] + rings[1][j][2] - 2 * z];
-    for (let k = 1; k < rings.length; k += 1) {
-      quad(into, [rings[k - 1][i], rings[k - 1][j], rings[k][j], rings[k][i]], normal);
-    }
-  }
-  plate(into, rings[3].map(([u, , v]) => [u, v]), y + h / 2);
+// Stuffed, upholstered pads on a stepped bed chassis: rolled at the rim, fuller toward the
+// middle. The sleeves project independently below the fascia, exposing the telescoping
+// runners and the braced crossmember.
+function mattress(into, center, [w, h, d], stuffing) {
+  pad(into, center, [[0, 0, 1], [1, 0, 0]], [d, w, h], { under: true, ...stuffing });
 }
 
 function bed(into, faces, z, xOut, extended) {
@@ -345,10 +474,10 @@ function bed(into, faces, z, xOut, extended) {
   const x0 = xOut - long;
   const cx = (x0 + xOut) / 2;
   cube(into.flange, long - 0.1, 0.10, wide - 0.04, cx - 0.045, top - 0.17, z);
-  cube(into.white, long - 0.08, 0.12, wide, cx - 0.04, top - 0.10, z);
-  mattress(into.cushion, [cx - 0.06, top + 0.004, z], [long - 0.21, 0.13, wide - 0.13]);
-  mattress(into.red, [xOut - 0.40, top + 0.065, z], [0.45, 0.075, wide - 0.146]);
-  mattress(into.linen, [xOut - 0.50, top + 0.121, z], [0.34, 0.095, wide - 0.225]);
+  rounded(into.white, [cx - 0.04, top - 0.10, z], [[1, 0, 0], [0, 1, 0]], [long - 0.08, 0.12, wide], 0.03);
+  mattress(into.cushion, [cx - 0.06, top + 0.004, z], [long - 0.21, 0.13, wide - 0.13], { corner: 0.09, roll: 0.042, crown: 0.012 });
+  mattress(into.blanket, [xOut - 0.40, top + 0.065, z], [0.45, 0.075, wide - 0.146], { corner: 0.05, roll: 0.026, crown: 0.006 });
+  mattress(into.linen, [xOut - 0.50, top + 0.121, z], [0.34, 0.095, wide - 0.225], { corner: 0.085, roll: 0.042, crown: 0.022, turns: 5 });
   for (const s of [-1, 1]) {
     const edge = z + s * (wide * 0.5 - 0.024);
     rod(into.flange, [x0 + 0.17, top + 0.035, edge], [xOut - 0.13, top + 0.035, edge], 0.025, 8);
@@ -363,7 +492,7 @@ function bed(into, faces, z, xOut, extended) {
     beam(into.white, [xOut - 0.22, top - 0.17, runner], [xOut - 0.48, top - 0.34, runner], 0.10, 0.075, [0, 0, 1]);
     beam(into.flange, [xOut - 0.15, top - 0.20, runner], [xOut - 0.40, top - 0.31, runner], 0.034, 0.028, [0, 0, 1]);
     if (extended) {
-      pipe(into.gasket, [[xOut - 0.18, top - 0.14, edge], [xOut - 0.14, top - 0.26, edge],
+      cable(into.gasket, [[xOut - 0.18, top - 0.14, edge], [xOut - 0.14, top - 0.26, edge],
         [xOut - 0.32, top - 0.38, edge], [xOut - 0.52, top - 0.30, runner]], 0.013);
     }
   }
@@ -373,16 +502,22 @@ function bed(into, faces, z, xOut, extended) {
   face(faces, [xOut + 0.002, top - 0.065, z], [0, 0, -1], [0, 1, 0], wide - 0.045, 0.163, AT.console);
 }
 
+// A slack cable along a run of points, curving through them.
+function cable(into, points, radius) {
+  const run = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+  pipe(into, run.getPoints((points.length - 1) * 5).map((p) => p.toArray()), radius);
+}
+
 function pin(into, c, axis, r, half) {
   const a = add(c, axis, half);
   const b = add(c, axis, -half);
-  rod(into.porcelain, a, b, r, 16);
+  rod(into.porcelain, a, b, r, 28);
   for (const s of [-1, 1]) {
     const n = axis.map((v) => v * s);
     const end = add(c, n, half);
-    disc(into.flange, end, n, r, 16);
-    ring(into.gasket, add(end, n, 0.002), n, r * 0.61, r * 0.74, 10);
-    disc(into.porcelain, add(end, n, 0.005), n, r * 0.42, 10);
+    disc(into.flange, end, n, r, 28);
+    ring(into.gasket, add(end, n, 0.002), n, r * 0.61, r * 0.74, 24);
+    disc(into.porcelain, add(end, n, 0.005), n, r * 0.42, 24);
   }
 }
 
@@ -431,12 +566,12 @@ function careArm(zone, materials) {
   cube(into.gasket, 0.054, 0.096, 0.175, ...camera);
   for (const [offset, radius, fill] of [[-0.043, 0.029, into.lens], [0.043, 0.025, into.flange]]) {
     const lens = add(camera, [0.031, 0, offset]);
-    ring(into.flange, lens, [1, 0, 0], radius * 0.69, radius, 14);
-    disc(fill, add(lens, [0.003, 0, 0]), [1, 0, 0], radius * 0.59, 12);
+    ring(into.flange, lens, [1, 0, 0], radius * 0.69, radius, 24);
+    disc(fill, add(lens, [0.003, 0, 0]), [1, 0, 0], radius * 0.59, 24);
     disc(into.gasket, add(lens, [0.004, 0.006, 0.004]), [1, 0, 0], radius * 0.16, 8);
   }
-  pipe(into.gasket, [add(E, [0.08, 0.002, 0.14]), add(E, [0.21, -0.12, 0.15]),
-    add(W, [0.16, -0.02, 0.11]), add(W, [0.11, -0.12, 0.04]), add(H, [0.05, 0.013, 0.014])], 0.019, 8);
+  cable(into.gasket, [add(E, [0.08, 0.002, 0.14]), add(E, [0.21, -0.12, 0.15]),
+    add(W, [0.16, -0.02, 0.11]), add(W, [0.11, -0.12, 0.04]), add(H, [0.05, 0.013, 0.014])], 0.019);
   const pivot = new THREE.Group();
   pivot.name = 'hm-care-arm';
   pivot.position.set(x, 15.28, z);
@@ -474,12 +609,14 @@ function truss(into) {
 // z, from the far wall to short of the ladder's hatch, and its end.
 function cove(into, r = 0.49, z0 = B.z[0], z1 = 0.54, steps = 12) {
   const p = (t, z) => [X0 + r * (1 - Math.cos(t)), TOP - r * (1 - Math.sin(t)), z];
-  for (let i = 0; i < steps; i += 1) {
-    const [a, b] = [(i / steps) * (PI / 2), ((i + 1) / steps) * (PI / 2)];
-    const mid = (a + b) / 2;
-    quad(into, [p(a, z0), p(b, z0), p(b, z1), p(a, z1)], [Math.cos(mid), -Math.sin(mid), 0], [[-z0, a * r], [-z0, b * r], [-z1, b * r], [-z1, a * r]]);
-    quad(into, [[X0, TOP, z1], p(a, z1), p(b, z1), [X0, TOP, z1]], [0, 0, 1]);
-  }
+  eased(0.5, (to) => {
+    for (let i = 0; i < steps; i += 1) {
+      const [a, b] = [(i / steps) * (PI / 2), ((i + 1) / steps) * (PI / 2)];
+      const mid = (a + b) / 2;
+      quad(to(into), [p(a, z0), p(b, z0), p(b, z1), p(a, z1)], [Math.cos(mid), -Math.sin(mid), 0], [[-z0, a * r], [-z0, b * r], [-z1, b * r], [-z1, a * r]]);
+      quad(to(into), [[X0, TOP, z1], p(a, z1), p(b, z1), [X0, TOP, z1]], [0, 0, 1]);
+    }
+  });
 }
 
 // The wheel hatch's rolled flange, recessed gasket and four separately padded lobes.
@@ -493,7 +630,7 @@ function wheel(into, faces) {
     [r - 0.069, 0.107, into.white], [r - 0.091, 0.065, into.flange], [r - 0.104, 0.039, into.gasket],
     [r - 0.112, 0.072, into.porcelain], [r - 0.14, 0.061, into.white],
   ]);
-  disc(into.liner, [x, y, z + 0.06], n, r - 0.137, SIDES);
+  disc(into.leaf, [x, y, z + 0.06], n, r - 0.137, SIDES);
   for (let i = 0; i < 4; i += 1) {
     const a = PI / 4 + (i * PI) / 2;
     const dir = [Math.cos(a), Math.sin(a), 0];
@@ -501,22 +638,27 @@ function wheel(into, faces) {
     const tip = add([x, y, z + 0.082], dir, 0.39);
     const foot = add([x, y, z + 0.083], dir, 0.18);
     const waist = add([x, y, z + 0.117], dir, 0.282);
-    const outline = [add(foot, tang, -0.014), add(waist, tang, -0.09), add(tip, tang, -0.068),
+    const corners = [add(foot, tang, -0.014), add(waist, tang, -0.09), add(tip, tang, -0.068),
       add(tip, tang, 0.068), add(waist, tang, 0.09), add(foot, tang, 0.014)];
-    const apex = add(waist, n, 0.055);
-    for (let j = 0; j < outline.length; j += 1) {
-      const a = outline[j];
-      const b = outline[(j + 1) % outline.length];
-      quad(into.porcelain, [a, b, apex, apex], n);
-    }
+    // A stuffed lobe: the outline drawn through those corners, its skin domed over the waist.
+    const outline = new THREE.CatmullRomCurve3(corners.map((p) => new THREE.Vector3(...p)), true, 'centripetal').getPoints(24).slice(0, 24).map((p) => p.toArray());
+    const rings = [1, 0.94, 0.8, 0.58, 0.3, 0].map((k) => outline.map((p) => add(add(waist, sub(p, waist), k), n, 0.055 * Math.sqrt(1 - k * k))));
+    eased(1.1, (to) => {
+      for (let k = 1; k < rings.length; k += 1) {
+        for (let j = 0; j < outline.length; j += 1) {
+          const next = (j + 1) % outline.length;
+          quad(to(into.porcelain), [rings[k - 1][j], rings[k - 1][next], rings[k][next], rings[k][j]], n);
+        }
+      }
+    });
   }
   collar([x, y, z + 0.065], n, [[0.151, 0], [0.134, 0.033, into.flange], [0.113, 0.046, into.porcelain]]);
-  disc(into.liner, [x, y, z + 0.105], n, 0.113, 32);
+  disc(into.leaf, [x, y, z + 0.105], n, 0.113, 32);
   pipe(into.porcelain, [[x - 0.11, y + 0.35, z + 0.08], [x - 0.11, y + 0.35, z + 0.13],
     [x + 0.11, y + 0.35, z + 0.13], [x + 0.11, y + 0.35, z + 0.08]], 0.021, 8);
   pin(into, [x, y - 0.16, z + 0.079], n, 0.052, 0.03);
-  pipe(into.flange, [[x, y - 0.16, z + 0.10], [x + 0.025, y - 0.21, z + 0.145],
-    [x + 0.019, y - 0.34, z + 0.13], [x, y - 0.385, z + 0.085]], 0.014, 9);
+  cable(into.flange, [[x, y - 0.16, z + 0.10], [x + 0.025, y - 0.21, z + 0.145],
+    [x + 0.019, y - 0.34, z + 0.13], [x, y - 0.385, z + 0.085]], 0.014);
   face(faces, [x, y + 0.255, z + 0.063], [1, 0, 0], [0, 1, 0], 0.128, 0.042, AT.plaque);
   for (const s of [-1, 1]) {
     cube(into.flange, 0.063, 0.135, 0.031, x + s * 0.495, y, z + 0.057);
@@ -572,9 +714,10 @@ function deck(into, floor, quilt) {
     }
   }
   for (let z = B.z[0] + 0.52; z < 1.0; z += 0.82) {
-    cube(into.white, 0.66, 0.034, 0.74, 0.18, TOP - 0.02, z, ['+v']);
-    cube(into.gasket, 0.61, 0.003, 0.69, 0.18, TOP - 0.04, z);
-    cube(into.porcelain, 0.565, 0.008, 0.65, 0.18, TOP - 0.043, z);
+    const down = [[1, 0, 0], [0, 0, 1]];
+    pad(into.white, [0.18, TOP - 0.02, z], down, [0.66, 0.74, 0.034], { corner: 0.06, roll: 0.012 });
+    pad(into.gasket, [0.18, TOP - 0.038, z], down, [0.61, 0.69, 0.006], { corner: 0.045, roll: 0.002 });
+    pad(into.porcelain, [0.18, TOP - 0.0415, z], down, [0.565, 0.65, 0.011], { corner: 0.035, roll: 0.006 });
   }
   for (const z of [-4.19, -2.34, 0.50]) {
     cube(into.flange, 0.158, 0.034, 0.64, 0.99, TOP - 0.027, z);
@@ -633,7 +776,7 @@ function ladderBay(into) {
     rod(into.blue, [px, Y + 0.12, rung], [px, y, rung], 0.026, 10);
     for (let h = Y + 0.28; h < TOP; h += 0.36) {
       cube(into.flange, 0.064, 0.046, back - rung - 0.02, px, h, (rung + back - 0.02) / 2);
-      disc(into.porcelain, [px, h, rung - 0.028], [0, 0, -1], 0.014, 8);
+      disc(into.porcelain, [px, h, rung - 0.028], [0, 0, -1], 0.014, 14);
     }
   }
   for (let h = Y + 0.31; h < y - 0.065; h += 0.32) {
@@ -678,8 +821,8 @@ function controlUnit(into, faces) {
   for (let i = 0; i < 7; i += 1) {
     cube(into.gasket, 0.008, 0.013, 0.19, x + 0.288, Y + 0.535 + i * 0.022, z);
   }
-  pipe(into.gasket, [[x + 0.11, Y + 1.085, z - 0.015], [x + 0.14, Y + 1.25, z],
-    [x + 0.19, Y + 1.38, z - 0.20], [x + 0.19, Y + 1.65, z - 0.29]], 0.019, 9);
+  cable(into.gasket, [[x + 0.11, Y + 1.085, z - 0.015], [x + 0.14, Y + 1.25, z],
+    [x + 0.19, Y + 1.38, z - 0.20], [x + 0.19, Y + 1.65, z - 0.29]], 0.019);
 }
 
 function examinationLamp(zone, into) {
@@ -687,13 +830,13 @@ function examinationLamp(zone, into) {
   pipe(into.flange, [[-0.68, TRUSS.y[0], z + 0.13], [-1.46, 15.42, z + 0.13],
     [-1.46, y + 0.18, z], [x, y + 0.05, z]], 0.025, 8);
   cube(into.gasket, 0.162, 0.181, 0.24, x, y, z);
-  cube(into.porcelain, 0.158, 0.164, 0.224, x + 0.016, y, z);
+  rounded(into.porcelain, [x + 0.016, y, z], [[1, 0, 0], [0, 1, 0]], [0.158, 0.164, 0.224], 0.034);
   cube(into.flange, 0.024, 0.136, 0.20, x + 0.095, y, z);
   const lenses = bin();
   for (const dz of [-0.054, 0.054]) {
     const lens = [x + 0.11, y, z + dz];
-    ring(into.gasket, lens, [1, 0, 0], 0.03, 0.043, 12);
-    disc(lenses, add(lens, [-0.002, 0, 0]), [1, 0, 0], 0.030, 12);
+    ring(into.gasket, lens, [1, 0, 0], 0.03, 0.043, 24);
+    disc(lenses, add(lens, [-0.002, 0, 0]), [1, 0, 0], 0.030, 24);
   }
   mesh(zone, lenses, basic('#FFE5AE', { fog: false }), 'hm-medical-examination-lamp');
 }
@@ -708,8 +851,8 @@ function stores(into) {
   }
   for (let z = z0 + 0.34; z < z1; z += 0.67) {
     for (const y of [Y + 0.48, Y + 1.12]) {
-      cube(into.linen, 0.17, 0.48, 0.56, x + 0.030, y, z);
-      cube(into.porcelain, 0.014, 0.43, 0.52, x - 0.059, y + 0.005, z);
+      rounded(into.linen, [x + 0.030, y, z], [[1, 0, 0], [0, 1, 0]], [0.17, 0.48, 0.56], 0.055);
+      pad(into.porcelain, [x - 0.059, y + 0.005, z], [[0, 1, 0], [0, 0, -1]], [0.43, 0.52, 0.014], { corner: 0.05, roll: 0.009 });
       cube(into.flange, 0.018, 0.042, 0.20, x - 0.069, y - 0.12, z);
     }
     strap(into, [x - 0.078, Y + 0.20, z - 0.23], [x - 0.078, Y + 1.44, z + 0.21], [-1, 0, 0]);
@@ -733,7 +876,7 @@ function medicalMonitor(zone, into, scene, lights) {
     x: x - 0.002, y, z, ry: -PI / 2, ppm: 850, transparent: true, fog: false,
   });
   hud.name = 'hm-medical-feed-overlay';
-  cube(into.gasket, 0.058, h + 0.078, w + 0.145, x + 0.032, y, z + 0.021);
+  pad(into.gasket, [x + 0.032, y, z + 0.021], [[0, 1, 0], [0, 0, -1]], [h + 0.078, w + 0.145, 0.058], { corner: 0.034, roll: 0.014 });
   cube(into.flange, 0.046, h + 0.023, 0.076, x + 0.010, y, z + w / 2 + 0.043);
   for (let i = 0; i < 5; i += 1) {
     cube(into.porcelain, 0.012, 0.037, 0.039, x - 0.016, y + 0.152 - i * 0.074, z + w / 2 + 0.043);
@@ -815,19 +958,15 @@ export function build({ scene, zones, parts }) {
   const zone = zones.dorm;
   const mats = surfaces();
   const mine = local();
-  const materials = {
-    ...mats, ...mine,
-    white: std('#DAD8CC', { rough: 0.72, emissive: '#60645D', ei: 0.14 }),
-    cushion: std('#514D44', { rough: 0.9, emissive: '#5C5143', ei: 0.18 }),
-    linen: std('#B8B3A5', { rough: 0.91, emissive: '#626154', ei: 0.16 }),
-  };
+  const materials = { ...mats, ...mine };
   const into = Object.fromEntries([
-    'white', 'porcelain', 'gasket', 'flange', 'liner', 'gold', 'cuff', 'blue', 'red',
-    'linen', 'cushion', 'webbing', 'lamp',
+    'white', 'porcelain', 'gasket', 'flange', 'liner', 'leaf', 'gold', 'cuff', 'blue', 'red',
+    'linen', 'cushion', 'blanket', 'webbing', 'lamp',
   ].map((id) => [id, bin()]));
   const quilt = bin();
   const floor = bin();
   const faces = bin();
+  const plates = bin();
   const lining = bin();
   const { berth: R } = LAYOUT;
   const holes = LAYOUT.berths.map(({ z }) => roundHole(z, R.y, R.r + 0.01, SIDES));
@@ -843,22 +982,24 @@ export function build({ scene, zones, parts }) {
   for (const { name, z } of LAYOUT.berths) {
     const isGrace = name === 'GRACE';
     berth(into, z);
-    bed(into, faces, z, isGrace ? LAYOUT.bed.out : X0 - 0.06, isGrace);
+    bed(into, plates, z, isGrace ? LAYOUT.bed.out : X0 - 0.06, isGrace);
     const display = z + 0.37;
-    cube(into.flange, 0.043, SHOW.h + 0.055, SHOW.w + 0.067, X0 + 0.036, SHOW.y, display);
-    cube(into.gasket, 0.013, SHOW.h + 0.013, SHOW.w + 0.015, X0 + 0.06, SHOW.y, display);
+    const inward = [[0, 1, 0], [0, 0, 1]];
+    pad(into.flange, [X0 + 0.036, SHOW.y, display], inward, [SHOW.h + 0.055, SHOW.w + 0.067, 0.043], { corner: 0.026, roll: 0.011 });
+    // The seal's face lies a hair behind the picture, so it frames it and never covers it.
+    pad(into.gasket, [X0 + 0.0585, SHOW.y, display], inward, [SHOW.h + 0.013, SHOW.w + 0.015, 0.011], { corner: 0.008, roll: 0.002, turns: 2 });
     cube(into.blue, 0.033, 0.11, 0.025, X0 + 0.039, SHOW.y + 0.007, display + 0.235);
     if (!isGrace) face(faces, [X0 + 0.068, SHOW.y, display], [0, 0, -1], [0, 1, 0],
       SHOW.w, SHOW.h, AT[name.toLowerCase()]);
   }
   truss(into);
   const arm = careArm(zone, materials);
-  controlUnit(into, faces);
+  controlUnit(into, plates);
   examinationLamp(zone, into);
-  wheel(into, faces);
+  wheel(into, plates);
   const rear = B.z[0];
   cube(into.flange, 0.17, 0.20, 0.033, -0.49, 14.45, rear + 0.027);
-  face(faces, [-0.49, 14.45, rear + 0.045], [1, 0, 0], [0, 1, 0], 0.13, 0.16, AT.panel);
+  face(plates, [-0.49, 14.45, rear + 0.045], [1, 0, 0], [0, 1, 0], 0.13, 0.16, AT.panel);
   pipe(into.blue, [[X0 + 0.15, 15.24, rear + 0.043], [B.x[1] - 0.07, 15.24, rear + 0.043],
     [B.x[1] - 0.07, 15.24, -0.11]], 0.014, 8);
   stores(into);
@@ -876,6 +1017,7 @@ export function build({ scene, zones, parts }) {
   mesh(zone, quilt, mats.quilt, 'hm-dorm-quilt');
   mesh(zone, floor, mine.pad, 'hm-dorm-floor');
   mesh(zone, faces, mine.faces, 'hm-dorm-faces');
+  mesh(zone, plates, mine.plates, 'hm-dorm-plates');
 
   hitBox(zone, 'hm-coma', 0.13, SHOW.h + 0.06, SHOW.w + 0.06, X0 + 0.08, SHOW.y, G.z + 0.37);
   hitBox(zone, 'hm-bed-grace', 1.2, 0.3, LAYOUT.bed.wide, LAYOUT.bed.out - 0.5, LAYOUT.bed.top, G.z);

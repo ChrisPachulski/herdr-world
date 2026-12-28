@@ -5,12 +5,13 @@
 // Everything in the room is in the room's coordinates (plan.js): the bay's floor at y = 0, the
 // middle of the cargo door's sill at the origin, the nose toward +z, port toward +x.
 import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
+import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { ADDITIONS, AIRLOCK_END, AREAS as ALL, DOORWAYS as WAYS, LAYOUT, UP, BAY, GROW, EYE, wall } from './plan.js';
 import { SILL, DOOR, stairSteps } from './lines.js';
 import { lower } from './ramp.js';
 import {
   bin, block, cube, rod, pipe, quad, plate, mesh, meshes, crate, lamp, hazardEdge,
-  surfaces, unit, fill, gate, oval, pressureOutline, lattice, painted, rampGrating, grime, hash, FACE, HAN,
+  surfaces, unit, fill, gate, oval, pressureOutline, lattice, painted, rampGrating, FACE, HAN,
 } from './kit.js';
 
 export const AREAS = ALL.cargo;
@@ -119,12 +120,67 @@ function disc(into, c, axis, r, sides = 12, shade = null) {
   }
 }
 
-// A drum from a to b: its side and both its ends.
+// The triangles of a heap from its `from`th number on given smooth normals: faces that turn less than
+// `crease` from one to the next share theirs, so an eased edge or a curve in flats is lit as a curve.
+function soften(into, from, crease = 0.9) {
+  const part = new THREE.BufferGeometry();
+  part.setAttribute('position', new THREE.Float32BufferAttribute(into.position.slice(from), 3));
+  const normals = smoothed(part, crease).attributes.normal.array;
+  for (let i = 0; i < normals.length; i += 1) into.normal[from + i] = normals[i];
+  part.dispose();
+}
+
+// A padded or moulded block: block()'s place and size, its edges and corners rounded to `r`.
+function padded(into, c, axes, half, r, steps = 2) {
+  const frame = axes.map(unit);
+  const geometry = roundedBox(...half.map((v) => v * 2), r, steps);
+  const turned = (a, k) => [0, 1, 2].map((d) => a[k] * frame[0][d] + a[k + 1] * frame[1][d] + a[k + 2] * frame[2][d]);
+  const [p, n] = [geometry.attributes.position.array, geometry.attributes.normal.array];
+  for (let k = 0; k < p.length; k += 3) {
+    into.position.push(...add(c, turned(p, k)));
+    into.normal.push(...turned(n, k));
+    into.uv.push(0, 0);
+  }
+  geometry.dispose();
+}
+
+// A round body turned about the line from a along `axis`: `profile` its [along, radius] from one end
+// to the other, a radius of 0 closing it.
+function turned(into, a, axis, profile, sides) {
+  const n = unit(axis);
+  const side = unit(Math.abs(n[1]) > 0.9 ? cross(n, [1, 0, 0]) : cross(n, [0, 1, 0]));
+  const up = cross(side, n);
+  const at = ([along, r], k) => {
+    const t = (k / sides) * TAU;
+    return [0, 1, 2].map((d) => a[d] + n[d] * along + r * (Math.cos(t) * side[d] + Math.sin(t) * up[d]));
+  };
+  const from = into.position.length;
+  for (let i = 0; i < profile.length - 1; i += 1) {
+    const [p, q] = [profile[i], profile[i + 1]];
+    for (let k = 0; k < sides; k += 1) {
+      const corners = [at(p, k), at(p, k + 1), at(q, k + 1), at(q, k)];
+      const tris = [];
+      if (p[1] > 0) tris.push([0, 2, 1]);
+      if (q[1] > 0) tris.push([0, 3, 2]);
+      for (const tri of tris) for (const c of tri) {
+        into.position.push(...corners[c]);
+        into.normal.push(...n);
+        into.uv.push(0, 0);
+      }
+    }
+  }
+  soften(into, from);
+}
+
+// The sides a drum of a radius needs to read as round.
+const around = (r) => (r < 0.03 ? 10 : r < 0.06 ? 14 : r < 0.12 ? 20 : 28);
+
+// A drum from a to b: its side and both its ends, the edge round each end eased.
 function drum(into, a, b, r, sides = 12) {
-  rod(into, a, b, r, sides);
   const axis = sub(b, a);
-  disc(into, b, axis, r, sides);
-  disc(into, a, scale(axis, -1), r, sides, [0, 1, 0]);  // the lower lid shaded as if it faced the lamps, not the dark floor
+  const long = Math.hypot(...axis);
+  const e = Math.min(0.012, r * 0.2, long * 0.3);
+  turned(into, a, axis, [[0, 0], [0, r - e], [e, r], [long - e, r], [long, r - e], [long, 0]], Math.max(sides, around(r)));
 }
 
 // A chain from a to b: links of `link` length, each turned a quarter from the last.
@@ -137,7 +193,7 @@ function chain(into, a, b, { link = 0.1, thick = 0.013 } = {}) {
   for (let k = 0; k < n; k += 1) {
     const c = add(a, scale(axis, ((k + 0.5) * long) / n));
     const s = k % 2 ? side0 : side1;
-    const ends = [add(c, scale(axis, -link / 2)), add(c, scale(s, link * 0.3)), add(c, scale(axis, link / 2)), add(c, scale(s, -link * 0.3))];
+    const ends = [[-0.5, 0], [-0.28, 0.27], [0.28, 0.27], [0.5, 0], [0.28, -0.27], [-0.28, -0.27]].map(([u, v]) => add(c, add(scale(axis, u * link), scale(s, v * link))));
     pipe(into, [...ends, ends[0]], thick, 3);
   }
 }
@@ -239,9 +295,11 @@ function sheet(pen) {
 // A stencil from the sheet laid flat at c, `right` and `up` its axes, `w` by `h`.
 function decal(into, name, c, right, up, w, h) {
   const [px, py, pw, ph] = CELLS[name];
-  const [u0, u1] = [px / SHEET, (px + pw) / SHEET];
-  const [v0, v1] = [1 - (py + ph) / SHEET, 1 - py / SHEET];
-  const at = (i, j) => [0, 1, 2].map((d) => c[d] + (right[d] * i * w) / 2 + (up[d] * j * h) / 2);
+  const trim = 4;  // pixels kept off its cell's edges, so the next cell never shows along them
+  const [u0, u1] = [(px + trim) / SHEET, (px + pw - trim) / SHEET];
+  const [v0, v1] = [1 - (py + ph - trim) / SHEET, 1 - (py + trim) / SHEET];
+  const [wide, high] = [w * (1 - (2 * trim) / pw), h * (1 - (2 * trim) / ph)];
+  const at = (i, j) => [0, 1, 2].map((d) => c[d] + (right[d] * i * wide) / 2 + (up[d] * j * high) / 2);
   quad(into, [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], cross(right, up), [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
 }
 
@@ -299,7 +357,7 @@ function walls(bins) {
       const middle = scale(add(a, b), 0.5);
       const fitting = add(add(middle, scale(n, 0.065)), [0, 1.2, 0]);
       drum(bins.rib, fitting, add(fitting, scale(n, 0.09)), 0.13, 12);
-      disc(bins.edge, add(fitting, scale(n, 0.095)), n, 0.085, 12);
+      disc(bins.edge, add(fitting, scale(n, 0.095)), n, 0.085, 20);
     }
     for (const z of RIBS) {
       const low = port && z < foreLock && z > aftLock ? LOCK.top : 0;
@@ -402,16 +460,28 @@ function pressureBulkhead(bins) {
       const [c0, c1] = limits(a + 0.025, 0.065);
       const [d0, d1] = limits(b - 0.025, 0.065);
       const inset = [p(c0, a + 0.025, 0.025), p(c1, a + 0.025, 0.025), p(d1, b - 0.025, 0.025), p(d0, b - 0.025, 0.025)];
-      quad(i % 3 ? bins.inset : bins.pressure, inset, intoBay);
-      for (let k = 0; k < 4; k += 1) {
-        const next = (k + 1) % 4;
-        quad(bins.pressLip, [rim[k], rim[next], inset[next], inset[k]], intoBay);
+      const sunk = i % 3 ? bins.inset : bins.pressure;
+      quad(sunk, inset, intoBay);
+      // Each shoulder is pressed, not folded: it rises from the plate outside the rim, rolls over and
+      // eases down into the panel.
+      const centre = scale(rim.reduce(add), 0.25);
+      const ring = (corners, f, z) => corners.map((c) => [c[0] + (centre[0] - c[0]) * f, c[1] + (centre[1] - c[1]) * f, AFT + z]);
+      const between = (f, z) => rim.map((c, k) => [c[0] + (inset[k][0] - c[0]) * f, c[1] + (inset[k][1] - c[1]) * f, AFT + z]);
+      const rings = [ring(rim, -0.045, 0.002), ring(rim, -0.02, 0.07), between(0.1, 0.09), between(0.4, 0.078), between(0.8, 0.034), inset];
+      const start = bins.pressLip.position.length;
+      for (let row = 0; row < rings.length - 1; row += 1) {
+        for (let k = 0; k < 4; k += 1) {
+          const next = (k + 1) % 4;
+          quad(bins.pressLip, [rings[row][k], rings[row][next], rings[row + 1][next], rings[row + 1][k]], intoBay);
+        }
       }
+      soften(bins.pressLip, start, 1.1);
     }
   }
 
   const point = (r, a, z) => [r * Math.cos(a), centerY + Math.min(CEIL - centerY - 0.025, r * Math.sin(a)), AFT + z];
-  const stations = 48;
+  const stations = 72;
+  const starts = new Map([bins.pressure, bins.pressLip, bins.inset].map((into) => [into, into.position.length]));
   for (const [inside, outside, depth, into] of [
     [1.23, 1.48, 0.074, bins.pressure], [1.48, 1.55, 0.122, bins.pressLip],
     [1.55, 1.59, 0.084, bins.inset], [1.59, 1.66, 0.11, bins.pressLip],
@@ -423,8 +493,9 @@ function pressureBulkhead(bins) {
   }
   for (let k = 0; k < 24; k += 1) {
     const at = point(1.525, TAU * (k + 0.5) / 24, 0.128);
-    if (at[1] < CEIL - 0.06) cube(bins.bolt, 0.036, 0.036, 0.023, ...at);
+    if (at[1] < CEIL - 0.06) drum(bins.bolt, add(at, [0, 0, -0.0115]), add(at, [0, 0, 0.0115]), 0.02, 10);
   }
+  for (const [into, start] of starts) soften(into, start, 0.5);
   // The two sockets below the catwalk and the framed foot of the wall.
   for (const side of [-1, 1]) {
     const x = side * 1.11;
@@ -711,7 +782,7 @@ function pressureLeaf(bins) {
   const center = add(plane, [-0.26, 1.18, 0.147]);
   drum(bins.rib, add(center, [0, 0, -0.025]), add(center, [0, 0, 0.043]), 0.084, 12);
   const rim = (a) => add(center, [Math.sin(a) * 0.173, Math.cos(a) * 0.173, 0.052]);
-  pipe(bins.nosing, span(0, TAU, 14).map(rim), 0.021, 5);
+  pipe(bins.nosing, span(0, TAU, 28).map(rim), 0.021, 8);
   for (const a of [0, TAU / 3, TAU * 2 / 3]) rod(bins.nosing, add(center, [0, 0, 0.052]), rim(a), 0.016, 5);
   for (const dy of [0.55, 1.81]) rod(bins.rib, add(plane, [-0.48, dy, 0.046]), add(plane, [0.48, dy, 0.046]), 0.029, 5);
 }
@@ -738,6 +809,7 @@ function sevenG(zone, materials, fills) {
     const edge = z + s * side;
     quad(bins.inset, [[first, 0, edge], [far, 0, edge], [far, ceiling, edge], [first, ceiling, edge]], [0, 0, -s]);
     rod(bins.rib, [x, 0.03, edge + s * -0.08], [x, 2.27, edge + s * -0.08], 0.043, 5);
+    for (const [a, b] of [[x + 0.09, x + 0.70], [x + 0.75, far - 0.05]]) padded(bins.inset, [(a + b) / 2, 1.37, edge], AXES, [(b - a) / 2, 0.93, 0.016], 0.015, 1);
     rod(bins.nosing, [first, 0.12, edge - 0.035 * s], [far, 0.32, edge - 0.035 * s], 0.032, 5);
   }
   plate(bins.pressure, rectangle(first, z - side, far, z + side), ceiling, -1);
@@ -802,6 +874,12 @@ function shuttle(zone, index, materials, fills) {
   plate(bins.pressure, rectangle(roof[0], z + ends[0], roof[1], z + ends[1]), y + height + 0.015, -1);
   panel(bins.inset, [[outer, 0, ends[0]], [outer, 0, ends[1]], [outer, 1.95, ends[1]], [outer, 1.95, ends[0]]], [-1, 0, 0]);
   panel(bins.pressure, [[outer, 1.95, ends[0]], [outer, 1.95, ends[1]], [6.49, height + 0.01, ends[1]], [6.49, height + 0.01, ends[0]]], [-1, -1, 0]);
+  // The lining between the ribs: moulded panels, two up the wall and one on the slope over them.
+  const slope = unit(sub(p(6.49, height + 0.01, 0), p(outer, 1.95, 0)));
+  for (const [w, half] of [[-1.155, 0.355], [0, 0.68], [1.155, 0.355]]) {
+    for (const [low, high] of [[0.09, 1.0], [1.05, 1.88]]) padded(bins.inset, p(outer, (low + high) / 2, w), AXES, [0.02, (high - low) / 2, half], 0.018, 1);
+    padded(bins.pressure, p((outer + 6.49) / 2, 1.955 + (height - 1.94) / 2, w), [cross(slope, [0, 0, 1]), slope, [0, 0, 1]], [0.02, 0.215, half], 0.018, 1);
+  }
   for (const w of [-1.57, -0.74, 0.74, 1.57]) {
     pipe(bins.rib, [p(outer - 0.02, 0.04, w), p(outer - 0.02, 1.92, w), p(6.47, height - 0.05, w), p(inner + 0.02, height - 0.05, w)], 0.031, 5);
   }
@@ -821,10 +899,10 @@ function shuttleSalon(bins, p, box) {
   const z = p(6, 0, 0)[2];
   plate(bins.brocade, rectangle(x - 0.42, z - 1.47, x + 0.62, z + 1.45), UP + 0.011);
   for (const w of [-0.61, -0.12, 0.37, 0.86, 1.35]) {
-    box(bins.velvet, 6.60, 0.37, w, 0.3, 0.23, 0.46);
-    block(bins.velvet, p(6.68, 0.66, w), [[1, 0.16, 0], [-0.16, 1, 0], [0, 0, 1]], [0.075, 0.25, 0.231]);
+    padded(bins.velvet, p(6.60, 0.37, w), AXES, [0.15, 0.115, 0.23], 0.055);
+    padded(bins.velvet, p(6.68, 0.66, w), [[1, 0.16, 0], [-0.16, 1, 0], [0, 0, 1]], [0.075, 0.25, 0.231], 0.055);
     box(bins.brass, 6.58, 0.235, w, 0.25, 0.033, 0.46);
-    box(bins.brocade, 6.66, 0.52, w + 0.10, 0.14, 0.19, 0.21);
+    padded(bins.brocade, p(6.66, 0.52, w + 0.10), AXES, [0.07, 0.095, 0.105], 0.05);
   }
   for (const w of [-1.49, 1.50]) box(bins.brass, 6.56, 0.43, w, 0.31, 0.10, 0.13);
   drum(bins.brass, p(6.53, 0.045, -1.11), p(6.53, 0.56, -1.11), 0.065, 10);
@@ -836,20 +914,22 @@ function shuttleSalon(bins, p, box) {
   for (const w of [-1.36, -0.97, 1.21, 1.48]) {
     const top = p(6.62, 2.22, w);
     const corners = [[6.70, 0.83, w - 0.15], [6.70, 0.83, w + 0.13], [6.56, 2.22, w + 0.23], [6.56, 2.22, w - 0.23]];
-    for (let i = 0; i < 6; i += 1) {
+    const start = bins.velvet.position.length;
+    for (let i = 0; i < 30; i += 1) {
       const fold = (k) => {
-        const f = k / 6;
+        const f = k / 30;
         const a = add(corners[0], scale(sub(corners[1], corners[0]), f));
         const b = add(corners[3], scale(sub(corners[2], corners[3]), f));
-        const off = k % 2 ? -0.04 : 0;
+        const off = -0.02 + 0.02 * Math.cos(PI * f * 6);
         return [p(a[0] + off, a[1], a[2]), p(b[0] + off, b[1], b[2])];
       };
       const [a, b] = fold(i);
       const [c, d] = fold(i + 1);
       quad(bins.velvet, [a, c, d, b], [-1, 0, 0]);
     }
+    soften(bins.velvet, start, 1.2);
     rod(bins.brass, add(top, [0, 0.025, -0.26]), add(top, [0, 0.025, 0.26]), 0.015, 6);
-    box(bins.brass, 6.66, 1.2, w, 0.068, 0.026, 0.28);
+    padded(bins.brass, p(6.64, 1.2, w - 0.005), AXES, [0.045, 0.018, 0.168], 0.014);
   }
   box(bins.brass, 6.67, 1.37, 0, 0.085, 0.53, 0.51);
   box(bins.brocade, 6.619, 1.37, 0, 0.014, 0.43, 0.42);
@@ -858,16 +938,16 @@ function shuttleSalon(bins, p, box) {
 function shuttleUtility(bins, p, box) {
   for (const w of [0.47, 0.98, 1.40]) {
     box(bins.rib, 6.63, 0.25, w, 0.24, 0.12, 0.35);
-    box(bins.case, 6.60, 0.364, w, 0.31, 0.12, 0.34);
-    box(bins.case, 6.71, 0.64, w, 0.10, 0.49, 0.34);
+    padded(bins.case, p(6.60, 0.364, w), AXES, [0.155, 0.06, 0.17], 0.04);
+    padded(bins.case, p(6.71, 0.64, w), AXES, [0.05, 0.245, 0.17], 0.04);
     for (const offset of [-0.085, 0.085]) box(bins.safety, 6.647, 0.65, w + offset, 0.027, 0.42, 0.035);
   }
   for (const w of [-0.55, -0.11]) {
-    box(bins.pressure, 6.64, 0.71, w, 0.25, 1.22, 0.39);
+    padded(bins.pressure, p(6.64, 0.71, w), AXES, [0.125, 0.61, 0.195], 0.025);
     box(bins.edge, 6.501, 0.69, w, 0.021, 0.11, 0.18);
     for (const offset of [-0.14, 0.14]) box(bins.nosing, 6.499, 0.70, w + offset, 0.028, 1.20, 0.035);
   }
-  box(bins.panel, 6.54, 0.60, -1.33, 0.42, 1.20, 0.67);
+  padded(bins.panel, p(6.54, 0.60, -1.33), AXES, [0.21, 0.60, 0.335], 0.035);
   const axis = [-1, 0.58, 0];
   block(bins.rib, p(6.51, 1.26, -1.33), [axis, [0.58, 1, 0], [0, 0, 1]], [0.23, 0.027, 0.34]);
   for (let i = 0; i < 5; i += 1) {
@@ -892,19 +972,46 @@ function mule(bins, [ax, , az], facing) {
   const s = Math.sin(facing);
   const p = ([x, y, z]) => [ax + x * c + z * s, y, az - x * s + z * c];
   const d = ([x, y, z]) => [x * c + z * s, y, -x * s + z * c];
-  const prism = (into, profile, a, b) => {
-    for (const [x, sign] of [[a, -1], [b, 1]]) {
-      face(into, profile, [], p([x, 0, 0]), d([0, 0, 1]), upwards, d([sign, 0, 0]));
+  // A fairing: a side view `corners` drawn out from x = a to b, its corners rounded and its edges
+  // rolled over on both sides, as beaten sheet is.
+  const prism = (into, corners, a, b) => {
+    const profile = corners.flatMap((c, i) => {
+      const [before, after] = [corners.at(i - 1), corners[(i + 1) % corners.length]];
+      const toward = (o) => {
+        const long = Math.hypot(o[0] - c[0], o[1] - c[1]);
+        const f = Math.min(0.045, long * 0.3) / long;
+        return [c[0] + (o[0] - c[0]) * f, c[1] + (o[1] - c[1]) * f];
+      };
+      const [u, v] = [toward(before), toward(after)];
+      return [u, [0, 1].map((k) => (u[k] + 2 * c[k] + v[k]) / 4), v];
+    });
+    const outward = profile.map((_, i) => {
+      const [before, after] = [profile.at(i - 1), profile[(i + 1) % profile.length]];
+      const long = Math.hypot(after[0] - before[0], after[1] - before[1]);
+      return [(after[1] - before[1]) / long, (before[0] - after[0]) / long];
+    });
+    const e = Math.min(0.022, (b - a) * 0.2);
+    const drawn = (by) => profile.map(([z, y], i) => [z - outward[i][0] * by, y - outward[i][1] * by]);
+    const from = into.position.length;
+    const rings = [[a, e], [a + e * 0.3, e * 0.3], [a + e, 0], [b - e, 0], [b - e * 0.3, e * 0.3], [b, e]].map(([x, by]) => drawn(by).map(([z, y]) => [x, y, z]));
+    for (const [ring, sign] of [[rings[0], -1], [rings.at(-1), 1]]) {
+      face(into, ring.map(([, y, z]) => [z, y]), [], p([ring[0][0], 0, 0]), d([0, 0, 1]), upwards, d([sign, 0, 0]));
     }
-    for (let i = 0; i < profile.length; i += 1) {
-      const [z0, y0] = profile[i];
-      const [z1, y1] = profile[(i + 1) % profile.length];
-      quad(into, [p([a, y0, z0]), p([b, y0, z0]), p([b, y1, z1]), p([a, y1, z1])], d([0, z0 - z1, y1 - y0]));
+    for (let row = 0; row < rings.length - 1; row += 1) {
+      for (let i = 0; i < profile.length; i += 1) {
+        const next = (i + 1) % profile.length;
+        const [z, y] = [outward[i][0] + outward[next][0], outward[i][1] + outward[next][1]];
+        quad(into, [rings[row][i], rings[row + 1][i], rings[row + 1][next], rings[row][next]].map(p), d([(row - 2) * 0.5, y, z]));
+      }
     }
+    soften(into, from, 0.75);
   };
   const box = (into, at, half, tilt = 0) => block(into, p(at), [
     d([1, 0, 0]), d([0, Math.cos(tilt), Math.sin(tilt)]), d([0, -Math.sin(tilt), Math.cos(tilt)]),
   ], half);
+  const pad = (into, at, half, r, tilt = 0) => padded(into, p(at), [
+    d([1, 0, 0]), d([0, Math.cos(tilt), Math.sin(tilt)]), d([0, -Math.sin(tilt), Math.cos(tilt)]),
+  ], half, r);
   const beam = (into, a, b, r, sides = 6) => rod(into, p(a), p(b), r, sides);
 
   // The open floor, split forward booms and angular lift-unit fairings.
@@ -927,17 +1034,17 @@ function mule(bins, [ax, , az], facing) {
     decal(bins.label, 'mule', p([side * 0.742, 0.64, -0.44]), d([0, 0, -side]), upwards, 0.48, 0.14);
     drum(bins.edge, p([side * 0.55, 0.52, 0.91]), p([side * 0.55, 0.52, 1.32]), 0.214, 12);
     drum(bins.nosing, p([side * 0.55, 0.52, 1.26]), p([side * 0.55, 0.52, 1.337]), 0.158, 12);
-    disc(bins.edge, p([side * 0.55, 0.52, 1.341]), d([0, 0, 1]), 0.111, 12);
+    disc(bins.edge, p([side * 0.55, 0.52, 1.341]), d([0, 0, 1]), 0.111, 28);
   }
   prism(bins.pressLip, [[-1.25, 0.45], [-1.14, 0.39], [-0.82, 0.58], [-0.63, 0.82], [-0.79, 0.86]], -0.18, 0.18);
   for (const x of [-0.28, 0.28]) {
     for (const dx of [-0.185, 0.185]) beam(bins.nosing, [x + dx, 0.61, 0.10], [x + dx, 0.77, 0.18], 0.026, 5);
-    box(bins.leather, [x, 0.76, 0.22], [0.195, 0.058, 0.228], -0.06);
+    pad(bins.leather, [x, 0.76, 0.22], [0.195, 0.058, 0.228], 0.045, -0.06);
     const frame = [[x - 0.19, 0.81, 0.39], [x - 0.16, 1.29, 0.53], [x - 0.105, 1.34, 0.543], [x + 0.105, 1.34, 0.543], [x + 0.16, 1.29, 0.53], [x + 0.19, 0.81, 0.39]];
     pipe(bins.mule, frame.map(p), 0.025, 6);
     quad(bins.seatMesh, [[x - 0.16, 0.83, 0.397], [x + 0.16, 0.83, 0.397], [x + 0.127, 1.28, 0.527], [x - 0.127, 1.28, 0.527]].map(p), d([0, 0, -1]));
-    box(bins.leather, [x, 1.257, 0.502], [0.103, 0.052, 0.038], 0.24);
-    box(bins.panel, [x, 0.752, -0.58], [0.19, 0.056, 0.09], 0.20);
+    pad(bins.leather, [x, 1.257, 0.502], [0.103, 0.052, 0.038], 0.03, 0.24);
+    pad(bins.panel, [x, 0.752, -0.58], [0.19, 0.056, 0.09], 0.028, 0.20);
     for (const dx of [-0.10, 0, 0.10]) box(dx ? bins.rib : bins.amber, [x + dx, 0.814, -0.57], [0.028, 0.011, 0.02]);
     const screen = [[x - 0.191, 0.82, -0.65], [x + 0.191, 0.82, -0.65], [x + 0.18, 1.13, -0.71], [x - 0.18, 1.13, -0.71]];
     quad(bins.windscreen, screen.map(p), d([0, 0, -1]));
@@ -952,8 +1059,8 @@ function mule(bins, [ax, , az], facing) {
 // Jayne's weight bench by the port wall: a padded bench along the bay on its legs, the rack at its
 // forward end with a loaded bar on it, and a pair of dumbbells on the deck beside it (frame 15).
 function bench(bins, [bx, , bz]) {
-  block(bins.leather, [bx, 0.47, bz - 0.245], AXES, [0.174, 0.05, 0.438]);
-  block(bins.leather, [bx, 0.47, bz + 0.396], AXES, [0.166, 0.05, 0.176]);
+  padded(bins.leather, [bx, 0.47, bz - 0.245], AXES, [0.174, 0.05, 0.438], 0.038);
+  padded(bins.leather, [bx, 0.47, bz + 0.396], AXES, [0.166, 0.05, 0.176], 0.038);
   block(bins.edge, [bx, 0.38, bz - 0.1], AXES, [0.06, 0.04, 0.62]);
   for (const z of [bz - 0.62, bz + 0.42]) {
     rod(bins.edge, [bx - 0.22, 0.02, z], [bx + 0.22, 0.02, z], 0.03, 4);
@@ -972,7 +1079,7 @@ function bench(bins, [bx, , bz]) {
     for (const [dx, r] of [[0.52, 0.22], [0.58, 0.16]]) {
       const out = bx + s * (dx + 0.05);
       drum(bins.edge, [bx + s * dx, bar[1], bar[0]], [out, bar[1], bar[0]], r, 14);
-      const hoop = span(0, TAU, 14).map((a) => [out + s * 0.006, bar[1] + r * 0.89 * Math.cos(a), bar[0] + r * 0.89 * Math.sin(a)]);
+      const hoop = span(0, TAU, 28).map((a) => [out + s * 0.006, bar[1] + r * 0.89 * Math.cos(a), bar[0] + r * 0.89 * Math.sin(a)]);
       pipe(bins.bolt, hoop, 0.008, 3);
     }
   }
@@ -989,11 +1096,15 @@ function hardCase(bins, [x, y, z], [w, h, d], material = 'crate') {
     const a = w / 2 - inset;
     const b = d / 2 - inset;
     const bevel = Math.min(a, b, 0.07);
-    return [[-a + bevel, -b], [a - bevel, -b], [a, -b + bevel], [a, b - bevel],
-      [a - bevel, b], [-a + bevel, b], [-a, b - bevel], [-a, -b + bevel]].map(([dx, dz]) => [x + dx, y + at, z + dz]);
+    // Each corner turned in three steps about the middle of its bend.
+    return [[1, -1, -1], [1, 1, 0], [-1, 1, 1], [-1, -1, 2]].flatMap(([sx, sz, quarter]) => [0, 1, 2, 3].map((k) => {
+      const turn = (quarter + k / 3) * (PI / 2);
+      return [x + sx * (a - bevel) + bevel * Math.cos(turn), y + at, z + sz * (b - bevel) + bevel * Math.sin(turn)];
+    }));
   };
+  const starts = [bins[material], bins.nosing].map((into) => [into, into.position.length]);
   const rings = [[0.038, 0.006], [0.012, 0.055], [0.012, h * 0.69], [0, h * 0.73],
-    [0, h - 0.043], [0.038, h]].map(([inset, at]) => corners(inset, at));
+    [0, h - 0.043], [0.011, h - 0.012], [0.038, h]].map(([inset, at]) => corners(inset, at));
   for (let i = 0; i < rings.length - 1; i += 1) {
     for (let j = 0; j < rings[i].length; j += 1) {
       const next = (j + 1) % rings[i].length;
@@ -1003,6 +1114,7 @@ function hardCase(bins, [x, y, z], [w, h, d], material = 'crate') {
     }
   }
   plate(bins[material], rings.at(-1).map(([u, , v]) => [u, v]), y + h);
+  for (const [into, start] of starts) soften(into, start);
   for (const dx of [-w * 0.29, w * 0.29]) {
     cube(bins[material], 0.047, 0.024, d - 0.12, x + dx, y + h + 0.004, z);
     for (const side of [-1, 1]) {
@@ -1074,26 +1186,15 @@ function oilDrum(bins, bottom, top) {
   const axis = unit(sub(top, bottom));
   const point = (f) => add(bottom, scale(sub(top, bottom), f));
   const radial = unit(cross(axis, [1, 0, 0]));
-  const normal = cross(radial, axis);
-  const at = (r, f, a) => add(point(f), add(scale(radial, r * Math.cos(a)), scale(normal, r * Math.sin(a))));
-  const profile = [[0, 0.22], [0.052, 0.246], [0.20, 0.27], [0.39, 0.286], [0.67, 0.282], [0.85, 0.267], [0.965, 0.238], [1, 0.228]];
-  for (let i = 0; i < profile.length - 1; i += 1) {
-    const [f0, r0] = profile[i];
-    const [f1, r1] = profile[i + 1];
-    for (let k = 0; k < 12; k += 1) {
-      const a = k * TAU / 12;
-      const b = (k + 1) * TAU / 12;
-      const out = sub(at(1, 0, (a + b) / 2), bottom);
-      quad(bins.drum, [at(r0, f0, a), at(r0, f0, b), at(r1, f1, b), at(r1, f1, a)], out);
-    }
+  const long = Math.hypot(...sub(top, bottom));
+  const profile = [[0, 0], [0, 0.216], [0.014, 0.228], [0.052, 0.246], [0.20, 0.27], [0.39, 0.286], [0.67, 0.282], [0.85, 0.267], [0.965, 0.238], [1, 0.228]];
+  turned(bins.drum, bottom, axis, profile.map(([f, r]) => [f * long, r]), 28);
+  // The rolled hoops round it and the rim round its lid.
+  for (const [f, r] of [[0.05, 0.243], [0.32, 0.282], [0.69, 0.28], [0.965, 0.238]]) {
+    turned(bins.nosing, bottom, axis, [[-0.017, 0], [-0.011, 0.013], [0, 0.018], [0.011, 0.013], [0.017, 0]].map(([along, out]) => [f * long + along, r + out]), 28);
   }
-  for (const [f, r] of [[0.05, 0.249], [0.32, 0.29], [0.69, 0.286], [0.965, 0.244]]) {
-    const hoop = span(0, TAU, 12).map((a) => at(r, f, a));
-    pipe(bins.nosing, hoop, 0.014, 4);
-  }
-  disc(bins.nosing, top, axis, 0.225, 12);
-  disc(bins.edge, add(top, scale(axis, 0.006)), axis, 0.195, 12);
-  disc(bins.drum, bottom, scale(axis, -1), 0.22, 12);
+  turned(bins.nosing, top, axis, [[-0.02, 0.23], [0.004, 0.23], [0.009, 0.222], [0.009, 0.205], [0.001, 0.198], [0.001, 0]], 28);
+  disc(bins.edge, add(top, scale(axis, 0.006)), axis, 0.195, 28);
   const bung = add(top, scale(radial, 0.105));
   drum(bins.nosing, add(bung, scale(axis, 0.006)), add(bung, scale(axis, 0.023)), 0.032, 8);
 }
@@ -1210,13 +1311,13 @@ function rampPanel(zone, shared, sheetMaterial) {
   cube(top.rib, 0.16, 0.12, 0.012, -0.1, -0.04, 0.026);
   meshes(head, top, { panel: shared.panel, rib: shared.rib, hazard: shared.hazard, bulb: shared.bulb, amber: shared.amber, label: sheetMaterial }, 'ramp-control');
   // The big button, which sinks when pressed, and the lamp beside it.
-  const button = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.052, 0.05, 14), std('#B8321E', { rough: 0.45, metal: 0.1, flat: false }));
+  const button = new THREE.Mesh(new THREE.LatheGeometry([[0, -0.025], [0.052, -0.025], [0.047, 0.012], [0.043, 0.021], [0.034, 0.025], [0, 0.026]].map(([r, y]) => new THREE.Vector2(r, y)), 28), coat(std('#B8321E', { rough: 0.45, metal: 0.1, flat: false }), 'plastic'));
   button.rotation.x = PI / 2;
   button.position.set(-0.1, -0.04, 0.05);
   button.userData.rest = 0.05;
   head.add(button);
   const light = new THREE.MeshBasicMaterial({ color: '#FFB23A', toneMapped: false });
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.03, 0.012), light);
+  const pad = new THREE.Mesh(roundedBox(0.07, 0.03, 0.012, 0.005, 1), light);
   pad.position.set(0.12, -0.05, 0.025);
   head.add(pad);
   return { button, light };
@@ -1243,15 +1344,16 @@ function tub(zone, materials) {
   const ring = (c, r, a) => add(c, add(scale(ACROSS[0], Math.cos(a) * r), scale(ACROSS[1], Math.sin(a) * r)));
   const mouth = RIM;
   const foot = sub(RIM, scale(TIP, TUB.deep));
-  const steps = 24;
+  const steps = 40;
   for (let k = 0; k < steps; k += 1) {
     const [a0, a1] = [(k / steps) * TAU, ((k + 1) / steps) * TAU];
     const corners = [ring(mouth, TUB.r, a0), ring(foot, TUB.r, a0), ring(foot, TUB.r, a1), ring(mouth, TUB.r, a1)].map(local);
     const out = unit(add(scale(ACROSS[0], Math.cos((a0 + a1) / 2)), scale(ACROSS[1], Math.sin((a0 + a1) / 2))));
-    quad(into.tub, corners, out);
+    const normals = [a0, a0, a1, a1].map((a) => add(scale(ACROSS[0], Math.cos(a)), scale(ACROSS[1], Math.sin(a))));
+    quad(into.tub, corners, out, undefined, normals);
     const inner = [ring(mouth, TUB.r - 0.013, a0), ring(foot, TUB.r - 0.013, a0),
       ring(foot, TUB.r - 0.013, a1), ring(mouth, TUB.r - 0.013, a1)].map(local);
-    quad(into.inside, inner, scale(out, -1));
+    quad(into.inside, inner, scale(out, -1), undefined, normals.map((n) => scale(n, -1)));
   }
   for (const c of [mouth, foot]) pipe(into.rib, Array.from({ length: steps + 1 }, (_, k) => local(ring(c, TUB.r + 0.012, (k / steps) * TAU))), 0.016, 4);
   for (let k = 0; k < 8; k += 1) cube(into.rib, 0.025, 0.025, 0.025, ...local(ring(sub(RIM, scale(TIP, TUB.deep / 2)), TUB.r + 0.008, (k / 8) * TAU + 0.2)));
@@ -1284,9 +1386,9 @@ function ballMesh(zone) {
     pen.lineTo(w, h / 2);
     pen.stroke();
   });
-  const material = std('#FFFFFF', { rough: 0.7, metal: 0, flat: false });
+  const material = coat(std('#FFFFFF', { rough: 0.7, metal: 0, flat: false }), 'ball');
   material.map = map;
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL.r, 14, 10), material);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL.r, 32, 20), material);
   ball.name = 'serenity-ball';
   ball.position.set(...BALL.rest);
   zone.add(ball);
@@ -1380,17 +1482,35 @@ function shoot(own, p, state) {
 // Build
 ///////////////
 
-// The heaps this file builds into, by the shared material each is drawn in.
-function wornPaint(color, seed, { metal = 0.23, bump = 0.008, metre = true } = {}) {
-  return painted((pen, w, h) => {
+// What each surface is made of close to: a photographed set (storyboard/wear/sets) over its own
+// colour, under the freighter's grime; `chips` the share of its paint worn through to bare metal.
+const COAT = { ship: 'serenity', room: 'room', ahead: 0, dirt: '#4A3E32', scale: 1.3, grime: 0.32, chips: 0, relief: 0.15, spread: 0.2, contrast: 1.2, mirror: 0.25, bare: '#9A968E' };
+const COATS = {
+  plate: { set: 'steel', setScale: 1.3, setStrength: [0.5, 1, 0.8], chips: 0.004 },          // painted plate and frames
+  tread: { set: 'plate', setScale: 0.9, setStrength: [0.55, 1.5, 0.9], mirror: 0.3 },         // the deck's diamond plate
+  steel: { set: 'steel', setScale: 0.6, setStrength: [0.7, 1.2, 1], mirror: 0.45, chips: 0.006 },
+  bright: { set: 'metal', setScale: 0.35, setStrength: [1.2, 1.6, 1], mirror: 0.7, grime: 0.25 },
+  tube: { set: 'steel', setScale: 0.5, setStrength: [0.8, 1, 1], mirror: 0.3, chips: 0.008 },  // rails and pipes
+  sheet: { set: 'metal', setScale: 0.8, setStrength: [0.7, 1.1, 0.9], chips: 0.02, mirror: 0.35 },  // the mule's and drums' painted sheet
+  plastic: { set: 'plastic', setScale: 0.45, setStrength: [1.2, 2.4, 1.6], mirror: 0.3, chips: 0 },
+  webbing: { set: 'canvas', setScale: 0.12, setStrength: [0.8, 1.8, 0.6], mirror: 0 },
+  leather: { set: 'leather', setScale: 0.4, setStrength: [0.8, 3, 1.5], mirror: 0.3 },
+  velvet: { set: 'suede', setScale: 0.35, setStrength: [0.35, 1.6, 0.7], mirror: 0, grime: 0.15 },
+  ball: { set: 'leather', setScale: 0.14, setStrength: [0.3, 2, 0.8], mirror: 0.1, grime: 0.2 },
+};
+const coat = (material, kind) => wear(material, { ...COAT, ...COATS[kind] });
+
+// The heaps this file builds into, by the shared material each is drawn in: paint of one colour, and
+// where it is laid in plates a metre square (`plates`) the fine dark joint between them.
+function wornPaint(color, { metal = 0.23, kind = 'plate', plates = false } = {}) {
+  return coat(painted((pen, w, h) => {
     pen.fillStyle = color;
     pen.fillRect(0, 0, w, h);
-    grime(pen, w, h, 0.2, 20, seed);
-    for (let i = 0; i < 55; i += 1) {
-      pen.fillStyle = i % 3 ? 'rgba(31,33,36,0.15)' : 'rgba(232,219,185,0.16)';
-      pen.fillRect(hash(i + seed) * w, hash(i * 7 + seed) * h, 2 + hash(i + 13) * 12, 0.85);
-    }
-  }, [128, 128], { rough: 0.73, metal, bump, metre });
+    if (!plates) return;
+    pen.fillStyle = 'rgba(16, 16, 18, 0.6)';
+    pen.fillRect(0, 0, w, 0.7);
+    pen.fillRect(0, 0, 0.7, h);
+  }, plates ? [256, 256] : [16, 16], { rough: 0.73, metal, bump: plates ? 0.008 : 0, metre: true }), kind);
 }
 
 function perforations(pen, w, h, tread) {
@@ -1448,40 +1568,40 @@ function cargoMaterials(shared) {
   return {
     rust, hazard, net, bulb, amber, cage, wood, brass,
     ceiling: shared.bayWall,
-    deck: wornPaint('#697175', 35),
-    red: wornPaint('#873935', 46, { metal: 0.14 }),
-    runner: rampGrating(),
-    backing: wornPaint('#444747', 7),
+    deck: wornPaint('#697175', { kind: 'tread', plates: true }),
+    red: wornPaint('#873935', { metal: 0.14, kind: 'tread' }),
+    runner: coat(rampGrating(), 'steel'),
+    backing: wornPaint('#444747', { plates: true }),
     mesh: painted((pen, w, h) => perforations(pen, w, h, false), [256, 256], { metal: 0.22, bump: 0.012, metre: true }),
-    bar: wornPaint('#767167', 12),
-    rib: wornPaint('#737C7C', 11),
-    stringer: wornPaint('#4B565A', 13),
-    shade: std('#363D40', { metal: 0.22, rough: 0.7, emissive: '#090B0D' }),
-    edge: std('#4D5152', { metal: 0.2, rough: 0.65, emissive: '#0B0C0E' }),
-    nosing: wornPaint('#7F8A8C', 17),
-    pressure: wornPaint('#697780', 22),
-    inset: wornPaint('#53616A', 33),
-    pressLip: wornPaint('#8A989F', 53),
-    bolt: std('#8E9697', { metal: 0.36, rough: 0.55 }),
-    lockPlate: wornPaint('#B1A392', 46),
-    rim: std('#A59F8E', { metal: 0.32, rough: 0.58, flat: false }),
-    safety: wornPaint('#AE5436', 29),
+    bar: wornPaint('#767167'),
+    rib: wornPaint('#737C7C'),
+    stringer: wornPaint('#4B565A'),
+    shade: coat(std('#363D40', { metal: 0.22, rough: 0.7, flat: false }), 'steel'),
+    edge: coat(std('#4D5152', { metal: 0.2, rough: 0.65, flat: false }), 'steel'),
+    nosing: wornPaint('#7F8A8C', { kind: 'steel' }),
+    pressure: wornPaint('#697780', { plates: true }),
+    inset: wornPaint('#53616A', { plates: true }),
+    pressLip: wornPaint('#8A989F'),
+    bolt: coat(std('#8E9697', { metal: 0.36, rough: 0.55, flat: false }), 'bright'),
+    lockPlate: wornPaint('#B1A392', { plates: true }),
+    rim: coat(std('#A59F8E', { metal: 0.32, rough: 0.58, flat: false }), 'steel'),
+    safety: wornPaint('#AE5436', { kind: 'sheet' }),
     walkGrate: painted(walkway, [256, 256], { alpha: true, metre: true, metal: 0.19 }),
     tread: painted((pen, w, h) => perforations(pen, w, h, true), [192, 192], { alpha: true, metre: true, metal: 0.20 }),
     seatMesh: painted((pen, w, h) => perforations(pen, w, h, true), [192, 192], { alpha: true, metal: 0.1, color: '#CEBD80' }),
-    crate: wornPaint('#788084', 41),
-    case: wornPaint('#596466', 51),
-    straps: wornPaint('#76624D', 15),
-    mule: wornPaint('#B39A66', 59),
+    crate: wornPaint('#788084', { kind: 'plastic' }),
+    case: wornPaint('#596466', { kind: 'plastic' }),
+    straps: wornPaint('#76624D', { kind: 'webbing' }),
+    mule: wornPaint('#B39A66', { kind: 'sheet' }),
     windscreen: std('#91B2B8', { opacity: 0.27, rough: 0.22, metal: 0.07, side: THREE.DoubleSide }),
-    drum: wornPaint('#748084', 67),
-    pipe: std('#82786A', { metal: 0.28, rough: 0.55, flat: false }),
-    cable: std('#80776B', { metal: 0.26, rough: 0.58, flat: false }),
-    chain: std('#968778', { metal: 0.25, rough: 0.63, flat: false }),
+    drum: wornPaint('#748084', { kind: 'sheet' }),
+    pipe: coat(std('#82786A', { metal: 0.28, rough: 0.55, flat: false }), 'tube'),
+    cable: coat(std('#80776B', { metal: 0.26, rough: 0.58, flat: false }), 'tube'),
+    chain: coat(std('#968778', { metal: 0.25, rough: 0.63, flat: false }), 'steel'),
     diffuser: std('#DBE4E2', { rough: 0.62, emissive: '#B5C9DD', ei: 0.82 }),
-    panel: std('#708087', { rough: 0.68, metal: 0.25 }),
-    leather: std('#584E42', { rough: 0.85, emissive: '#150E08' }),
-    velvet: std('#802D3F', { rough: 0.92, emissive: '#1A0911' }),
+    panel: coat(std('#708087', { rough: 0.68, metal: 0.25, flat: false }), 'plastic'),
+    leather: coat(std('#584E42', { rough: 0.85, flat: false }), 'leather'),
+    velvet: coat(std('#802D3F', { rough: 0.92, flat: false }), 'velvet'),
     brocade: painted(brocade, [128, 128], { rough: 0.95, metal: 0, metre: true }),
   };
 }
@@ -1497,7 +1617,7 @@ function triangles(group) {
 export function build({ zones }) {
   const zone = zones.bay;
   const materials = cargoMaterials(surfaces());
-  materials.label = std('#FFFFFF', { rough: 0.8, metal: 0.05, flat: false });
+  materials.label = coat(std('#FFFFFF', { rough: 0.8, metal: 0.05, flat: false }), 'plate');
   materials.label.map = canvasTex(SHEET, SHEET, sheet);
   materials.label.alphaTest = 0.42;
   const bins = Object.fromEntries(Object.keys(materials).map((name) => [name, bin()]));
@@ -1541,20 +1661,22 @@ export function build({ zones }) {
   const catwalk = Object.values(walkBins).reduce((sum, into) => sum + into.position.length / 9, 0);
   meshes(zone, walkBins, materials, 'cargo-catwalk');
 
-  const paint = wornPaint('#868B8B', 87);
+  const paint = wornPaint('#868B8B');
   const leaves = [1, -1].map((s) => {
     const group = leaf(zone, s, paint, materials);
     group.position.set(leafAt(s, 0), 0, INNER.z);
     return { s, group };
   });
   const { button, light } = rampPanel(zone, materials, materials.label);
-  const tubMetal = std('#9DA2A3', { rough: 0.62, metal: 0.23, flat: false });
-  const tubInside = std('#747574', { rough: 0.74, metal: 0.17, flat: false, emissive: '#141313' });
+  const tubMetal = coat(std('#9DA2A3', { rough: 0.62, metal: 0.23, flat: false }), 'steel');
+  const tubInside = coat(std('#747574', { rough: 0.74, metal: 0.17, flat: false }), 'steel');
   const hoop = tub(zone, { tub: tubMetal, inside: tubInside, rib: materials.nosing, chain: materials.chain });
   const ball = ballMesh(zone);
   const fills = { bay: fill(zone, 0.23, '#C4D3EA', '#484545') };
-  sevenG(zones[AIRLOCK.id], materials, fills);
-  SHUTTLES.forEach(({ id }, index) => shuttle(zones[id], index, materials, fills));
+  // The small rooms are lined with moulded panels, so their paint shows no plate joints of its own.
+  const lined = { ...materials, pressure: wornPaint('#697780'), inset: wornPaint('#53616A'), lockPlate: wornPaint('#B1A392') };
+  sevenG(zones[AIRLOCK.id], lined, fills);
+  SHUTTLES.forEach(({ id }, index) => shuttle(zones[id], index, lined, fills));
   const areaTriangles = {
     bay: triangles(zone) - catwalk,
     catwalk,
@@ -1580,7 +1702,7 @@ function plug(zone, door, other, lift) {
   quad(into, [[-w, y1, z0], [w, y1, z0], [w, y1, z1], [-w, y1, z1]], [0, -1, 0]);
   for (const s of [-1, 1]) quad(into, [[s * w, y0, z0], [s * w, y1, z0], [s * w, y1, z1], [s * w, y0, z1]], [-s, 0, 0]);
   cube(into, 0.7, 0.05, 0.08, 0, y1 - 0.03, z1 + 0.3);
-  const material = std('#9A9278', { rough: 0.7, metal: 0.2, emissive: '#3A321E' });
+  const material = coat(std('#9A9278', { rough: 0.7, metal: 0.2, flat: false }), 'plate');
   material.transparent = true;
   material.depthWrite = false;
   const made = mesh(zone, into, material, 'serenity-cargo-plug');

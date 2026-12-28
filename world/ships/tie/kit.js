@@ -5,6 +5,7 @@
 // tread plate, the solar panels' face, the red glyph panels, dark panes with stars, and the
 // corridor's columns of white light bars).
 import { THREE, std, basic, place } from '../../../storyboard/rig.js';
+import { palette, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { HEX, HZ, RV, CY, RI, LINING, WINDOW, HELM } from './plan.js';
 
 // The colours. The A New Hope TIE/ln is a pale blue-grey reading near white in strong light, with
@@ -51,6 +52,31 @@ export function hash(i) {
 // Materials
 ///////////////
 
+// The dim light between the lamps, on what is worn: cool from over the head, next to none from below.
+palette('tie', {
+  sky: new THREE.Color('#8C9DB4').multiplyScalar(0.2),
+  ground: new THREE.Color('#4A4E56').multiplyScalar(0.12),
+  ahead: new THREE.Color('#000000'),
+});
+
+// The photographed grain each surface wears (wear.js) over the colour it has: an Imperial fighter is
+// kept clean, so its metal is brushed and its enamel moulded, with no rust and no chipped paint.
+const WORN = { ship: 'tie', room: 'room', ahead: 0, scale: 1, grime: 0.2, chips: 0, relief: 0.1, spread: 0.12, dirt: '#15171A' };
+const BRUSHED = { set: 'metal', setScale: 0.4, setStrength: [1.3, 1.8, 1.1], mirror: 0.5 };
+const ENAMEL = { set: 'plastic', setScale: 0.5, setStrength: [1, 3, 1.4], mirror: 0.25 };
+const GRAIN = {
+  padA: { set: 'leather', setScale: 0.5, setStrength: [0.8, 4, 1.6] },
+  padB: { set: 'leather', setScale: 0.5, setStrength: [0.8, 4, 1.6] },
+  frame: ENAMEL,
+  tube: ENAMEL,
+  steel: BRUSHED,
+  gunmetal: BRUSHED,
+  bevel: BRUSHED,
+  chrome: { ...BRUSHED, setStrength: [0.7, 0.9, 0.8], mirror: 0.9 },
+  grating: { set: 'walkway', setScale: 0.6, setStrength: [0.3, 1, 0.6] },
+  console: ENAMEL,
+};
+
 let shared = null;
 // The surfaces the inside is lined and fitted with. Padding and tubes are seen from inside.
 export function surfaces() {
@@ -68,6 +94,7 @@ export function surfaces() {
     console: std(PAL.console, { rough: 0.7, metal: 0.2 }),
     glass: basic('#A8C4D6', { opacity: 0.12 }),
   };
+  for (const [name, grain] of Object.entries(GRAIN)) wear(shared[name], { ...WORN, ...grain });
   return shared;
 }
 
@@ -82,8 +109,145 @@ export function lit(color) {
 // Building
 ///////////////
 
+// How far a box's edges are eased: a quarter of its thinnest side, 10 mm at most; none on a card
+// under 8 mm, where nobody would see it.
+const ease = (...sides) => (Math.min(...sides) < 0.008 ? 0 : Math.min(0.01, Math.min(...sides) / 4));
+
+// A box with its edges and corners cut back by `r`, its flats keeping their own normals and the
+// cuts turning from one flat's to the next, so that light rolls round them. Its uvs are BoxGeometry's.
+export function easedBox(w, h, d, r = ease(w, h, d)) {
+  if (!r) return new THREE.BoxGeometry(w, h, d).toNonIndexed();
+  const half = [w / 2, h / 2, d / 2];
+  const position = [];
+  const normal = [];
+  const uv = [];
+  // The corner of signs `s` on the flat that faces along `axis`, and its place on that flat's drawing.
+  const point = (axis, s) => {
+    const p = s.map((sign, i) => sign * (half[i] - (i === axis ? 0 : r)));
+    const [x, y, z] = p.map((v, i) => v / (2 * half[i]));
+    position.push(...p);
+    normal.push(...s.map((sign, i) => (i === axis ? sign : 0)));
+    uv.push(...[[0.5 - s[0] * z, 0.5 + y], [0.5 + x, 0.5 - s[1] * z], [0.5 + s[2] * x, 0.5 + y]][axis]);
+  };
+  // A triangle of [axis, signs] corners, wound to face away from the middle.
+  const face = (a, b, c) => {
+    const [p, q, o] = [a, b, c].map(([axis, s]) => new THREE.Vector3(...s.map((sign, i) => sign * (half[i] - (i === axis ? 0 : r)))));
+    const out = q.clone().sub(p).cross(o.clone().sub(p)).dot(new THREE.Vector3(...a[1]).add(new THREE.Vector3(...b[1])).add(new THREE.Vector3(...c[1])));
+    for (const [axis, s] of out > 0 ? [a, b, c] : [a, c, b]) point(axis, s);
+  };
+  const signs = (axis, one, two, side) => {
+    const s = [0, 0, 0];
+    s[axis] = one;
+    s[(axis + 1) % 3] = two;
+    s[(axis + 2) % 3] = side;
+    return s;
+  };
+  for (let axis = 0; axis < 3; axis += 1) {
+    const next = (axis + 1) % 3;
+    for (const one of [-1, 1]) {
+      const [a, b, c, e] = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [axis, signs(axis, one, u, v)]);
+      face(a, b, c);
+      face(a, c, e);
+      // The cut between this flat and the next axis's two.
+      for (const two of [-1, 1]) {
+        const [low, high] = [signs(axis, one, two, -1), signs(axis, one, two, 1)];
+        face([axis, low], [axis, high], [next, high]);
+        face([axis, low], [next, high], [next, low]);
+      }
+    }
+  }
+  for (let i = 0; i < 8; i += 1) {
+    const s = [i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1];
+    face([0, s], [1, s], [2, s]);
+  }
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
+    .setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+}
+
+// A drum or a rod with the rims of its two ends eased, about y as CylinderGeometry is.
+function easedDrum(top, bottom, h, sides) {
+  const r = Math.min(0.004, h / 4, Math.min(top, bottom) / 4);
+  const rows = [[bottom - r, -h / 2], [bottom, -h / 2 + r], [top, h / 2 - r], [top - r, h / 2]];
+  const lean = [[0, -1], [1, 0], [1, 0], [0, 1]];     // each row's normal, out and up
+  const position = [];
+  const normal = [];
+  const at = (row, k) => {
+    const a = ((k % sides) / sides) * Math.PI * 2;
+    const [[out, y], [side, up]] = [rows[row], lean[row]];
+    position.push(out * Math.sin(a), y, out * Math.cos(a));
+    normal.push(side * Math.sin(a), up, side * Math.cos(a));
+  };
+  for (let k = 0; k < sides; k += 1) {
+    for (let row = 0; row < 3; row += 1) for (const [i, j] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) at(row + i, k + j);
+    if (k > 0 && k < sides - 1) for (const [row, i, j] of [[0, k + 1, k], [3, k, k + 1]]) for (const n of [0, i, j]) at(row, n);
+  }
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
+    .setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((position.length / 3) * 2), 2));
+}
+
+// Where a plain shape has been turned or moved to since it was made: the matrix from `fresh`, the
+// same shape new, to `geometry`, by four corners not in one plane. Null when any corner is elsewhere.
+function movedBy(geometry, fresh, four) {
+  const [from, to] = [fresh, geometry].map((g) => g.attributes.position);
+  if (from.count !== to.count) return null;
+  const corner = new THREE.Vector3();
+  const columns = (points) => new THREE.Matrix4().fromArray(four.flatMap((i) => [...corner.fromBufferAttribute(points, i).toArray(), 1]));
+  const moved = columns(to).multiply(columns(from).invert());
+  const want = new THREE.Vector3();
+  for (let i = 0; i < from.count; i += 1) {
+    if (corner.fromBufferAttribute(from, i).applyMatrix4(moved).distanceTo(want.fromBufferAttribute(to, i)) > 1e-4) return null;
+  }
+  return moved;
+}
+
+// A part as the batch takes it, in loose triangles: a plain box with its edges eased, a drum of
+// eight sides or more rounder and with eased rims, a ring, a ball or a turned shape in more sides,
+// a cut shape with smooth normals over its shallow turns. Six-sided nuts and bosses and anything
+// built corner by corner keep their flats.
+function eased(geometry) {
+  const p = geometry.parameters ?? {};
+  let better = null;
+  let moved = null;
+  if (geometry.type === 'BoxGeometry' && p.widthSegments * p.heightSegments * p.depthSegments === 1) {
+    moved = movedBy(geometry, new THREE.BoxGeometry(p.width, p.height, p.depth), [0, 1, 2, 5]);
+    if (moved) better = easedBox(p.width, p.height, p.depth);
+  } else if (geometry.type === 'CylinderGeometry' && p.radialSegments >= 8 && p.heightSegments === 1 && p.thetaLength === Math.PI * 2 && Math.min(p.radiusTop, p.radiusBottom) > 0) {
+    const { radiusTop: top, radiusBottom: bottom, height, radialSegments: n, openEnded } = p;
+    const wide = Math.max(top, bottom);
+    const sides = Math.max(n, wide >= 0.1 ? 32 : wide >= 0.03 ? 24 : wide >= 0.014 ? 14 : 10);
+    moved = movedBy(geometry, new THREE.CylinderGeometry(top, bottom, height, n, 1, openEnded), [0, Math.floor(n / 3), Math.floor((2 * n) / 3), n + 1]);
+    if (moved) better = openEnded ? new THREE.CylinderGeometry(top, bottom, height, sides, 1, true) : easedDrum(top, bottom, height, sides);
+  } else if (geometry.type === 'TorusGeometry') {
+    const { radius, tube, radialSegments: round, tubularSegments: n, arc } = p;
+    moved = movedBy(geometry, new THREE.TorusGeometry(radius, tube, round, n, arc), [0, Math.floor(n / 3), Math.floor((2 * n) / 3), n + 1]);
+    if (moved) better = new THREE.TorusGeometry(radius, tube, Math.max(round, tube >= 0.02 ? 14 : 8), Math.max(n, radius >= 0.2 ? 48 : radius >= 0.1 ? 32 : 20), arc);
+  } else if (geometry.type === 'SphereGeometry') {
+    const { radius, widthSegments: n, heightSegments: rows, phiStart, phiLength, thetaStart, thetaLength } = p;
+    const row = Math.ceil(rows / 2) * (n + 1);
+    moved = movedBy(geometry, new THREE.SphereGeometry(radius, n, rows, phiStart, phiLength, thetaStart, thetaLength), [0, row, row + Math.floor(n / 3), row + Math.floor((2 * n) / 3)]);
+    if (moved) better = new THREE.SphereGeometry(radius, Math.max(n, 10), Math.max(rows, 3), phiStart, phiLength, thetaStart, thetaLength);
+  } else if (geometry.type === 'LatheGeometry' && p.phiLength === Math.PI * 2) {
+    const { points, segments: n } = p;
+    const widest = points.reduce((best, q, i) => (q.x > points[best].x ? i : best), 0);
+    const other = points.reduce((best, q, i) => (Math.abs(q.y - points[widest].y) > Math.abs(points[best].y - points[widest].y) ? i : best), 0);
+    const round = [0, Math.floor(n / 3), Math.floor((2 * n) / 3)].map((k) => k * points.length + widest);
+    moved = movedBy(geometry, new THREE.LatheGeometry(points, n), [...round, other]);
+    if (moved) better = new THREE.LatheGeometry(points, Math.max(n, 24));
+  } else if (geometry.type === 'CylinderGeometry' || geometry.type === 'ExtrudeGeometry') {
+    better = smoothed(geometry, 0.62);
+  }
+  if (!better) better = geometry;
+  if (moved) better.applyMatrix4(moved);
+  return better.index ? better.toNonIndexed() : better;
+}
+
 // Static parts, gathered by material and merged into one mesh each when done: a ship with many
-// small parts stays at a few draw calls.
+// small parts stays at a few draw calls. The parts are eased as they come in, and drawn with the
+// normals they carry, not faceted, or no eased edge would show.
 export function batch() {
   const lots = new Map();
   const matrix = new THREE.Matrix4();
@@ -93,7 +257,7 @@ export function batch() {
   const one = new THREE.Vector3(1, 1, 1);
   // Add a geometry, placed at x, y, z and turned (yaw ry, then pitch rx, then roll rz).
   function add(geometry, material, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry;
+    const g = eased(geometry);
     euler.set(rx, ry, rz, 'YXZ');
     g.applyMatrix4(matrix.compose(spot.set(x, y, z), turn.setFromEuler(euler), one));
     if (!g.attributes.normal) g.computeVertexNormals();
@@ -103,7 +267,7 @@ export function batch() {
   }
   // Add a geometry already placed by a matrix.
   function put(geometry, material, placed) {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry;
+    const g = eased(geometry);
     g.applyMatrix4(placed);
     if (!g.attributes.normal) g.computeVertexNormals();
     if (!lots.has(material)) lots.set(material, []);
@@ -112,12 +276,15 @@ export function batch() {
   }
   // A box of w by h running from a to b, longer by `grow` so that corners close.
   function bar(a, b, w, h, material, grow = 0) {
-    put(new THREE.BoxGeometry(w, h, 1), material, barMatrix(a, b, grow));
+    const placed = barMatrix(a, b, grow);
+    const long = new THREE.Vector3().setFromMatrixColumn(placed, 2).length();
+    put(easedBox(w, h, long), material, placed.scale(new THREE.Vector3(1, 1, 1 / long)));
   }
   // Merge everything added into `parent`, one mesh for each material. Returns the meshes.
   function done(parent, shadow = true) {
     const made = [];
     for (const [material, list] of lots) {
+      if (material.isMeshStandardMaterial) material.flatShading = false;
       const count = list.reduce((sum, g) => sum + g.attributes.position.count, 0);
       const position = new Float32Array(count * 3);
       const normal = new Float32Array(count * 3);
@@ -432,7 +599,6 @@ export function lightBars(pen, w, h, cols = 4, tiers = 3, glowOnly = false) {
       const y = padY + t * cellH + (cellH - bh) / 2;
       pen.fillStyle = '#F4F1F6';
       pen.beginPath();
-      pen.moveTo(x + bw / 2, y);
       pen.arc(x + bw / 2, y + bw / 2, bw / 2, Math.PI, 0);
       pen.lineTo(x + bw, y + bh - bw / 2);
       pen.arc(x + bw / 2, y + bh - bw / 2, bw / 2, 0, Math.PI);

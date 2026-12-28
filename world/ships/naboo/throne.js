@@ -1,6 +1,7 @@
 // The royal chamber aft of the cockpit: the deck plan supplies the crosswise oval, and
 // frames 28–32 supply the curved light wells, recessed benches and silver wing-backed seat.
 import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
+import { wear } from '../../../storyboard/shipkit.js';
 import { TARGET_AREAS, TARGET_DOORWAYS, TARGET_FITTINGS } from './plan.js';
 import { DOORWAYS as CORRIDOR_DOORS } from './corridor.js';
 import { bin, quad, mesh, hitBox, roundHead, openWall, roundel, unit, fabric, hash, GLOWS } from './kit.js';
@@ -154,9 +155,64 @@ function turned(into, [x, z], profile, segments = 64) {
   }
 }
 
+// A profile with each corner turned over `r` metres in `steps` pieces, so light rolls round it.
+function eased(points, r = 0.014, steps = 2) {
+  return points.flatMap((p, i) => {
+    if (i === 0 || i === points.length - 1) return [p];
+    const [back, on] = [points[i - 1], points[i + 1]].map((q) => {
+      const way = sub(q, p);
+      const long = Math.hypot(...way) || 1;
+      return p.map((value, k) => value + way[k] * Math.min(r / long, 0.45));
+    });
+    return Array.from({ length: steps + 1 }, (_, k) => {
+      const f = k / steps;
+      return p.map((value, axis) => mix(mix(back[axis], value, f), mix(value, on[axis], f), f));
+    });
+  });
+}
+
+// A smooth sheet through a grid of points, rows[i][j].
+function woven(into, rows, side) {
+  const [nu, nv] = [rows.length - 1, rows[0].length - 1];
+  sheet(into, (u, v) => {
+    const [i, j] = [Math.min(nu - 1, Math.floor(u * nu + 1e-9)), Math.min(nv - 1, Math.floor(v * nv + 1e-9))];
+    const [a, b] = [u * nu - i, v * nv - j];
+    return rows[i][j].map((value, k) => mix(mix(value, rows[i + 1][j][k], a), mix(rows[i][j + 1][k], rows[i + 1][j + 1][k], a), b));
+  }, nu, nv, side);
+}
+
+// A small lamp set in a moulded bezel: `at(a, b, lift)` gives the point `a` across, `b` up and
+// `lift` out of the surface it stands on; `w` and `h` are half its width and height.
+function lampIn(bezel, lens, at, w, h, rim, lift = 0.008) {
+  const facing = unit(sub(at(0, 0, 0.01), at(0, 0, 0)));
+  const outline = (inset) => {
+    const [x, y] = [w - inset, h - inset];
+    const r = Math.min(x, y) * 0.9;
+    return Array.from({ length: 24 }, (_, k) => {
+      const corner = Math.floor(k / 6);
+      const a = (corner + (k % 6) / 5) * Math.PI / 2;
+      const [sx, sy] = [corner === 0 || corner === 3 ? 1 : -1, corner < 2 ? 1 : -1];
+      return [sx * (x - r) + r * Math.cos(a), sy * (y - r) + r * Math.sin(a)];
+    });
+  };
+  const rings = [[0, 0], [rim * 0.15, lift * 0.7], [rim * 0.5, lift], [rim * 0.85, lift * 0.7], [rim, lift * 0.2]]
+    .map(([inset, up]) => outline(inset).map(([a, b]) => at(a, b, up)));
+  for (let r = 1; r < rings.length; r += 1) {
+    for (let k = 0; k < 24; k += 1) {
+      const n = (k + 1) % 24;
+      quad(bezel, [rings[r - 1][k], rings[r - 1][n], rings[r][n], rings[r][k]], facing);
+    }
+  }
+  const [middle, edge] = [at(0, 0, lift * 0.3), rings.at(-1)];
+  for (let k = 0; k < 24; k += 2) quad(lens, [middle, edge[k], edge[k + 1], edge[(k + 2) % 24]], facing);
+}
+
 function deck(into) {
-  face(into.slate, RIM.map(([x, z]) => [x, -0.002, z]), [0, 1, 0]);
-  quad(into.slate, [[-ARCH, 0, FACE - 0.03], [ARCH, 0, FACE - 0.03], [ARCH, 0, JOIN + 0.16], [-ARCH, 0, JOIN + 0.16]], [0, 1, 0]);
+  // The deck runs on a little under the walls, and just under the lobby's own past the doors.
+  face(into.slate, RIM.map(([x, z]) => [x * 1.012, -0.002, z + (z < MID ? -0.04 : 0)]), [0, 1, 0]);
+  for (const [half, from, to, y] of [[ARCH + 0.12, FACE - 0.03, JOIN - 0.32, 0], [ARCH + 0.12, JOIN - 0.32, JOIN - 0.15, -0.003], [ARCH, JOIN - 0.15, JOIN + 0.16, -0.003]]) {
+    quad(into.slate, [[-half, y, from], [half, y, from], [half, y, to], [-half, y, to]], [0, 1, 0]);
+  }
   if (SERVICE) {
     const [x, , z] = SERVICE.at;
     quad(into.slate, [[x - 0.14, 0, z - 0.78], [-5.4, 0, z - 0.78], [-5.4, 0, z + 0.78], [x - 0.14, 0, z + 0.78]], [0, 1, 0]);
@@ -172,9 +228,9 @@ function deck(into) {
     const at = (r, d) => [dx * r - dz * d, 0.002, DISC.at[1] + dz * r + dx * d];
     quad(into.seam, [at(1.445, -0.004), at(1.445 + length, -0.004), at(1.445 + length, 0.004), at(1.445, 0.004)], [0, 1, 0]);
   }
-  turned(into.dais, DAIS.at, [[DAIS.r, 0], [DAIS.r, 0.055], [DAIS.r - 0.035, LOWER], [UPPER + NOSING, LOWER], [UPPER - NOSING, DAIS.y]], 96);
-  turned(into.inlay, DAIS.at, [[DAIS.r + 0.001, 0.041], [DAIS.r + 0.001, 0.05]]);
-  roundel(into.dais, [0, DAIS.y, DAIS.at[1]], [0, 1, 0], UPPER - NOSING, 96);
+  turned(into.dais, DAIS.at, eased([[DAIS.r, 0], [DAIS.r, 0.055], [DAIS.r - 0.035, LOWER], [UPPER + NOSING, LOWER], [UPPER - NOSING, DAIS.y], [UPPER - 0.09, DAIS.y]], 0.016), 96);
+  turned(into.inlay, DAIS.at, [[DAIS.r + 0.001, 0.041], [DAIS.r + 0.001, 0.05]], 96);
+  roundel(into.dais, [0, DAIS.y, DAIS.at[1]], [0, 1, 0], UPPER - 0.09, 96);
 }
 
 function roofAt(x, v, lift = 0) {
@@ -194,35 +250,36 @@ const WELL_X = 3.65;
 function roof(into) {
   // Dark seams and sloped pale reveals surround actual cutouts in the roof skin.
   const edges = [0, ...WELLS.flatMap((v) => [v - WELL_WIDTH, v + WELL_WIDTH]), 1];
-  const strips = (x0, x1, v0, v1, heap, height = 0, n = 32) => {
-    sheet(heap, (u, t) => roofAt(mix(x0, x1, u), mix(v0, v1, t), height), n, 3, -1);
+  const strips = (x0, x1, v0, v1, heap, height = 0, n = 56, rows = 3) => {
+    sheet(heap, (u, t) => roofAt(mix(x0, x1, u), mix(v0, v1, t), height), n, rows, -1);
   };
   for (let i = 0; i < edges.length - 1; i += 1) {
-    strips(-W + 0.002, -WELL_X, edges[i], edges[i + 1], into.cream, 0, 12);
-    strips(WELL_X, W - 0.002, edges[i], edges[i + 1], into.cream, 0, 12);
+    strips(-W + 0.002, -WELL_X, edges[i], edges[i + 1], into.cream, 0, 24);
+    strips(WELL_X, W - 0.002, edges[i], edges[i + 1], into.cream, 0, 24);
   }
   for (let i = 0; i < edges.length - 1; i += 2) strips(-WELL_X, WELL_X, edges[i], edges[i + 1], into.cream);
   for (const v of WELLS) {
     const [a, b] = [v - WELL_WIDTH, v + WELL_WIDTH];
     const [c, d] = [a + 0.01, b - 0.01];
     for (const [lower, upper, side] of [[a, c, -1], [b, d, 1]]) {
-      sheet(into.well, (u, t) => roofAt(mix(-WELL_X, WELL_X, u), mix(lower, upper, t), 0.091 * t), 32, 1, side);
+      sheet(into.well, (u, t) => roofAt(mix(-WELL_X, WELL_X, u), mix(lower, upper, t), 0.091 * t), 56, 1, side);
     }
     for (const s of [-1, 1]) {
       sheet(into.well, (u, t) => roofAt(s * (WELL_X - t * 0.11), mix(mix(a, c, t), mix(b, d, t), u), t * 0.091), 3, 1, -s);
     }
     strips(-WELL_X + 0.11, WELL_X - 0.11, c, d, into.sky, 0.091);
-    strips(-WELL_X, WELL_X, a - 0.003, a, into.seam, -0.004);
-    strips(-WELL_X, WELL_X, b, b + 0.003, into.seam, -0.004);
+    strips(-WELL_X, WELL_X, a - 0.003, a, into.seam, -0.004, 56, 1);
+    strips(-WELL_X, WELL_X, b, b + 0.003, into.seam, -0.004, 56, 1);
   }
   const ribs = [0.023, ...WELLS.slice(1).map((v, i) => (v + WELLS[i]) / 2), 0.83, 0.975];
   for (const v of ribs) {
     sheet(into.rib, (u, t) => {
-      const x = mix(-W + 0.007, W - 0.007, u);
+      // Closer steps toward the ends, where the rib bends down and dies into the cove.
+      const x = (0.007 - W) * Math.cos(Math.PI * u);
       const width = mix(0.017, 0.042, Math.abs(x) / W);
-      const dip = 0.10 * Math.sin(Math.PI * t) ** 0.75;
+      const dip = 0.10 * Math.sin(Math.PI * t) ** 0.75 * ease(clamp((W - Math.abs(x)) / 0.5));
       return roofAt(x, v + (2 * t - 1) * width, -dip);
-    }, 32, 5, -1);
+    }, 64, 7, -1);
   }
 }
 
@@ -238,70 +295,87 @@ function benches(into) {
       ? [SERVICE.at[2] - 0.95, SERVICE.at[2] + 0.95].map((z) => Math.asin((z - MID) / (LONG - 0.77)))
       : null;
     const bays = gap ? [[gap[1], BENCH_ARC]] : [[-BENCH_ARC, BENCH_ARC]];
-    const run = (heap, profile, a0 = -BENCH_ARC, a1 = BENCH_ARC, n = 19) => {
-      for (const [start, end] of bays) {
-        const lo = Math.max(a0, start);
-        const hi = Math.min(a1, end);
-        if (lo >= hi) continue;
-        const divisions = Math.max(1, Math.ceil(n * (hi - lo) / (a1 - a0)));
-        for (let i = 0; i < profile.length - 1; i += 1) {
-          const [[d0, y0], [d1, y1]] = [profile[i], profile[i + 1]];
+    const run = (heap, profile, round = 0.014) => {
+      const line = round ? eased(profile, round) : profile;
+      for (const [lo, hi] of bays) {
+        const divisions = Math.ceil(36 * (hi - lo) / (2 * BENCH_ARC));
+        for (let i = 0; i < line.length - 1; i += 1) {
+          const [[d0, y0], [d1, y1]] = [line[i], line[i + 1]];
           sheet(heap, (u, v) => benchPoint(s, mix(lo, hi, u), mix(d0, d1, v), mix(y0, y1, v)), divisions, 1, s);
         }
       }
     };
-    run(into.trim, [[0.76, 0.009], [0.75, 0.027], [0.64, 0.062]]);
+    run(into.trim, [[0.76, 0.009], [0.75, 0.027], [0.64, 0.062]], 0.006);
     run(into.warm, [[0.75, 0.03], [0.68, 0.045]]);
-    run(into.cream, [[0.64, 0.048], [0.58, 0.18], [0.52, 0.36], [0.58, 0.4], [0.02, 0.43]]);
+    run(into.cream, [[0.64, 0.048], [0.58, 0.18], [0.52, 0.36], [0.58, 0.4], [0.02, 0.43]], 0.03);
     run(into.shadow, [[0.04, 0.40], [0.06, 0.99], [0.64, 1.0]]);
-    run(into.maroon, [[0.51, 0.384], [0.58, 0.400], [0.61, 0.425], [0.589, 0.454], [0.54, 0.470], [0.13, 0.462]]);
+    // The seat's pad rolls over its front edge and tucks under; the back is four stuffed rolls.
+    run(into.maroon, [[0.51, 0.384], [0.592, 0.392], [0.618, 0.425], [0.595, 0.462], [0.52, 0.474], [0.13, 0.462]], 0.022);
     for (let band = 0; band < 4; band += 1) {
       const y = 0.45 + band * 0.125;
-      run(into.maroon, [[0.134, y], [0.153, y + 0.020], [0.163, y + 0.063], [0.151, y + 0.109], [0.134, y + 0.126]]);
+      run(into.maroon, Array.from({ length: 7 }, (_, k) => {
+        const a = Math.PI * k / 6;
+        return [0.130 + 0.040 * Math.sin(a) ** 0.7, y + 0.063 - 0.063 * Math.cos(a)];
+      }), 0);
     }
-    run(into.rib, [[0.66, 0.965], [0.68, 1.0], [0.64, 1.05], [0.40, 1.12], [0.23, 1.21], [0.13, 1.37]]);
-    run(into.reveal, [[0.13, 1.37], [0.09, 1.4], [0.14, 1.555], [0.2, 1.577]]);
-    run(into.warm, [[0.102, 1.401], [0.153, 1.54]]);
-    run(into.rib, [[0.20, 1.575], [0.19, 1.63], [0.055, 1.71], [0.02, 1.77]]);
-    const brace = [[0.77, 0.018], [0.71, 0.07], [0.60, 0.19], [0.53, 0.39], [0.51, 0.58], [0.53, 0.78], [0.65, 0.973], [0.64, 1.057], [0.37, 1.15], [0.22, 1.28], [0.14, 1.399]];
-    const supports = [-BENCH_ARC, -0.36, 0.36, BENCH_ARC].filter((a) => !gap || a < gap[0] || a > gap[1]);
+    run(into.rib, [[0.62, 0.957], [0.655, 0.962], [0.68, 1.0], [0.64, 1.05], [0.40, 1.12], [0.23, 1.21], [0.13, 1.37]], 0.022);
+    run(into.reveal, [[0.13, 1.37], [0.09, 1.4], [0.14, 1.555], [0.2, 1.577]], 0.008);
+    run(into.strip, [[0.102, 1.401], [0.153, 1.54]]);
+    run(into.rib, [[0.17, 1.572], [0.205, 1.578], [0.19, 1.63], [0.055, 1.71], [0.02, 1.77]], 0.016);
+    const brace = eased([[0.77, 0.018], [0.71, 0.07], [0.60, 0.19], [0.53, 0.39], [0.51, 0.58], [0.53, 0.78], [0.65, 0.973], [0.64, 1.057], [0.37, 1.15], [0.22, 1.28], [0.14, 1.399]], 0.05);
+    const inlaid = eased([[0.765, 0.027], [0.71, 0.077], [0.60, 0.197], [0.53, 0.39], [0.51, 0.58], [0.53, 0.773], [0.64, 0.953]], 0.05);
+    const supports = [-BENCH_ARC, -0.36, 0.36, BENCH_ARC].filter((a) => !gap || a > gap[1]);
     if (gap) supports.push(gap[1] + 0.024);
+    // A brace's face turns back at both sides into its cheeks.
+    const HALF = 0.023;
+    const turn = (t) => 0.016 * (1 - Math.sqrt(1 - clamp((Math.abs(t) - 0.62) / 0.38) ** 2));
+    const across = [-1, -0.965, -0.88, -0.76, -0.62, 0.62, 0.76, 0.88, 0.965, 1];
     for (const a of supports) {
-      run(into.rib, brace, a - 0.023, a + 0.023, 4);
-      run(into.seam, [[0.765, 0.027], [0.72, 0.07], [0.609, 0.19], [0.54, 0.39], [0.52, 0.58], [0.54, 0.78], [0.657, 0.973]], a + 0.007, a + 0.012, 2);
-      for (const turn of [-1, 1]) {
-        for (let k = 1; k < brace.length; k += 1) {
-          const [[d0, y0], [d1, y1]] = [brace[k - 1], brace[k]];
-          sheet(into.cream, (u, v) => benchPoint(s, a + turn * 0.023, mix(0.012, mix(d0, d1, v), u), mix(y0, y1, v)), 1, 1, -s * turn);
-        }
+      woven(into.rib, across.map((t) => brace.map(([d, y]) => benchPoint(s, a + HALF * t, d - turn(t), y))), s);
+      woven(into.seam, [0.007, 0.012].map((da) => inlaid.map(([d, y]) => benchPoint(s, a + da, d + 0.003, y))), s);
+      for (const way of [-1, 1]) {
+        woven(into.cream, [0, 1].map((u) => brace.map(([d, y]) => benchPoint(s, a + way * HALF, mix(0.012, d - turn(1), u), y))), -s * way);
       }
     }
-    for (const center of [-0.66, 0, 0.66].filter((a) => !gap || a < gap[0] - 0.06 || a > gap[1] + 0.06)) {
+    for (const center of [-0.66, 0, 0.66].filter((a) => !gap || a > gap[1] + 0.06)) {
+      const stretch = Math.hypot((W - 0.2) * Math.sin(center), (LONG - 0.2) * Math.cos(center));
       for (const step of [-1, 0, 1]) {
-        const a = center + step * 0.038;
-        const point = (u, v) => benchPoint(s, a + 0.017 * u + 0.012 * v, mix(0.252, 0.167, v), mix(1.205, 1.317, v));
-        sheet(into.warm, point, 1, 2, s);
+        const at = (x, up, lift) => {
+          const y = 1.262 + 0.8 * up;
+          const lean = 0.0145 + 0.012 * up / 0.14;
+          return benchPoint(s, center + step * 0.13 / stretch + lean + x / stretch, 0.232 - (y - 1.21) * 0.625 + 0.8 * lift, y + 0.6 * lift);
+        };
+        lampIn(into.reveal, into.warm, at, 0.034, 0.074, 0.012, 0.010);
       }
     }
   }
 }
 
-const archLine = (half, tall, foot = half) => roundHead(half, tall, 36)
-  .map(([x, y]) => [mix(Math.sign(x) * foot, x, Math.min(y / 1.5, 1)), y]);
+// The foot of an arch stands in (or out) from its head, its jambs one easy curve between the two.
+const JAMB = 8;
+const jambAt = (half, tall, foot, y) => {
+  const t = clamp(y / (tall - half));
+  return mix(foot, half, t * (2 - t));
+};
+const archLine = (half, tall, foot = half) => {
+  const jamb = Array.from({ length: JAMB }, (_, i) => {
+    const y = (tall - half) * i / JAMB;
+    return [jambAt(half, tall, foot, y), y];
+  });
+  return [...jamb, ...roundHead(half, tall, 56).slice(1, -1), ...jamb.map(([x, y]) => [-x, y]).reverse()];
+};
 
-function archBand(into, inner, outer, z0, z1) {
-  for (let i = 0; i < inner.length - 1; i += 1) {
-    const [a, b] = [inner[i], inner[i + 1]];
-    const [c, d] = [outer[i], outer[i + 1]];
-    const radial = unit([-(a[0] + b[0]) / 2, 1.05 - (a[1] + b[1]) / 2, -0.15]);
-    quad(into, [[...a, z0], [...b, z0], [...d, z1], [...c, z1]], radial);
-  }
+// A moulding carried round an arch: `profile` is a list of [line, z], its corners eased.
+function moulding(into, profile, round) {
+  woven(into, profile[0][0].map((_, i) => eased(profile.map(([line, z]) => [...line[i], z]), round)), -1);
 }
 
 const OVAL_CENTER = 1.19;
 const OVAL_HEIGHT = HIGH - OVAL_CENTER;
 const OVAL_HALF = ARCH - 0.14;
 const ovalX = (y) => OVAL_HALF * Math.sqrt(Math.max(0, 1 - ((y - OVAL_CENTER) / OVAL_HEIGHT) ** 2));
+
+const LIP = FACE - 0.04;
 
 function entry(into) {
   const wide = archLine(1.49, 3.18, 1.47);
@@ -310,9 +384,10 @@ function entry(into) {
   const throat = archLine(1.14, HIGH + 0.025, 0.96);
   const outside = Math.max(1.5, FACE_X);
   face(into.cream, [[outside, 0, FACE], ...wide.map(([x, y]) => [x, y, FACE]), [-outside, 0, FACE], [-outside, 3.45, FACE], [outside, 3.45, FACE]], [0, 0, -1]);
-  archBand(into.rib, wide, opening, FACE, FACE - 0.062);
-  archBand(into.reveal, opening, spring, FACE - 0.062, JOIN - 0.20);
-  archBand(into.trim, spring, throat, JOIN - 0.20, JOIN - 0.15);
+  const part = (t) => wide.map((p, i) => p.map((value, k) => mix(value, opening[i][k], t)));
+  moulding(into.rib, [[wide, FACE], [part(0.12), FACE - 0.05], [part(0.8), FACE - 0.066], [opening, LIP]], 0.02);
+  moulding(into.reveal, [[opening, LIP], [spring, JOIN - 0.20]]);
+  moulding(into.trim, [[spring, JOIN - 0.20], [throat, JOIN - 0.185], [throat, JOIN - 0.143]], 0.01);
   // The casing continues behind the reveal to meet the lobby's roof and side walls.
   const clear = archLine(1.15, HIGH + 0.025, 1.08);
   const casing = [[1.5, 0], ...clear, [-1.5, 0], [-1.5, 3.19], [1.5, 3.19]];
@@ -326,16 +401,15 @@ function entry(into) {
     for (let i = 0; i < 3; i += 1) {
       const depth = 0.22 + i * 0.26;
       const y = 0.49 + i * 0.055;
-      const slit = (heap, width, end, proud) => {
-        const at = (d, y) => {
-          const lip = mix(1.26, 1.38, y / (HIGH + 0.16 - 1.38));
-          const inner = mix(0.99, 1.16, y / (HIGH + 0.01 - 1.16));
-          return [s * (mix(lip, inner, d) - proud), y, mix(FACE - 0.062, JOIN - 0.20, d) - proud];
-        };
-        quad(heap, [at(depth - width, y), at(depth + width, y), at(depth + width - 0.16, y + end), at(depth - width - 0.16, y + end)], [-s, 0, -1]);
+      const [run, tall] = [JOIN - 0.20 - LIP, 0.61];
+      const at = (a, b, lift) => {
+        const [d, h] = [depth - 0.08 + a / run - 0.16 * b / tall, y + tall / 2 + b];
+        const lip = jambAt(1.38, HIGH + 0.16, 1.26, h);
+        const inner = jambAt(1.16, HIGH + 0.01, 0.99, h);
+        const proud = 0.003 + lift;
+        return [s * (mix(lip, inner, d) - proud), h, mix(LIP, JOIN - 0.20, d) - 0.6 * proud];
       };
-      slit(into.trim, 0.071, 0.61, 0.008);
-      slit(into.warm, 0.039, 0.57, 0.014);
+      lampIn(into.trim, into.warm, at, 0.036, tall / 2, 0.016, 0.010);
     }
   }
 }
@@ -351,8 +425,14 @@ function walls(into) {
       const x = s * W * Math.cos(a);
       const z = MID + LONG * Math.sin(a);
       return [x, v * wallHeight(x, a > 0 ? 0 : 1), z];
-    }, 42, 1, s);
+    }, 56, 1, s);
   };
+  // A rounded skirting where the open wall behind the throne meets the deck.
+  const skirting = (s, start, end) => {
+    const foot = eased([[0.034, 0.001], [0.017, 0.02], [0.014, 0.08], [0, 0.085]], 0.008);
+    woven(into.trim, Array.from({ length: 25 }, (_, i) => foot.map(([d, y]) => benchPoint(s, mix(start, end, i / 24), d, y))), s);
+  };
+  skirting(1, -Math.PI / 2, -BENCH_ARC);
   const front = Math.asin((FACE - MID) / LONG);
   part(1, -Math.PI / 2, front);
   if (SERVICE) {
@@ -361,12 +441,17 @@ function walls(into) {
     const [a, b] = [z - half, z + half].map((p) => Math.asin((p - MID) / LONG));
     part(-1, -Math.PI / 2, a);
     part(-1, b, front);
-    openWall(into.cream, { at: [x + 0.11, 0, z], along: [0, 0, 1], facing: [1, 0, 0], half, high: SERVICE.span[1], from: -half - 0.07, to: half + 0.07, top: 2.65, depth: 0.27 });
+    skirting(-1, -Math.PI / 2, a);
+    // A centimetre inside the bay's own frame, so the two never share a surface.
+    openWall(into.cream, { at: [x + 0.11, 0, z], along: [0, 0, 1], facing: [1, 0, 0], half: half - 0.01, high: SERVICE.span[1] - 0.01, from: -half - 0.07, to: half + 0.17, top: 2.65, depth: 0.27 });
     for (const [angle, dz] of [[a, -half], [b, half]]) {
       const endX = -W * Math.cos(angle);
       const endZ = z + dz;
       quad(into.cream, [[endX, 0, endZ], [x + 0.11, 0, endZ], [x + 0.11, 2.65, endZ], [endX, wallHeight(endX, 1), endZ]], [0, 0, -Math.sign(dz)]);
     }
+    // The jamb's other side, where the bench begins.
+    const [endX, endZ] = [-wallX(z + half + 0.17), z + half + 0.17];
+    quad(into.cream, [[endX, 0, endZ], [x + 0.11, 0, endZ], [x + 0.11, 2.65, endZ], [endX, 2.65, endZ]], [0, 0, 1]);
     quad(into.cream, [[x - 0.16, 2.65, z - half], [x - 0.16, 2.65, z + half], [-5.6, 2.65, z + half], [-5.6, 2.65, z - half]], [0, -1, 0]);
   } else {
     part(-1, -Math.PI / 2, front);
@@ -376,20 +461,18 @@ function walls(into) {
     sheet(into.relief, (u, v) => {
       const x = mix(-half, half, u);
       const arch = Math.cos((x / half) * Math.PI / 2) ** 1.6;
-      const edge = Math.sin(Math.PI * v);
-      return [x, base + (cap - base) * arch + (v - 0.5) * 0.18, aftAt(x) + depth * arch * edge + 0.016];
-    }, 48, 6, 1);
+      const edge = Math.sin(Math.PI * v) ** 0.8;
+      // Each end narrows to nothing, as a blade does.
+      const blade = Math.max(0.03, Math.sin(Math.PI / 2 * clamp((half - Math.abs(x)) / (0.3 * half))) ** 0.8);
+      return [x, base + (cap - base) * arch + (v - 0.5) * 0.18 * blade, aftAt(x) + depth * mix(0.25, 1, arch) * edge * blade + 0.012];
+    }, 56, 7, 1);
   }
   for (const s of [-1, 1]) {
     for (let i = 0; i < 3; i += 1) {
       const x = s * (1.45 + i * 0.17);
       const y = 1.39 + i * 0.014;
-      const plate = (heap, w, h, gap) => {
-        const at = (a, b) => [x + a + 0.37 * b, y + b, aftAt(x + a + 0.37 * b) + gap];
-        quad(heap, [at(-w, -h), at(w, -h), at(w, h), at(-w, h)], [0, 0, 1]);
-      };
-      plate(into.reveal, 0.035, 0.077, 0.018);
-      plate(into.warm, 0.017, 0.059, 0.022);
+      const at = (a, b, lift) => [x + a + 0.37 * b, y + b, aftAt(x + a + 0.37 * b) + 0.014 + lift];
+      lampIn(into.reveal, into.warm, at, 0.037, 0.078, 0.016, 0.012);
     }
   }
 }
@@ -406,16 +489,16 @@ function doorLeaf(zone, s, materials) {
     return [s * mix(0.009, ovalX(y) + 0.038, u), y, LEAF + side * 0.026 + 0.057 * u * u];
   };
   for (const side of [-1, 1]) {
-    sheet(skin, (u, v) => point(u, v, side), 4, 28, s * side);
-    sheet(trim, (u, v) => point(0.89 + u * 0.104, v, side * 1.11), 1, 28, s * side);
-    sheet(trim, (u, v) => point(u * 0.045, v, side * 1.12), 1, 24, s * side);
+    sheet(skin, (u, v) => point(u, v, side), 6, 32, s * side);
+    sheet(trim, (u, v) => point(0.89 + u * 0.104, v, side * 1.11), 1, 32, s * side);
+    sheet(trim, (u, v) => point(u * 0.045, v, side * 1.12), 1, 32, s * side);
     sheet(trim, (u, v) => point(mix(0.21, 0.67, u), 0.53 + 0.007 * (s * u + v), side * 1.13), 8, 1, s * side);
     sheet(lights, (u, v) => {
       const y = mix(0.34, 0.7, v);
       return point(mix(0.36, 0.37 + 0.22 * Math.sin(Math.PI * v) ** 0.8, u), y, side * 1.17);
-    }, 3, 18, s * side);
+    }, 3, 24, s * side);
   }
-  sheet(trim, (u, v) => point(0, v, 2 * u - 1), 1, 24, -s);
+  sheet(trim, (u, v) => point(0, v, 2 * u - 1), 1, 32, -s);
   mesh(group, skin, materials.leaf, `naboo-throne-leaf-face-${s}`);
   mesh(group, trim, materials.frame, `naboo-throne-leaf-trim-${s}`);
   mesh(group, lights, materials.sky, `naboo-throne-leaf-pane-${s}`);
@@ -445,25 +528,33 @@ function seatPoint(u, v, shift = 0) {
 
 function seat(into) {
   for (const [shift, side] of [[-0.038, -1], [0.023, 1]]) {
-    sheet(into.silver, (u, v) => seatPoint(2 * u - 1, v, shift), 13, 21, side);
+    sheet(into.silver, (u, v) => seatPoint(2 * u - 1, v, shift), 16, 32, side);
   }
   for (const s of [-1, 1]) {
-    sheet(into.silver, (u, v) => seatPoint(s, v, mix(-0.038, 0.023, u)), 1, 21, -s);
+    sheet(into.silver, (u, v) => {
+      const a = Math.PI * u;
+      const [x, y, z] = seatPoint(s, v, mix(-0.038, 0.023, (1 - Math.cos(a)) / 2));
+      return [x + s * 0.024 * Math.sin(a), y, z];
+    }, 6, 32, -s);
   }
   const rear = 0.17;
   const cover = (u, v) => seatPoint((2 * u - 1) * 0.83, v, 0.042 + 0.044 * Math.sin(Math.PI * u));
   for (const [lo, hi] of [[0.29, 0.42], [0.425, 0.545], [0.55, 0.67], [0.675, 0.78], [0.785, 0.875]]) {
     sheet(into.maroon, (u, t) => cover(u, mix(lo, hi, t)).map((value, i) => (
-      i === 2 ? value + 0.027 * Math.sin(Math.PI * u) * Math.sin(Math.PI * t) : value
-    )), 12, 4);
+      i === 2 ? value + 0.036 * Math.sin(Math.PI * u) ** 0.5 * Math.sin(Math.PI * t) ** 0.6 : value
+    )), 16, 10);
   }
   // The leather rests on a satin heel that curves down between the wings.
-  const cushion = [[0.27, 0, -rear], [0.38, 0.02, -0.17], [0.405, 0.023, 0.29], [0.37, 0, 0.42], [0.26, -0.006, 0.47]];
+  // Its sides are round and its front rolls over and under, all inside the wings.
+  const cushion = [[0.27, 0, -rear], [0.34, 0.012, -0.10], [0.345, 0.016, 0.22], [0.33, 0.006, 0.37], [0.305, -0.022, 0.44], [0.285, -0.062, 0.45], [0.28, -0.095, 0.41]];
   const padCurve = new THREE.CatmullRomCurve3(cushion.map((p) => new THREE.Vector3(...p)));
   sheet(into.maroon, (u, v) => {
     const { x: half, y, z } = padCurve.getPoint(v);
-    return [(2 * u - 1) * half, DAIS.y + 0.454 + y + 0.038 * Math.sin(Math.PI * u), SEAT_Z + z];
-  }, 13, 14, -1);
+    const a = Math.PI * u;
+    const swell = 0.062 * Math.sin(a) ** 0.55 - 0.026;
+    const front = ease(clamp((z - 0.30) / 0.15));
+    return [-half * Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.7, DAIS.y + 0.454 + y + swell * (1 - 0.7 * front), SEAT_Z + z + 0.3 * swell * front];
+  }, 22, 26, -1);
   sheet(into.shadow, (u, v) => {
     const a = mix(-Math.PI / 2, Math.PI / 2, u);
     const half = mix(0.64, 0.36, ease(v));
@@ -489,14 +580,24 @@ function seat(into) {
       const bend = Math.sin(Math.PI * u) * (0.118 - 0.07 * v);
       return [s * mix(a.x, b.x, u), DAIS.y + mix(a.y, b.y, u) + bend * 0.52, SEAT_Z + mix(a.z, b.z, u) + bend - back];
     };
-    sheet(into.silver, (u, v) => wing(u, v), 9, 22, s);
-    sheet(into.silver, (u, v) => wing(u, v, 0.11 - v * 0.07), 6, 22, -s);
+    sheet(into.silver, (u, v) => wing(u, v), 12, 32, s);
+    sheet(into.silver, (u, v) => wing(u, v, 0.11 - v * 0.07), 6, 32, -s);
     for (const edge of [0, 1]) {
-      sheet(into.edge, (u, v) => wing(edge, v, (0.11 - v * 0.07) * u), 2, 22, s * (edge ? 1 : -1));
+      const out = edge ? s : -s;
+      sheet(into.silver, (u, v) => {
+        const thick = 0.11 - v * 0.07;
+        const [x, y, z] = wing(edge, v, thick * (1 - Math.cos(Math.PI * u)) / 2);
+        return [x + out * 0.3 * thick * Math.sin(Math.PI * u) * ease(clamp((v - 0.15) / 0.3)), y, z];
+      }, 6, 32, out);
     }
     sheet(into.shadow, (u, v) => wing(u, 0, v * 0.11), 12, 3, s);
-    sheet(into.brush, (u, v) => wing(mix(0.26, 0.89, u), mix(0.33, 0.59 - u * 0.11, v), -0.008), 10, 8, s);
-    sheet(into.edge, (u, v) => wing(mix(0.2, 0.94, u), 0.327 + 0.016 * v, -0.009), 12, 2, s);
+    // The arm's satin pad: round corners, and an edge that rolls down into the wing.
+    sheet(into.brush, (u, v) => {
+      const [p, q] = [Math.sin((u - 0.5) * Math.PI), Math.sin((v - 0.5) * Math.PI)];
+      const [a, b] = [0.5 + 0.5 * p * Math.sqrt(1 - 0.36 * q * q), 0.5 + 0.5 * q * Math.sqrt(1 - 0.36 * p * p)];
+      const rise = Math.min(1, 5 * (1 - Math.max(Math.abs(p), Math.abs(q))));
+      return wing(mix(0.24, 0.90, a), mix(0.325, 0.595 - a * 0.11, b), 0.004 - 0.017 * Math.sqrt(rise * (2 - rise)));
+    }, 16, 16, s);
   }
 }
 
@@ -599,6 +700,32 @@ function projection(zone) {
   return { rim, halo, light, figure, signal, uniforms, warm };
 }
 
+// What each finish is made of close to: a photographed set laid over the colour it has. A royal
+// yacht's: hardly any grime. `fill` is how much of the room's own soft light each takes back.
+const WORN = { ship: 'naboo', room: 'room', ahead: 0, dirt: '#5A5450', scale: 1.4, grime: 0.03, chips: 0, relief: 0, spread: 0.04, mirror: 0.25 };
+const ENAMEL = { set: 'plastic', setScale: 0.6, setStrength: [0.5, 1.6, 1], fill: 1.4 };
+const BRUSHED = { set: 'metal', setScale: 0.4, setStrength: [1.2, 1.6, 1.2], mirror: 0.45 };
+const POLISHED = { set: 'marble', setScale: 2.4, setStrength: [0.17, 0.2, 0.2], mirror: 0.45 };
+const GRAINS = {
+  slate: POLISHED,
+  dais: { ...POLISHED, setScale: 1.6 },
+  disc: { ...ENAMEL, mirror: 0.35, fill: 0.8 },
+  inlay: BRUSHED,
+  seam: BRUSHED,
+  cream: ENAMEL,
+  rib: ENAMEL,
+  relief: ENAMEL,
+  well: { ...ENAMEL, fill: 2.6, tint: '#D5E4FF' },
+  reveal: ENAMEL,
+  frame: BRUSHED,
+  trim: BRUSHED,
+  leaf: { ...BRUSHED, setStrength: [0.7, 1.4, 1] },
+  shadow: { set: 'leather', setScale: 0.5, setStrength: [0.8, 4, 2], mirror: 0.1 },
+  silver: { set: 'metal', setScale: 0.4, setStrength: [0.5, 0.6, 0.8], mirror: 0 },   // it keeps the light it mirrors
+  edge: BRUSHED,
+  brush: { ...BRUSHED, setScale: 0.3 },
+};
+
 let finish;
 function materials() {
   if (finish) return finish;
@@ -614,7 +741,7 @@ function materials() {
     pen.fillRect(0, 53, w, 3);
   });
   reflection.mapping = THREE.EquirectangularReflectionMapping;
-  const silver = std('#CED4DD', { rough: 0.29, metal: 0.79, flat: false });
+  const silver = std('#CED4DD', { rough: 0.24, metal: 0.9, flat: false });
   silver.envMap = reflection;
   silver.envMapIntensity = 0.85;
   const skyFace = canvasTex(128, 48, (pen, w, h) => {
@@ -625,6 +752,14 @@ function materials() {
   });
   const sky = basic('#E4F4FF');
   sky.map = skyFace;
+  // The long lamps over the benches: brightest along the middle of the tube.
+  const strip = basic('#FFFFFF');
+  strip.map = canvasTex(16, 64, (pen, w, h) => {
+    const fall = pen.createLinearGradient(0, 0, 0, h);
+    for (const [at, color] of [[0, '#E2BE92'], [0.18, '#FFE6C0'], [0.5, '#FFF8EA'], [0.82, '#FFE6C0'], [1, '#E2BE92']]) fall.addColorStop(at, color);
+    pen.fillStyle = fall;
+    pen.fillRect(0, 0, w, h);
+  });
   finish = {
     slate: std('#66636B', { rough: 0.34, metal: 0.21, flat: false }),
     dais: std('#77747A', { rough: 0.51, metal: 0.18, flat: false }),
@@ -634,7 +769,7 @@ function materials() {
     cream: std('#D7CDBF', { rough: 0.66, metal: 0.02, flat: false }),
     rib: std('#DED3C1', { rough: 0.62, metal: 0.03, flat: false }),
     relief: std('#D0C3B1', { rough: 0.56, metal: 0.02, flat: false }),
-    well: std('#CECBC5', { rough: 0.65, metal: 0.03, flat: false, emissive: '#5E708A', ei: 0.24 }),
+    well: std('#CECBC5', { rough: 0.65, metal: 0.03, flat: false }),
     reveal: std('#B9AC9E', { rough: 0.48, metal: 0.07, flat: false }),
     frame: std('#606570', { rough: 0.43, metal: 0.39, flat: false }),
     trim: std('#96949A', { rough: 0.43, metal: 0.36, flat: false }),
@@ -645,8 +780,10 @@ function materials() {
     brush: std('#B9C0CB', { rough: 0.42, metal: 0.47, flat: false }),
     maroon: fab.maroon,
     warm: fab.lampStrip,
+    strip,
     sky,
   };
+  for (const [name, grain] of Object.entries(GRAINS)) wear(finish[name], { ...WORN, ...grain });
   return finish;
 }
 

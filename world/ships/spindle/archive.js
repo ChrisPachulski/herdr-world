@@ -33,8 +33,9 @@
 //   idle(t, own, drive)    the screens, the turning reels, the disc, the locker, the conduit
 //   cockpit(g, m, parts)   nothing outside
 import { THREE, std, basic, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
-import { surfaces, bin, quad, cube, rod, mesh, meshes, merge, section, ringFrame, lamp, hitBox, hash, unit, FACE, COLOURS, LAMPS, INK } from './kit.js';
-import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, F } from './plan.js';
+import { smoothed, wear } from '../../../storyboard/shipkit.js';
+import { surfaces, bin, quad, cube, rod, pipe, mesh, meshes, merge, section, lamp, hitBox, hash, unit, FACE, COLOURS, LAMPS, INK } from './kit.js';
+import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, LINING, AXIS, F } from './plan.js';
 import { nudge, ASKED } from './flight.js';
 
 export const AREAS = PLAN_AREAS.archive;
@@ -43,7 +44,7 @@ export const DOORWAYS = PLAN_DOORWAYS.archive;
 const TAU = Math.PI * 2;
 const X = LAYOUT.face;                                                       // the rack faces stand at x = +-X
 const HIGH = 2.0;                                                            // how high the racks stand over the floor
-const FRAME = { half: 0.86, high: 2.3, deep: 0.16 };                         // the ring frames between the bays, open to the crown
+const FRAME = { half: 0.86, high: 1.948, deep: 0.16 };                       // the ring frames between the bays: half their opening, its head over the floor, along z
 const COLUMN = 0.27;                                                         // half the record screens' column, along z
 const SCREEN = { w: 0.42, h: 0.29, ys: [1.725, 1.39, 1.055], ppm: 1100 };    // each record screen, its middle over the floor
 const SHELF = 0.76;                                                          // the keyboard shelf under the screens, over the floor
@@ -132,9 +133,159 @@ function patch(into, s, d, y0, y1, z0, z1) {
   quad(into, [[x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0]], [-s, 0, 0]);
 }
 
-// A row of fastener heads up a post, every `step` from y0 to y1.
+// One triangle, each corner with the normal it is lit by, turned to face the way they do.
+function facet(into, p, n, uvs = null) {
+  const turn = crossed([0, 1, 2].map((d) => p[1][d] - p[0][d]), [0, 1, 2].map((d) => p[2][d] - p[0][d]));
+  const order = [0, 1, 2].reduce((sum, d) => sum + turn[d] * (n[0][d] + n[1][d] + n[2][d]), 0) >= 0 ? [0, 1, 2] : [0, 2, 1];
+  for (const k of order) {
+    into.position.push(...p[k]);
+    into.normal.push(...unit(n[k]));
+    into.uv.push(...(uvs ? uvs[k] : [0, 0]));
+  }
+}
+function band(into, p, n) {
+  facet(into, [p[0], p[1], p[2]], [n[0], n[1], n[2]]);
+  facet(into, [p[0], p[2], p[3]], [n[0], n[2], n[3]]);
+}
+
+// The outline of a rectangle with rounded corners, `n` faces to a corner, as the corners' centres
+// and the way each point lies from its own: at(k, r) is the point k at a corner radius r.
+function outline(y0, y1, z0, z1, R, n) {
+  const points = [];
+  [[y1 - R, z1 - R], [y1 - R, z0 + R], [y0 + R, z0 + R], [y0 + R, z1 - R]].forEach(([cy, cz], q) => {
+    for (let i = 0; i <= n; i += 1) {
+      const t = (q + i / n) * (Math.PI / 2);
+      points.push({ cy, cz, ny: Math.cos(t), nz: Math.sin(t) });
+    }
+  });
+  if (n > 0) for (const q of [0, 1, 2, 3]) for (let i = 0; i <= n; i += 1) {
+    const t = (i / n) * (Math.PI / 2);
+    const [ny, nz] = [[Math.sin(t), Math.cos(t)], [Math.cos(t), -Math.sin(t)], [-Math.sin(t), -Math.cos(t)], [-Math.cos(t), Math.sin(t)]][q];
+    Object.assign(points[q * (n + 1) + i], { ny, nz });
+  }
+  return { points, at: (k, r) => [points[k].cy + points[k].ny * r, points[k].cz + points[k].nz * r] };
+}
+
+// A moulded panel on a wall from d0 to d1 out of the face: its corners rounded to R, its front edge
+// rolled over `e` in `steps`. With `print`, only its front is laid, mapped onto a picture.
+function pad(into, s, d0, d1, y0, y1, z0, z1, { R = 0.012, e = 0.005, n = 3, steps = 2, print: picture = false } = {}) {
+  const r = Math.max(e, Math.min(R, (y1 - y0) / 2, (z1 - z0) / 2));
+  const line = outline(y0, y1, z0, z1, r, n);
+  const N = line.points.length;
+  const levels = d1 - e - d0 > 0.002 ? [[d0, r, 0]] : [];                     // one hardly thicker than its rolled edge is all edge
+  for (let i = 0; i <= steps; i += 1) {
+    const t = (i / steps) * (Math.PI / 2);
+    levels.push([d1 - e + e * Math.sin(t), r - e * (1 - Math.cos(t)), t]);
+  }
+  const point = (k, [d, rr]) => on(s, d, ...line.at(k % N, rr));
+  const normal = (k, [, , t]) => [-s * Math.sin(t), line.points[k % N].ny * Math.cos(t), line.points[k % N].nz * Math.cos(t)];
+  if (!picture) for (let i = 1; i < levels.length; i += 1) for (let k = 0; k < N; k += 1) {
+    const [a, b] = [levels[i - 1], levels[i]];
+    band(into, [point(k, a), point(k + 1, a), point(k + 1, b), point(k, b)], [normal(k, a), normal(k + 1, a), normal(k + 1, b), normal(k, b)]);
+  }
+  const last = levels[levels.length - 1];
+  const uv = (k) => {
+    const [y, z] = line.at(k % N, last[1]);
+    return [0.5 + (s * (z - (z0 + z1) / 2)) / (z1 - z0), (y - y0) / (y1 - y0)];
+  };
+  for (let k = 1; k < N - 1; k += 1) facet(into, [point(0, last), point(k, last), point(k + 1, last)], [[-s, 0, 0], [-s, 0, 0], [-s, 0, 0]], [uv(0), uv(k), uv(k + 1)]);
+}
+
+// A moulded frame on a wall round an opening: `b` wide, standing `h` out of d, its corners round.
+function rim(into, s, d, h, y0, y1, z0, z1, b, R = 0.014, e = 0.004) {
+  const line = outline(y0, y1, z0, z1, R, 4);
+  const N = line.points.length;
+  const profile = [[b, 0, 1, 0], [b, h - e, 1, 0], [b - e, h, 0, 1], [e, h, 0, 1], [0, h - e, -1, 0], [0, 0, -1, 0]];
+  const point = (k, [off, up]) => on(s, d + up, ...line.at(k % N, R + off));
+  const normal = (k, [, , out, front]) => [-s * front, line.points[k % N].ny * out, line.points[k % N].nz * out];
+  for (let i = 1; i < profile.length; i += 1) for (let k = 0; k < N; k += 1) {
+    const [a, c] = [profile[i - 1], profile[i]];
+    band(into, [point(k, a), point(k + 1, a), point(k + 1, c), point(k, c)], [normal(k, a), normal(k + 1, a), normal(k + 1, c), normal(k, c)]);
+  }
+}
+
+// A turned part about the axis n from c: each point of its profile a radius, a height along the
+// axis, and the way it faces (outward, along the axis).
+function turned(into, c, n, profile, sides = 16) {
+  const w = unit(n);
+  const a = unit(Math.abs(w[1]) > 0.9 ? crossed(w, [1, 0, 0]) : crossed(w, [0, 1, 0]));
+  const b = crossed(w, a);
+  const way = (k) => [0, 1, 2].map((d) => Math.cos((k / sides) * TAU) * a[d] + Math.sin((k / sides) * TAU) * b[d]);
+  const point = (k, [r, h]) => along(along(c, w, h), way(k), r);
+  const normal = (k, [, , out, up]) => way(k).map((v, d) => v * out + w[d] * up);
+  for (let i = 1; i < profile.length; i += 1) for (let k = 0; k < sides; k += 1) {
+    const [p, q] = [profile[i - 1], profile[i]];
+    if (q[0] === 0) facet(into, [point(k, p), point(k + 1, p), point(k, q)], [normal(k, p), normal(k + 1, p), normal(k, q)]);
+    else band(into, [point(k, p), point(k + 1, p), point(k + 1, q), point(k, q)], [normal(k, p), normal(k + 1, p), normal(k + 1, q), normal(k, q)]);
+  }
+}
+// A domed head of radius r standing h high, and a small round lamp in its dark seat.
+const dome = (into, c, n, r, h, sides = 8) => turned(into, c, n, [[r, 0, 1, 0.3], [r * 0.72, h * 0.75, 0.6, 0.8], [0, h, 0, 1]], sides);
+function pip(B, lit, s, d, y, z, r = 0.008) {
+  disc(B.dark, on(s, d, y, z), [-s, 0, 0], r * 1.45, 12);
+  disc(lit, on(s, d + 0.001, y, z), [-s, 0, 0], r, 12);
+}
+
+// A pull on a wall: a round bar `half` either side of z, its ends bent back to the panel at d.
+function pull(into, s, d, y, z, half, out = 0.034, r = 0.008) {
+  const bend = 0.013;
+  pipe(into, [[0, -half], [out - bend, -half], [out - bend * 0.3, -half + bend * 0.3], [out, -half + bend], [out, half - bend], [out - bend * 0.3, half - bend * 0.3], [out - bend, half], [0, half]].map(([o, at]) => on(s, d + o, y, z + at)), r, 10);
+}
+
+// A row of domed fastener heads up a post, every `step` from y0 to y1.
 function studs(into, s, d, y0, y1, z, step = 0.06) {
-  for (let y = y0; y <= y1 + 1e-6; y += step) slab(into, s, d, d + 0.007, y - 0.006, y + 0.006, z - 0.006, z + 0.006);
+  for (let y = y0; y <= y1 + 1e-6; y += step) dome(into, on(s, d, y, z), [-s, 0, 0], 0.0068, 0.005);
+}
+
+// A bound volume stood on a shelf, its rounded spine to the aisle at `front`, its pages sunk a
+// little below its covers, and gilt bands round its spine if it has them.
+function volume(into, B, s, y, tall, front, long, z, t, gilt) {
+  const bulge = Math.min(0.009, t * 0.28);
+  const [mid, half] = [z + t / 2, t / 2];
+  const spine = (k, grow = 0) => {
+    const u = -1 + k / 2;
+    return [front - bulge * u * u + grow, mid + half * u];
+  };
+  const lit = (k) => [-s, 0, (-1 + k / 2) * 0.95];
+  const [y1, back, cover] = [y + tall, front - long, 0.003];
+  const inner = front - bulge - cover;
+  for (let k = 0; k < 4; k += 1) {
+    const [[da, za], [db, zb]] = [spine(k), spine(k + 1)];
+    band(into, [on(s, da, y, za), on(s, db, y, zb), on(s, db, y1, zb), on(s, da, y1, za)], [lit(k), lit(k + 1), lit(k + 1), lit(k)]);
+    const zi = (v) => Math.max(z + cover, Math.min(z + t - cover, v));
+    quad(into, [on(s, da, y1, za), on(s, db, y1, zb), on(s, inner, y1, zi(zb)), on(s, inner, y1, zi(za))], [0, 1, 0]);
+    if (gilt) for (const v of [0.14, 0.82]) {
+      const [[ga, ya], [gb, yb]] = [spine(k, 0.0005), spine(k + 1, 0.0005)];
+      const [g0, g1] = [y + tall * v, y + tall * v + 0.007];
+      band(B.gold, [on(s, ga, g0, ya), on(s, gb, g0, yb), on(s, gb, g1, yb), on(s, ga, g1, ya)], [lit(k), lit(k + 1), lit(k + 1), lit(k)]);
+    }
+  }
+  const edge = front - bulge;
+  for (const [side, za, zb] of [[-1, z, z + cover], [1, z + t, z + t - cover]]) {
+    quad(into, [on(s, back, y, za), on(s, edge, y, za), on(s, edge, y1, za), on(s, back, y1, za)], [0, 0, side]);
+    quad(into, [on(s, back, y1, za), on(s, edge, y1, za), on(s, edge, y1, zb), on(s, back, y1, zb)], [0, 1, 0]);
+    quad(into, [on(s, back, y1 - 0.005, zb), on(s, inner, y1 - 0.005, zb), on(s, inner, y1, zb), on(s, back, y1, zb)], [0, 0, -side]);
+  }
+  quad(B.pages, [on(s, back, y1 - 0.005, z + cover), on(s, inner, y1 - 0.005, z + cover), on(s, inner, y1 - 0.005, z + t - cover), on(s, back, y1 - 0.005, z + t - cover)], [0, 1, 0]);
+}
+
+// A ring frame across the spine: a plate from the lining in to the opening, whose head is square with
+// rounded corners, every edge rolled.
+function frameAt(into, z) {
+  const outer = LINING + 0.02;
+  const [foot, head, corner, e] = [F - 0.03, F + FRAME.high, 0.11, 0.014];
+  const reach = Math.acos((foot - AXIS) / outer);
+  const shape = new THREE.Shape();
+  shape.absarc(0, AXIS, outer, Math.PI / 2 - reach, Math.PI / 2 + reach, false);
+  shape.lineTo(-FRAME.half, foot);
+  shape.lineTo(-FRAME.half, head - corner);
+  shape.absarc(-FRAME.half + corner, head - corner, corner, Math.PI, Math.PI / 2, true);
+  shape.lineTo(FRAME.half - corner, head);
+  shape.absarc(FRAME.half - corner, head - corner, corner, Math.PI / 2, 0, true);
+  shape.lineTo(FRAME.half, foot);
+  const cut = smoothed(new THREE.ExtrudeGeometry(shape, { depth: FRAME.deep - 2 * e, curveSegments: 24, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 2 }).translate(0, 0, z - FRAME.deep / 2 + e), 0.7);
+  for (const [name, list] of Object.entries(into)) for (const v of cut.attributes[name].array) list.push(v);
+  cut.dispose();
 }
 
 // A round face of `sides` facets about c, facing n, radius r. With `span`, its corners are mapped
@@ -165,7 +316,7 @@ function disc(into, c, n, r, sides = 16, span = 0) {
 }
 
 // A drum from a to b, radius r: its side in `side` and its two ends in `ends`.
-function drum(side, ends, a, b, r, sides = 12) {
+function drum(side, ends, a, b, r, sides = 20) {
   rod(side, a, b, r, sides);
   const axis = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
   disc(ends, b, axis, r, sides);
@@ -223,11 +374,11 @@ function pack(paper) {
       pen.restore();
     }
   });
-  for (const { into, start, key } of paper.uses) {
+  for (const { into, start, key, count = 12 } of paper.uses) {
     const piece = paper.pieces.get(key);
     const [u0, u1] = [(piece.x + 0.5) / W, (piece.x + piece.pw - 0.5) / W];
     const [v0, v1] = [1 - (piece.y + piece.ph - 0.5) / H, 1 - (piece.y + 0.5) / H];
-    for (let k = start; k < start + 12; k += 2) {
+    for (let k = start; k < start + count; k += 2) {
       into.uv[k] = u0 + into.uv[k] * (u1 - u0);
       into.uv[k + 1] = v0 + into.uv[k + 1] * (v1 - v0);
     }
@@ -689,6 +840,7 @@ function lockerGrid(s, z0, z1) {
   const at = (c, r) => ({ zc: start + s * (c * (w + gap) + w / 2), yc: top - r * (h + gap) - h / 2 });
   return { cols, top, at };
 }
+const SOFT = { R: 0.004, e: 0.002, n: 2, steps: 1 };                          // a square of Velcro or felt
 function lockers(B, paper, s, z0, z1, first, opens = null) {
   const { w, h, rows } = LOCKER;
   const grid = lockerGrid(s, z0, z1);
@@ -700,11 +852,11 @@ function lockers(B, paper, s, z0, z1, first, opens = null) {
       const { zc, yc } = grid.at(c, r);
       const name = `SP-1${String.fromCharCode(first + c)}${String(r + 1).padStart(2, '0')}`;
       if (opens && name === opens.tag) continue;
-      slab(B.white, s, 0, 0.03, yc - h / 2, yc + h / 2, zc - w / 2, zc + w / 2);
-      for (const [u, v] of [[-0.3, 0.2], [0.2, 0.2], [-0.3, -0.2], [0.2, -0.2]]) patch(B.velcro, s, 0.031, yc + v * h - 0.014, yc + v * h + 0.014, zc + s * u * w - 0.018, zc + s * u * w + 0.018);
-      for (const u of [-0.42, 0.42]) patch(B.felt, s, 0.031, yc - 0.03, yc + 0.035, zc + s * u * w - 0.022, zc + s * u * w + 0.022);
-      slab(B.steel, s, 0.03, 0.036, yc - h / 2 + 0.012, yc - h / 2 + 0.024, zc - w * 0.44, zc + w * 0.44);
-      for (const u of [-1, 1]) slab(B.chrome, s, 0.03, 0.05, yc + h / 2 - 0.035, yc + h / 2 - 0.005, zc + u * (w / 2 - 0.03) - 0.014, zc + u * (w / 2 - 0.03) + 0.014);
+      pad(B.white, s, 0, 0.03, yc - h / 2, yc + h / 2, zc - w / 2, zc + w / 2, { R: 0.018, e: 0.008 });
+      for (const [u, v] of [[-0.3, 0.2], [0.2, 0.2], [-0.3, -0.2], [0.2, -0.2]]) pad(B.velcro, s, 0.03, 0.0325, yc + v * h - 0.014, yc + v * h + 0.014, zc + s * u * w - 0.018, zc + s * u * w + 0.018, SOFT);
+      for (const u of [-0.42, 0.42]) pad(B.felt, s, 0.03, 0.0335, yc - 0.03, yc + 0.035, zc + s * u * w - 0.022, zc + s * u * w + 0.022, SOFT);
+      rod(B.steel, on(s, 0.031, yc - h / 2 + 0.018, zc - w * 0.44), on(s, 0.031, yc - h / 2 + 0.018, zc + w * 0.44), 0.0055, 10);
+      for (const u of [-1, 1]) pad(B.chrome, s, 0.028, 0.046, yc + h / 2 - 0.037, yc + h / 2 - 0.009, zc + u * (w / 2 - 0.03) - 0.014, zc + u * (w / 2 - 0.03) + 0.014, { R: 0.007, e: 0.005, n: 2, steps: 1 });
       onWall(paper, B.paper, print(paper, `tag:${name}`, 0.085, 0.026, tag(name)), s, 0.032, yc + h / 2 - 0.035, zc, 0.085, 0.026);
       const words = CARDS[Math.floor(hash(c * 7 + r * 3 + first) * CARDS.length)];
       if (hash(c * 11 + r * 5 + first * 3) > 0.3) onWall(paper, B.paper, print(paper, `card:${words.join('|')}`, 0.13, 0.08, card(words)), s, 0.032, yc - 0.012, zc, 0.13, 0.08);
@@ -731,14 +883,18 @@ function openLocker(zone, B, paper, s, spot, words) {
   });
   slab(B.box, s, -0.3, -0.06, y0, y0 + 0.11, zb - 0.2, zb - 0.04);
   onWall(paper, B.paper, print(paper, 'box:manifest', 0.14, 0.05, sticker(['MANIFEST CARDS'], { code: false })), s, -0.059, y0 + 0.06, zb - 0.12, 0.14, 0.05);
-  rod(B.white, [x(-0.2), y0 + 0.148, zb - 0.22], [x(-0.2), y0 + 0.148, zb - 0.02], 0.035, 10);
+  drum(B.white, B.white, [x(-0.2), y0 + 0.148, zb - 0.22], [x(-0.2), y0 + 0.148, zb - 0.02], 0.035);
   const hinge = new THREE.Group();
   hinge.position.set(x(0.015), y0, zc);
   hinge.name = 'sp-archive-locker-door';
   zone.add(hinge);
   const leaf = { white: bin(), paper: bin() };
-  cube(leaf.white, 0.03, h, w, 0, h / 2, 0);
-  stick(paper, leaf.paper, print(paper, `door:${OPENS.tag}`, w, h, door(OPENS.tag, words), 900), [-s * 0.0155, h / 2, 0], [-s, 0, 0], [0, 1, 0], w, h);
+  const shell = { R: 0.018, e: 0.008 };
+  pad(leaf.white, s, 0, 0.03, y0, y1, za, zb, shell);
+  patch(leaf.white, -s, 2 * X, y0 + 0.012, y1 - 0.012, za + 0.012, zb - 0.012);
+  pad(leaf.paper, s, 0, 0.0305, y0, y1, za, zb, { ...shell, print: true });
+  paper.uses.push({ into: leaf.paper, start: 0, count: leaf.paper.uv.length, key: print(paper, `door:${OPENS.tag}`, w, h, door(OPENS.tag, words), 900) });
+  for (const { position } of Object.values(leaf)) for (let k = 0; k < position.length; k += 1) position[k] -= hinge.position.getComponent(k % 3);
   return { hinge, leaf };
 }
 
@@ -759,9 +915,13 @@ function reelRack(B, stored, s, y0, y1, z0, z1, seed) {
       const c = on(s, d / 2 + 0.01, base + rr, z);
       const axis = [-s * Math.sin(lean), 0, Math.cos(lean)];
       const [fore, aft] = [along(c, axis, 0.016), along(c, axis, -0.016)];
-      rod(B.tape, aft, fore, rr * 0.97, 12);
-      disc(stored, fore, axis, rr * 1.04, 16, 0.51);
-      disc(stored, aft, axis.map((v) => -v), rr * 1.04, 16, 0.51);
+      rod(B.tape, aft, fore, rr * 0.94, 20);
+      for (const [end, out] of [[fore, 1], [aft, -1]]) {
+        const facing = axis.map((v) => v * out);
+        const flange = along(end, facing, 0.001);
+        disc(stored, flange, facing, rr, 32, 0.485);
+        disc(B.steel, flange, facing.map((v) => -v), rr, 32);
+      }
     }
   }
 }
@@ -771,24 +931,25 @@ function reelRack(B, stored, s, y0, y1, z0, z1, seed) {
 function drive(B, paper, faces, s, y0, y1, zc, n) {
   const w = 0.74;
   const [za, zb] = [zc - w / 2, zc + w / 2];
-  slab(B.harness, s, 0, 0.06, y0, y1, za, zb);
+  slab(B.cabinet, s, 0, 0.06, y0, y1, za, zb);
   slab(B.steel, s, 0.06, 0.065, y1 - 0.03, y1, za, zb);
   const wy = y1 - 0.26;
-  for (const [ya, yb] of [[wy - 0.19, wy - 0.17], [wy + 0.17, wy + 0.19]]) slab(B.dark, s, 0.06, 0.08, ya, yb, za + 0.03, zb - 0.03);
-  for (const z of [za + 0.04, zb - 0.04]) slab(B.dark, s, 0.06, 0.08, wy - 0.19, wy + 0.19, z - 0.01, z + 0.01);
+  rim(B.dark, s, 0.06, 0.02, wy - 0.17, wy + 0.17, za + 0.05, zb - 0.05, 0.02, 0.024, 0.006);
   patch(B.dark, s, 0.061, wy - 0.17, wy + 0.17, za + 0.05, zb - 0.05);
   for (const dz of [-0.17, 0.17]) {
-    stick(null, faces, null, on(s, 0.064, wy, zc + dz), [-s, 0, 0], [0, 1, 0], 0.28, 0.28);
-    drum(B.chrome, B.chrome, on(s, 0.061, wy, zc + dz), on(s, 0.072, wy, zc + dz), 0.022, 8);
+    const at = on(s, 0.061, wy, zc + dz);
+    turned(B.steel, at, [-s, 0, 0], [[0.138, 0, 1, 0], [0.138, 0.004, 1, 0.4], [0.1365, 0.0055, 0, 1], [0.133, 0.0055, 0, 1], [0.132, 0.003, -1, 0.4]], 40);
+    disc(faces, on(s, 0.065, wy, zc + dz), [-s, 0, 0], 0.135, 40, 0.482);
+    turned(B.chrome, at, [-s, 0, 0], [[0.022, 0, 1, 0], [0.022, 0.0085, 1, 0], [0.0195, 0.011, 0, 1], [0.009, 0.011, 0, 1], [0.008, 0.0145, 0.8, 0.6], [0, 0.0155, 0, 1]], 20);
   }
   patch(B.glass, s, 0.079, wy - 0.17, wy + 0.17, za + 0.05, zb - 0.05);
   onWall(paper, B.paper, print(paper, `drive:${n}`, w - 0.08, 0.1, driveStrip(n), 700), s, 0.062, wy - 0.27, zc, w - 0.08, 0.1);
   for (let k = 0; k < 4; k += 1) {
     const z = zc + s * (-0.3 + k * 0.07);
-    slab(B.chrome, s, 0.06, 0.085, wy - 0.37, wy - 0.355, z - 0.006, z + 0.006);
-    patch([B.green, B.amber, B.green, B.blue][k], s, 0.062, wy - 0.41, wy - 0.395, z - 0.008, z + 0.008);
+    turned(B.chrome, on(s, 0.06, wy - 0.3625, z), [-s, 0, 0], [[0.011, 0, 1, 0], [0.011, 0.003, 0.7, 0.7], [0.0055, 0.004, 0.7, 0.7], [0.0065, 0.022, 1, 0], [0.0045, 0.025, 0.5, 0.8], [0, 0.026, 0, 1]], 12);
+    pip(B, [B.green, B.amber, B.green, B.blue][k], s, 0.061, wy - 0.4025, z);
   }
-  for (let y = y0 + 0.05; y < wy - 0.45; y += 0.035) slab(B.dark, s, 0.06, 0.064, y, y + 0.012, za + 0.06, zb - 0.06);
+  for (let y = y0 + 0.05; y < wy - 0.45; y += 0.035) rod(B.dark, on(s, 0.06, y + 0.006, za + 0.06), on(s, 0.06, y + 0.006, zb - 0.06), 0.0065, 8);
 }
 
 // A white rack face (37): two posts with their fastener rows, and panels stacked up between them,
@@ -805,18 +966,18 @@ function rack(B, paper, s, z0, z1, panels) {
   const [za, zb] = [z0 + post + 0.008, z1 - post - 0.008];
   for (const p of panels) {
     const [ya, yb] = [y, y + p.h - 0.01];
-    slab(B.white, s, 0, 0.025, ya, yb, za, zb);
+    pad(B.white, s, 0, 0.025, ya, yb, za, zb, { R: 0.01, e: 0.005 });
     const mid = (za + zb) / 2;
     for (const cy of [ya + 0.03, yb - 0.03]) {
       for (let k = 0, n = Math.round((zb - za - 0.06) / 0.16); k <= n; k += 1) {
         const cz = za + 0.03 + (k * (zb - za - 0.06)) / n;
-        slab(B.chrome, s, 0.025, 0.034, cy - 0.008, cy + 0.008, cz - 0.008, cz + 0.008);
+        turned(B.chrome, on(s, 0.025, cy, cz), [-s, 0, 0], [[0.0095, 0, 1, 0.2], [0.0085, 0.0015, 0.3, 1], [0.0068, 0.002, 0.8, 0.4], [0.0055, 0.0055, 0.5, 0.8], [0, 0.0068, 0, 1]], 10);
       }
     }
     const inset = p.inset ? { y0: ya + 0.06, y1: yb - 0.1, z0: mid + 0.02, z1: zb - 0.05 } : null;
     if (inset) {
-      slab(B.white, s, 0.025, 0.038, inset.y0, inset.y1, inset.z0, inset.z1);
-      for (const [cy, cz] of [[inset.y0 + 0.025, inset.z0 + 0.025], [inset.y0 + 0.025, inset.z1 - 0.025], [inset.y1 - 0.025, inset.z0 + 0.025], [inset.y1 - 0.025, inset.z1 - 0.025]]) slab(B.chrome, s, 0.038, 0.045, cy - 0.007, cy + 0.007, cz - 0.007, cz + 0.007);
+      pad(B.white, s, 0.025, 0.038, inset.y0, inset.y1, inset.z0, inset.z1, { R: 0.022, e: 0.006 });
+      for (const [cy, cz] of [[inset.y0 + 0.025, inset.z0 + 0.025], [inset.y0 + 0.025, inset.z1 - 0.025], [inset.y1 - 0.025, inset.z0 + 0.025], [inset.y1 - 0.025, inset.z1 - 0.025]]) dome(B.chrome, on(s, 0.038, cy, cz), [-s, 0, 0], 0.0085, 0.006, 12);
     }
     p.fit?.(B, paper, { s, ya, yb, za, zb, mid, d: 0.026, inset });
     y += p.h;
@@ -847,28 +1008,30 @@ const fits = {
   connectors: (names) => (B, paper, p) => names.forEach((name, k) => {
     const z = p.mid + p.s * (-0.3 + k * (0.6 / (names.length - 1)));
     const y = (p.ya + p.yb) / 2 - 0.03;
-    drum(B.chrome, B.steel, on(p.s, p.d, y, z), on(p.s, p.d + 0.05, y, z), 0.045, 14);
-    drum(B.dark, B.dark, on(p.s, p.d + 0.05, y, z), on(p.s, p.d + 0.056, y, z), 0.03, 12);
-    disc(B.rail, on(p.s, p.d + 0.058, y, z), [-p.s, 0, 0], 0.012, 8);
+    const at = on(p.s, p.d, y, z);
+    turned(B.steel, at, [-p.s, 0, 0], [[0.056, -0.001, 1, 0], [0.056, 0.003, 1, 0.3], [0.053, 0.006, 0, 1], [0.045, 0.006, 0, 1]], 24);
+    turned(B.chrome, at, [-p.s, 0, 0], [[0.045, 0.006, 1, 0], [0.045, 0.016, 1, 0], [0.042, 0.019, 0.7, 0.7], [0.042, 0.023, 0.7, -0.7], [0.045, 0.026, 1, 0], [0.045, 0.045, 1, 0], [0.043, 0.049, 0.7, 0.7], [0.039, 0.05, 0, 1], [0.031, 0.05, 0, 1]], 24);
+    turned(B.dark, at, [-p.s, 0, 0], [[0.031, 0.05, 1, 0], [0.03, 0.054, 1, 0.3], [0.027, 0.056, 0, 1], [0, 0.056, 0, 1]], 24);
+    dome(B.rail, on(p.s, p.d + 0.056, y, z), [-p.s, 0, 0], 0.012, 0.005, 14);
     onWall(paper, B.paper, print(paper, `conn:${name}`, 0.1, 0.024, sticker([name], { code: false })), p.s, p.d, y + 0.08, z, 0.1, 0.024);
   }),
   foam: (n) => (B, paper, p) => {
     for (let k = 0; k < n; k += 1) {
       const z = p.mid + p.s * (-0.28 + (k % 3) * 0.28);
       const y = p.ya + (p.yb - p.ya) * (k < 3 ? 0.62 : 0.28);
-      patch(B.felt, p.s, p.d + 0.001, y - 0.06, y + 0.06, z - 0.07, z + 0.07);
+      pad(B.felt, p.s, p.d - 0.001, p.d + 0.005, y - 0.06, y + 0.06, z - 0.07, z + 0.07, { R: 0.012, e: 0.004 });
     }
   },
   bolts: (B, paper, p) => {
-    for (const z of [p.za + 0.04, p.zb - 0.04]) for (let y = p.ya + 0.06; y < p.yb - 0.03; y += 0.12) drum(B.gold, B.gold, on(p.s, p.d, y, z), on(p.s, p.d + 0.012, y, z), 0.014, 8);
+    for (const z of [p.za + 0.04, p.zb - 0.04]) for (let y = p.ya + 0.06; y < p.yb - 0.03; y += 0.12) turned(B.gold, on(p.s, p.d - 0.001, y, z), [-p.s, 0, 0], [[0.014, 0, 1, 0], [0.014, 0.009, 1, 0], [0.011, 0.012, 0, 1], [0, 0.012, 0, 1]], 14);
   },
   handle: (B, paper, p) => {
     const y = p.yb - 0.06;
-    for (const k of [-0.18, 0.18]) slab(B.steel, p.s, 0.025, 0.06, y - 0.01, y + 0.01, p.mid + k - 0.01, p.mid + k + 0.01);
-    slab(B.steel, p.s, 0.05, 0.065, y - 0.012, y + 0.012, p.mid - 0.19, p.mid + 0.19);
+    pull(B.steel, p.s, 0.025, y, p.mid, 0.18, 0.032, 0.009);
+    for (const k of [-0.18, 0.18]) dome(B.steel, on(p.s, 0.025, y, p.mid + k), [-p.s, 0, 0], 0.018, 0.006, 14);
   },
   leds: (k = 3) => (B, paper, p) => {
-    for (let i = 0; i < k; i += 1) patch([B.green, B.blue, B.amber][i % 3], p.s, p.d + 0.001, p.yb - 0.05, p.yb - 0.036, p.zb - 0.06 - i * 0.03 - 0.007, p.zb - 0.06 - i * 0.03 + 0.007);
+    for (let i = 0; i < k; i += 1) pip(B, [B.green, B.blue, B.amber][i % 3], p.s, p.d, p.yb - 0.043, p.zb - 0.06 - i * 0.03, 0.007);
   },
 };
 const all = (...list) => (B, paper, p) => list.forEach((fit) => fit(B, paper, p));
@@ -908,8 +1071,7 @@ function shelving(B, paper, s, z0, z1, seed) {
       const bh = 0.17 + hash(n + 0.2) * 0.1;
       const bd = 0.15 + hash(n + 0.4) * 0.07;
       if (z + t > z1 - 0.03) break;
-      slab(B[`book${Math.floor(hash(n + 0.6) * 8)}`], s, 0.22 - bd, 0.22, y, y + bh, z, z + t);
-      if (hash(n + 0.8) > 0.55) for (const v of [0.14, 0.82]) patch(B.gold, s, 0.2205, y + bh * v, y + bh * v + 0.008, z + 0.003, z + t - 0.003);
+      volume(B[`book${Math.floor(hash(n + 0.6) * 8)}`], B, s, y, bh, 0.22, bd, z, t, hash(n + 0.8) > 0.55);
       z += t + 0.002;
     }
     if (hash(seed + k) > 0.5) slab(B.steel, s, 0.02, 0.2, y, y + 0.16, z1 - 0.05, z1 - 0.044);
@@ -936,7 +1098,7 @@ function sleeves(B, s, z0, z1, seed) {
 
 // A plain white panel stretch with fastener rows at its edges, round what a wall holds.
 function plain(B, s, y0, y1, z0, z1) {
-  slab(B.white, s, 0, 0.02, y0, y1, z0, z1);
+  pad(B.white, s, 0, 0.02, y0, y1, z0, z1, { R: 0.006, e: 0.004 });
   studs(B.chrome, s, 0.02, y0 + 0.04, y1 - 0.04, z0 + 0.02, 0.09);
   studs(B.chrome, s, 0.02, y0 + 0.04, y1 - 0.04, z1 - 0.02, 0.09);
 }
@@ -964,28 +1126,32 @@ function masterDisc(zone, B, paper, bay) {
   slab(B.gold, s, -0.2, -0.04, ya + 0.06, ya + 0.1, bay.c - 0.22, bay.c + 0.22);
   quad(B.lamp, [[x(-0.03), ya + 0.061, bay.c - 0.29], [x(-0.03), ya + 0.061, bay.c + 0.29], [x(-0.005), ya + 0.061, bay.c + 0.29], [x(-0.005), ya + 0.061, bay.c - 0.29]], [0, 1, 0]);
   const centre = [x(-0.12), F + 1.23, bay.c];
-  for (const k of [-1, 1]) rod(B.gold, [x(-0.12), ya + 0.1, bay.c + k * 0.12], [x(-0.12), centre[1] - 0.235, bay.c + k * 0.2], 0.012, 6);
-  drum(B.gold, B.gold, along(centre, [s, 0, 0], 0.005), along(centre, [s, 0, 0], 0.035), 0.31, 40);
+  for (const k of [-1, 1]) {
+    const [low, high] = [[x(-0.12), ya + 0.09, bay.c + k * 0.12], [x(-0.12), centre[1] - 0.235, bay.c + k * 0.2]];
+    rod(B.gold, low, high, 0.012, 14);
+    dome(B.gold, high, [0, high[1] - low[1], high[2] - low[2]], 0.012, 0.01, 14);
+    turned(B.gold, [low[0], ya + 0.1, low[2]], [0, 1, 0], [[0.024, 0, 1, 0], [0.024, 0.004, 1, 0.4], [0.02, 0.008, 0.3, 1], [0.01, 0.01, 0, 1]], 16);
+  }
+  turned(B.gold, along(centre, [s, 0, 0], 0.035), [-s, 0, 0], [[0.302, 0, 0, -1], [0.307, 0.002, 0.7, -0.7], [0.31, 0.007, 1, 0], [0.31, 0.03, 1, 0], [0.3085, 0.034, 0.7, 0.7], [0.305, 0.0365, 0, 1], [0.3, 0.0365, 0, 1], [0.298, 0.034, -1, 0.3]], 72);
   patch(B.glass, s, 0.01, ya, yb, za, zb);
-  for (const [y0, y1] of [[ya - 0.03, ya], [yb, yb + 0.03]]) slab(B.steel, s, 0.02, 0.04, y0, y1, za - 0.03, zb + 0.03);
-  for (const z of [za - 0.015, zb + 0.015]) slab(B.steel, s, 0.02, 0.04, ya, yb, z - 0.015, z + 0.015);
+  rim(B.steel, s, 0, 0.04, ya, yb, za, zb, 0.03, 0.03, 0.009);
+  for (const [y0, y1, a, b] of [[ya - 0.03, ya, za - 0.03, zb + 0.03], [yb, yb + 0.03, za - 0.03, zb + 0.03], [ya, yb, za - 0.03, za], [ya, yb, zb, zb + 0.03]]) patch(B.white, s, 0.018, y0, y1, a, b);
   onWall(paper, B.paper, print(paper, 'etchingkey', 0.42, 0.6, etchingKey, 900), s, 0.021, (ya + yb) / 2, bay.c - 0.82, 0.42, 0.6);
   onWall(paper, B.paper, print(paper, 'master', 0.62, 0.1, sticker(['MASTER RECORD  ·  VOL III  ·  M3-000'])), s, 0.021, F + 1.86, bay.c, 0.62, 0.1);
   onWall(paper, B.paper, print(paper, 'gloves', 0.12, 0.085, caution('CAUTION', ['HANDLE WITH GLOVES', 'BY THE RIM ONLY'])), s, 0.021, (ya + yb) / 2 + 0.2, bay.c + 0.8, 0.12, 0.085);
   onWall(paper, B.paper, print(paper, 'danger', 0.13, 0.085, dangerPlate(['LASER READ HEAD', 'AVOID EXPOSURE TO BEAM'])), s, 0.021, (ya + yb) / 2 - 0.05, bay.c + 0.8, 0.13, 0.085);
-  for (let k = 0; k < 3; k += 1) patch([B.green, B.amber, B.blue][k], s, 0.021, (ya + yb) / 2 - 0.25, (ya + yb) / 2 - 0.235, bay.c + 0.73 + k * 0.05, bay.c + 0.745 + k * 0.05);
+  for (let k = 0; k < 3; k += 1) pip(B, [B.green, B.amber, B.blue][k], s, 0.021, (ya + yb) / 2 - 0.2425, bay.c + 0.7375 + k * 0.05);
   ['SLEEVES', 'STYLUS KIT', 'CLEANING'].forEach((word, k) => {
     const y = F + 0.08 + k * 0.18;
-    slab(B.white, s, 0.02, 0.045, y, y + 0.15, bay.c - 0.5, bay.c + 0.5);
-    slab(B.steel, s, 0.045, 0.07, y + 0.1, y + 0.118, bay.c - 0.1, bay.c + 0.1);
+    pad(B.white, s, 0.02, 0.045, y, y + 0.15, bay.c - 0.5, bay.c + 0.5, { R: 0.014, e: 0.007 });
+    pull(B.steel, s, 0.045, y + 0.109, bay.c, 0.1, 0.025);
     onWall(paper, B.paper, print(paper, `drawer:${word}`, 0.18, 0.04, sticker([word], { code: false })), s, 0.046, y + 0.05, bay.c, 0.18, 0.04);
   });
   const etched = canvasTex(1024, 1024, etching);
-  const material = std('#FFFFFF', { rough: 0.35, metal: 0.35, flat: false });
+  const material = std('#FFFFFF', { rough: 0.34, metal: 0.55, flat: false });
   material.map = etched;
-  material.emissive = new THREE.Color('#6A4E14');
-  material.emissiveMap = etched;
-  const face = new THREE.Mesh(new THREE.CircleGeometry(0.3, 48), material);
+  wear(material, { ship: 'spindle', room: 'room', ahead: 0, grime: 0.05, chips: 0, relief: 0.05, spread: 0.08, dirt: '#5A3F10', mirror: 0.9, fill: 2, set: 'metal', setScale: 0.3, setStrength: [0.6, 0.8, 1.2] });
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.3, 72), material);
   face.position.set(centre[0] - s * 0.0055, centre[1], centre[2]);
   face.rotation.y = -s * Math.PI / 2;
   face.name = 'sp-archive-disc';
@@ -1008,17 +1174,37 @@ function column(B, paper, panes, bay) {
     const [y0, y1] = [F + y - SCREEN.h / 2, F + y + SCREEN.h / 2];
     const x = s * (X - 0.041);
     const [v0, v1] = [(2 - k) / 3, (3 - k) / 3];
+    rim(B.dark, s, 0.038, 0.013, y0 + 0.004, y1 - 0.004, bay.c - SCREEN.w / 2 + 0.004, bay.c + SCREEN.w / 2 - 0.004, 0.016);
     quad(panes, [[x, y0, bay.c + SCREEN.w / 2], [x, y0, bay.c - SCREEN.w / 2], [x, y1, bay.c - SCREEN.w / 2], [x, y1, bay.c + SCREEN.w / 2]], [1, 0, 0], [[0, v0], [1, v0], [1, v1], [0, v1]]);
   });
   onWall(paper, B.paper, print(paper, `reader:${bay.n}`, 0.3, 0.06, sticker([`READER  ·  VOL ${bay.n}`], { code: false })), s, 0.031, F + 0.62, bay.c, 0.3, 0.06);
-  slab(B.harness, s, 0.03, 0.036, F + 0.47, F + 0.49, bay.c - 0.13, bay.c + 0.05);
-  slab(B.rail, s, 0.03, 0.05, F + 0.42, F + 0.46, bay.c - 0.16, bay.c - 0.08);
-  patch(B.green, s, 0.051, F + 0.425, F + 0.455, bay.c - 0.155, bay.c - 0.085);
-  for (let k = 0; k < 6; k += 1) slab(B.dark, s, 0.03, 0.034, F + 0.1 + k * 0.04, F + 0.112 + k * 0.04, za + 0.04, zb - 0.04);
-  for (let k = 0; k < 3; k += 1) patch([B.green, B.blue, B.green][k], s, 0.041, F + 1.905, F + 1.92, zb - 0.055 - k * 0.03, zb - 0.04 - k * 0.03);
+  for (let r = 0; r < 5; r += 1) for (let k = 0; k < (r === 4 ? 1 : 14 - (r % 2)); k += 1) keycap(B.seat, s, bay.c, r, k);
+  patch(B.harness, s, 0.031, F + 0.472, F + 0.488, bay.c - 0.128, bay.c + 0.048);
+  rim(B.steel, s, 0.03, 0.006, F + 0.472, F + 0.488, bay.c - 0.128, bay.c + 0.048, 0.008, 0.006, 0.003);
+  pad(B.rail, s, 0.03, 0.05, F + 0.42, F + 0.46, bay.c - 0.16, bay.c - 0.08, { R: 0.009, e: 0.005 });
+  pad(B.green, s, 0.05, 0.053, F + 0.426, F + 0.454, bay.c - 0.154, bay.c - 0.086, { R: 0.006, e: 0.002, steps: 1 });
+  for (let k = 0; k < 6; k += 1) rod(B.dark, on(s, 0.03, F + 0.106 + k * 0.04, za + 0.04), on(s, 0.03, F + 0.106 + k * 0.04, zb - 0.04), 0.0065, 8);
+  for (let k = 0; k < 3; k += 1) pip(B, [B.green, B.blue, B.green][k], s, 0.041, F + 1.9125, zb - 0.0475 - k * 0.03);
   // The seams between the column and the kind either side of it.
   patch(B.dark, s, 0, F, F + HIGH, za - 0.015, za);
   patch(B.dark, s, 0, F, F + HIGH, zb, zb + 0.015);
+}
+
+// One key of a bay's keyboard over the place it is printed: row r, key k in it, the last row the
+// space bar; its sides sloped in to its top.
+function keycap(into, s, c, r, k) {
+  const kw = 0.92 / 14;
+  const [u0, u1, v0, v1] = r === 4 ? [0.04 + kw * 3, 0.04 + kw * 11, 0.8, 0.93] : [0.04 + (k + (r % 2) * 0.5 + 0.08) * kw, 0.04 + (k + (r % 2) * 0.5 + 0.92) * kw, 0.08 + r * 0.18, 0.22 + r * 0.18];
+  const at = (u, v, y) => [s * (X - 0.1) + s * (0.5 - v) * 0.14, F + SHELF + y, c + s * (u - 0.5) * 0.42];
+  const [du, dv] = [0.0025 / 0.42, 0.0025 / 0.14];
+  const foot = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => at(u, v, 0.0225));
+  const top = [[u0 + du, v0 + dv], [u1 - du, v0 + dv], [u1 - du, v1 - dv], [u0 + du, v1 - dv]].map(([u, v]) => at(u, v, 0.0285));
+  quad(into, top, [0, 1, 0]);
+  const mid = [0, 1, 2].map((d) => (foot[0][d] + foot[2][d]) / 2);
+  for (let i = 0; i < 4; i += 1) {
+    const j = (i + 1) % 4;
+    quad(into, [foot[i], foot[j], top[j], top[i]], [0, 1, 2].map((d) => (foot[i][d] + foot[j][d]) / 2 - mid[d]));
+  }
 }
 
 // The core's conduit along the crown (13): a trough whose glowing face is white at its middle and
@@ -1037,7 +1223,7 @@ function conduit(zone, B, z0, z1) {
   material.map = glow;
   const face = bin();
   const [low, hw] = [y - 0.05, half + 0.04];
-  const strip = [[-hw, low + 0.04], [-half * 0.6, low], [half * 0.6, low], [hw, low + 0.04]];
+  const strip = Array.from({ length: 17 }, (_, k) => -1 + k / 8).map((u) => [hw * u, low + 0.04 * u * u]);
   for (let k = 0; k < strip.length - 1; k += 1) {
     const [[xa, ya], [xb, yb]] = [strip[k], strip[k + 1]];
     const [ua, ub] = [(xa + hw) / (2 * hw), (xb + hw) / (2 * hw)];
@@ -1054,13 +1240,20 @@ function conduit(zone, B, z0, z1) {
 // felt patches, a locker's inside, bright fittings, and the lamps of the racks. Joined with the
 // kit's by kind.
 let OWN = null;
+// A finish of the kit's by name, for what is neither paint nor metal.
+const bound = (material, finish) => {
+  material.userData.finish = finish;
+  return material;
+};
 function own() {
   if (OWN) return OWN;
   const cloths = ['#7A3B2E', '#24364F', '#2F4A3A', '#1E1F22', '#8C6A3A', '#5A2A3E', '#B9B2A0', '#3F5E7A'];
   OWN = {
-    ...Object.fromEntries(cloths.map((colour, k) => [`book${k}`, std(colour, { rough: 0.9 })])),
-    box: std('#B8AE97', { rough: 0.85 }),
-    felt: std('#B9B6A8', { rough: 0.95 }),
+    ...Object.fromEntries(cloths.map((colour, k) => [`book${k}`, bound(std(colour, { rough: 0.9 }), [0, 3, 5].includes(k) ? 'leather' : 'cloth')])),
+    pages: bound(std('#D8CFB8', { rough: 0.95 }), 'cloth'),
+    box: bound(std('#B8AE97', { rough: 0.85 }), 'cloth'),
+    felt: bound(std('#B9B6A8', { rough: 0.95 }), 'cloth'),
+    cabinet: std(COLOURS.harness, { rough: 0.6, metal: 0.2 }),
     cavity: std('#D9D6CC', { rough: 0.7 }),
     chrome: std('#C9CED3', { rough: 0.35, metal: 0.7 }),
     green: basic(LAMPS.green, { fog: false }),
@@ -1084,9 +1277,9 @@ export function build({ zones }) {
   const stored = bin();
   const panes = BAYS.map(() => bin());
 
-  // The ring frames between the bays, open to the crown; the yellow plates at every frame; each
+  // The ring frames between the bays; the yellow plates at every frame; each
   // bay's numeral on both jambs of the frames round it, facing into it.
-  for (const z of frames.slice(1, -1)) ringFrame(B.rib, z, { from: F, half: FRAME.half, high: FRAME.high, deep: FRAME.deep });
+  for (const z of frames.slice(1, -1)) frameAt(B.rib, z);
   frames.forEach((z, k) => {
     const fore = VOLUMES[k - 1]?.n ?? '';
     const aft = VOLUMES[k]?.n ?? '';
@@ -1104,8 +1297,14 @@ export function build({ zones }) {
   for (const bay of BAYS) {
     for (const s of [-1, 1]) {
       const y = F + HIGH - 0.06;
-      rod(B.rail, on(s, 0.07, y, bay.z0 + 0.12), on(s, 0.07, y, bay.z1 - 0.12), 0.0125, 8);
-      for (const z of [bay.z0 + 0.2, bay.z1 - 0.2]) rod(B.steel, on(s, 0, y, z), on(s, 0.07, y, z), 0.008, 6);
+      const [a, b] = [on(s, 0.07, y, bay.z0 + 0.12), on(s, 0.07, y, bay.z1 - 0.12)];
+      rod(B.rail, a, b, 0.0125, 16);
+      dome(B.rail, a, [0, 0, -1], 0.0125, 0.011, 16);
+      dome(B.rail, b, [0, 0, 1], 0.0125, 0.011, 16);
+      for (const z of [bay.z0 + 0.2, bay.z1 - 0.2]) {
+        rod(B.steel, on(s, 0, y, z), on(s, 0.07, y, z), 0.008, 12);
+        dome(B.steel, on(s, 0.018, y, z), [-s, 0, 0], 0.022, 0.012, 16);
+      }
     }
   }
 
@@ -1182,18 +1381,19 @@ export function build({ zones }) {
 
   // The conduit, and a lamp to each bay; the conduit's glow is the lamps' lens.
   const glow = conduit(zone, B, z0, z1);
-  for (const at of LAYOUT.lamps.archive) lamp(zone, at, LAMPS.white, { power: 5, distance: 6, lens: false });
+  for (const at of LAYOUT.lamps.archive) lamp(zone, at, LAMPS.white, { power: 3.9, distance: 6, lens: false });
 
   // The sheet packed; the heaps made into meshes; the zone's statics joined by kind.
   const printed = std('#FFFFFF', { rough: 0.75 });
   printed.map = pack(paper);
   const reels = std('#FFFFFF', { rough: 0.4, metal: 0.15 });
-  reels.map = canvasTex(256, 256, reelFace);
+  reels.map = canvasTex(512, 512, reelFace);
   reels.map.center.set(0.5, 0.5);
   reels.alphaTest = 0.5;
   const racked = std('#FFFFFF', { rough: 0.45, metal: 0.2 });
   racked.map = reels.map.clone();
   racked.alphaTest = 0.5;
+  for (const flange of [reels, racked]) wear(flange, { ship: 'spindle', room: 'room', ahead: 0, grime: 0.12, chips: 0, relief: 0.05, spread: 0.1, dirt: '#2E2A26', mirror: 0.35, set: 'metal', setScale: 0.3, setStrength: [0.8, 1.2, 1.2] });
   mesh(zone, B.paper, printed, 'sp-archive-printed');
   mesh(zone, B.glass, S.glass, 'sp-archive-glass');
   mesh(zone, faces, reels, 'sp-archive-reels');

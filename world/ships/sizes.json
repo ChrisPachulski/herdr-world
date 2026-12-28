@@ -182,9 +182,9 @@
     "below": 0.02
   },
   "tardis": {
-    "fore": 1.5,
-    "aft": 1.5,
-    "half": 1.5,
+    "fore": 1.51,
+    "aft": 1.51,
+    "half": 1.51,
     "tall": 6.48,
     "below": 0
   },

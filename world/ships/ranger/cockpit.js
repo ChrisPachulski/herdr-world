@@ -1,10 +1,11 @@
 // The Ranger's two flight stations, the center instrument tower and the analog docking controls.
 // The cockpit shares ten aperture outlines with the hull in plan.js.
 import { THREE, std, basic, box, cyl, sign, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { relief, roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { LAYOUT } from './plan.js';
 import {
   mats, toggle, bar, stencil, plateOn,
-  PAL, FACE, FINISH, fabric, gather, tri, meshes, flatUv, sideUv, capUv, paneCorners,
+  PAL, FACE, FINISH, compact, gather, tri, meshes, flatUv, sideUv, capUv, paneCorners,
 } from './kit.js';
 import { roll, shine, SECONDS } from './burn.js';
 
@@ -109,6 +110,82 @@ function painted(w, h, ppm, draw, o = {}) {
   return new THREE.MeshBasicMaterial({ map, toneMapped: false, fog: false, transparent: !!o.transparent, depthWrite: !o.transparent, blending: o.additive ? THREE.AdditiveBlending : THREE.NormalBlending });
 }
 
+// How this room wears: a working craft kept clean, dim between its lamps.
+const KEPT = { ship: 'ranger', room: 'room', ahead: 0, scale: 1.1, grime: 0.28, chips: 0, relief: 0.08, spread: 0.16, dirt: '#1D1B18', fill: 1.5 };
+const worn = (material, set, setScale, setStrength, more) => wear(material, { ...KEPT, set, setScale, setStrength, ...more });
+
+// A drawn plate lit by the room, not by itself: an enamelled face whose keys and lettering stand
+// off it (`raised` draws their height), its lettering lit a little from behind, or only what
+// `glow` draws.
+function enamelled(map, { glow = 0.3, lamps = null, raised = null } = {}) {
+  const material = std('#FFFFFF', { rough: 0.62, flat: false });
+  material.map = map;
+  if (glow) {
+    material.emissive.set('#FFFFFF');
+    material.emissiveMap = lamps ?? map;
+    material.emissiveIntensity = glow;
+  }
+  const height = relief((raised ?? map).image, { strength: raised ? 3 : 1.1 });
+  if (height) material.normalMap = height;
+  return worn(material, 'plastic', 0.3, [1, 1.6, 1.4], { grime: 0.2 });
+}
+function printed(w, h, ppm, draws, o = {}) {
+  const drawn = (draw) => draw && canvasTex(Math.round(w * ppm), Math.round(h * ppm), draw);
+  return enamelled(drawn(draws.face), { ...o, lamps: drawn(draws.lamps), raised: drawn(draws.raised) });
+}
+function plaque(parent, w, h, draw, o) {
+  const mesh = sign(parent, w, h, draw, o);
+  mesh.material = enamelled(mesh.material.map);
+  return mesh;
+}
+
+// A box with its edges and corners rounded to `r`.
+function moulded(parent, w, h, d, r, material, x, y, z, steps = 1) {
+  return shell(parent, roundedBox(w, h, d, r, steps), material, x, y, z);
+}
+
+// The same fixed to a face, without the back no eye reaches: `axis` 2 out of a panel, 1 up off a top.
+function fixed(parent, w, h, d, r, material, x, y, z, steps = 1, axis = 2) {
+  return shell(parent, unbacked(roundedBox(w, h, d, r, steps), axis), material, x, y, z);
+}
+function unbacked(geometry, axis = 2) {
+  const { position, normal } = geometry.attributes;
+  const [positions, normals] = [[], []];
+  for (let i = 0; i < position.count; i += 3) {
+    if ([0, 1, 2].every((k) => normal.getComponent(i + k, axis) < -0.05)) continue;
+    positions.push(...position.array.slice(i * 3, i * 3 + 9));
+    normals.push(...normal.array.slice(i * 3, i * 3 + 9));
+  }
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+}
+
+function shell(parent, geometry, material, x, y, z) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+
+// The raised frame round a glass of w by h, its mouth rounded, its front at z `front`.
+function bezel(parent, w, h, material, x, y, front = 0.04) {
+  const ease = 0.004;
+  const shape = roundOutline(new THREE.Shape(), w + 0.02, h + 0.022, 0.013);
+  shape.holes.push(roundOutline(new THREE.Path(), w - 0.002, h - 0.002, 0.008));
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.02, curveSegments: 3, bevelEnabled: true, bevelThickness: ease, bevelSize: ease, bevelOffset: -ease, bevelSegments: 2 });
+  return shell(parent, unbacked(smoothed(geometry, 0.8)), material, x, y, front - 0.02 - ease);
+}
+
+// A lit cell's own shading: brightest in the middle, falling off to its moulded edge.
+function lens(pen, x, y, w, h) {
+  const glow = pen.createRadialGradient(x + w / 2, y + h / 2, Math.min(w, h) * 0.15, x + w / 2, y + h / 2, Math.max(w, h) * 0.62);
+  glow.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  glow.addColorStop(1, 'rgba(20, 12, 4, 0.55)');
+  pen.fillStyle = glow;
+  pen.fillRect(x, y, w, h);
+}
+
 // A display drawn on a canvas of its own, painted again only when what it shows changes.
 function display(parent, w, h, ppm, x, y, z) {
   const texture = canvasTex(Math.round(w * ppm), Math.round(h * ppm), () => {});
@@ -188,8 +265,7 @@ function drawCells(all) {
         const [w, h] = [M(MATRIX.cell[0]), M(MATRIX.cell[1])];
         pen.fillStyle = tone;
         pen.fillRect(cx - w / 2, cy - h / 2, w, h);
-        pen.fillStyle = 'rgba(255, 255, 255, 0.35)';
-        pen.fillRect(cx - w / 2, cy - h / 2, w, h * 0.2);
+        lens(pen, cx - w / 2, cy - h / 2, w, h);
         stencil(pen, words, cx, cy, M(0.0125), '#1A1408');
       });
     },
@@ -371,8 +447,7 @@ function drawLegend(words, tone) {
   return (pen, w, h) => {
     pen.fillStyle = tone;
     pen.fillRect(0, 0, w, h);
-    pen.fillStyle = 'rgba(255, 255, 255, 0.3)';
-    pen.fillRect(0, 0, w, h * 0.2);
+    lens(pen, 0, 0, w, h);
     const lines = words.split('\n');
     lines.forEach((line, i) => stencil(pen, line, w / 2, h * ((i + 0.5) / lines.length), (h / lines.length) * 0.62, '#1A1408', 'center', w * 0.88));
   };
@@ -535,8 +610,8 @@ function buildPowerBank(still, zone, m, position) {
   const width = 0.92;
   over.scale.set(0.58, 0.48, 0.58);
   overLive.scale.copy(over.scale);
-  box(over, width, OVER.h, 0.03, m.deep, 0, 0, -0.018, false);
-  sign(over, width, OVER.h, (pen, w, h) => drawOver(pen, w, h), { ppm: OVER.ppm, fog: false });
+  moulded(over, width + 0.02, OVER.h + 0.02, 0.05, 0.016, m.deep, 0, 0, -0.027);
+  plaque(over, width, OVER.h, (pen, w, h) => drawOver(pen, w, h), { ppm: OVER.ppm, fog: false });
   const slots = [];
   BANK.rows.forEach((v) => {
     for (let i = 0; i < BANK.cols; i += 1) {
@@ -573,21 +648,22 @@ function switchPlate(parent) {
 function buildDocking(still, zone, m, room) {
   // The pedestal between the front seats: the keyboard, the docking panel and its screen, the
   // two hand controllers either side, and the manual docking placard on its back.
-  box(still, PED.half * 2, 0.168, 0.044, m.deep, 0, PED.top - 0.082, PED.aft + 0.022, false);
-  box(still, PED.half * 2 + 0.01, 0.012, PED.fore - PED.aft + 0.01, m.edge, 0, PED.top - 0.006, (PED.fore + PED.aft) / 2, false);
-  sign(still, 0.4, 0.28, drawKeys, { x: 0, y: PED.top + 0.001, z: 9.28, rx: -Math.PI / 2, rz: Math.PI, ppm: 600, fog: false });
+  moulded(still, PED.half * 2, 0.168, 0.044, 0.014, m.deep, 0, PED.top - 0.082, PED.aft + 0.022, 2);
+  moulded(still, PED.half * 2 + 0.01, 0.012, PED.fore - PED.aft + 0.01, 0.006, m.edge, 0, PED.top - 0.006, (PED.fore + PED.aft) / 2, 2);
+  plaque(still, 0.4, 0.28, drawKeys, { x: 0, y: PED.top + 0.001, z: 9.28, rx: -Math.PI / 2, rz: Math.PI, ppm: 600, fog: false });
   for (let r = 0; r < 4; r += 1) {
-    for (let i = 0; i < 10; i += 1) box(still, 0.026, 0.012, 0.024, m.trim, 0.144 - i * 0.032, PED.top + 0.007, 9.36 - r * 0.031, false);
+    for (let i = 0; i < 10; i += 1) fixed(still, 0.026, 0.012, 0.024, 0.004, m.trim, 0.144 - i * 0.032, PED.top + 0.007, 9.36 - r * 0.031, 1, 1);
   }
-  sign(still, DOCK.w, DOCK.h, drawDockPlate, { x: DOCK.at[0], y: DOCK.at[1], z: DOCK.at[2], rx: -Math.PI / 2, rz: Math.PI, ppm: 1200, fog: false });
-  sign(still, 0.38, 0.06, (pen, w, h) => {
+  plaque(still, DOCK.w, DOCK.h, drawDockPlate, { x: DOCK.at[0], y: DOCK.at[1], z: DOCK.at[2], rx: -Math.PI / 2, rz: Math.PI, ppm: 1200, fog: false });
+  plaque(still, 0.38, 0.06, (pen, w, h) => {
     plate(pen, 0, 0, w, h, '#2E3237');
     stencil(pen, 'MANUAL DOCKING CONTROLS', w / 2, h / 2, h * 0.42, PAL.ink, 'center', w * 0.9);
   }, { x: 0, y: 2.36, z: PED.aft - 0.002, ry: Math.PI, ppm: 1000, fog: false });
 
   // The docking screen in its housing at the pedestal's fore end, leaning back to the pilots.
   const housing = mount(still, SCREEN_FACE);
-  box(housing, SCREEN_FACE.w + 0.05, SCREEN_FACE.h + 0.06, 0.16, m.trim, 0, 0, -0.082, false);
+  moulded(housing, SCREEN_FACE.w + 0.05, SCREEN_FACE.h + 0.06, 0.16, 0.022, m.trim, 0, 0, -0.082, 3);
+  bezel(housing, SCREEN_FACE.w, SCREEN_FACE.h, m.edge, 0, 0, 0.008);
   const dockLive = mount(zone, SCREEN_FACE);
   const dockScreen = display(dockLive, SCREEN_FACE.w, SCREEN_FACE.h, 1500, 0, 0, 0.002);
 
@@ -595,8 +671,8 @@ function buildDocking(still, zone, m, room) {
   // guard, hinged at its top edge.
   const plateStill = switchPlate(room.still);
   const plateLive = switchPlate(room.zone);
-  box(plateStill, SWITCHES.w + 0.012, 0.012, SWITCHES.h + 0.012, m.edge, 0, -0.004, 0, false);
-  sign(plateStill, SWITCHES.w, SWITCHES.h, drawSwitchPlate, { x: 0, y: 0.0025, z: 0, rx: -Math.PI / 2, rz: Math.PI, ppm: 1200, fog: false });
+  moulded(plateStill, SWITCHES.w + 0.012, 0.012, SWITCHES.h + 0.012, 0.005, m.edge, 0, -0.004, 0, 2);
+  plaque(plateStill, SWITCHES.w, SWITCHES.h, drawSwitchPlate, { x: 0, y: 0.0025, z: 0, rx: -Math.PI / 2, rz: Math.PI, ppm: 1200, fog: false });
   const guardHinge = new THREE.Group();
   guardHinge.position.set(DETACH[0], 0.068, DETACH[1] + 0.0375);
   plateLive.add(guardHinge);
@@ -604,6 +680,7 @@ function buildDocking(still, zone, m, room) {
   stripes.map = canvasTex(64, 64, drawStripes);
   box(guardHinge, 0.052, 0.006, 0.075, stripes, 0, 0, -0.0375, false);
   for (const side of [-1, 1]) box(guardHinge, 0.005, 0.064, 0.075, stripes, side * 0.0235, -0.032, -0.0375, false);
+  compact(guardHinge);
   cyl(plateStill, 0.005, 0.005, 0.06, m.frame, DETACH[0], 0.068, DETACH[1] + 0.0375, 6, false).rotation.z = Math.PI / 2;
   const detachBat = toggle(plateLive, DETACH[0], 0.004, DETACH[1], -Math.PI / 2, m);
   detachBat.rotation.x = 0.4;
@@ -611,7 +688,7 @@ function buildDocking(still, zone, m, room) {
 
   // The AUTO-DOCK push-button beside it, and on the pedestal the CLAMPS lamp: LOCKED green,
   // RELEASE amber.
-  box(plateStill, 0.056, 0.014, 0.056, m.trim, AUTO[0], 0.007, AUTO[1], false);
+  moulded(plateStill, 0.056, 0.014, 0.056, 0.005, m.trim, AUTO[0], 0.007, AUTO[1], 2);
   const capMat = painted(0.044, 0.044, 1400, drawLegend('AUTO\nDOCK', '#FFFFFF'));
   const cap = box(plateLive, 0.044, 0.012, 0.044, m.edge, AUTO[0], CAP, AUTO[1], false);
   const capTop = face(cap, 0.044, 0.044, capMat, 0, 0.0065, 0);
@@ -628,20 +705,21 @@ function buildDocking(still, zone, m, room) {
   // The hand controllers, pistol grips either side of the pedestal's fore end on arms from its
   // sides: the commander's rotation controller and the co-pilot's translation controller, each
   // with its hat switch and trigger. They move in the burn and on the way in to dock (idle).
-  const gripMat = std('#24272B', { rough: 0.6 });
+  const gripMat = worn(std('#24272B', { rough: 0.6, flat: false }), 'grit', 0.3, [0.6, 1.8, 1.2], { mirror: 0.2 });
   const grips = [];
   for (const side of [1, -1]) {
     bar(still, [side * PED.half, PED.top - 0.04, GRIP.z - 0.12], [side * GRIP.x, GRIP.y - 0.04, GRIP.z], 0.04, m.trim);
     box(still, 0.08, 0.05, 0.1, m.trim, side * GRIP.x, GRIP.y - 0.03, GRIP.z, false);
-    cyl(still, 0.045, 0.05, 0.02, gripMat, side * GRIP.x, GRIP.y, GRIP.z, 12, false);
+    cyl(still, 0.045, 0.05, 0.02, gripMat, side * GRIP.x, GRIP.y, GRIP.z, 24, false);
     const pivot = new THREE.Group();
     pivot.position.set(side * GRIP.x, GRIP.y + 0.01, GRIP.z);
     zone.add(pivot);
-    const handle = cyl(pivot, 0.024, 0.03, 0.15, gripMat, 0, 0.075, 0.012, 10, false);
+    const handle = cyl(pivot, 0.024, 0.03, 0.15, gripMat, 0, 0.075, 0.012, 20, false);
     handle.rotation.x = 0.28;
-    box(pivot, 0.05, 0.035, 0.07, gripMat, 0, 0.155, 0.04, false);
+    moulded(pivot, 0.05, 0.035, 0.07, 0.015, gripMat, 0, 0.155, 0.04, 2);
     box(pivot, 0.012, 0.012, 0.016, m.frame, 0, 0.18, 0.055, false);
     box(pivot, 0.01, 0.03, 0.012, m.frame, 0, 0.115, 0.05, false);
+    compact(pivot);
     grips.push({ pivot, side });
   }
 
@@ -653,7 +731,8 @@ function buildDocking(still, zone, m, room) {
 }
 
 function buildHullCamera(panel, live, { x, v, w, h }, rim) {
-  box(panel, w + 0.03, h + 0.03, 0.02, rim, ...on(x, v, 0.004));
+  fixed(panel, w + 0.03, h + 0.03, 0.02, 0.008, rim, ...on(x, v, 0.004), 2);
+  bezel(panel, w, h, rim, ...on(x, v, 0.021));
   const camera = face(live, w, h, basic('#0A0F12', { fog: false }), ...on(x, v, 0.016));
   camera.userData.outside = 'screen';
   camera.visible = false;
@@ -667,9 +746,9 @@ function buildComms(live, m, positions) {
   const knob = new THREE.Group();
   knob.position.set(...on(...positions.knob, 0));
   live.add(knob);
-  cyl(knob, 0.026, 0.03, 0.024, m.trim, 0, 0, 0.012, 14, false).rotation.x = Math.PI / 2;
+  cyl(knob, 0.026, 0.03, 0.024, m.trim, 0, 0, 0.012, 24, false).rotation.x = Math.PI / 2;
   box(knob, 0.006, 0.024, 0.004, needleMat, 0, 0.013, 0.025, false);
-  const ptt = box(live, 0.07, 0.042, 0.02, m.edge, ...on(...positions.ptt, 0.012), false);
+  const ptt = moulded(live, 0.07, 0.042, 0.02, 0.006, m.edge, ...on(...positions.ptt, 0.012), 2);
   const txMat = basic(LAMP.dark, { fog: false });
   const msgMat = basic(LAMP.dark, { fog: false });
   box(live, 0.036, 0.022, 0.006, txMat, ...on(...positions.tx, 0.004), false);
@@ -1036,36 +1115,45 @@ function flightDeckMaterials() {
   const m = mats();
   const finish = (color, rough, metal = 0) => std(color, { rough, metal, flat: false });
   m.wall.color.set('#77756C');
-  m.wall.bumpMap = m.wall.map;
-  m.wall.bumpScale = 0.018;
   m.roof = m.wall.clone();
   m.roof.color.set('#484A48');
-  m.rim = finish('#625D52', 0.88);
-  m.reveal = finish('#4A5253', 0.59, 0.12);
-  m.gasket = finish('#262A2C', 0.72);
-  m.deck = finish('#777976', 0.81, 0.11);
-  m.deep = finish('#303638', 0.8);
-  m.trim = finish('#24282B', 0.65, 0.1);
-  m.edge = finish('#576062', 0.48, 0.12);
-  m.frame = finish('#717B7D', 0.5, 0.17);
-  m.shell = finish('#2C3136', 0.43, 0.12);
-  m.cushion = finish('#32373E', 0.73);
-  m.cushion.map = fabric();
-  m.strap = finish('#161B20', 0.92);
-  m.pack = finish(FINISH.pack, 0.87);
-  m.pack.map = fabric();
-  m.packEdge = finish('#712D22', 0.82);
-  m.tape = finish('#C4B399', 0.9);
+  for (const lining of [m.wall, m.roof]) {
+    lining.normalMap = lining.map.userData.pads ?? null;
+    worn(lining, 'canvas', 0.16, [0.7, 1.5, 1]);
+  }
+  // Moulded enamel on what is painted, brushed metal on what the hand and foot wear bare.
+  const enamel = (color, rough, metal = 0) => worn(finish(color, rough, metal), 'plastic', 0.4, [1.4, 3, 1.8], { mirror: 0.3 });
+  const brushed = (color, rough, metal) => worn(finish(color, rough, metal), 'metal', 0.3, [1, 2, 1.8], { mirror: 0.5 });
+  m.rim = worn(finish('#625D52', 0.88), 'leather', 0.35, [0.7, 3.5, 1.4]);
+  m.reveal = enamel('#4A5253', 0.59, 0.12);
+  m.gasket = worn(finish('#262A2C', 0.72), 'grit', 0.4, [0.5, 1.4, 1]);
+  m.deck = worn(finish('#777976', 0.7, 0.25), 'plate', 0.5, [0.8, 2.2, 1.4], { mirror: 0.3, grime: 0.4 });
+  // The aisle is perforated tread, in the colour its drawn grid came to.
+  m.floor = worn(finish('#33373C', 0.8, 0.2), 'walkway', 0.4, [0.35, 2, 1.2], { grime: 0.2 });
+  m.deep = enamel('#303638', 0.8);
+  m.trim = enamel('#24282B', 0.6, 0.1);
+  m.edge = brushed('#576062', 0.48, 0.3);
+  m.frame = brushed('#717B7D', 0.42, 0.4);
+  m.shell = worn(finish('#2C3136', 0.5, 0.05), 'leather', 0.3, [1, 3.5, 1.6], { mirror: 0.3 });
+  m.cushion = worn(finish('#2B2F35', 0.85), 'canvas', 0.12, [1, 2.2, 1]);
+  m.strap = worn(finish('#161B20', 0.92), 'canvas', 0.08, [1, 2, 1]);
+  m.pack = worn(finish('#6C2B20', 0.87), 'canvas', 0.14, [1, 2.4, 1], { grime: 0.35 });
+  m.packEdge = worn(finish('#5C251C', 0.82), 'canvas', 0.14, [1, 2.4, 1], { grime: 0.35 });
+  m.tape = worn(finish('#A2947F', 0.9), 'canvas', 0.08, [1, 2, 1]);
   m.tube = basic('#FFF0D5', { fog: false });
   m.amber = basic('#FFC977', { fog: false });
-  m.red = basic('#EE542E', { fog: false });
-  m.green = basic('#C9E2A9', { fog: false });
+  // Lit caps are lenses: coloured plastic with the lamp behind it.
+  const cap = (color, glow, ei) => worn(std(color, { rough: 0.35, flat: false, emissive: glow, ei }), 'plastic', 0.3, [0.5, 1, 1], { grime: 0.1, mirror: 0.3 });
+  m.amberCap = cap('#8A5F28', '#FFB860', 0.5);
+  m.redCap = cap('#7E2A18', '#EE4A24', 0.7);
+  m.greenCap = cap('#66794F', '#BFE09A', 0.62);
   return m;
 }
 
 const reflect = (side, points) => points.map(([x, y, z]) => [side * x, y, z]);
 const blend = (a, b, t) => a.map((value, i) => value + (b[i] - value) * t);
 
+const ARC = 4;                                      // the faces a window surround turns a corner in
 function quad(sets, name, material, [a, b, c, d], normal, uv) {
   tri(sets, name, material, a, b, c, normal, uv);
   tri(sets, name, material, a, c, d, normal, uv);
@@ -1080,7 +1168,18 @@ function fitPane(zone, still, sets, m, id, outer, normal, uv, lining) {
   const centre = corners.reduce((sum, point) => sum.add(new THREE.Vector3(...point)), new THREE.Vector3()).multiplyScalar(0.25);
   const inside = new THREE.Vector3(...normal).normalize();
   const rounded = paneCorners(corners, 0.16);
-  const rim = (spread, depth) => rounded.map((corner) => {
+  // The surround turns its corners in ARC faces along the curve the pane's three points lie on;
+  // the gasket's inner edge keeps to the pane's own outline, which the hull is cut to.
+  const at = Array.from({ length: ARC + 1 }, (_, k) => k / ARC);
+  const curve = corners.flatMap((corner, i) => {
+    const [a, b] = [rounded[i * 3], rounded[i * 3 + 2]];
+    return at.map((t) => blend(blend(a, corner, t), blend(corner, b, t), t));
+  });
+  const mouth = corners.flatMap((corner, i) => {
+    const [a, mid, b] = rounded.slice(i * 3, i * 3 + 3);
+    return at.map((t) => (t < 0.5 ? blend(a, mid, t * 2) : blend(mid, b, t * 2 - 1)));
+  });
+  const rim = (spread, depth) => curve.map((corner) => {
     const point = new THREE.Vector3(...corner);
     const radial = point.clone().sub(centre);
     radial.addScaledVector(inside, -radial.dot(inside)).normalize();
@@ -1088,26 +1187,27 @@ function fitPane(zone, still, sets, m, id, outer, normal, uv, lining) {
   });
   const throat = rim(0.010, 0.015);
   const lip = rim(0.051, 0.066);
-  const cushion = rim(0.084, 0.085);
-  const pad = rim(0.121, 0.039);
+  // The padded roll from the reveal out to the lining.
+  const roll = [[0.051, 0.066], [0.060, 0.079], [0.076, 0.086], [0.093, 0.082], [0.110, 0.066], [0.121, 0.039]].map(([spread, depth]) => rim(spread, depth));
+  const pad = roll.at(-1);
   const outline = outer.flatMap((point, i) => {
     const before = outer[(i + outer.length - 1) % outer.length];
     const after = outer[(i + 1) % outer.length];
-    return [blend(point, before, 0.16), point, blend(point, after, 0.16)];
+    const [from, to] = [blend(point, before, 0.16), blend(point, after, 0.16)];
+    return at.map((t) => (t < 0.5 ? blend(from, point, t * 2) : blend(point, to, t * 2 - 1)));
   });
   const tube = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), inside);
-  for (let i = 0; i < rounded.length; i += 1) {
-    const j = (i + 1) % rounded.length;
-    quad(sets, 'gasket', m.gasket, [rounded[i], rounded[j], throat[j], throat[i]], normal, uv);
+  for (let i = 0; i < curve.length; i += 1) {
+    const j = (i + 1) % curve.length;
+    quad(sets, 'gasket', m.gasket, [mouth[i], mouth[j], throat[j], throat[i]], normal, uv);
     quad(sets, 'reveal', m.reveal, [throat[i], throat[j], lip[j], lip[i]], normal, uv);
-    quad(sets, 'rim', m.rim, [lip[i], lip[j], cushion[j], cushion[i]], normal, uv);
-    quad(sets, 'rim', m.rim, [cushion[i], cushion[j], pad[j], pad[i]], normal, uv);
+    for (let k = 1; k < roll.length; k += 1) quad(sets, 'rim', m.rim, [roll[k - 1][i], roll[k - 1][j], roll[k][j], roll[k][i]], normal, uv);
     quad(sets, lining, m[lining], [pad[i], pad[j], outline[j], outline[i]], normal, uv);
-    if (i % 3 !== 2) continue;
+    if (i % at.length !== ARC) continue;
     const count = Math.ceil(new THREE.Vector3(...lip[i]).distanceTo(new THREE.Vector3(...lip[j])) / 0.25);
     for (let k = 0; k < count; k += 1) {
       const pos = blend(lip[i], lip[j], (k + 0.5) / count).map((value, axis) => value + inside.getComponent(axis) * 0.007);
-      cyl(still, 0.008, 0.009, 0.005, m.frame, ...pos, 5, false).quaternion.copy(tube);
+      cyl(still, 0.008, 0.009, 0.005, m.frame, ...pos, 8, false).quaternion.copy(tube);
     }
   }
   const aperture = new Map();
@@ -1160,7 +1260,7 @@ function deckLiner(zone, still, m) {
     bar(still, [side * 1.50, 1.54, COCKPIT_AFT], [side * 1.51, 1.54, 3.87], 0.043, m.edge);
     bar(still, [side * 1.51, DECK + 0.025, COCKPIT_AFT], [side * 1.53, DECK + 0.025, 4.06], 0.052, m.trim);
   }
-  meshes(still, sets, false);
+  for (const mesh of meshes(still, sets, false)) mesh.geometry = smoothed(mesh.geometry, 0.9);
 
   box(still, 3.10, 0.071, 4.08 - COCKPIT_AFT + 0.04, m.floor, 0, DECK - 0.0795, (COCKPIT_AFT - 0.04 + 4.08) / 2, false);   // 4 cm of overlap aft, so no ray slips down the seam with the cabin's floor
   box(still, 3.10, 0.035, 0.15, m.deck, 0, DECK - 0.0195, COCKPIT_AFT + 0.075, false);
@@ -1185,7 +1285,7 @@ function tubeLamp(parent, m, a, b) {
   const direction = to.clone().sub(from);
   const tube = cyl(parent, 0.018, 0.018, direction.length(), m.tube, ...at, 10, false);
   tube.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
-  for (const end of [a, b]) box(parent, 0.055, 0.051, 0.062, m.rim, ...end, false);
+  for (const end of [a, b]) moulded(parent, 0.055, 0.051, 0.062, 0.018, m.edge, ...end);
 }
 
 function roundOutline(path, wide, high, radius, offset = 0) {
@@ -1207,14 +1307,16 @@ function deckWell(parent, m, side, z) {
   const offset = -side * 0.132;
   const plate = roundOutline(new THREE.Shape(), 1.15, 0.573, 0.012);
   plate.holes.push(roundOutline(new THREE.Path(), 0.634, 0.441, 0.073, offset));
-  const skin = new THREE.Mesh(new THREE.ShapeGeometry(plate, 3), m.deck);
+  const skin = new THREE.Mesh(new THREE.ShapeGeometry(plate, 5), m.deck);
   skin.position.set(side * 0.932, DECK - 0.003, z);
   skin.rotation.x = -Math.PI / 2;
   parent.add(skin);
 
+  const lip = 0.004;
   const rim = roundOutline(new THREE.Shape(), 0.637, 0.444, 0.073);
   rim.holes.push(roundOutline(new THREE.Path(), 0.567, 0.373, 0.067));
-  const reveal = new THREE.Mesh(new THREE.ExtrudeGeometry(rim, { depth: 0.018, bevelEnabled: false, curveSegments: 3 }), m.edge);
+  const ring = new THREE.ExtrudeGeometry(rim, { depth: 0.018 - 2 * lip, bevelEnabled: true, bevelThickness: lip, bevelSize: lip, bevelOffset: -lip, bevelSegments: 1, curveSegments: 5 }).translate(0, 0, lip);
+  const reveal = new THREE.Mesh(unbacked(smoothed(ring, 0.9)), m.edge);
   reveal.position.set(side * 0.8, DECK - 0.026, z);
   reveal.rotation.x = -Math.PI / 2;
   parent.add(reveal);
@@ -1222,13 +1324,16 @@ function deckWell(parent, m, side, z) {
   for (const x of [0.46, 1.14, 1.32, 1.40]) box(parent, 0.009, 0.009, 0.5, m.reveal, side * x, DECK - 0.006, z, false);
 }
 
-// Rounded equipment shells and upholstery, standardized on a local front face.
+// Rounded equipment shells and upholstery, standardized on a local front face: `bevel` is how far
+// they stand past wide by high all round, and their edges turn over a wider roll within that.
 function softBox(parent, wide, high, depth, radius, material, x, y, z, bevel = 0.006) {
-  const shape = roundOutline(new THREE.Shape(), wide, high, radius);
+  const roll = Math.min(bevel * 2.5, depth * 0.42, radius + bevel - 0.004);
+  const inset = 2 * (bevel - roll);
+  const shape = roundOutline(new THREE.Shape(), wide + inset, high + inset, radius + bevel - roll);
   const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: depth - bevel * 2, curveSegments: 3, bevelEnabled: bevel > 0, bevelSegments: 1, bevelSize: bevel, bevelThickness: bevel,
+    depth: depth - roll * 2, curveSegments: 4, bevelEnabled: true, bevelSegments: 3, bevelSize: roll, bevelThickness: roll,
   });
-  geometry.translate(0, 0, -depth / 2 + bevel);
+  geometry.translate(0, 0, -depth / 2 + roll);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(x, y, z);
   parent.add(mesh);
@@ -1238,8 +1343,8 @@ function softBox(parent, wide, high, depth, radius, material, x, y, z, bevel = 0
 // Equipment plates have their own mouth, bevel and fasteners. The same metal catches
 // light on the instrument banks, laptop hinges and mounting rails.
 function readout(parent, m, width, height, x, y, draw) {
-  box(parent, width + 0.03, height + 0.033, 0.039, m.edge, x, y, -0.002, false);
-  box(parent, width + 0.018, height + 0.02, 0.022, m.trim, x, y, 0.022, false);
+  fixed(parent, width + 0.03, height + 0.033, 0.039, 0.013, m.edge, x, y, -0.002, 2);
+  bezel(parent, width, height, m.trim, x, y);
   const material = painted(width, height, 850, draw);
   face(parent, width, height, material, x, y, 0.034);
   return material;
@@ -1305,24 +1410,56 @@ function drawTelemetry(label, seed) {
   };
 }
 
-function drawKeysAndRelays(label, seed) {
-  return (pen, w, h) => {
-    plate(pen, 0, 0, w, h, '#343A39');
-    const rows = ['SYS', 'ECS', 'PWR', 'AUX'];
-    const wCell = w * 0.107;
-    stencil(pen, label, w / 2, h * 0.12, h * 0.12, '#DDD4BE', 'center', w * 0.74);
-    for (let r = 0; r < rows.length; r += 1) {
-      const y = (0.3 + r * 0.17) * h;
-      stencil(pen, rows[(r + seed) % rows.length], w * 0.09, y, h * 0.085, '#CCC2AA', 'left', w * 0.16);
-      for (let i = 0; i < 6; i += 1) {
-        const x = w * 0.28 + wCell * i;
-        pen.fillStyle = '#171C1C';
-        pen.fillRect(x, y - h * 0.047, wCell * 0.77, h * 0.094);
-        pen.fillStyle = (2 * r + i + seed) % 5 === 0 ? '#FFD475' : '#657064';
-        pen.fillRect(x + wCell * 0.10, y - h * 0.023, wCell * 0.57, h * 0.044);
-      }
-    }
-  };
+// A relay panel: four named rows of six keys, some lit. Its face is drawn, its lit keys and
+// lettering drawn again for what shines, and its keys' height for how they stand off it.
+const RELAYS = ['SYS', 'ECS', 'PWR', 'AUX'];
+function eachRelay(w, h, seed, cell) {
+  const wide = w * 0.107;
+  for (let r = 0; r < RELAYS.length; r += 1) {
+    const y = (0.3 + r * 0.17) * h;
+    for (let i = 0; i < 6; i += 1) cell(w * 0.28 + wide * i, y - h * 0.047, wide * 0.77, h * 0.094, (2 * r + i + seed) % 5 === 0);
+  }
+}
+function relayNames(pen, w, h, label, seed) {
+  stencil(pen, label, w / 2, h * 0.12, h * 0.12, '#DDD4BE', 'center', w * 0.74);
+  for (let r = 0; r < RELAYS.length; r += 1) stencil(pen, RELAYS[(r + seed) % RELAYS.length], w * 0.09, (0.3 + r * 0.17) * h, h * 0.085, '#CCC2AA', 'left', w * 0.16);
+}
+function relayPanel(parent, m, w, h, ppm, label, seed, x, y, z) {
+  const material = printed(w, h, ppm, {
+    face(pen, cw, ch) {
+      plate(pen, 0, 0, cw, ch, '#4A514F');
+      relayNames(pen, cw, ch, label, seed);
+      eachRelay(cw, ch, seed, (l, t, kw, kh, on) => {
+        pen.fillStyle = '#101414';
+        pen.fillRect(l, t, kw, kh);
+        pen.fillStyle = on ? '#B88B45' : '#6C766A';
+        pen.fillRect(l + kw * 0.09, t + kh * 0.14, kw * 0.82, kh * 0.72);
+      });
+    },
+    lamps(pen, cw, ch) {
+      pen.fillStyle = '#000000';
+      pen.fillRect(0, 0, cw, ch);
+      pen.globalAlpha = 0.4;
+      relayNames(pen, cw, ch, label, seed);
+      pen.globalAlpha = 1;
+      eachRelay(cw, ch, seed, (l, t, kw, kh, on) => {
+        if (!on) return;
+        pen.fillStyle = '#FFC766';
+        pen.fillRect(l + kw * 0.09, t + kh * 0.14, kw * 0.82, kh * 0.72);
+        lens(pen, l + kw * 0.09, t + kh * 0.14, kw * 0.82, kh * 0.72);
+      });
+    },
+    raised(pen, cw, ch) {
+      pen.fillStyle = '#7A7A7A';
+      pen.fillRect(0, 0, cw, ch);
+      eachRelay(cw, ch, seed, (l, t, kw, kh) => ['#303030', '#686868', '#A0A0A0', '#C8C8C8'].forEach((tone, i) => {
+        pen.fillStyle = tone;
+        pen.fillRect(l + i * 1.2, t + i * 1.2, kw - i * 2.4, kh - i * 2.4);
+      }));
+    },
+  }, { glow: 0.85 });
+  fixed(parent, w + 0.008, h + 0.008, 0.012, 0.005, m.edge, x, y, z - 0.0065);
+  return face(parent, w, h, material, x, y, z);
 }
 
 function pilotBank(still, zone, m, side, shared) {
@@ -1331,8 +1468,8 @@ function pilotBank(still, zone, m, side, shared) {
   const panel = mount(still, pose);
   const live = mount(zone, pose);
   const { w, h } = PILOT_PANEL;
-  box(panel, w + 0.023, h + 0.024, 0.12, m.trim, 0, 0, -0.073, false);
-  box(panel, w + 0.018, 0.023, 0.18, m.edge, 0, h / 2 + 0.016, -0.045, false);
+  moulded(panel, w + 0.023, h + 0.024, 0.12, 0.018, m.trim, 0, 0, -0.073, 2);
+  moulded(panel, w + 0.018, 0.023, 0.18, 0.011, m.edge, 0, h / 2 + 0.016, -0.045, 3);
   const att = readout(panel, m, 0.242, 0.231, 0, 0, (pen, w, h) => {
     drawTelemetry('ATT / GUIDANCE', 6)(pen, w, h);
     pen.fillStyle = MFD.back;
@@ -1381,14 +1518,14 @@ function pilotBank(still, zone, m, side, shared) {
     // Brand's third display is the independent communications CRT.
     const width = 0.207;
     const x = -0.266;
-    box(panel, width + 0.032, 0.272, 0.07, m.edge, x, 0, -0.014, false);
-    box(panel, width + 0.015, 0.257, 0.038, m.trim, x, 0, 0.012, false);
+    fixed(panel, width + 0.032, 0.272, 0.07, 0.015, m.edge, x, 0, -0.014, 2);
+    bezel(panel, width, 0.231, m.trim, x, 0);
     shared.crt = display(live, width, 0.231, 1250, x, 0, 0.034);
   }
 
   for (let i = 0; i < 12; i += 1) {
-    const color = i % 4 === 2 ? m.amber : m.frame;
-    box(panel, 0.029, 0.013, 0.022, color, (i - 5.5) * 0.061, h / 2 + 0.028, -0.04, false);
+    const color = i % 4 === 2 ? m.amberCap : m.frame;
+    fixed(panel, 0.029, 0.013, 0.022, 0.005, color, (i - 5.5) * 0.061, h / 2 + 0.028, -0.04);
   }
   for (const [x, material] of [[-0.085, shared.caution], [0.085, shared.alarm]]) {
     face(panel, 0.10, 0.032, material, x, -h / 2 + 0.018, 0.003);
@@ -1397,20 +1534,20 @@ function pilotBank(still, zone, m, side, shared) {
   const underPose = { at: [x, 1.22, 3.34], tilt: 0.40 };
   const under = mount(still, underPose);
   const mid = mount(zone, underPose);
-  box(under, 0.815, 0.235, 0.15, m.deep, 0, 0, -0.079, false);
+  fixed(under, 0.815, 0.235, 0.15, 0.02, m.deep, 0, 0, -0.082, 2);
   for (const [px, title, n] of [[-0.268, 'SENSORS', 1], [0, 'FLT RELAY', 2], [0.268, side > 0 ? 'DESCENT' : 'COMMS', 3]]) {
-    face(under, 0.247, 0.21, painted(0.247, 0.21, 800, drawKeysAndRelays(title, n + side)), px, 0, 0);
+    relayPanel(under, m, 0.247, 0.21, 1300, title, n + side, px, 0, 0.002);
     for (let row = 0; row < 2; row += 1) {
       for (let i = 0; i < 5; i += 1) {
-        const cap = (i + row + n) % 3 ? m.amber : m.frame;
-        box(under, 0.024, 0.012, 0.013, cap, px + (i - 2) * 0.038, -0.022 - row * 0.035, 0.013, false);
+        const cap = (i + row + n) % 3 ? m.amberCap : m.frame;
+        fixed(under, 0.024, 0.012, 0.013, 0.004, cap, px + (0.107 * (i + 1) - 0.179) * 0.247, (-0.14 - row * 0.17) * 0.21, 0.009);   // over the drawn keys of the last two rows
       }
     }
   }
   const lower = mount(still, { at: [x, 0.92, 3.45], tilt: 0.30 });
-  box(lower, 0.31, 0.086, 0.047, m.trim, 0, 0, -0.022, false);
+  fixed(lower, 0.31, 0.086, 0.047, 0.015, m.trim, 0, 0, -0.022, 2);
   for (let i = 0; i < 6; i += 1) {
-    box(lower, 0.034, 0.031, 0.013, i % 3 ? m.red : m.amber, (i - 2.5) * 0.045, 0.0, 0.007, false);
+    fixed(lower, 0.034, 0.031, 0.013, 0.005, i % 3 ? m.redCap : m.amberCap, (i - 2.5) * 0.045, 0.0, 0.007, 2);
   }
   if (side < 0) {
     const comm = buildComms(mid, m, { knob: [-0.219, -0.054], ptt: [-0.318, 0.025], msg: [-0.219, 0.025], tx: [-0.318, -0.054] });
@@ -1453,7 +1590,7 @@ function centerStack(still, zone, m, shared) {
     const y = 0.428 - Math.floor(i / 3) * 0.198;
     shared.screens.push(readout(panel, m, 0.129, 0.143, x, y, drawTelemetry(labels[i], i)));
     for (let col = 0; col < 3; col += 1) {
-      box(panel, 0.016, 0.009, 0.009, (i + col) % 4 === 0 ? m.amber : m.reveal, x + (col - 1) * 0.035, y - 0.084, 0.021, false);
+      fixed(panel, 0.016, 0.009, 0.009, 0.003, (i + col) % 4 === 0 ? m.amberCap : m.reveal, x + (col - 1) * 0.035, y - 0.084, 0.021);
     }
   }
 
@@ -1463,7 +1600,7 @@ function centerStack(still, zone, m, shared) {
   warning.position.set(0.118, -0.241, 0.017);
   warning.scale.setScalar(0.65);
   live.add(warning);
-  box(panel, 0.209, 0.218, 0.024, m.trim, 0.081, -0.241, -0.001, false);
+  fixed(panel, 0.209, 0.218, 0.024, 0.009, m.trim, 0.081, -0.241, -0.001, 2);
   const warnings = (all) => {
     const { box: bounds, draw } = drawCells(all);
     return face(warning, bounds.w, bounds.h, painted(bounds.w, bounds.h, 800, draw, { transparent: true }), ...on(bounds.x, 0, 0.004));
@@ -1473,14 +1610,14 @@ function centerStack(still, zone, m, shared) {
   // Signal panels in the middle and on the co-pilot's side; the commander's side holds the
   // docking switches (buildDocking).
   for (const x of [0.0, 0.19]) {
-    face(panel, 0.164, 0.13, painted(0.164, 0.13, 850, drawKeysAndRelays('SIGNAL', Math.round(x * 10) + 2)), x, -0.455, 0.002);
-    for (let i = 0; i < 3; i += 1) box(panel, 0.019, 0.012, 0.012, m.amber, x + (i - 1) * 0.034, -0.416, 0.012, false);
+    relayPanel(panel, m, 0.164, 0.13, 1400, 'SIGNAL', Math.round(x * 10) + 2, x, -0.455, 0.004);
+    for (let i = 0; i < 3; i += 1) fixed(panel, 0.019, 0.012, 0.012, 0.004, m.amberCap, x + (0.214 * i - 0.179) * 0.164, -0.429, 0.012);   // over the first row's keys
   }
 
   for (const side of [-1, 1]) {
     const cheek = mount(still, { at: [side * 0.353, 2.38, 3.09], tilt: -0.13 });
     cheek.rotateY(side * 0.17);
-    box(cheek, 0.176, 0.235, 0.121, m.trim, 0, 0, -0.06, false);
+    moulded(cheek, 0.176, 0.235, 0.121, 0.024, m.trim, 0, 0, -0.06, 3);
     shared.screens.push(readout(cheek, m, 0.127, 0.189, 0, 0, drawTelemetry(side > 0 ? 'GUIDANCE' : 'GPC 1', 10 + side)));
   }
 
@@ -1488,9 +1625,9 @@ function centerStack(still, zone, m, shared) {
   softBox(over, 0.43, 0.218, 0.25, 0.039, m.trim, 0, 0, -0.18, 0.01);
   shared.screens.push(readout(over, m, 0.252, 0.16, 0, 0, drawTelemetry('FLIGHT DATA', 12)));
   for (const x of [-0.178, 0.178]) {
-    for (const y of [-0.055, 0.055]) box(over, 0.065, 0.062, 0.037, m.edge, x, y, 0.025, false);
-    cyl(over, 0.013, 0.013, 0.025, m.frame, x, 0.054, 0.048, 8, false).rotation.x = Math.PI / 2;
-    box(over, 0.022, 0.016, 0.009, m.green, x, -0.058, 0.048, false);
+    for (const y of [-0.055, 0.055]) fixed(over, 0.065, 0.062, 0.037, 0.013, m.edge, x, y, 0.025, 2);
+    cyl(over, 0.013, 0.013, 0.025, m.frame, x, 0.054, 0.048, 20, false).rotation.x = Math.PI / 2;
+    fixed(over, 0.022, 0.016, 0.009, 0.004, m.greenCap, x, -0.058, 0.046, 2);
   }
 
   const bank = buildPowerBank(still, zone, m, { at: [0, 2.53, 2.90], tilt: -0.78 });
@@ -1507,11 +1644,11 @@ function centerStack(still, zone, m, shared) {
     bar(still, [side * 0.21, DECK + 0.03, 2.83], [side * 0.235, 1.30, aft], 0.070, m.edge);
     bar(still, [side * 0.21, DECK + 0.03, 3.47], [side * 0.235, 1.3, fore], 0.056, m.trim);
   }
-  box(still, 0.413, 0.48, 0.28, m.deep, 0, 0.80, 3.12, false);
+  moulded(still, 0.413, 0.48, 0.28, 0.03, m.deep, 0, 0.80, 3.12, 2);
   const foot = mount(still, { at: [0, 0.93, 2.79], tilt: 0.43 });
   softBox(foot, 0.415, 0.70, 0.16, 0.025, m.trim, 0, 0, -0.067);
   for (const x of [-0.135, 0, 0.135]) {
-    for (const y of [-0.221, 0, 0.221]) box(foot, 0.125, 0.211, 0.013, (x + y) % 0.11 > 0 ? m.reveal : m.deep, x, y, 0.022, false);
+    for (const y of [-0.221, 0, 0.221]) fixed(foot, 0.125, 0.211, 0.013, 0.005, (x + y) % 0.11 > 0 ? m.reveal : m.deep, x, y, 0.022, 2);
   }
   return { ...docking, camera, standby, matrix, bank };
 }
@@ -1525,7 +1662,7 @@ function pilotSeat(still, zone, name, seat, m) {
     box(group, 0.054, 0.049, 0.74, m.frame, x, 0.025, -0.051, false);
     bar(group, [x, 0.05, -0.34], [x, 0.49, 0.19], 0.047, m.edge);
     bar(group, [x, 0.05, 0.24], [x, 0.49, -0.29], 0.044, m.edge);
-    box(group, 0.083, 0.063, 0.50, m.shell, x + side * 0.022, 0.47, -0.013, false);
+    moulded(group, 0.083, 0.063, 0.50, 0.02, m.shell, x + side * 0.022, 0.47, -0.013, 2);
     bar(group, [side * 0.274, 0.48, 0.10], [side * 0.274, 0.74, 0.10], 0.027, m.frame);
     const pad = softBox(group, 0.069, 0.055, 0.28, 0.021, m.cushion, side * 0.274, 0.75, 0.013);
     pad.rotation.x = -0.045;
@@ -1538,7 +1675,7 @@ function pilotSeat(still, zone, name, seat, m) {
     bar(group, [side * 0.237, 0.604, -0.18], [side * 0.041, 0.608, 0.071], 0.024, m.strap);
     box(group, 0.034, 0.01, 0.049, m.frame, side * 0.054, 0.617, 0.055, false);
   }
-  cyl(group, 0.039, 0.042, 0.014, m.buckle, 0, 0.62, 0.071, 10, false);
+  cyl(group, 0.039, 0.042, 0.014, m.buckle, 0, 0.62, 0.071, 24, false);
 
   const back = new THREE.Group();
   back.position.set(0, 0.59, -0.281);
@@ -1553,7 +1690,7 @@ function pilotSeat(still, zone, name, seat, m) {
   }
   softBox(back, 0.347, 0.201, 0.134, 0.054, m.cushion, 0, 0.781, -0.024, 0.012);
   const id = name === 'cooper' ? 'CDR' : 'PLT';
-  face(back, 0.1, 0.054, painted(0.1, 0.054, 900, drawLegend(id, '#888880')), 0, 0.779, -0.092).rotateY(Math.PI);
+  face(back, 0.1, 0.054, printed(0.1, 0.054, 900, { face: drawLegend(id, '#888880') }, { glow: 0 }), 0, 0.779, -0.092).rotateY(Math.PI);
 
   const straps = new THREE.Group();
   straps.position.set(...seat.at);
@@ -1565,6 +1702,7 @@ function pilotSeat(still, zone, name, seat, m) {
     box(strap, 0.042, 0.55, 0.014, m.strap, 0, 0.902, -0.256, false).rotation.x = -0.15;
     box(strap, 0.054, 0.047, 0.011, m.frame, 0, 0.642, -0.199, false);
     box(strap, 0.033, 0.021, 0.004, m.gasket, 0, 0.643, -0.192, false);
+    compact(strap);
   }
   reach(zone, `ranger-seat-${name}`, 0.605, 1.43, 0.66, seat.at[0], DECK + 0.721, seat.at[2] - 0.111);
   return { straps, base: straps.position.clone(), k: 0 };
@@ -1578,31 +1716,32 @@ function drawPack(pen, w, h) {
 }
 
 function sideEquipment(still, m) {
-  const label = painted(0.135, 0.054, 930, drawPack, { transparent: true });
+  const label = printed(0.135, 0.054, 930, { face: drawPack }, { glow: 0 });
+  label.alphaTest = 0.5;
   for (const side of [-1, 1]) {
     const support = new THREE.Group();
     support.position.set(side * 1.47, 1.23, 2.87);
     support.rotation.set(0, -side * Math.PI / 2, 0);
     still.add(support);
     softBox(support, 1.06, 0.36, 0.138, 0.026, m.trim, 0, 0, -0.008);
-    box(support, 1.04, 0.027, 0.18, m.edge, 0, 0.187, 0.038, false);
+    moulded(support, 1.04, 0.027, 0.18, 0.012, m.edge, 0, 0.187, 0.038, 2);
     for (const [x, words, index] of [[-0.29, 'AVIONICS', 2], [0.038, 'ECLSS', 3], [0.355, 'FUEL CELL', 1]]) {
-      face(support, 0.257, 0.217, painted(0.257, 0.217, 790, drawKeysAndRelays(words, index)), x, -0.016, 0.064);
+      relayPanel(support, m, 0.257, 0.217, 1300, words, index, x, -0.016, 0.066);
     }
     const panel = new THREE.Group();
     panel.position.set(side * 1.48, 1.57, 1.35);
     panel.rotation.y = -side * Math.PI / 2;
     still.add(panel);
-    box(panel, 0.90, 0.715, 0.075, m.reveal, 0, 0, 0, false);
+    moulded(panel, 0.90, 0.715, 0.075, 0.022, m.reveal, 0, 0, 0, 2);
     for (const x of [-0.417, 0.415]) box(panel, 0.015, 0.70, 0.024, m.edge, x, 0, 0.051, false);
     for (const [x, y, height] of [[-0.23, 0.054, 0.51], [0.205, 0.103, 0.445], [0.205, -0.197, 0.126]]) {
       softBox(panel, 0.354, height, 0.141, 0.040, m.packEdge, x, y, 0.087, 0.013);
       softBox(panel, 0.337, height - 0.02, 0.060, 0.039, m.pack, x, y, 0.159, 0.009);
       for (const dx of [-0.116, 0.116]) {
-        box(panel, 0.013, height - 0.03, 0.012, m.tape, x + dx, y, 0.196, false);
+        fixed(panel, 0.018, height - 0.036, 0.008, 0.003, m.tape, x + dx, y, 0.190);
       }
-      box(panel, 0.355, 0.029, 0.022, m.strap, x, y - 0.024 + height * 0.17, 0.204, false);
-      box(panel, 0.036, 0.036, 0.013, m.frame, x + 0.052, y - 0.024 + height * 0.17, 0.218, false);
+      fixed(panel, 0.355, 0.029, 0.022, 0.006, m.strap, x, y - 0.024 + height * 0.17, 0.200);
+      fixed(panel, 0.036, 0.036, 0.013, 0.005, m.frame, x + 0.052, y - 0.024 + height * 0.17, 0.214, 2);
       if (height > 0.2) face(panel, 0.135, 0.054, label, x, y - 0.092, 0.1945);
     }
   }
@@ -1616,12 +1755,12 @@ function sideEquipment(still, m) {
   for (const [x, y, z] of [[1.51, 1.27, 2.78], [1.27, 1.18, 2.63]]) {
     cyl(still, 0.039, 0.043, 0.049, m.edge, x, y, z, 10, false);
   }
-  box(laptop, 0.318, 0.019, 0.241, m.edge, 0, 0, 0.059, false);
+  moulded(laptop, 0.318, 0.019, 0.241, 0.008, m.edge, 0, 0, 0.059, 2);
   box(laptop, 0.293, 0.012, 0.214, m.shell, 0, 0.008, 0.058, false);
   box(laptop, 0.086, 0.005, 0.041, m.reveal, 0, 0.016, 0.14, false);
   for (let r = 0; r < 4; r += 1) {
     for (let i = 0; i < 10; i += 1) {
-      box(laptop, 0.0185, 0.006, 0.014, i % 5 ? m.trim : m.reveal, (i - 4.5) * 0.024, 0.016, r * 0.02 + 0.003, false);
+      box(laptop, 0.0185, 0.006, 0.014, i % 5 ? m.reveal : m.edge, (i - 4.5) * 0.024, 0.016, r * 0.02 + 0.003, false);
     }
   }
   box(laptop, 0.302, 0.022, 0.017, m.edge, 0, 0.017, -0.053, false);
@@ -1630,9 +1769,9 @@ function sideEquipment(still, m) {
   screen.rotation.x = -0.23;
   laptop.add(screen);
   softBox(screen, 0.319, 0.216, 0.026, 0.022, m.trim, 0, 0, 0, 0.005);
-  box(screen, 0.302, 0.194, 0.009, m.edge, 0, 0, 0.013, false);
+  bezel(screen, 0.269, 0.165, m.edge, 0, 0.009, 0.022);
   face(screen, 0.269, 0.165, painted(0.269, 0.165, 1000, drawTelemetry('RENDEZVOUS', 19)), 0, 0.009, 0.018);
-  box(screen, 0.014, 0.005, 0.002, m.green, 0.112, -0.089, 0.018, false);
+  box(screen, 0.014, 0.005, 0.002, m.greenCap, 0.112, -0.089, 0.0235, false);
 }
 
 function flightDeckLights(zone) {

@@ -30,42 +30,93 @@ const SAYS = {
 ///////////////
 
 const about = (count, act) => { for (let k = 0; k < count; k += 1) act((k / count) * TAU, k); };
-// The lid's engraving: a cut border, a beaded ring, fine rays from an engine lathe, and the script
-// standing in a sunk medallion.
-function lidCut(pen, w) {
-  const c = w / 2;
-  const ring = (r, wide, ink) => { pen.strokeStyle = ink; pen.lineWidth = wide * w; pen.beginPath(); pen.arc(c, c, r * w, 0, TAU); pen.stroke(); };
-  ring(0.462, 0.006, '#303030');
-  ring(0.448, 0.004, '#C8C8C8');
-  about(96, (a) => { pen.fillStyle = '#D8D8D8'; pen.beginPath(); pen.arc(c + Math.cos(a) * 0.43 * w, c + Math.sin(a) * 0.43 * w, 0.0085 * w, 0, TAU); pen.fill(); });
-  ring(0.412, 0.004, '#282828');
-  // The engine turning: rays that wave, so the light runs round them.
-  pen.lineWidth = 0.0024 * w;
-  about(180, (a, k) => {
-    pen.strokeStyle = k % 2 ? '#565656' : '#A6A6A6';
+// The wheel and its satellites are cut across the dome. Leave the rolled lip plain.
+function lidCut(pen, w, relief) {
+  pen.save();
+  pen.translate(w / 2, w / 2);
+  pen.scale(w / 1000, w / 1000);
+  pen.rotate(-0.91);
+  if (!relief) {
+    const silver = pen.createLinearGradient(-430, -90, 440, 20);
+    silver.addColorStop(0, '#74828B');
+    silver.addColorStop(0.42, '#91A0AB');
+    silver.addColorStop(0.82, '#CEDCEA');
+    silver.addColorStop(1, '#F0F6FD');
+    pen.fillStyle = silver;
+    pen.fillRect(-720, -720, 1440, 1440);
+  }
+  pen.strokeStyle = relief ? '#3C3C3C' : '#556774';
+  pen.fillStyle = relief ? '#181818' : '#3A4C57';
+  pen.lineCap = 'round';
+  const ring = (x, y, r, width = 5, start = 0, end = TAU) => {
+    pen.lineWidth = width;
     pen.beginPath();
-    for (let r = 0.3; r <= 0.405; r += 0.008) {
-      const b = a + 0.05 * Math.sin((r - 0.3) * 60);
-      pen.lineTo(c + Math.cos(b) * r * w, c + Math.sin(b) * r * w);
-    }
+    pen.arc(x, y, r, start, end);
     pen.stroke();
-  });
-  ring(0.296, 0.008, '#D0D0D0');
-  pen.fillStyle = '#6A6A6A';
-  pen.beginPath();
-  pen.arc(c, c, 0.288 * w, 0, TAU);
-  pen.fill();
-  script(pen, c, c, 0.262 * w, 3, { ink: '#E4E4E4', weight: 1.5, words: 6 });
-  // Scratches from nine hundred years of keys.
-  for (let k = 0; k < 46; k += 1) {
-    const [x, y, a, l] = [hash(k * 3.3) * w, hash(k * 5.1) * w, hash(k * 7.7) * TAU, 0.02 + 0.09 * hash(k * 1.9)];
-    pen.strokeStyle = 'rgba(70,70,70,0.4)';
-    pen.lineWidth = 0.7;
+  };
+  const line = (x, y, endX, endY, width = 4) => {
+    pen.lineWidth = width;
     pen.beginPath();
     pen.moveTo(x, y);
-    pen.lineTo(x + Math.cos(a) * l * w, y + Math.sin(a) * l * w);
+    pen.lineTo(endX, endY);
     pen.stroke();
+  };
+  const eye = (x, y, r) => {
+    ring(x, y, r, 4);
+    pen.beginPath();
+    pen.arc(x, y, r * 0.38, 0, TAU);
+    pen.fill();
+  };
+  ring(0, 0, 452, 6);
+  pen.clip();
+  for (const [x, y, r] of [[-114, -170, 207], [230, -125, 175], [103, 106, 113], [218, 237, 132]]) {
+    ring(x, y, r, 6);
+    ring(x, y, r - 13, 3);
+    ring(x, y, r - 34, 4, -1.2, 3.9);
   }
+  ring(-114, -170, 155, 4);
+  ring(-114, -170, 122, 6, 1.5, 6.1);
+  ring(94, 50, 249, 4, 3.3, 6.5);
+  ring(0, 0, 412, 3, 0.6, 3.75);
+  ring(279, 51, 99, 4, 1, 5.8);
+  ring(203, -15, 62, 5);
+  ring(94, -99, 79, 5);
+  ring(145, 62, 134, 4, 0.04, 3.22);
+
+  // Small, uneven groups of letters follow the larger arcs.
+  for (const [cx, cy, radius, start, end, count] of [
+    [0, 0, 408, 1.88, 3.67, 17], [0, 0, 412, -1.37, 0.48, 14],
+    [-114, -170, 139, 2.9, 5.8, 9], [230, -125, 117, -1.9, 1.8, 8],
+    [279, 51, 76, -0.4, 2.3, 5], [103, 106, 68, -0.8, 2.6, 6], [218, 237, 74, 0, 5.8, 8],
+  ]) {
+    for (let i = 0; i < count; i += 1) {
+      const a = start + (end - start) * i / (count - 1);
+      const r = 10 + hash(i + radius) * 14;
+      const x = cx + radius * Math.cos(a), y = cy + radius * Math.sin(a);
+      ring(x, y, r, 4, a - 1.7, a + 3.5);
+      if (i % 3) eye(x, y, r * 0.48);
+      else line(x, y, x - 2 * r * Math.cos(a), y - 2 * r * Math.sin(a));
+    }
+  }
+  for (const chord of [
+    [-411, -207, 147, -133], [-301, -366, 367, 216], [-123, -432, 172, 386],
+    [-325, 36, 425, 141], [-246, 318, 86, -354], [7, -27, 395, -113],
+    [121, 430, 382, -287], [192, 313, 405, -84], [-45, -397, 421, 86],
+  ]) line(...chord);
+  for (const p of [[-169, -153, 19], [-90, -171, 11], [180, -172, 15], [234, 22, 23], [310, 94, 10], [145, 294, 14]]) eye(...p);
+
+  // Two interlocked stars with a pierced hub.
+  ring(7, -27, 127, 8);
+  ring(7, -27, 115, 3);
+  about(12, (a, k) => {
+    const x = 7 + 125 * Math.cos(a), y = -27 + 125 * Math.sin(a);
+    const b = a + TAU * 4 / 12;
+    line(x, y, 7 + 125 * Math.cos(b), -27 + 125 * Math.sin(b), k % 2 ? 4 : 3);
+    if (!(k % 2)) eye(x, y, 9);
+  });
+  ring(7, -27, 52);
+  eye(7, -27, 25);
+  pen.restore();
 }
 // The back: barleycorn engine turning and a worn shield with a figure of two loops in it.
 function backCut(pen, w) {
@@ -111,18 +162,21 @@ const wheel = (r, teeth, thick) => weld([
 ]);
 
 function make(f) {
-  const silver = f.finish({ ink: '#DAD7D0', rough: 0.2, metal: 1, worn: 0.55, dirt: '#2A2018' });
-  const rubbed = f.finish({ ink: '#E4E1DA', rough: 0.14, metal: 1, worn: 0.3, dirt: '#2A2018' });
-  const engraved = f.finish({ ink: '#DCD9D2', rough: 0.2, metal: 1, worn: 0.8, dirt: '#1E1610', height: heightTex(1024, 1024, lidCut), deep: 0.0005 });
-  const turnedBack = f.finish({ ink: '#D8D5CE', rough: 0.24, metal: 1, worn: 0.75, dirt: '#1E1610', height: heightTex(1024, 1024, backCut), deep: 0.0004 });
+  const silver = f.finish({ ink: '#CBD8E4', rough: 0.22, metal: 0.93, worn: 0.21, dirt: '#28374A' });
+  const rubbed = f.finish({ ink: '#E6EEF9', rough: 0.12, metal: 0.97, worn: 0.11, dirt: '#293646' });
+  const engraved = f.finish({
+    map: canvasTex(1024, 1024, (pen, w) => lidCut(pen, w, false)),
+    height: heightTex(1024, 1024, (pen, w) => lidCut(pen, w, true)),
+    deep: 0.00039, rough: 0.21, metal: 0.9, worn: 0.23, dirt: '#273341',
+  });
+  const turnedBack = f.finish({ ink: '#C4D2DE', rough: 0.24, metal: 0.93, worn: 0.42, dirt: '#233146', height: heightTex(1024, 1024, backCut), deep: 0.0004 });
   const gold = f.finish({ ink: '#F2C264', rough: 0.2, metal: 1, worn: 0.12 });
   const blued = f.finish({ ink: '#2A3FA8', rough: 0.2, metal: 1, worn: 0.1 });
   const ruby = f.finish({ ink: '#A80C28', rough: 0.08, coat: 1, worn: 0, glow: '#FF1038', bright: 0.12 });
   const mm = (rows) => rows.map(([r, y, h]) => [r * MM, y * MM, h]);
 
-  // The band of the case, milled like a coin's edge.
-  const mill = (a, i) => (i === 2 || i === 3 ? 1 + 0.006 * Math.sign(Math.sin(a * 90)) : 1);
-  f.put(turned(mm([[21.8, 4.2], [24.5, 4.2, 1], [25.2, 4.9, 1], [25.2, 8.3, 1], [24.5, 9.0, 1], [21.6, 9.0, 1], [21.2, 8.3, 1], [21.2, 8.1]]), { sides: 180, wave: mill }), silver);
+  // A smooth band with a polished shoulder at each seam.
+  f.put(turned(mm([[21.8, 4.2], [24.5, 4.2, 1], [25.05, 4.9], [25.25, 6.6], [25.05, 8.3], [24.5, 9, 1], [21.6, 9, 1], [21.2, 8.3, 1], [21.2, 8.1]]), { sides: 96 }), silver);
 
   // The pendant: its neck, the crown and the bow the chain hangs from.
   f.put(turned(mm([[3.4, -26.4], [3.0, -27.5], [2.5, -28.6], [2.5, -29.6, 1]]).map(([r, y, h]) => [r, -y, h]).map(([r, y, h]) => [r, y, h]), { sides: 28 }).rotateX(-Math.PI / 2), silver, [0, 6.6 * MM, 0]);
@@ -194,7 +248,9 @@ function make(f) {
   f.body.add(lid);
   f.part('lid', lid);
   const shell = { sides: 72 };
-  f.put(turned(mm([[23.2, 0.15], [24.9, 0.05, 1], [25.15, 0.7], [24.3, 1.7], [19, 3.1], [9, 4.0], [0, 4.2]]), shell), engraved, [-HINGE[0], 0, 0], [0, 0, 0], lid);
+  const lidCentre = [-HINGE[0], 0, 0];
+  f.put(turned(mm([[23.2, 0.15], [24.6, 0.05, 1], [25.1, 0.45], [25.15, 1.05], [24.7, 1.65], [23.9, 2.1], [23.1, 2.3], [22.55, 2.22, 1], [22.4, 2.1]]), shell), rubbed, lidCentre, [0, 0, 0], lid);
+  f.put(turned(mm([[22.4, 2.1], [22.15, 2.33], [20, 2.76], [16, 3.36], [12, 3.79], [8, 4.07], [4, 4.23], [0, 4.28]]), shell), engraved, lidCentre, [0, 0, 0], lid);
   const words = canvasTex(1024, 1024, (pen, w) => {
     pen.fillStyle = '#000000';
     pen.fillRect(0, 0, w, w);
@@ -563,7 +619,7 @@ export default {
   id: 'fobwatch',
   name: 'Fob watch',
   room: 'zero',
-  light: { level: 0.76 },
+  light: { level: 0.76, tint: '#E1EDFF', from: [-0.47, 0.6, -0.57] },
   place: { at: [ZERO.at[0] - 1.645, 1.25, ZERO.at[1] - 2.585], turn: 0.5 },
   line: (f) => (f.want ? (typeof SAYS[kind(f)] === 'function' ? SAYS[kind(f)](f) : SAYS[kind(f)]) : f.held ? 'Fob watch. Warm, as if someone had only just put it down' : 'Fob watch. Someone is hiding in it'),
   reach: [0.09, 0.03, 0.1],

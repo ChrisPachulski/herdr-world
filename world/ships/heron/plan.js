@@ -383,7 +383,7 @@ export const AREAS = {
       id: 'lift',
       name: 'The lift',
       zone: 'lift',
-      budget: 9000,
+      budget: 17500,
       lights: 2,
       spawn: { at: [C.mid, DECKS.cage, 0], facing: -PI / 2 },
       // The cage's floor on the deck and the same at the hatch: the cage carries the owner between
@@ -405,7 +405,7 @@ export const AREAS = {
       id: 'airlock',
       name: 'The airlock',
       zone: 'airlock',
-      budget: 6000,
+      budget: 24000,
       lights: 1,
       spawn: { at: [-1.45, DECKS.mid, 0], facing: -PI / 2 },
       // Inside the hatch, to the wall with the inner hatch; the strip through the crew hatch; the
@@ -420,7 +420,7 @@ export const AREAS = {
       id: 'flight',
       name: 'The flight deck',
       zone: 'flight',
-      budget: 27000,
+      budget: 88000,
       lights: 3,
       spawn: { at: [-0.75, DECKS.flight, -0.75], facing: PI },
       shapes: [{ kind: 'poly', points: floorOf('flight'), y: DECKS.flight, holes: [WELL] }],
@@ -447,7 +447,7 @@ export const AREAS = {
       id: 'mid',
       name: 'The mid deck',
       zone: 'mid',
-      budget: 12000,
+      budget: 42000,
       lights: 2,
       spawn: { at: [0.2, DECKS.mid, 0.35], facing: -PI / 2 },
       shapes: [{ kind: 'poly', points: clipX(floorOf('mid'), LAYOUT.airlock.wall[1] + 0.32, 1), y: DECKS.mid, holes: [WELL] }],
@@ -467,7 +467,7 @@ export const AREAS = {
       id: 'bay',
       name: 'The equipment bay',
       zone: 'bay',
-      budget: 10000,
+      budget: 52500,
       lights: 2,
       spawn: { at: [0.25, DECKS.bay, -0.1], facing: PI },
       shapes: [{ kind: 'poly', points: floorOf('bay'), y: DECKS.bay }],
@@ -628,10 +628,10 @@ export function flightState(drive = {}, t = 0, jump = null) {
 // its doorways may hold (seen). HULL holds the hull's parts to theirs (body.js), within the hull's
 // 12,000.
 export const BUDGET = {
-  lift: 15000,     // the cage and its column's window planes, the gangway, the airlock
-  cockpit: 26000,  // the flight deck
-  deck: 23000,     // the mid deck, the equipment bay and the ladder column, its head in the flight deck too
+  lift: 41500,     // the cage and its column's window planes, the gangway, the airlock
+  cockpit: 85000,  // the flight deck
+  deck: 99000,     // the mid deck, the equipment bay and the ladder column, its head in the flight deck too
   entry: 1500,     // the lamp over the gate, outside, while boarding
-  seen: 60000,
+  seen: 207000,
 };
 export const HULL = { hull: 6400, engine: 2700, lift: 2700 };

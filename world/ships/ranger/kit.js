@@ -1,5 +1,6 @@
 // The Ranger’s materials, fittings, panel lettering and static mesh batching.
 import { THREE, std, basic, cyl, text, canvasTex } from '../../../storyboard/rig.js';
+import { palette, relief, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { TILE } from './plan.js';
 
 ///////////////
@@ -48,6 +49,159 @@ export const FACE = '"Helvetica Neue", "Arial Narrow", Arial, sans-serif';
 
 export const lit = (color) => basic(color, { fog: false });
 
+///////////////
+// Finish
+///////////////
+
+// The dim light between the lamps, on what is worn: a cool roof above, a grey deck below.
+palette('ranger', {
+  sky: new THREE.Color('#C6CCD2').multiplyScalar(0.16),
+  ground: new THREE.Color('#6A6864').multiplyScalar(0.10),
+  ahead: new THREE.Color('#000000'),
+});
+
+// The photographed grain a surface wears (wear.js) over the colour it has: a working craft, kept
+// clean, so a little grime at the edges and no rust.
+const KEPT = { ship: 'ranger', room: 'room', ahead: 0, scale: 1.1, grime: 0.22, chips: 0, relief: 0.07, spread: 0.14, dirt: '#1D1B18' };
+const GRAIN = {
+  enamel: { set: 'plastic', setScale: 0.45, setStrength: [1, 2.6, 1.4] },
+  metal: { set: 'metal', setScale: 0.35, setStrength: [0.8, 1.8, 1.2] },
+  cloth: { set: 'canvas', setScale: 0.16, setStrength: [0.7, 1.5, 1] },
+  leather: { set: 'leather', setScale: 0.3, setStrength: [0.7, 4.5, 1.4] },
+  rubber: { set: 'grit', setScale: 0.5, setStrength: [0.5, 1.6, 1] },
+};
+
+const tagged = (thing, grain) => {
+  thing.userData.grain = grain;
+  return thing;
+};
+
+// The grain a material takes: the one it or its picture names, else what its finish says it is.
+function grainOf({ color, map, metalness, roughness, userData }) {
+  const named = userData.grain ?? map?.userData.grain;
+  if (named) return named;
+  if (metalness >= 0.3) return 'metal';
+  if (roughness < 0.87) return 'enamel';
+  return roughness >= 0.95 || color.r + color.g + color.b > (roughness < 0.9 ? 0.25 : 0.5) ? 'cloth' : 'rubber';
+}
+
+// Every material that came flat-shaded and is smooth-shaded since.
+const eases = new WeakSet();
+
+// A room's material as its parts are gathered: smooth-shaded, so an eased edge rolls the light, and
+// worn. One a room has worn itself, and one seen through, keep what they have.
+function dressed(material) {
+  if (material.flatShading) {
+    eases.add(material);
+    material.flatShading = false;
+    material.needsUpdate = true;
+  }
+  if (material.userData.wear || material.transparent) return;
+  const pads = material.map?.userData.pads;
+  if (pads && !material.normalMap) {
+    material.normalMap = pads;
+    material.bumpMap = null;
+  }
+  wear(material, { ...KEPT, ...GRAIN[grainOf(material)], ...(material.metalness >= 0.3 && !material.envMap && { mirror: 0.45 }) });
+}
+
+// Whether `parent` is part of a room (its zone), not of the hull or of what flies beside it.
+function aboard(parent) {
+  for (let at = parent; at; at = at.parent) if (at.userData.zone) return true;
+  return false;
+}
+
+const RING = [0, 1, 4, 2];                          // a box face's corners in turn, among its six loose ones
+
+// A placed box of loose triangles (36 corners) with its edges and corners eased, the same size in
+// the same place, its picture held to the faces. Slivers and long runs come back as they were.
+function eased(box) {
+  const { position, uv } = box.attributes;
+  if (position.count !== 36) return box;
+  const faces = [0, 1, 2, 3, 4, 5].map((f) => RING.map((i) => ({
+    p: new THREE.Vector3().fromBufferAttribute(position, f * 6 + i),
+    t: uv ? new THREE.Vector2().fromBufferAttribute(uv, f * 6 + i) : new THREE.Vector2(),
+  })));
+  const sides = faces.flatMap((ring) => [ring[0].p.distanceTo(ring[1].p), ring[1].p.distanceTo(ring[2].p)]);
+  const thin = Math.min(...sides);
+  if (thin < 0.013 || Math.max(...sides) > 2.6) return box;
+  const r = Math.min(0.014, thin * 0.29);
+  const key = (p) => p.toArray().map((c) => Math.round(c * 1e4)).join();
+  const [positions, normals, uvs] = [[], [], []];
+  const face = (...corners) => {
+    for (const { p, n, t } of corners) {
+      positions.push(...p);
+      normals.push(...n);
+      uvs.push(...t);
+    }
+  };
+  const edges = new Map();
+  const tips = new Map();
+  for (const ring of faces) {
+    const n = ring[1].p.clone().sub(ring[0].p).cross(ring[2].p.clone().sub(ring[0].p)).normalize();
+    const inner = ring.map((at, i) => {
+      const p = at.p.clone();
+      const t = at.t.clone();
+      for (const next of [ring[(i + 1) % 4], ring[(i + 3) % 4]]) {
+        const share = r / at.p.distanceTo(next.p);
+        p.addScaledVector(next.p.clone().sub(at.p), share);
+        t.addScaledVector(next.t.clone().sub(at.t), share);
+      }
+      return { p, n, t };
+    });
+    face(inner[0], inner[1], inner[2], inner[0], inner[2], inner[3]);
+    ring.forEach((at, i) => {
+      const [from, to] = [key(at.p), key(ring[(i + 1) % 4].p)];
+      edges.set(`${from}|${to}`, [inner[i], inner[(i + 1) % 4]]);
+      if (!tips.has(from)) tips.set(from, []);
+      tips.get(from).push(inner[i]);
+    });
+  }
+  for (const [name, [a, b]] of edges) {
+    const [from, to] = name.split('|');
+    const across = edges.get(`${to}|${from}`);
+    if (!across) return box;
+    if (from > to) continue;
+    // The strip takes the picture of the first face's border, so none is squeezed into it.
+    const [c, d] = [{ ...across[1], t: a.t }, { ...across[0], t: b.t }];
+    face(b, a, c, b, c, d);
+  }
+  for (const [a, b, c] of tips.values()) {
+    const out = b.p.clone().sub(a.p).cross(c.p.clone().sub(a.p)).dot(a.n.clone().add(b.n).add(c.n)) > 0;
+    face(a, ...(out ? [b, c] : [c, b]).map((corner) => ({ ...corner, t: a.t })));
+  }
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+    .setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+}
+
+// A cylinder of few sides made round; one a room has moved the points of is left alone.
+function turned(geometry) {
+  if (geometry.type !== 'CylinderGeometry') return geometry;
+  const p = geometry.parameters;
+  const sides = Math.max(p.radiusTop, p.radiusBottom) > 0.03 ? 18 : 8;
+  if (p.radialSegments < 6 || p.radialSegments >= sides) return geometry;
+  const made = (n) => new THREE.CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, n, p.heightSegments, p.openEnded, p.thetaStart, p.thetaLength);
+  const was = made(p.radialSegments).attributes.position.array;
+  return geometry.attributes.position.array.every((v, i) => Math.abs(v - was[i]) < 1e-6) ? made(sides) : geometry;
+}
+
+// One part for a room's mesh: its loose triangles placed, its edges eased.
+function finished(child, placed) {
+  const { material } = child;
+  const round = turned(child.geometry);
+  const loose = round.index ? round.toNonIndexed() : round.clone();
+  loose.applyMatrix4(placed);
+  if (child.geometry.type === 'BoxGeometry' && placed.determinant() > 0) {
+    const box = eased(loose);
+    if (box !== loose) return box;
+  }
+  // An extruded part comes faceted whatever its material asks.
+  if (!eases.has(material) && loose.attributes.normal && child.geometry.type !== 'ExtrudeGeometry') return loose;
+  return smoothed(loose, 0.8);
+}
+
 export function paneCorners(points, fraction) {
   const mix = (a, b, t) => a.map((n, i) => n + (b[i] - n) * t);
   return points.flatMap((point, i) => {
@@ -81,7 +235,7 @@ export function mats() {
     buckle: Object.assign(std(PAL.buckle, { rough: 0.25, metal: 0.9 }), { envMap: sheen }),
     frame,
     surround: std(PAL.surround, { rough: 0.75 }),
-    gasket: std(PAL.gasket, { rough: 0.95 }),
+    gasket: tagged(std(PAL.gasket, { rough: 0.95 }), 'rubber'),
     pane: basic(PAL.pane, { opacity: 0.1, fog: false }),
     joint: std(PAL.joint, { rough: 0.7 }),
     bag: std(PAL.bag, { rough: 0.95 }),
@@ -168,12 +322,37 @@ export function padding() {
   });
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
+  map.userData.pads = stuffing();
+  return tagged(map, 'cloth');
+}
+
+// The stuffing of that lining as relief: every cushion puffed between its seams, the panel seams
+// cut deeper than the stitched ones.
+function stuffing() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const pen = canvas.getContext('2d');
+  const pixels = pen.createImageData?.(size, size);
+  if (!pixels?.data) return null;
+  const pillow = (at, wide) => Math.min(1, Math.sin(Math.PI * ((at % wide) / wide)) * 1.15) ** 0.45;
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const high = 0.7 * pillow(x + 0.5, 32) * pillow(y + 0.5, 32) + 0.3 * pillow(x + 0.5, 64) * pillow(y + 0.5, 64);
+      const i = (y * size + x) * 4;
+      pixels.data.fill(255 * high, i, i + 3);
+      pixels.data[i + 3] = 255;
+    }
+  }
+  pen.putImageData(pixels, 0, 0);
+  const map = relief(canvas, { strength: 5, wrap: true });
+  if (map) map.wrapS = map.wrapT = THREE.RepeatWrapping;
   return map;
 }
 
 // A seat's fabric: one pad of it, a piped edge, three sewn channels down it and a fine weave.
 export function fabric() {
-  return canvasTex(128, 128, (pen, w, h) => {
+  return tagged(canvasTex(128, 128, (pen, w, h) => {
     pen.fillStyle = '#E2E4E6';
     pen.fillRect(0, 0, w, h);
     for (let i = 0; i < 4; i += 1) {
@@ -189,21 +368,30 @@ export function fabric() {
     pen.strokeStyle = '#6E7277';
     pen.lineWidth = 6;
     pen.strokeRect(3, 3, w - 6, h - 6);
-  });
+  }), 'cloth');
 }
 
 // Everything under `from`, gathered by material into one mesh each and put in `into`, so a fitting
-// of many pieces draws in a few calls. `from` is taken out of the scene.
+// of many pieces draws in a few calls. `from` is taken out of the scene. In a room every part comes
+// out finished: its edges eased and its material worn.
 export function gather(from, into) {
+  const inside = aboard(into);
   into.updateMatrixWorld(true);
   from.updateMatrixWorld(true);
   const back = new THREE.Matrix4().copy(into.matrixWorld).invert();
   const lots = new Map();
   from.traverse((child) => {
     if (!child.isMesh || child.isInstancedMesh) return;
-    const geometry = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
-    if (!geometry.attributes.normal) geometry.computeVertexNormals();
-    geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(back, child.matrixWorld));
+    const placed = new THREE.Matrix4().multiplyMatrices(back, child.matrixWorld);
+    let geometry;
+    if (inside && child.material.isMeshStandardMaterial) {
+      dressed(child.material);
+      geometry = finished(child, placed);
+    } else {
+      geometry = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
+      if (!geometry.attributes.normal) geometry.computeVertexNormals();
+      geometry.applyMatrix4(placed);
+    }
     if (!lots.has(child.material)) lots.set(child.material, []);
     lots.get(child.material).push(geometry);
   });
@@ -263,7 +451,7 @@ function grid() {
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
   map.repeat.set(2, 2);
-  return map;
+  return tagged(map, 'rubber');
 }
 
 // One triangle into a set, turned so its face looks along `want`.
@@ -318,11 +506,11 @@ export function toggle(parent, x, y, z, rx, m) {
   mount.position.set(x, y, z);
   mount.rotation.x = rx;
   parent.add(mount);
-  cyl(mount, 0.012, 0.012, 0.012, m.trim, 0, 0, 0.006, 8, false).rotation.x = Math.PI / 2;
+  cyl(mount, 0.012, 0.012, 0.012, m.trim, 0, 0, 0.006, 16, false).rotation.x = Math.PI / 2;
   const pivot = new THREE.Group();
   pivot.position.z = 0.012;
   mount.add(pivot);
-  const bat = cyl(pivot, 0.004, 0.006, 0.045, m.frame, 0, 0, 0.022, 6, false);
+  const bat = cyl(pivot, 0.004, 0.006, 0.045, m.frame, 0, 0, 0.022, 10, false);
   bat.rotation.x = Math.PI / 2;
   pivot.rotation.x = 0.35;
   return pivot;
@@ -420,7 +608,7 @@ export const FINISH = {
 export function wedgeMaterials() {
   const weave = std(FINISH.weave, { rough: 0.93, metal: 0.04 });
   weave.map = fabric();
-  const upholstery = std(FINISH.upholstery, { rough: 0.88, flat: false });
+  const upholstery = tagged(std(FINISH.upholstery, { rough: 0.88, flat: false }), 'leather');
   upholstery.map = fabric();
   const edge = std(FINISH.edge, { rough: 0.46, metal: 0.58 });
   edge.envMap = studio();
@@ -429,7 +617,7 @@ export function wedgeMaterials() {
     belly: std(FINISH.belly, { rough: 0.78, metal: 0.14 }),
     weave,
     edge,
-    rubber: std(FINISH.gasket, { rough: 0.94 }),
+    rubber: tagged(std(FINISH.gasket, { rough: 0.94 }), 'rubber'),
     trim: std(FINISH.frame, { rough: 0.58, metal: 0.35 }),
     steel: std(FINISH.steel, { rough: 0.44, metal: 0.52 }),
     handle: std(PAL.hazard, { rough: 0.58, metal: 0.12 }),
@@ -453,11 +641,15 @@ function roundedOutline(path, half, height, bottom, radius) {
   return path;
 }
 
-// An extruded rounded jamb, local +z into its depth, with a clear opening at y 0.
+// An extruded rounded jamb, local +z into its depth, with a clear opening at y 0, its rims eased.
 export function roundedJamb(parent, wide, tall, border, depth, material) {
   const shape = roundedOutline(new THREE.Shape(), wide / 2 + border, tall + 2 * border, -border, 0.14 + border);
   shape.holes.push(roundedOutline(new THREE.Path(), wide / 2, tall, 0, 0.14));
-  const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 4 }), material);
+  const ease = Math.min(0.012, depth * 0.28, border * 0.28);
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: depth - 2 * ease, bevelEnabled: true, bevelThickness: ease, bevelSize: ease, bevelOffset: -ease, bevelSegments: 1, curveSegments: 7,
+  });
+  const mesh = new THREE.Mesh(smoothed(geometry.translate(0, 0, ease), 0.8), material);
   parent.add(mesh);
   return mesh;
 }

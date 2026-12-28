@@ -8,6 +8,7 @@ import { glyphRow } from './looks/kit.js';
 export { wear, relief, cheaperLamps, fill, palette, surroundings, FILL } from './wear/wear.js';
 export { occlude, bake } from './wear/shade.js';
 export { reflect } from './wear/probe.js';
+export { smoothed, roundedBox } from './wear/round.js';
 
 const HULL = '#B9C1CC';
 const PLATE = '#8D96A3';

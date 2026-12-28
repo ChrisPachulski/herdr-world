@@ -13,6 +13,7 @@
 //   build({ zones })       builds into zones.airlock and returns what the controls move
 //   controls               the four suit lockers and the gun locker, each opened and shut again
 import { THREE, std, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
+import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { surfaces, lamps, bin, meshes, mesh, cube, rod, pipe, quad, block, hitBox, placard, screenFrame, bars, FACE, LAMPS, SCREEN, COLOURS } from './kit.js';
 import { AREAS as ALL, DOORWAYS as WAYS, LAYOUT, wall } from './plan.js';
 
@@ -140,14 +141,10 @@ function hatchPlate(pen, w, h) {
 
 // The hatch's panel on the wall: its state and the reactor's below.
 // The builder's plate riveted to the bulkhead: the hull she was laid down as, before she was the
-// Rocinante, engraved in brushed steel.
+// Rocinante, engraved in brushed steel (its brushing is the material's, PRINT).
 function builderPlate(pen, w, h) {
   pen.fillStyle = '#8A9198';
   pen.fillRect(0, 0, w, h);
-  for (let y = 0; y < h; y += 3) {
-    pen.fillStyle = y % 6 === 0 ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)';
-    pen.fillRect(0, y, w, 2);
-  }
   pen.strokeStyle = '#4A5056';
   pen.lineWidth = h * 0.03;
   pen.strokeRect(h * 0.06, h * 0.06, w - h * 0.12, h - h * 0.12);
@@ -157,9 +154,13 @@ function builderPlate(pen, w, h) {
     pen.arc(w * x, h * y, h * 0.035, 0, Math.PI * 2);
     pen.fill();
   }
-  text(pen, 'MCRN  TACHI', w * 0.5, h * 0.3, { font: `700 ${Math.round(h * 0.2)}px ${FACE}`, color: '#22272C', align: 'center', base: 'middle', track: '6px' });
-  text(pen, 'CORVETTE CLASS  ·  HULL ECF 270', w * 0.5, h * 0.56, { font: `600 ${Math.round(h * 0.1)}px ${FACE}`, color: '#2C3238', align: 'center', base: 'middle', track: '3px' });
-  text(pen, 'MARTIAN CONGRESSIONAL REPUBLIC NAVY', w * 0.5, h * 0.76, { font: `600 ${Math.round(h * 0.075)}px ${FACE}`, color: '#3A4046', align: 'center', base: 'middle', track: '2px' });
+  const line = (words, y, high, weight, color, track) => {
+    const font = fitFont(pen, words, w * 0.8, Math.round(h * high), FACE, weight, track);
+    text(pen, words, w * 0.5, h * y, { font, color, align: 'center', base: 'middle', track: `${track}px` });
+  };
+  line('MCRN  TACHI', 0.3, 0.2, 700, '#22272C', 6);
+  line('CORVETTE CLASS  ·  HULL ECF 270', 0.56, 0.1, 600, '#2C3238', 3);
+  line('MARTIAN CONGRESSIONAL REPUBLIC NAVY', 0.76, 0.075, 600, '#3A4046', 2);
 }
 
 function hatchPanel(pen, w, h) {
@@ -234,10 +235,173 @@ function slab(into, w, h, d) {
   quad(into, [[0, 0, 0], [w, 0, 0], [w, 0, -d], [0, 0, -d]], [0, -1, 0], plain);
 }
 
-// A grab handle standing off a wall: a bar from a to b held `off` out along `out` on two legs.
-function handle(into, a, b, out, off = 0.08) {
-  const lift = (p) => [p[0] + out[0] * off, p[1] + out[1] * off, p[2] + out[2] * off];
-  pipe(into, [a, lift(a), lift(b), b], 0.016, 5);
+const UP = new THREE.Vector3(0, 1, 0);
+
+// Everything of a geometry put into a heap, moved by `matrix`. The heaps' materials are laid on by
+// projection, so its map is left at nothing.
+function put(into, geometry, matrix) {
+  const part = geometry.index ? geometry.toNonIndexed() : geometry;
+  if (matrix) part.applyMatrix4(matrix);
+  for (const v of part.attributes.position.array) into.position.push(v);
+  for (const v of part.attributes.normal.array) into.normal.push(v);
+  for (let i = 0; i < part.attributes.position.count; i += 1) into.uv.push(0, 0);
+  part.dispose();
+}
+
+// A moulded part: a box w by h by d about [x, y, z], turned by `turn`, its edges rolled to `radius`.
+function soft(into, w, h, d, x, y, z, radius, { turn = 0, steps = 1 } = {}) {
+  put(into, roundedBox(w, h, d, radius, steps), new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z));
+}
+
+// A small part of the same kind, its edges eased as the kit's blocks are.
+function chip(into, w, h, d, x, y, z, turn = 0) {
+  const [s, c] = [Math.sin(turn), Math.cos(turn)];
+  block(into, [x, y, z], [[c, 0, -s], [0, 1, 0], [s, 0, c]], [w / 2, h / 2, d / 2]);
+}
+
+// A part turned on a lathe: `profile` lists [radius, distance] from its foot at `base` out along `way`.
+function turned(into, profile, base, way, sides = 12) {
+  const turn = new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(...way));
+  const at = new THREE.Matrix4().makeRotationFromQuaternion(turn).setPosition(...base);
+  put(into, new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides), at);
+}
+
+// The lathe's profile of a closed round bar `long` with eased ends; and of a screw's head.
+const bar = (r, long, ease = r * 0.35) => [[0, 0], [r - ease, 0], [r - ease * 0.3, ease * 0.3], [r, ease], [r, long - ease], [r - ease * 0.3, long - ease * 0.3], [r - ease, long], [0, long]];
+const SCREW = [[0.008, 0], [0.007, 0.003], [0, 0.005]];
+
+// A plate sawn to an outline of [z, y] corners about [x, y, z] and `thick` across the room, its edges
+// rolled to `ease`.
+function sawn(into, outline, thick, [x, y, z], ease = 0.006) {
+  const shape = new THREE.Shape(outline.map(([a, b]) => new THREE.Vector2(-a, b)));
+  const depth = thick - 2 * ease;
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelThickness: ease, bevelSize: ease, bevelOffset: -ease, bevelSegments: 1 });
+  geometry.translate(0, 0, -depth / 2);
+  put(into, smoothed(geometry, 0.85), new THREE.Matrix4().makeRotationY(PI / 2).setPosition(x, y, z));
+}
+
+// A webbing strap `high` tall about height y, laid along a run of [x, z] points with the room on its left.
+function strap(into, run, y, high, thick = 0.004) {
+  const rows = run.map(([x, z], i) => {
+    const [a, b] = [run[Math.max(0, i - 1)], run[Math.min(run.length - 1, i + 1)]];
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const n = [-(b[1] - a[1]) / long, 0, (b[0] - a[0]) / long];
+    return { n, back: [x, z], face: [x + n[0] * thick, z + n[2] * thick] };
+  });
+  const [low, top] = [y - high / 2, y + high / 2];
+  for (let i = 1; i < rows.length; i += 1) {
+    const [a, b] = [rows[i - 1], rows[i]];
+    const at = ([x, z], level) => [x, level, z];
+    for (const [p, n] of [[at(a.face, low), a.n], [at(b.face, low), b.n], [at(b.face, top), b.n], [at(a.face, low), a.n], [at(b.face, top), b.n], [at(a.face, top), a.n]]) {
+      into.position.push(...p);
+      into.normal.push(...n);
+      into.uv.push(0, 0);
+    }
+    quad(into, [at(a.back, top), at(a.face, top), at(b.face, top), at(b.back, top)], [0, 1, 0]);
+    quad(into, [at(a.back, low), at(a.face, low), at(b.face, low), at(b.back, low)], [0, -1, 0]);
+  }
+}
+
+// How a printed plate is finished: enamel, or the builder's brushed steel, lit by the room's lamps as
+// the wall it hangs on is.
+const WORN = { ship: 'rocinante', room: 'room', ahead: 0, dirt: '#2A2622', bare: '#8C949A', scale: 1.3, grime: 0.3, relief: 0.2, spread: 0.2 };
+const PRINT = {
+  enamel: { rough: 0.55, metal: 0.1, wear: { ...WORN, chips: 0.002, mirror: 0.25, set: 'plastic', setScale: 0.5, setStrength: [1, 2, 1.4] } },
+  steel: { rough: 0.42, metal: 0.2, wear: { ...WORN, chips: 0, mirror: 0.5, set: 'metal', setScale: 0.4, setStrength: [1.4, 2, 1.2] } },
+};
+function printed(draw, w, h, finish) {
+  const material = std('#FFFFFF', { rough: finish.rough, metal: finish.metal, flat: false });
+  material.map = canvasTex(Math.round(w), Math.round(h), draw);
+  return wear(material, finish.wear);
+}
+
+// A rim of four rolled bars `wide` across standing `deep` proud round a face w by h about [x, y, z],
+// which looks along `ry`.
+function rim(into, w, h, [x, y, z], ry, wide, deep) {
+  const [right, out] = [[Math.cos(ry), -Math.sin(ry)], [Math.sin(ry), Math.cos(ry)]];
+  const lift = deep / 2 - 0.004;
+  for (const s of [-1, 1]) {
+    chip(into, w + wide * 2, wide, deep, x + out[0] * lift, y + s * (h + wide) / 2, z + out[1] * lift, ry);
+    const side = s * (w + wide) / 2;
+    chip(into, wide, h, deep, x + right[0] * side + out[0] * lift, y, z + right[1] * side + out[1] * lift, ry);
+  }
+}
+
+// A stencilled plate hung on a wall: its print, set in a moulded tray with a rolled rim, and the four
+// screws that hold it.
+function plaque(zone, bins, w, h, draw, { x, y, z, ry = 0, ppm, finish = PRINT.enamel, tray = 'dark', wide = 0.014 }) {
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), printed(draw, w * ppm, h * ppm, finish));
+  face.position.set(x, y, z);
+  face.rotation.y = ry;
+  zone.add(face);
+  const [right, out] = [[Math.cos(ry), -Math.sin(ry)], [Math.sin(ry), Math.cos(ry)]];
+  chip(bins[tray], w + wide, h + wide, 0.03, x - out[0] * 0.017, y, z - out[1] * 0.017, ry);
+  rim(bins[tray], w, h, [x, y, z], ry, wide, 0.014);
+  const inset = Math.min(0.03, h * 0.13);
+  for (const u of [-1, 1]) {
+    for (const v of [-1, 1]) {
+      const side = u * (w / 2 - inset);
+      turned(bins.steel, SCREW, [x + right[0] * side, y + v * (h / 2 - inset), z + right[1] * side], [out[0], 0, out[1]], 8);
+    }
+  }
+}
+
+// A grab handle standing off a wall: a bar from a to b held `off` out along `out`, bent round into its
+// two legs, each on a turned flange.
+function handle(bins, a, b, out, off = 0.08) {
+  const long = Math.hypot(...b.map((v, k) => v - a[k]));
+  const along = b.map((v, k) => (v - a[k]) / long);
+  const bend = 0.045;
+  const at = (p, up, away) => p.map((v, k) => v + along[k] * up + out[k] * away);
+  const arc = Array.from({ length: 6 }, (_, k) => [bend * (1 - Math.cos((k / 5) * PI / 2)), off - bend + bend * Math.sin((k / 5) * PI / 2)]);
+  pipe(bins.trim, [a, ...arc.map(([up, away]) => at(a, up, away)), ...arc.reverse().map(([up, away]) => at(b, -up, away)), b], 0.016, 8);
+  for (const p of [a, b]) turned(bins.steel, [[0.034, 0], [0.034, 0.006], [0.030, 0.010], [0.020, 0.011], [0.015, 0.018]], p, out);
+}
+
+// An oxygen bottle stood at [x, z]: its rolled foot, its domed shoulder with the red band under it,
+// the neck's collar, the valve and its handwheel.
+function bottle(bins, x, z) {
+  const shoulder = Array.from({ length: 6 }, (_, k) => [0.034 + 0.056 * Math.cos((k / 5) * PI / 2), 0.835 + 0.08 * Math.sin((k / 5) * PI / 2)]);
+  const up = [0, 1, 0];
+  turned(bins.white, [[0.07, 0.04], [0.085, 0.048], [0.09, 0.062], ...shoulder], [x, 0, z], up, 18);
+  turned(bins.trim, [[0.0895, 0.753], [0.092, 0.756], [0.092, 0.804], [0.0895, 0.807]], [x, 0, z], up, 18);
+  turned(bins.steel, [[0.046, 0.9], [0.046, 0.92], [0.041, 0.928], [0.026, 0.93], [0.024, 0.985], [0.009, 0.994], [0.009, 1.012], [0, 1.014]], [x, 0, z], up);
+  put(bins.trim, new THREE.TorusGeometry(0.032, 0.0065, 5, 12), new THREE.Matrix4().makeRotationX(PI / 2).setPosition(x, 1.006, z));
+  rod(bins.steel, [x, 0.958, z], [x, 0.958, z + 0.05], 0.012, 8);
+  rod(bins.trim, [x - 0.031, 1.006, z], [x + 0.031, 1.006, z], 0.004, 8);
+}
+
+// An equipment case w by h by d stood at y, its front to +z: a ribbed body, the lid over its seal, two
+// draw latches at `latches` and a carrying handle between them.
+function kitCase(bins, w, h, d, x, y, z, latches) {
+  const seam = h * 0.6;
+  const front = z + d / 2;
+  soft(bins.dark, w, seam - 0.003, d, x, y + (seam - 0.003) / 2, z, 0.022);
+  soft(bins.dark, w, h - seam - 0.003, d, x, y + (h + seam + 0.003) / 2, z, 0.022);
+  cube(bins.black, w - 0.02, 0.03, d - 0.02, x, y + seam, z);
+  for (const u of [-0.4, 0.4]) {
+    cube(bins.dark, 0.034, seam - 0.03, 0.014, x + u * w, y + seam / 2, front + 0.002);
+    cube(bins.dark, 0.034, h - seam - 0.026, 0.014, x + u * w, y + (h + seam) / 2, front + 0.002);
+    cube(bins.dark, 0.034, 0.012, d - 0.05, x + u * w, y + h, z, ['-v']);
+  }
+  for (const at of latches) {
+    cube(bins.steel, 0.036, 0.052, 0.012, at, y + seam, front + 0.004);
+    cube(bins.steel, 0.024, 0.012, 0.012, at, y + seam - 0.016, front + 0.011, ['-w']);
+  }
+  const mid = (latches[0] + latches[1]) / 2;
+  const grip = y + seam - 0.035;
+  pipe(bins.black, [[mid - 0.055, grip, front - 0.004], [mid - 0.055, grip - 0.006, front + 0.022], [mid + 0.055, grip - 0.006, front + 0.022], [mid + 0.055, grip, front - 0.004]], 0.008, 8);
+}
+
+// An ammo can `long` along the wall at [x, y, z], its middle: a rolled body with a stamped front, the
+// lid's lip and its bail handle.
+function ammoCan(bins, long, x, y, z) {
+  soft(bins.dark, 0.17, 0.16, long - 0.01, x, y - 0.005, z, 0.014);
+  cube(bins.dark, 0.18, 0.026, long, x, y + 0.062, z);
+  cube(bins.dark, 0.012, 0.08, long - 0.07, x - 0.085, y - 0.02, z);
+  cube(bins.steel, 0.01, 0.05, 0.034, x - 0.091, y + 0.05, z);
+  const reach = long * 0.25;
+  pipe(bins.steel, [[x, y + 0.07, z - reach], [x, y + 0.1, z - reach], [x, y + 0.1, z + reach], [x, y + 0.07, z + reach]], 0.006, 8);
 }
 
 // A Martian navy vac suit stood in its locker at x, on the locker's floor, facing -z: boots, legs,
@@ -271,18 +435,30 @@ function suit(bins, x, z) {
   dome(bins.visor, [x, y + 1.76, z], 0.172, { t0: 0.95, t1: 1.8, a0: PI - 0.95, a1: PI + 0.95, rings: 2, sides: 5 });
 }
 
-// A carbine stood butt down in the rack at z, its side to the room: the stock, the receiver and
-// its magazine, the hand guard and the barrel; a shotgun is longer, with its tube under the barrel.
+// A carbine stood butt down in the rack at z, its side to the room: the shaped stock, the receiver
+// with its magazine and grip, the slotted hand guard, the sights and the barrel; a shotgun is longer,
+// with its tube under the barrel.
+const STOCK = [[-0.055, 0.12], [0.046, 0.12], [0.055, 0.14], [0.044, 0.3], [0.036, 0.43], [-0.03, 0.43], [-0.034, 0.34], [-0.055, 0.25]];
+const RECEIVER = [[-0.036, 0.41], [0.042, 0.41], [0.052, 0.45], [0.052, 0.76], [0.042, 0.79], [-0.03, 0.79], [-0.036, 0.75]];
+const GRIP = [[-0.03, 0.51], [-0.03, 0.56], [-0.105, 0.485], [-0.1, 0.45], [-0.082, 0.44]];
+const MAGAZINE = [[-0.03, 0.59], [-0.03, 0.655], [-0.08, 0.662], [-0.122, 0.68], [-0.13, 0.63], [-0.085, 0.604]];
 function longGun(bins, x, z, shotgun = false) {
-  cube(bins.black, 0.05, 0.3, 0.11, x, 0.27, z);
-  cube(bins.dark, 0.06, 0.38, 0.09, x, 0.6, z + 0.01);
-  cube(bins.black, 0.04, 0.12, 0.05, x, 0.48, z - 0.075);
-  if (!shotgun) cube(bins.black, 0.045, 0.19, 0.05, x, 0.62, z + 0.08);
-  cube(bins.black, 0.03, 0.12, 0.03, x, 0.74, z - 0.055);
-  cube(bins.dark, 0.06, shotgun ? 0.2 : 0.3, 0.075, x, 0.94, z);
+  const at = [x, 0, z];
+  sawn(bins.black, STOCK, 0.044, at, 0.009);
+  cube(bins.black, 0.05, 0.018, 0.106, x, 0.121, z - 0.004);
+  sawn(bins.dark, RECEIVER, 0.056, at, 0.007);
+  cube(bins.steel, 0.062, 0.09, 0.034, x, 0.645, z + 0.006);
+  sawn(bins.black, GRIP, 0.034, at, 0.008);
+  if (!shotgun) sawn(bins.black, MAGAZINE, 0.032, at, 0.006);
+  const guard = shotgun ? [0.84, 1.04] : [0.79, 1.09];
+  soft(bins.dark, 0.058, guard[1] - guard[0], 0.074, x, (guard[0] + guard[1]) / 2, z, 0.014);
+  for (let y = guard[0] + 0.05; y < guard[1] - 0.03; y += 0.066) cube(bins.black, 0.062, 0.026, 0.036, x, y, z, ['+v', '-v']);
+  sawn(bins.black, [[0.04, 0.5], [0.058, 0.51], [0.058, 0.76], [0.04, 0.78]], 0.022, at, 0.004);
+  cube(bins.black, 0.03, 0.05, 0.03, x, 0.55, z + 0.066);
   const top = shotgun ? 1.36 : 1.3;
-  rod(bins.black, [x, 1.05, z - 0.01], [x, top, z - 0.01], 0.014, 5);
-  if (shotgun) rod(bins.steel, [x, 0.84, z + 0.025], [x, 1.22, z + 0.025], 0.018, 5);
+  const muzzle = [[0.0125, -0.24], [0.0125, top - 1.09], [0.0185, top - 1.082], [0.0185, top - 1.004], [0.0165, top - 1], [0.009, top - 1], [0.008, top - 1.03]];
+  turned(bins.black, muzzle, [x, 1, z + (shotgun ? 0.014 : 0)], [0, 1, 0], 10);
+  if (shotgun) turned(bins.steel, bar(0.017, 0.45), [x, 0.77, z - 0.022], [0, 1, 0], 10);
 }
 
 ///////////////
@@ -350,9 +526,8 @@ export function build({ zones }) {
 
   // The suit board on the dorsal-starboard corner, redrawn as lockers open and shut.
   const corner = [LINE.hw - LINE.c / 2 - 0.035 * R2, LINE.zf - LINE.c / 2 - 0.035 * R2];
-  const along = [R2, 0, -R2];
-  const outward = [-R2, 0, -R2];
-  block(bins.dark, [corner[0] + 0.035 * R2, 1.55, corner[1] + 0.035 * R2], [along, [0, 1, 0], outward], [0.52, 0.34, 0.015]);
+  soft(bins.dark, 1.04, 0.68, 0.03, corner[0] + 0.035 * R2, 1.55, corner[1] + 0.035 * R2, 0.012, { turn: -PI * 0.75 });
+  rim(bins.dark, 0.96, 0.6, [corner[0], 1.55, corner[1]], -PI * 0.75, 0.032, 0.026);
   own.board = sign(zone, 0.96, 0.6, suitBoard(own.open), { x: corner[0], y: 1.55, z: corner[1], ry: -PI * 0.75, ppm: 300, fog: false });
 
   // The gun locker on the starboard wall: its body, the rifles in their rack and the shotgun, ammo
@@ -361,24 +536,26 @@ export function build({ zones }) {
   const [cz0, cz1] = CAB.z;
   const cw = cx1 - cx0;
   const cmid = (cz0 + cz1) / 2;
-  for (const z of [cz0 + 0.02, cz1 - 0.02]) cube(bins.rib, cw, CAB.high, 0.04, (cx0 + cx1) / 2, CAB.high / 2, z);
-  cube(bins.rib, cw, 0.18, cz1 - cz0, (cx0 + cx1) / 2, CAB.high - 0.09, cmid);
-  cube(bins.rib, cw, 0.1, cz1 - cz0, (cx0 + cx1) / 2, 0.05, cmid);
+  for (const z of [cz0 + 0.02, cz1 - 0.02]) soft(bins.rib, cw, CAB.high, 0.04, (cx0 + cx1) / 2, CAB.high / 2, z, 0.014, { steps: 2 });
+  soft(bins.rib, cw, 0.18, cz1 - cz0, (cx0 + cx1) / 2, CAB.high - 0.09, cmid, 0.02, { steps: 2 });
+  soft(bins.rib, cw, 0.1, cz1 - cz0, (cx0 + cx1) / 2, 0.05, cmid, 0.02);
   cube(bins.bulkhead, 0.02, CAB.high, cz1 - cz0 - 0.08, cx1 - 0.01, CAB.high / 2, cmid, ['+u']);
   cube(bins.strip, 0.03, 0.02, cz1 - cz0 - 0.2, cx0 + 0.08, CAB.high - 0.2, cmid);
-  cube(bins.steel, 0.06, 0.06, cz1 - cz0 - 0.1, cx1 - 0.12, 1.02, cmid);
-  cube(bins.steel, 0.12, 0.04, cz1 - cz0 - 0.1, cx1 - 0.1, 0.12, cmid);
+  soft(bins.steel, 0.06, 0.06, cz1 - cz0 - 0.1, cx1 - 0.12, 1.02, cmid, 0.016);
+  soft(bins.steel, 0.12, 0.04, cz1 - cz0 - 0.1, cx1 - 0.1, 0.12, cmid, 0.012);
+  // A rubber fork on the rail either side of each barrel.
+  for (const dz of [0.2, 0.44, 0.68, 0.92, 1.18]) for (const s of [-1, 1]) cube(bins.black, 0.07, 0.034, 0.02, cx1 - 0.155, 1.02, cz0 + dz + s * 0.05, ['+u']);
   [0.0, 0.24, 0.48, 0.72].forEach((dz) => longGun(bins, cx1 - 0.14, cz0 + 0.2 + dz));
   longGun(bins, cx1 - 0.14, cz0 + 1.18, true);
-  cube(bins.rib, cw - 0.04, 0.03, cz1 - cz0 - 0.08, (cx0 + cx1) / 2 + 0.02, 1.45, cmid);
+  soft(bins.rib, cw - 0.04, 0.03, cz1 - cz0 - 0.08, (cx0 + cx1) / 2 + 0.02, 1.45, cmid, 0.01);
   [[0.25, 0.3], [0.62, 0.3], [1.02, 0.22]].forEach(([dz, l]) => {
-    cube(bins.dark, 0.18, 0.17, l, cx1 - 0.15, 1.555, cz0 + dz);
-    cube(bins.steel, 0.04, 0.02, l * 0.5, cx1 - 0.15, 1.65, cz0 + dz);
+    ammoCan(bins, l, cx1 - 0.15, 1.55, cz0 + dz);
   });
-  cube(bins.dark, 0.12, 0.2, 0.03, cx0 + 0.1, 1.2, cz1 + 0.015);
-  cube(bins.red, 0.06, 0.025, 0.01, cx0 + 0.1, 1.27, cz1 + 0.035);
-  cube(bins.steel, 0.07, 0.08, 0.01, cx0 + 0.1, 1.17, cz1 + 0.035);
-  sign(zone, cz1 - cz0 - 0.1, 0.14, gunHeader, { x: cx0 - 0.005, y: CAB.high - 0.09, z: cmid, ry: -PI / 2, ppm: 280 });
+  // The keypad on its side: a moulded box, its lamp and three rows of keys.
+  soft(bins.dark, 0.12, 0.2, 0.03, cx0 + 0.1, 1.2, cz1 + 0.015, 0.011, { steps: 2 });
+  cube(bins.red, 0.06, 0.018, 0.01, cx0 + 0.1, 1.27, cz1 + 0.031);
+  for (const row of [0, 1, 2]) for (const col of [-1, 0, 1]) cube(bins.steel, 0.02, 0.02, 0.012, cx0 + 0.1 + col * 0.028, 1.14 + row * 0.03, cz1 + 0.033, ['-w']);
+  plaque(zone, bins, cz1 - cz0 - 0.1, 0.14, gunHeader, { x: cx0 - 0.005, y: CAB.high - 0.09, z: cmid, ry: -PI / 2, ppm: 420, wide: 0.01 });
   const high = CAB.high - 0.3;
   const leafWide = (cz1 - cz0) / 2 - 0.03;
   own.guns = [cz0 + 0.02, cz1 - 0.02].map((hz, k) => {
@@ -387,11 +564,15 @@ export function build({ zones }) {
     hinge.position.set(cx0 - 0.02, 0.11, hz);
     zone.add(hinge);
     const grille = bin();
-    for (const z of [0.02, leafWide - 0.02]) cube(grille, 0.03, high, 0.04, 0, high / 2, s * z);
-    for (const y of [0.02, high / 2, high - 0.02]) cube(grille, 0.03, 0.04, leafWide, 0, y, s * leafWide / 2);
-    for (let z = 0.1; z < leafWide - 0.05; z += 0.08) cube(grille, 0.012, high - 0.04, 0.012, 0, high / 2, s * z, ['+u']);
-    for (const y of [high * 0.25, high * 0.75]) cube(grille, 0.012, 0.012, leafWide - 0.04, 0, y, s * leafWide / 2, ['+u']);
-    cube(grille, 0.04, 0.22, 0.03, -0.03, high * 0.55, s * (leafWide - 0.08));
+    for (const z of [0.02, leafWide - 0.02]) soft(grille, 0.03, high, 0.04, 0, high / 2, s * z, 0.011);
+    for (const y of [0.02, high / 2, high - 0.02]) soft(grille, 0.028, 0.04, leafWide - 0.01, 0, y, s * leafWide / 2, 0.011);
+    for (let z = 0.1; z < leafWide - 0.05; z += 0.08) rod(grille, [0, 0.02, s * z], [0, high - 0.02, s * z], 0.0065, 8);
+    for (const y of [high * 0.25, high * 0.75]) rod(grille, [0, y, s * 0.03], [0, y, s * (leafWide - 0.03)], 0.0065, 8);
+    // The latch's box and its lever, and the knuckles the leaf hangs by.
+    soft(grille, 0.04, 0.22, 0.03, -0.03, high * 0.55, s * (leafWide - 0.08), 0.011);
+    turned(grille, bar(0.011, 0.034), [-0.045, high * 0.58, s * (leafWide - 0.08)], [-1, 0, 0], 8);
+    cube(grille, 0.012, 0.11, 0.022, -0.078, high * 0.58 - 0.035, s * (leafWide - 0.08));
+    for (const y of [0.16, high / 2 + 0.14, high - 0.16]) turned(grille, bar(0.013, 0.09), [-0.016, y - 0.045, s * 0.006], [0, 1, 0], 8);
     mesh(hinge, grille, mats.rib, `roci-gun-leaf-${k}`);
     hinge.userData.turn = -s * SWING;
     return hinge;
@@ -433,48 +614,59 @@ export function build({ zones }) {
   }
   cube(bins.dark, 0.06, 0.03, 0.06, HX, 0.025, HZ);
   const ventral = [LINE.hw - LINE.c / 2 - 0.035 * R2, LINE.zb + LINE.c / 2 + 0.035 * R2];
-  block(bins.dark, [ventral[0] + 0.035 * R2, 1.47, ventral[1] - 0.035 * R2], [[R2, 0, R2], [0, 1, 0], [-R2, 0, R2]], [0.2, 0.27, 0.015]);
+  const [vx, vz] = [ventral[0] + 0.035 * R2, ventral[1] - 0.035 * R2];
+  soft(bins.dark, 0.4, 0.54, 0.03, vx, 1.47, vz, 0.012, { turn: -PI / 4 });
+  // Its cover, for when nothing is shown on it: a raised plate with louvres, screwed at its corners.
+  const cover = (across, y, out) => [vx + (across - out) * R2, 1.47 + y, vz + (across + out) * R2];
+  soft(bins.rib, 0.33, 0.47, 0.014, ...cover(0, 0, 0.018), 0.006, { turn: -PI / 4 });
+  for (let k = 0; k < 4; k += 1) chip(bins.dark, 0.22, 0.016, 0.014, ...cover(0, 0.02 - k * 0.034, 0.024), -PI / 4);
+  for (const u of [-1, 1]) for (const v of [-1, 1]) turned(bins.steel, SCREW, cover(u * 0.143, v * 0.212, 0.025), [-R2, 0, R2], 8);
   sign(zone, 0.34, 0.46, hatchPanel, { x: ventral[0], y: 1.47, z: ventral[1], ry: -PI / 4, ppm: 300, fog: false });
-  cube(bins.red, 0.05, 0.05, 0.05, ventral[0] - 0.02, 1.8, ventral[1] + 0.02);
+  // The lamp over it, a glass dome in a turned bezel.
+  turned(bins.steel, [[0.036, 0], [0.036, 0.022], [0.033, 0.027], [0.025, 0.027]], cover(0, 0.33, 0.005), [-R2, 0, R2], 16);
+  turned(bins.red, [[0.026, 0], [0.025, 0.01], [0.019, 0.019], [0.01, 0.024], [0, 0.026]], cover(0, 0.33, 0.026), [-R2, 0, R2], 14);
 
   // The keel wall between the bulkhead and the ladder: oxygen bottles strapped in a rack and a
   // shelf of cases over them.
   const kz = LINE.zb + 0.14;
-  [-2.0, -1.78, -1.56, -1.34].forEach((x) => {
-    rod(bins.white, [x, 0.04, kz], [x, 0.92, kz], 0.09, 8);
-    rod(bins.steel, [x, 0.92, kz], [x, 1.02, kz], 0.035, 6);
-    cube(bins.trim, 0.12, 0.05, 0.02, x, 0.78, kz - 0.085);
-  });
-  for (const y of [0.3, 0.68]) cube(bins.canvas, 0.86, 0.05, 0.02, -1.67, y, kz - 0.095);
-  cube(bins.rib, 0.9, 0.04, 0.24, -1.67, 0.04, kz);
-  cube(bins.rib, 1.0, 0.03, 0.26, -1.65, 1.38, LINE.zb + 0.13);
-  cube(bins.dark, 0.42, 0.24, 0.22, -1.9, 1.515, LINE.zb + 0.13);
-  cube(bins.dark, 0.36, 0.18, 0.22, -1.42, 1.485, LINE.zb + 0.13);
-  for (const x of [-2.02, -1.78, -1.52, -1.32]) cube(bins.steel, 0.04, 0.03, 0.01, x, 1.55, LINE.zb + 0.245);
+  const stood = [-2.0, -1.78, -1.56, -1.34];
+  for (const x of stood) bottle(bins, x, kz);
+  // Each strap runs from the wall round the end bottle, across the fronts of them all and back.
+  const round = Array.from({ length: 7 }, (_, k) => [0.0925 * Math.cos((k / 6) * PI / 2), 0.0925 * Math.sin((k / 6) * PI / 2)]);
+  const run = [[stood[0] - 0.0925, kz - 0.13], ...round.map(([a, b]) => [stood[0] - a, kz + b]), ...[...round].reverse().map(([a, b]) => [stood[3] + a, kz + b]), [stood[3] + 0.0925, kz - 0.13]];
+  for (const y of [0.3, 0.68]) {
+    strap(bins.canvas, run, y, 0.05);
+    cube(bins.steel, 0.07, 0.064, 0.014, -1.67, y, kz + 0.098);
+    turned(bins.steel, bar(0.007, 0.07), [-1.705, y, kz + 0.108], [1, 0, 0], 10);
+  }
+  soft(bins.rib, 0.9, 0.04, 0.24, -1.67, 0.04, kz, 0.012);
+  soft(bins.rib, 1.0, 0.03, 0.26, -1.65, 1.38, LINE.zb + 0.13, 0.01);
+  for (const x of [-2.04, -1.26]) sawn(bins.rib, [[0, 0], [0, -0.16], [0.03, -0.15], [0.21, -0.02], [0.21, 0]], 0.02, [x, 1.367, LINE.zb + 0.01], 0.005);
+  kitCase(bins, 0.42, 0.24, 0.22, -1.9, 1.395, LINE.zb + 0.13, [-2.02, -1.78]);
+  kitCase(bins, 0.36, 0.18, 0.22, -1.42, 1.395, LINE.zb + 0.13, [-1.52, -1.32]);
 
   // The ladder's foot marked out on the deck, read facing the rungs; and the lift's sign over its
   // door.
   const { well: W, lift: F } = LAYOUT;
-  const foot = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.8, metalness: 0.3, flatShading: true });
-  foot.map = canvasTex(150, 225, ladderFoot);
+  const foot = printed(ladderFoot, 300, 450, { rough: 0.8, metal: 0.3, wear: { ...WORN, grime: 0.5, chips: 0.006, mirror: 0.2, set: 'steel', setScale: 1.2, setStrength: [0.6, 1.1, 0.9] } });
   const marking = new THREE.Mesh(new THREE.PlaneGeometry(W.x[1] - W.x[0], W.z[1] - W.z[0]), foot);
   marking.position.set((W.x[0] + W.x[1]) / 2, 0.005, (W.z[0] + W.z[1]) / 2);
   marking.rotation.x = -PI / 2;
   zone.add(marking);
-  sign(zone, 0.92, 0.3, (pen, w, h) => placard(pen, w, h, 'CREW LIFT', 'DECKS 1 - 5  ·  OPS'), { x: F.door, y: 2.72, z: F.z[1] + 0.045, ppm: 220, fog: false });
+  plaque(zone, bins, 0.92, 0.3, (pen, w, h) => placard(pen, w, h, 'CREW LIFT', 'DECKS 1 - 5  ·  OPS'), { x: F.door, y: 2.72, z: F.z[1] + 0.045, ppm: 400 });
 
   // The AIRLOCK placard over the inner doors, on the locker room's face of the bulkhead.
   const bx = LAYOUT.inner.x;
-  sign(zone, 1.2, 0.38, (pen, w, h) => placard(pen, w, h, 'AIRLOCK', 'INNER DOOR  ·  CHECK SEAL'), { x: bx + 0.045, y: 2.72, z: 0, ry: PI / 2, ppm: 220, fog: false });
-  sign(zone, 0.56, 0.28, builderPlate, { x: bx + 0.045, y: 1.95, z: -2.0, ry: PI / 2, ppm: 500, fog: false });
+  plaque(zone, bins, 1.2, 0.38, (pen, w, h) => placard(pen, w, h, 'AIRLOCK', 'INNER DOOR  ·  CHECK SEAL'), { x: bx + 0.045, y: 2.72, z: 0, ry: PI / 2, ppm: 400 });
+  plaque(zone, bins, 0.56, 0.28, builderPlate, { x: bx + 0.045, y: 1.95, z: -2.0, ry: PI / 2, ppm: 900, finish: PRINT.steel, tray: 'steel', wide: 0.01 });
 
   // Grab handles: either side of the inner doors clear of where their leaves slide, by the
   // ladder's foot, on the lift's shaft and by the lockers.
-  handle(bins.trim, [bx + 0.04, 0.95, -1.6], [bx + 0.04, 1.75, -1.6], [1, 0, 0]);
-  handle(bins.trim, [bx + 0.04, 0.95, 2.25], [bx + 0.04, 1.75, 2.25], [1, 0, 0]);
-  handle(bins.trim, [W.x[0] - 0.25, 0.9, LINE.zb + 0.01], [W.x[0] - 0.25, 1.9, LINE.zb + 0.01], [0, 0, 1]);
-  handle(bins.trim, [F.x[0] - 0.04, 0.9, -1.55], [F.x[0] - 0.04, 1.8, -1.55], [-1, 0, 0]);
-  handle(bins.trim, [LK.x[1] + 0.3, 1.0, LINE.zf - 0.01], [LK.x[1] + 0.3, 1.8, LINE.zf - 0.01], [0, 0, -1]);
+  handle(bins, [bx + 0.04, 0.95, -1.6], [bx + 0.04, 1.75, -1.6], [1, 0, 0]);
+  handle(bins, [bx + 0.04, 0.95, 2.25], [bx + 0.04, 1.75, 2.25], [1, 0, 0]);
+  handle(bins, [W.x[0] - 0.25, 0.9, LINE.zb + 0.01], [W.x[0] - 0.25, 1.9, LINE.zb + 0.01], [0, 0, 1]);
+  handle(bins, [F.x[0] - 0.04, 0.9, -1.55], [F.x[0] - 0.04, 1.8, -1.55], [-1, 0, 0]);
+  handle(bins, [LK.x[1] + 0.3, 1.0, LINE.zf - 0.01], [LK.x[1] + 0.3, 1.8, LINE.zf - 0.01], [0, 0, -1]);
 
   // Conduits overhead: a run along the dorsal wall over the lockers and one along the starboard
   // wall, on brackets.
@@ -484,6 +676,15 @@ export function build({ zones }) {
   }
   for (const x of [-1.8, -0.4, 1.0, 2.4]) cube(bins.rib, 0.05, 0.32, 0.12, x, 2.85, LINE.zf - 0.08);
   for (const z of [-1.2, 0.2, 1.6]) cube(bins.rib, 0.12, 0.32, 0.05, LINE.hw - 0.08, 2.85, z);
+  // A clamp round each conduit at every bracket, and a union with its collar half way between two.
+  const clamp = (r) => [[r, 0], [r + 0.009, 0.005], [r + 0.009, 0.065], [r, 0.07]];
+  const union = (r) => [[r, 0], [r + 0.006, 0.034], [r + 0.013, 0.04], [r + 0.013, 0.064], [r + 0.006, 0.07], [r, 0.104]];
+  for (const [dy, r] of [[0, 0.04], [0.11, 0.028], [-0.1, 0.022]]) {
+    for (const x of [-1.8, -0.4, 1.0, 2.4]) turned(bins.dark, clamp(r), [x - 0.035, 2.86 + dy, LINE.zf - 0.12], [1, 0, 0], 10);
+    for (const z of [-1.2, 0.2, 1.6]) turned(bins.dark, clamp(r), [LINE.hw - 0.12, 2.86 + dy, z - 0.035], [0, 0, 1], 10);
+    turned(bins.steel, union(r), [0.3 + dy * 2, 2.86 + dy, LINE.zf - 0.12], [1, 0, 0]);
+    turned(bins.rib, union(r), [LINE.hw - 0.12, 2.86 + dy, 0.85 + dy * 2], [0, 0, 1]);
+  }
 
   meshes(zone, bins, { ...mats, visor, strip: live.strip, caution: live.caution, amber: live.amber, red: live.red }, 'airlock-lockers');
   return own;

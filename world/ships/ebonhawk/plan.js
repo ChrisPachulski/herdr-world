@@ -306,7 +306,7 @@ export const AREAS = {
       id: 'ramp',
       name: 'The ramp',
       zone: 'hold',
-      budget: 3000,
+      budget: 4200,
       lights: 1,
       spawn: { at: [ramp.x, rampY(1.2), 1.2], facing: 0 },
       shapes: [
@@ -325,7 +325,7 @@ export const AREAS = {
       id: 'hold',
       name: 'Main hold',
       zone: 'hold',
-      budget: 17000,
+      budget: 34000,
       lights: 2,
       spawn: { at: [hx - 2.2, 0, hz + 0.6], facing: -P / 2 },
       shapes: [{ kind: 'circle', at: hold.at, r: inner, y: 0 }],
@@ -343,7 +343,7 @@ export const AREAS = {
       id: 'arms',
       name: 'Transverse corridor',
       zone: 'hold',
-      budget: 4500,
+      budget: 5400,
       lights: 1,
       spawn: { at: [-3.9, 0, arms.z], facing: P / 2 },
       // Each arm from inside the hold's round wall to near its far end.
@@ -357,7 +357,7 @@ export const AREAS = {
       id: 'storage',
       name: 'Storage compartment',
       zone: 'hold',
-      budget: 1500,
+      budget: 4000,
       lights: 0,
       spawn: { at: [(storage.x[0] + storage.x[1]) / 2, 0, (storage.z[0] + storage.z[1]) / 2], facing: P / 2 },
       shapes: [
@@ -372,7 +372,7 @@ export const AREAS = {
       id: 'corridor',
       name: 'Forward corridor',
       zone: 'cockpit',
-      budget: 3000,
+      budget: 5000,
       lights: 1,
       spawn: { at: [1.0, 0, 4.2], facing: P },
       // Its full width between the two round doorways' faces, and through each doorway only as wide
@@ -392,7 +392,7 @@ export const AREAS = {
       id: 'comms',
       name: 'Communications room',
       zone: 'comms',
-      budget: 7000,
+      budget: 16000,
       lights: 1,
       spawn: { at: [-1.25, 0, 4.6], facing: P / 2 },
       shapes: [
@@ -406,7 +406,7 @@ export const AREAS = {
       id: 'cockpit',
       name: 'Cockpit',
       zone: 'cockpit',
-      budget: 22000,
+      budget: 41000,
       lights: 2,
       spawn: { at: [0, 0, 8.0], facing: P },
       shapes: [
@@ -432,7 +432,7 @@ export const AREAS = {
       id: 'portdorm',
       name: 'Port crew quarters',
       zone: 'portdorm',
-      budget: 7000,
+      budget: 21000,
       lights: 1,
       spawn: { at: [7.2, 0, 1.4], facing: P },
       ...dorm(1),
@@ -442,7 +442,7 @@ export const AREAS = {
       id: 'stbddorm',
       name: 'Starboard crew quarters',
       zone: 'stbddorm',
-      budget: 7000,
+      budget: 21000,
       lights: 1,
       spawn: { at: [-7.2, 0, 1.4], facing: P },
       ...dorm(-1),
@@ -452,7 +452,7 @@ export const AREAS = {
       id: 'medbay',
       name: 'Med bay',
       zone: 'medbay',
-      budget: 8000,
+      budget: 18000,
       lights: 2,
       spawn: { at: on(polar(medbay.at, 136 * D, 4.45)), facing: P / 2 },
       shapes: [
@@ -492,7 +492,7 @@ export const AREAS = {
       id: 'turret',
       name: 'Gun turret',
       zone: 'turret',
-      budget: 4000,
+      budget: 14000,
       lights: 1,
       spawn: { at: [turret.at[0], turret.floor, turret.at[1]], facing: P },
       shapes: [{ kind: 'circle', at: turret.at, r: turret.r, y: turret.floor, holes: [{ kind: 'rect', at: [turret.ladder[0] + 0.1, turret.ladder[1]], half: [0.4, 0.38] }] }],
@@ -502,7 +502,7 @@ export const AREAS = {
       id: 'cargo',
       name: 'Cargo hold',
       zone: 'cargo',
-      budget: 7000,
+      budget: 11000,
       lights: 1,
       spawn: { at: on(polar(cargo.at, 130 * D, 7.2)), facing: -P / 2 },
       shapes: [ringFloor(cargo)],
@@ -512,7 +512,7 @@ export const AREAS = {
       id: 'garage',
       name: 'Garage',
       zone: 'garage',
-      budget: 12000,
+      budget: 21500,
       lights: 2,
       spawn: { at: on(polar(garage.at, -125 * D, 6.4)), facing: P / 2 },
       shapes: [ringFloor(garage)],
@@ -522,7 +522,7 @@ export const AREAS = {
       id: 'engine',
       name: 'Engine room',
       zone: 'engine',
-      budget: 10000,
+      budget: 14500,
       lights: 2,
       spawn: { at: [0, 0, -8.4], facing: 0 },
       shapes: [
@@ -602,12 +602,12 @@ export const LADDER = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  hold: 26000,                                      // the ramp passage, the main hold, the arms and the storage compartment
-  cockpit: 32000,                                   // the forward corridor, the communications room and the cockpit
-  quarters: 22000,                                  // both crew quarters and the med bay
-  aft: 39000,                                       // the aft corridor, the turret, the cargo hold, the garage and the engine room
+  hold: 47600,                                      // the ramp passage, the main hold, the arms and the storage compartment
+  cockpit: 62000,                                   // the forward corridor, the communications room and the cockpit
+  quarters: 60000,                                  // both crew quarters and the med bay
+  aft: 67000,                                       // the aft corridor, the turret, the cargo hold, the garage and the engine room
   entry: 3000,                                      // what is built round the hull outside while boarding
-  seen: 90000,
+  seen: 159500,
 };
 
 export const ROOM_PLAN = { climb: CLIMB, eye: EYE, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };

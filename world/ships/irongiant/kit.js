@@ -3,6 +3,7 @@
 // edges, the drawing of rust on scrap, the room's window sphere, the pick targets for things out
 // of reach, the flame of a foot rocket and the steam it throws up.
 import { THREE, std, basic, glow, canvasTex } from '../../../storyboard/rig.js';
+import { wear as worn } from '../../../storyboard/shipkit.js';
 import { SKY, ROCKET } from './plan.js';
 
 // The colours, read from the film's daylight frames (21, 25, 30): his steel is a dark warm grey
@@ -361,10 +362,25 @@ export function ink(group, angle = 28, keep = () => true) {
 
 const named = (material, name) => Object.assign(material, { name });
 
-// The materials the hull is built with besides the paint. Flat-shaded for his faceted plates and
-// smooth for the round shapes the film draws round: the dome, the jaw, the belly drum, the discs.
+// The scrap's metals and rubber in flat colour, like the film's inked Giant beside them: no
+// photographed set, grime or relief. It lies in the bay under the hangar's lights, so it takes no fill.
+const SCRAP = { ship: 'irongiant', fill: 0, ahead: 0, scale: 0.7, grime: 0, chips: 0, relief: 0, dirt: '#1E1512' };
+const RUSTED = {};
+const CHIPPED = {};
+const BARE = {};
+const BRUSHED = {};
+const YARD = {
+  rust: RUSTED, rust2: RUSTED,
+  turq: CHIPPED, cream: CHIPPED, faded: CHIPPED, red: CHIPPED, drum: CHIPPED,
+  steel: BARE, nozzle: BARE, chrome: BRUSHED, alu: BRUSHED,
+  tyre: {},
+};
+
+// The materials the hull is built with besides the paint. Smooth for the round shapes the film draws
+// round, the dome, the jaw, the belly drum, the discs, and for the scrap, whose drums, tyres and
+// pipes are round in the light; a flat face stays flat by its own normals.
 export function materials() {
-  return {
+  const made = {
     eye: basic(PAL.eye, { fog: false }),
     lid: std(PAL.lid, { rough: 0.9, metal: 0.04, flat: false }),
     round: std(PAL.gunmetal, { rough: 0.92, metal: 0.04, flat: false }),
@@ -376,18 +392,20 @@ export function materials() {
     seam: std(PAL.seam, { rough: 0.95, metal: 0.04 }),
     sRed: std(PAL.sRed, { rough: 0.85, metal: 0.04 }),
     sRing: std(PAL.sRing, { rough: 0.9, metal: 0.04, flat: false }),
-    rust: std(PAL.rust, { rough: 0.95, metal: 0.1 }),
-    rust2: std(PAL.rust2, { rough: 0.95, metal: 0.1 }),
-    steel: std(PAL.steel, { rough: 0.6, metal: 0.4 }),
+    rust: std(PAL.rust, { rough: 0.95, metal: 0.1, flat: false }),
+    rust2: std(PAL.rust2, { rough: 0.95, metal: 0.1, flat: false }),
+    steel: std(PAL.steel, { rough: 0.6, metal: 0.4, flat: false }),
     chrome: std(PAL.chrome, { rough: 0.3, metal: 0.8, flat: false }),
-    turq: std(PAL.turq, { rough: 0.85, metal: 0.1 }),
-    cream: std(PAL.cream, { rough: 0.85, metal: 0.05 }),
-    drum: std(PAL.drum, { rough: 0.85, metal: 0.15 }),
-    tyre: std(PAL.tyre, { rough: 0.95, metal: 0 }),
-    alu: std(PAL.alu, { rough: 0.45, metal: 0.6 }),
-    nozzle: std('#1E1817', { rough: 0.8, metal: 0.2 }),
+    turq: std(PAL.turq, { rough: 0.85, metal: 0.1, flat: false }),
+    cream: std(PAL.cream, { rough: 0.85, metal: 0.05, flat: false }),
+    drum: std(PAL.drum, { rough: 0.85, metal: 0.15, flat: false }),
+    tyre: std(PAL.tyre, { rough: 0.95, metal: 0, flat: false }),
+    alu: std(PAL.alu, { rough: 0.45, metal: 0.6, flat: false }),
+    nozzle: std('#1E1817', { rough: 0.8, metal: 0.2, flat: false }),
     throat: std('#140F0E', { rough: 0.85, metal: 0.1, side: THREE.DoubleSide }),
-    faded: std(PAL.faded, { rough: 0.9, metal: 0.05 }),
-    red: std(PAL.red, { rough: 0.95, metal: 0.05 }),
+    faded: std(PAL.faded, { rough: 0.9, metal: 0.05, flat: false }),
+    red: std(PAL.red, { rough: 0.95, metal: 0.05, flat: false }),
   };
+  for (const [name, how] of Object.entries(YARD)) worn(made[name], { ...SCRAP, ...how });
+  return made;
 }

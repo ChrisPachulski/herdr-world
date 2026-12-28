@@ -1,10 +1,9 @@
-// A cybermat asleep under the console, half beneath the workbench: a silver creature of eight plates that
-// ride over one another, two big dark eyes with lids, a pair of antennae, a ruby lamp between its shoulders, small feet, and small teeth
-// it would sooner not mention. First click: its eyes light and it skitters out in fits, round in a loop
+// A cybermat asleep under the workbench. A heavy helmet and hooked teeth, a pair of mesh eyes,
+// and three red vents on each flank. First click: its eyes light and it skitters out in fits, round in a loop
 // and home. Second: it rears up at the owner, thinks better of it, and turns its back in a huff, with one
 // look over its shoulder. Third: it rolls over to be tickled, its tummy panel aglow, tail thumping, and
 // purrs. A sonic near makes it shake and hide its head. It carries segment 1 of the key.
-import { THREE, canvasTex, mat, metals, worn, lit, sheet, bar, crew, put, group, shade, halo, clockwork, spring, sounds, hash, clamp, mix, ease, bump, back, bounce, TAU } from './craft.js';
+import { THREE, canvasTex, mat, worn, lit, sheet, bar, crew, put, group, shade, halo, clockwork, spring, sounds, hash, clamp, mix, ease, bump, back, bounce, TAU } from './craft.js';
 import { hide } from './segments.js';
 
 const REST = 0.62;                                  // how it lies, turned a little from the front
@@ -12,7 +11,11 @@ const LIFT = 0.024;                                 // the height it rolls about
 const BASE = 0.005;                                 // its underside over the floor
 
 // Half its width and its height over the waist, from the tip of its tail to its neck.
-const LINE = [[-0.124, 0.0045, 0.004], [-0.112, 0.0095, 0.0075], [-0.099, 0.0128, 0.0105], [-0.083, 0.0178, 0.0145], [-0.065, 0.0242, 0.0195], [-0.045, 0.0318, 0.0255], [-0.022, 0.0392, 0.0318], [0, 0.0432, 0.036], [0.03, 0.041, 0.036], [0.062, 0.0285, 0.027]];
+const LINE = [
+  [-0.124, 0.006, 0.005], [-0.1, 0.016, 0.012], [-0.08, 0.023, 0.018],
+  [-0.056, 0.03, 0.024], [-0.023, 0.036, 0.03], [0, 0.039, 0.034],
+  [0.03, 0.041, 0.036], [0.062, 0.034, 0.032],
+];
 function girth(z) {
   let k = 0;
   while (k < LINE.length - 2 && z > LINE[k + 1][0]) k += 1;
@@ -62,11 +65,14 @@ export default {
   build() {
     const g = new THREE.Group();
     const play = clockwork();
-    const silver = worn('#97A2AE', 0.17, 0.96, 1.4);
+    const silver = worn('#484755', 0.46, 0.86, 3);
+    silver.envMapIntensity = 0.58;
+    const steel = worn('#61616B', 0.47, 0.84, 3.1);
+    steel.envMapIntensity = 0.66;
     const dark = mat('#14171B', { rough: 0.5, metal: 0.4, shine: 0.9 });
-    const brass = metals.brass();
+
     const mover = group(g, [0, 0, 0], [0, REST, 0]);
-    const shadow = shade(mover, 0.044, 0.118, 0.8);
+    const shadow = shade(mover, 0.048, 0.128, 0.8);
     const roller = group(mover, [0, LIFT, 0]);
     const inner = group(roller, [0, -LIFT, 0]);
     // Each plate hangs on its joint; what is made in the creature's own measure is laid in with "off".
@@ -75,10 +81,21 @@ export default {
     joint('root', inner, PLATES.root[2]);
     [['t1', 'root'], ['body', 't1'], ['chest', 'body'], ['t3', 'root'], ['t4', 't3'], ['t5', 't4'], ['tip', 't5']].forEach(([n, p]) => joint(n, bones[p], PLATES[n][2], PLATES[p][2]));
     joint('head', bones.chest, 0.06, PLATES.chest[2]);
-    const screw = new THREE.SphereGeometry(0.0027, 10, 2, 0, TAU, 0, Math.PI / 2).scale(1, 0.6, 1);
-    const slot = new THREE.BoxGeometry(0.0038, 0.0005, 0.0006).translate(0, 0.0014, 0);
-    const foot = new THREE.CapsuleGeometry(0.0036, 0.008, 2, 8);
-    Object.entries(PLATES).forEach(([name, [front, end, pivot]], n) => {
+    // One breathing circuit feeds the ribbed lenses down both sides.
+    const ruby = lit('#FFFFFF', 1, { side: THREE.DoubleSide, map: canvasTex(64, 128, (pen, w, h) => {
+      const glow = pen.createLinearGradient(0, 0, w, 0);
+      for (const [t, k] of [[0, '#67000B'], [0.18, '#FF1524'], [0.5, '#FF9B8A'], [0.82, '#FF2430'], [1, '#77020C']]) glow.addColorStop(t, k);
+      pen.fillStyle = glow;
+      pen.fillRect(0, 0, w, h);
+      for (let k = 0; k < 4; k += 1) {
+        pen.fillStyle = 'rgba(255,220,203,0.6)';
+        pen.fillRect(21, k * 32 + 7, 22, 10);
+        pen.fillStyle = 'rgba(96,0,8,0.45)';
+        pen.fillRect(0, k * 32 + 26, w, 6);
+      }
+    }) });
+    const lamps = [];
+    Object.entries(PLATES).forEach(([name, [front, end, pivot]]) => {
       const pile = crew(bones[name]);
       const off = (x, y, z) => [x, y - 0.012, z - pivot];
       const ring = (z, k, fat = 0) => { const [w, h] = girth(z); return [z, w * k + fat, h * k + fat]; };
@@ -91,109 +108,132 @@ export default {
       pile.put(dark, hull([ring(front + 0.004, 0.6), ring(front + 0.003, 0.82), ring(front - 0.003, 0.9), ring(front - 0.0055, 0.84), ring(cut + 0.0008, 0.92), ring(cut - 0.002, 0.88), ...(name === 'tip' ? [] : [ring(end + 0.004, 0.9), ring(end + 0.0008, 0.3)])], 16), off(0, 0, 0));
       // Its underside is dark, each plate edged with its own silver.
       if (name !== 'tip') pile.put(dark, sheet(12, 2, (u, v) => { const z = mix(front - 0.0055, end + 0.0072, v); const [w0, h0] = girth(z); const [x, y] = rim(w0, h0, -Math.PI / 2 + (0.5 - u) * 1.75); return [x, y - 0.0005, z]; }, (u, v) => [u, 1 - v]), off(0, 0, 0));
-      // A brass keel down its back, and brass screws on either side of it.
-      const mid = name === 'tip' ? front - 0.012 : (cut + end + 0.0062) / 2;
-      const [w, h] = girth(mid);
-      if (name !== 'tip' && name !== 'chest') pile.put(brass, bar([cut - 0.003, mid, end + 0.0075].map((z) => [0, rim(...girth(z), Math.PI / 2)[1] + 0.0002, z]), (v) => 0.0006 + 0.0013 * Math.sin(Math.PI * clamp(v, 0.02, 0.98)), 5, 6), off(0, 0, 0));
-      if (name !== 'tip') for (const side of [-1, 1]) for (const lift of w > 0.03 ? [0.42, 1.12] : [0.75]) {
-        const a = side > 0 ? lift : Math.PI - lift;
-        const [x, y] = rim(w, h, a);
-        const lean = Math.atan2(Math.cos(a) / w, Math.sin(a) / h);
-        pile.put(brass, screw, off(x, y, mid), [0, 0, -lean]);
-        pile.put(dark, slot, off(x, y, mid), [0, hash(n * 3 + side + lift) * 3, -lean, 'ZYX']);
-      }
-      for (const side of [-1, 1]) for (const z of name === 'tip' || name === 't5' ? [] : [mid]) {
-        pile.put(silver, foot, off(side * (w + 0.003), 0.0062, z), [-0.35, 0, side * 0.95]);
-      }
-      if (name === 'chest') {
-        const y = rim(w, h, Math.PI / 2)[1];
-        pile.put(brass, new THREE.TorusGeometry(0.0072, 0.0018, 8, 28).rotateX(Math.PI / 2), off(0, y + 0.0006, mid));
-        pile.put(dark, new THREE.CylinderGeometry(0.0072, 0.0076, 0.002, 24), off(0, y - 0.0002, mid));
+      if (['body', 't1', 'root'].includes(name)) {
+        const mid = (cut + end + 0.005) / 2;
+        const flank = (side, u, v, pad) => {
+          const z = mid + (u - 0.5) * (0.012 + pad) * (1 - 0.43 * (2 * v - 1) ** 8);
+          const [w, h] = girth(z);
+          const [x, y] = rim(w + 0.002 - pad / 3, h + 0.002 - pad / 3, mix(-0.32, 1.04, v));
+          return off(x * side, y, z);
+        };
+        for (const side of [-1, 1]) {
+          pile.put(dark, sheet(4, 12, (u, v) => flank(side, side < 0 ? u : 1 - u, v, 0.003)));
+          pile.put(ruby, sheet(4, 12, (u, v) => flank(side, u, v, 0)));
+          lamps.push(halo(bones[name], '#FF1520', 0.08, flank(side, 0.5, 0.5, 0), 0.3));
+        }
       }
       pile.done();
     });
-    // A ruby lamp between its shoulders, which breathes while it sleeps.
-    const lampAt = [0, rim(...girth(0.0428), Math.PI / 2)[1] - 0.0115, 0.0428 - PLATES.chest[2]];
-    const ruby = lit('#FFFFFF', 1, { map: canvasTex(8, 64, (pen, w, h) => {
-      const glow = pen.createLinearGradient(0, 0, 0, h);
-      for (const [t, k] of [[0, '#FFF0D8'], [0.22, '#FF9A78'], [0.45, '#FF2E1E'], [0.8, '#A80A08'], [1, '#4A0204']]) glow.addColorStop(t, k);
-      pen.fillStyle = glow;
-      pen.fillRect(0, 0, w, h);
-    }) });
-    put(bones.chest, new THREE.SphereGeometry(0.0062, 24, 6, 0, TAU, 0, Math.PI / 2).scale(1, 0.8, 1), ruby, lampAt);
-    const lampGlow = halo(bones.chest, '#FF3A24', 0.07, [0, lampAt[1] + 0.008, lampAt[2]], 0.3);
-    // The head: a round dome with a seam across, a crest, a lip of teeth beneath.
+
+    // Sections through the helmet in millimetres, from the neck to the rolled lip.
+    // The lip slopes back at the brow so the throat is visible from above.
     const head = bones.head;
-    const H = (x, y, z) => [x, y - 0.012, z - 0.06];
-    const dome = Array.from({ length: 13 }, (_, k) => { const u = Math.sin(((12 - k) / 12) * (Math.PI / 2)); const s = Math.sqrt(Math.max(0, 1 - u ** 3.3)); return [0.072 + 0.049 * u, 0.0428 * s + 0.0001, 0.0345 * s + 0.0001]; });
     const pile = crew(head);
-    pile.put(silver, hull([...dome, [0.0712, 0.0414, 0.0334], [0.0704, 0.0414, 0.0334], [0.0696, 0.0428, 0.0346], [0.0625, 0.0412, 0.0336], [0.0605, 0.0414, 0.034], [0.0585, 0.0398, 0.0326], [0.0572, 0.0368, 0.0302], [0.0578, 0.033, 0.028]], 36), H(0, 0, 0));
-    pile.put(dark, hull([[0.066, 0.036, 0.029], [0.0585, 0.033, 0.027], [0.0582, 0.01, 0.01]], 24), H(0, 0, 0));
-    pile.put(silver, bar([[0, 0.0465, 0.075], [0, 0.0452, 0.088], [0, 0.0405, 0.1005], [0, 0.0315, 0.1125]], (v) => 0.0012 + 0.0013 * Math.sin(Math.PI * clamp(v)), 12, 8), H(0, 0, 0));
-    for (let k = 0; k < 9; k += 1) {
-      const x = (k - 4) * 0.0047;
-      const z = 0.1125 - x * x * 26;
-      pile.put(metals.silver(), new THREE.ConeGeometry(0.0024, 0.0064 - Math.abs(k - 4) * 0.0004, 8), H(x, 0.0052, z), [Math.PI, 0, 0]);
+    const H = (x, y, z) => [x / 1000, (y - 12) / 1000, (z - 60) / 1000];
+    const helmet = (material, sections, start = 0, sweep = TAU) => {
+      pile.put(material, sheet(40, sections.length - 1, (u, v) => {
+        const [z, w, top, bottom, rake = 0] = sections[Math.round(v * (sections.length - 1))];
+        const a = start + u * sweep;
+        const s = Math.sin(a);
+        return H(w * Math.cos(a), (top + bottom + s * (top - bottom)) / 2, z - s * rake);
+      }, (u, v) => [u * sweep / TAU, v], sweep === TAU));
+    };
+    helmet(dark, [[49, 30, 41, 6], [58, 38, 48, 5], [78, 39, 49, 4], [104, 32, 44, 4, 8]]);
+    helmet(steel, [
+      [55, 32, 45, 6], [57, 38, 49, 5], [63, 40, 51, 4], [65, 40, 51, 4],
+      [66, 38, 49, 5], [69, 38, 49, 5], [70, 41, 54, 4], [80, 42, 56, 3],
+      [92, 41, 55, 3, 2], [104, 37, 51, 3, 6], [111, 34, 48, 3, 9],
+      [113, 33, 47, 3, 10], [113, 30, 44, 5, 10],
+    ]);
+    // A second casting overhangs the mouth, with a dark reveal and a raised crest.
+    helmet(dark, [[78, 42, 56, 5], [100, 40, 53, 3, 5], [111, 35, 49, 3, 10]], 0, Math.PI);
+    helmet(steel, [[70, 39, 54, 3], [72, 43, 58, 3], [83, 44, 60, 3],
+      [96, 43, 58, 3, 3], [108, 38, 54, 3, 8], [112, 36, 52, 3, 10], [111, 34, 48, 3, 10]], 0.16, Math.PI - 0.32);
+    // The crest is folded back over a recessed, dark neck.
+    // Close the sides of the overhang, turning its edge down into the casting.
+    const crest = [[50, 8, 60, 54], [52, 10, 63, 54], [57, 13, 65, 53],
+      [66, 14, 65, 52], [73, 13, 64, 54], [82, 11, 61, 56], [90, 6, 58, 55]];
+    const ridge = [[-1, 0], [-1, 0.68], [-0.92, 0.86], [-0.72, 0.94], [0, 1],
+      [0.72, 0.94], [0.92, 0.86], [1, 0.68], [1, 0], [-1, 0]];
+    pile.put(steel, sheet(ridge.length - 1, crest.length - 1, (u, v) => {
+      const [z, w, top, bottom] = crest[Math.round((1 - v) * (crest.length - 1))];
+      const [x, y] = ridge[Math.round(u * (ridge.length - 1))];
+      return H(w * x, mix(bottom, top, y), z);
+    }));
+    pile.put(dark, new THREE.BoxGeometry(0.016, 0.005, 0.003), H(0, 56.4, 51));
+    for (const side of [-1, 1]) {
+      pile.put(dark, bar([H(41 * side, 33, 75), H(42 * side, 33, 86), H(40 * side, 32, 98),
+        H(36 * side, 31, 108)], (v) => 0.0007 + 0.0016 * Math.sin(Math.PI * v), 9, 5));
     }
-    pile.put(dark, bar(Array.from({ length: 7 }, (_, k) => { const x = (k - 3) * 0.0072; return [x, 0.0083, 0.1138 - x * x * 26]; }), 0.0021, 12, 6), H(0, 0, 0));
-    // The ball its neck turns on, and a brass plate under its jaw.
-    pile.put(dark, new THREE.SphereGeometry(0.02, 18, 8).scale(1.5, 0.96, 1.05), H(0, 0.0215, 0.0575));
-    pile.put(brass, sheet(10, 4, (u, v) => { const z = mix(0.0745, 0.1045, v); const w = 0.0425 * Math.sqrt(1 - ((z - 0.072) / 0.049) ** 3.3); const [x, y] = rim(w, w * 0.8, -Math.PI / 2 + (u - 0.5) * 1.7 * Math.sqrt(1 - 0.85 * (2 * v - 1) ** 2)); return [x, y - 0.0005, z]; }, (u, v) => [u, v]), H(0, 0, 0));
-    // Rivets round its collar, and three gills cut in either cheek.
-    const rivet = new THREE.SphereGeometry(0.0019, 10, 3, 0, TAU, 0, Math.PI / 2).scale(1, 0.6, 1);
-    for (let k = 0; k < 9; k += 1) {
-      const a = mix(0.2, Math.PI - 0.2, k / 8);
-      const [x, y] = rim(0.0427, 0.0346, a);
-      pile.put(brass, rivet, H(x, y, 0.0653), [0, 0, -Math.atan2(Math.cos(a) / 0.0427, Math.sin(a) / 0.0346)]);
-    }
-    for (const side of [-1, 1]) for (let k = 0; k < 3; k += 1) {
-      const z = 0.0762 + k * 0.0042;
-      const s = Math.sqrt(1 - ((z - 0.072) / 0.049) ** 3.3);
-      pile.put(dark, bar(Array.from({ length: 4 }, (_, i) => { const [x, y] = rim(0.0425 * s, 0.0343 * s, 0.12 + i * (0.17 - k * 0.025)); return [x * side, y, z]; }), (v) => 0.0004 + 0.0007 * Math.sin(Math.PI * clamp(v, 0.02, 0.98)), 6, 6), H(0, 0, 0));
-    }
-    // Its eyes: black glass in a rolled brass rim, a ring of light behind, and a lid each.
-    const glassy = mat('#07090C', { rough: 0.06, metal: 0.2, shine: 1.8 });
-    const iris = canvasTex(128, 128, (pen, w) => {
-      pen.fillStyle = '#000000';
-      pen.fillRect(0, 0, w, w);
-      const c = w / 2;
-      const glow = pen.createRadialGradient(c, c, 0, c, c, c);
-      for (const [t, k] of [[0, 'rgba(230,255,255,1)'], [0.2, 'rgba(190,246,255,0.95)'], [0.3, 'rgba(40,120,150,0.35)'], [0.52, 'rgba(70,190,220,0.5)'], [0.68, 'rgba(120,230,250,0.9)'], [0.82, 'rgba(30,90,120,0.3)'], [1, 'rgba(0,0,0,0)']]) glow.addColorStop(t, k);
-      pen.fillStyle = glow;
-      pen.fillRect(0, 0, w, w);
-      pen.strokeStyle = 'rgba(0,10,16,0.75)';
-      pen.lineWidth = 2;
-      for (let k = 0; k < 20; k += 1) { const a = (k / 20) * TAU; pen.beginPath(); pen.moveTo(c + Math.cos(a) * w * 0.2, c + Math.sin(a) * w * 0.2); pen.lineTo(c + Math.cos(a) * c, c + Math.sin(a) * c); pen.stroke(); }
-    });
-    const glowing = lit('#FFFFFF', 1, { map: iris, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    const cap = sheet(24, 4, (u, v) => { const [a, r] = [u * TAU, v * 0.95]; return [Math.sin(r) * Math.cos(a) * 0.01505, Math.sin(r) * Math.sin(a) * 0.01505, Math.cos(r) * 0.01505]; }, (u, v) => [0.5 + 0.5 * v * Math.cos(u * TAU), 0.5 + 0.5 * v * Math.sin(u * TAU)]);
-    cap.index.array.reverse();
-    cap.computeVertexNormals();
-    const spark = lit('#EAF6FF', 0.9);
-    const eyes = [-1, 1].map((side) => {
-      const socket = group(head, H(side * 0.0202, 0.0375, 0.0925));
-      socket.lookAt(socket.position.clone().add(new THREE.Vector3(side * 0.42, 0.68, 0.62)));
-      socket.updateMatrix();
-      pile.lay(brass, new THREE.TorusGeometry(0.0154, 0.0019, 6, 32).translate(0, 0, 0.0014), socket.matrix);
-      pile.lay(glassy, new THREE.SphereGeometry(0.0148, 28, 6, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2), socket.matrix);
-      put(socket, cap, glowing);
-      const lid = put(socket, new THREE.SphereGeometry(0.0157, 28, 6, 0, TAU, 0, Math.PI / 2), silver);
-      // The spark that makes an eye look at one.
-      put(socket, new THREE.SphereGeometry(0.0026, 12, 4, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.25), spark, [-0.0045, 0.0035, 0.01395], [-0.25, -0.31, 0]);
-      return { socket, lid, shine: halo(socket, '#8FE8FF', 0.085, [0, 0, 0.014], 0) };
-    });
-    pile.done();
-    // Its antennae, each a sprung wire with a bead at the end.
-    const feelers = [-1, 1].map((side) => {
-      const base = group(head, H(side * 0.0085, 0.0365, 0.1085));
-      const p = crew(base);
-      p.put(brass, new THREE.CylinderGeometry(0.0022, 0.0034, 0.0042, 16), [0, 0.0008, 0]);
-      p.put(silver, bar([[0, 0, 0], [side * 0.004, 0.014, 0.006], [side * 0.0145, 0.025, 0.02], [side * 0.0285, 0.0255, 0.0355]], (v) => 0.0014 - 0.0005 * v, 12, 6), [0, 0, 0]);
-      p.put(brass, new THREE.SphereGeometry(0.0036, 16, 9), [side * 0.0285, 0.0255, 0.0355]);
-      p.done();
+    const gum = lit('#FFFFFF', 1, { map: canvasTex(128, 64, (pen, w, h) => {
+      const depth = pen.createLinearGradient(0, 0, 0, h);
+      depth.addColorStop(0, '#0D070D');
+      depth.addColorStop(0.38, '#2B1019');
+      depth.addColorStop(0.64, '#50202A');
+      depth.addColorStop(1, '#251016');
+      pen.fillStyle = depth;
+      pen.fillRect(0, 0, w, h);
+      for (let k = 0; k < 8; k += 1) {
+        pen.fillStyle = 'rgba(18,5,10,0.3)';
+        pen.fillRect(k * 16, 0, 6, h);
+      }
+    }) });
+    const enamel = mat('#A99D88', { rough: 0.29, shine: 0.38, metal: 0.41, tinted: true });
+    helmet(gum, [[113, 30, 44, 5, 10], [114, 28, 43, 6, 10], [111, 26, 40, 8, 10],
+      [103, 23, 37, 11, 10], [101, 20, 36, 12, 10], [99, 16, 34, 14, 8]]);
+    helmet(lit('#0B070D', 1), [[99, 16, 34, 14, 8], [98, 0, 24, 24]]);
+    // The two banks of lower teeth twitch independently.
+    const jaws = [-1, 1].map((side) => {
+      const base = group(head, H(0, 9, 119));
+      const teeth = crew(base);
+      for (const upper of [true, false]) for (let i = 0; i < 4; i += 1) {
+        const a = 0.14 + i * 0.31 + (upper ? 0.02 : 0) + (hash(i + 8 * side) - 0.5) * 0.05;
+        const sign = upper ? 1 : -1;
+        const x = side * 27 * Math.sin(a);
+        const y = 24 + sign * 18 * Math.cos(a);
+        const z = 111 - sign * 9 * Math.cos(a);
+        const len = (upper ? 12 : 10) + (i === 1 ? 3 : 0) - i * 1.2 + 3 * hash(side + i * 4);
+        const fang = bar([H(x, y, z), H(x * 0.95, y - sign * len * 0.42, z + (upper ? 3 : 0)),
+          H(x * 0.8 - side * 1.3, y - sign * len, z + (upper ? 1 : -5))], (v) => 0.00265 * (1 - v ** 1.8) + 0.00008, 7, 8);
+        // Shadow from the lip across the root of each tooth.
+        const colors = [];
+        for (let j = 0; j <= 7; j += 1) for (let k = 0; k <= 8; k += 1) {
+          const value = 0.16 + 0.74 * Math.sin(j / 8 * Math.PI * 0.85);
+          colors.push(value, value, value);
+        }
+        fang.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        if (upper) pile.put(enamel, fang);
+        else teeth.put(enamel, fang.translate(-base.position.x, -base.position.y, -base.position.z));
+      }
+      teeth.done();
       return { base, side, nod: spring(0, 17, 0.13), sway: spring(0, 14, 0.15) };
     });
-    const twitch = (k = 1) => feelers.forEach((f, i) => { f.nod.push((i ? 3.2 : 4.4) * k); f.sway.push((i ? -4 : 2.6) * k); });
+    const twitch = (k = 1) => jaws.forEach((f, i) => { f.nod.push((i ? 3.2 : 4.4) * k); f.sway.push((i ? -4 : 2.6) * k); });
+
+    // Flat black mesh. A shutter crosses the grille when it blinks.
+    const mesh = canvasTex(128, 128, (pen, w) => {
+      pen.fillStyle = '#030508';
+      pen.fillRect(0, 0, w, w);
+      pen.fillStyle = '#262930';
+      for (let y = 0; y < w; y += 8) for (let x = 0; x < w; x += 8) pen.fillRect(x + (y % 16 ? 4 : 0), y, 5, 3);
+    });
+    const grille = mat('#FFFFFF', { rough: 0.94, map: mesh, shine: 0.1 });
+    const glowing = lit('#98E4FF', 1, { map: mesh, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const eyes = [-1, 1].map((side) => {
+      const socket = group(head, H(side * 32.6, 51.5, 85));
+      socket.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(side * 0.59, 0.8, 0.1).normalize());
+      put(socket, new THREE.CylinderGeometry(0.011, 0.014, 0.005, 28).rotateX(Math.PI / 2), steel, [0, 0, -0.0025]);
+      put(socket, new THREE.BoxGeometry(0.0045, 0.0026, 0.005), dark, [side * 0.011, -0.002, -0.0026]);
+      put(socket, new THREE.CircleGeometry(0.0108, 28), grille, [0, 0, 0.0001]);
+      put(socket, new THREE.CircleGeometry(0.0107, 28), glowing, [0, 0, 0.00025]);
+      const lid = put(socket, new THREE.CircleGeometry(0.011, 28), silver, [0, 0, 0.0004]);
+      for (let i = 0; i < 3; i += 1) {
+        const a = 0.28 + i * 0.12;
+        pile.put(silver, new THREE.BoxGeometry(0.002, 0.0014, 0.01), H(side * 40 * Math.cos(a), 27 + 23 * Math.sin(a), 62), [0, 0, side * a]);
+      }
+      return { lid, shine: halo(socket, '#8FE8FF', 0.067, [0, 0, 0.003], 0) };
+    });
+    pile.done();
     // Its tummy: a panel of small lamps about a dial, let into the plate.
     const tummyMap = canvasTex(256, 256, (pen, w) => {
       pen.fillStyle = '#241508';
@@ -328,15 +368,15 @@ export default {
         const f = clamp(fear.tick(step), 0, 1.1);
         const shake = f * Math.sin(t * 52) * (0.6 + 0.4 * Math.sin(t * 3.1));
         // While someone in the ship waits on the owner, its eyes stay a little open to it.
-        // Asleep it still dreams: an antenna, an end of tail.
+        // Asleep it still dreams: a jaw, an end of tail.
         if (!play.busy && t > state.idle) { if (state.idle) { twitch(0.35 + 0.4 * hash(t)); if (hash(t * 3) > 0.5) flick.push(4 * (hash(t * 5) - 0.5) + 2); } state.idle = t + 3 + 4 * hash(t * 7); }
         state.wake += ((play.busy || t < state.awakeTill ? 1 : ctx.waiting ? 0.4 : 0) - state.wake) * (1 - Math.exp(-step * (play.busy ? 14 : 1.6)));
         const flicker = 0.93 + 0.07 * Math.sin(t * 13) * Math.sin(t * 7.1);
-        glowing.color.setScalar(1.5 * state.wake * flicker + 0.03);
+        glowing.color.setScalar(26 * state.wake * flicker);
         // The lamp breathes in its sleep, burns when it is up, and winks while someone waits.
         const beat = ctx.waiting ? 0.35 + 0.85 * bump((t * 1.4) % 1) : mix(0.6 + 0.25 * Math.sin(t * 1.5), 1.25 * flicker, state.wake);
-        ruby.color.setScalar(beat);
-        lampGlow.material.opacity = 0.32 * beat;
+        ruby.color.setScalar(1.48 * beat);
+        for (const lamp of lamps) lamp.material.opacity = 0.56 * beat;
         // Its place on the floor, and the bend of its back along the way it has come.
         const s = pose.run * way.long;
         const heading = way.turn(s) * pose.hand;
@@ -352,7 +392,7 @@ export default {
         bones.t1.rotation.set(-0.3 * rear + settle, bend(-0.035, -0.02) + 0.03 * wave(3) + pose.look * 0.1 + f * 0.12, 0);
         bones.body.rotation.set(-0.46 * rear, bend(-0.02, 0.012) + 0.03 * wave(2) + pose.look * 0.2 + f * 0.3, 0);
         bones.chest.rotation.set(-0.42 * rear + settle + f * 0.05 + pose.belly * 0.14, bend(0.012, 0.04) + 0.03 * wave(1) + pose.look * 0.36 + f * 0.4, 0);
-        head.rotation.set(0.78 * rear + pose.nod + pose.belly * (0.68 + 0.05 * Math.sin(t * 5)) + f * 0.12 - pose.huff * 0.12, bend(0.04, 0.09) + 0.04 * wave(0) + pose.look * 0.56 + f * 0.42 + shake * 0.05, pose.wag * 0.12 * Math.sin(t * 7));
+        head.rotation.set(-0.10 + 0.78 * rear + pose.nod + pose.belly * (0.68 + 0.05 * Math.sin(t * 5)) + f * 0.12 - pose.huff * 0.12, bend(0.04, 0.09) + 0.04 * wave(0) + pose.look * 0.56 + f * 0.42 + shake * 0.05, pose.wag * 0.12 * Math.sin(t * 7));
         const lash = flick.tick(step);
         const wag = pose.wag * Math.sin(t * 15.7) * 0.24 + lash * 0.22;
         const tail = [['t3', -0.05], ['t4', -0.07], ['t5', -0.09], ['tip', -0.115]];
@@ -369,13 +409,15 @@ export default {
         const blink = !play.busy && state.wake > 0.5 && t % 4.3 < 0.16 ? 1 : 0;
         eyes.forEach(({ lid, shine }, k) => {
           const shut = clamp(Math.max(pose.lid, blink, f * 0.96, pose.cross * 0.17));
-          lid.rotation.set(mix(-1.2, Math.PI / 2 - 0.02, shut), 0, 0);
+          lid.visible = shut > 0.005;
+          lid.scale.y = Math.max(0.001, shut);
+          lid.position.y = 0.011 * (1 - shut);
           lid.rotation.z = (k ? 1 : -1) * pose.cross * 0.45;
           shine.material.opacity = 0.34 * state.wake * (1 - shut) * flicker * clamp(1 - Math.abs(pose.roll) * 1.5);
         });
-        feelers.forEach(({ base, side, nod, sway }) => {
+        jaws.forEach(({ base, side, nod, sway }) => {
           nod.to = -f * 1.15 - clamp(rear) * 1.25 + pose.scuttle * -0.35 + 1.3 * Math.min(1, Math.abs(pose.roll) / 1.2);
-          base.rotation.set(nod.tick(step) * 0.8 + 0.05 * wave(side), 0, sway.tick(step) * 0.35 - side * 0.03 * Math.sin(t * 1.1 + side));
+          base.rotation.set(nod.tick(step) * 0.17 + 0.025 * wave(side), 0, sway.tick(step) * 0.07);
         });
         const purr = pose.belly * (0.85 + 0.25 * Math.sin(t * 7.5));
         tummy.color.setScalar(0.12 + 2.1 * purr);

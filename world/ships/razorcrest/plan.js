@@ -467,12 +467,12 @@ export const FIT = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  ramp: 4000,                                       // the inside of the stern doorway
-  hold: 30000,
-  bunk: 14000,                                      // the alcove, the corridor and the ladder
-  cockpit: 30000,                                   // the cockpit, the ladder's head and the crawlspace
+  ramp: 9600,                                       // the inside of the stern doorway
+  hold: 82500,
+  bunk: 43900,                                      // the alcove, the corridor and the ladder
+  cockpit: 86000,                                   // the cockpit, the ladder's head and the crawlspace
   entry: 3000,                                      // what is hung round the hull outside while boarding
-  seen: 80000,
+  seen: 224000,
 };
 
 // How long the jump to hyperspace plays, seconds.
@@ -521,7 +521,7 @@ export const AREAS = {
       id: 'ramp',
       name: 'The ramp',
       zone: 'hold',
-      budget: 4000,
+      budget: 10800,
       lights: 0,
       spawn: { at: [0, 0, STERN.z + 0.3], facing: Math.PI },
       shapes: [
@@ -540,7 +540,7 @@ export const AREAS = {
       id: 'cockpit',
       name: 'Cockpit',
       zone: 'cockpit',
-      budget: 30000,
+      budget: 86000,
       lights: 2,
       spawn: { at: LADDER.head, facing: Math.PI },
       shapes: [
@@ -577,7 +577,7 @@ export const AREAS = {
       id: 'hold',
       name: 'Main hold',
       zone: 'hold',
-      budget: 30000,
+      budget: 82500,
       lights: 3,
       spawn: { at: [0, 0, -8.6], facing: Math.PI },
       // The floor runs on a little under the ramp's sill and through the forward bulkhead's opening
@@ -607,7 +607,7 @@ export const AREAS = {
       id: 'alcove',
       name: 'The alcove',
       zone: 'hold',
-      budget: 10000,
+      budget: 30000,
       lights: 1,
       spawn: { at: [0, 0, 3.0], facing: Math.PI },
       shapes: [
@@ -627,7 +627,7 @@ export const AREAS = {
       id: 'corridor',
       name: 'The corridor to the ladder',
       zone: 'hold',
-      budget: 4000,
+      budget: 12000,
       lights: 1,
       spawn: { at: [0, 0, 6.3], facing: Math.PI },
       shapes: [

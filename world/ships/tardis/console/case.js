@@ -1,237 +1,339 @@
-// What the console's panels are set in, in the room's own metres: the pierced pedestal on its bolted ring,
-// the louvred bowl, the cream collar with its slots cut through it and the lamps burning behind them, the
-// coral that has grown up over the lot, the padding along the rim by the seat, the drum at the rotor's
-// foot with its brass cymbals, the two crazed saucers, and the housing over the glass with its six lamps.
+// Console casework in room metres. The six straps wrap the rim at the panel joints.
+// Their metal faces and coral backing are cast separately, along the same bend.
 import { THREE } from '../../../../storyboard/rig.js';
-import { M, TAU, hash, look, lit, mix, ribbed, forge, rect, rounded } from './forge.js';
-import { LAMPS } from './light.js';
-import { engraved } from './faces.js';
+import { M, TAU, hash, look, lit, mix, ribbed, rect } from './forge.js';
+import { TOP } from './light.js';
 
 const polar = (a, r, y) => [r * Math.sin(a), y, r * Math.cos(a)];
 const SECTION = Math.PI / 3;
-// Where a turned thing's paint meets itself: behind a coral leg.
-const UNDERLEG = { from: Math.PI / 6, to: Math.PI / 6 + TAU };
+const UNDERLEG = { from: SECTION / 2, to: SECTION / 2 + TAU };
 
-///////////////
-// Pedestal and bowl
-///////////////
+const iron = look('#363238', 0.51, 0.54);
+const black = look('#17191B', 0.1, 0.4);
+const flex = look('#302C2E', 0.22, 0.66);
 
 export function pedestal(f, pierced, clearOf) {
-  // The ring it is bolted to the deck by.
-  f.turned([[0.575, 0, M.iron, 0.4], [0.575, 0.012, M.dull], [0.568, 0.018, M.edge], [0.505, 0.02, M.bronze], [0.498, 0.026, M.edge], [0.498, 0.046, M.bronze], [0.49, 0.052, M.edge], [0.462, 0.054, M.bronze, 0.6]], M.bronze, 72);
-  for (let i = 0; i < 30; i += 1) { const a = ((i + 0.5) / 30) * TAU; f.at(...polar(a, 0.538, 0.019), [0, a, 0], 1, () => f.nut(0, 0, 0, 0.0095, i % 7 === 3 ? M.brass : M.dull)); }
-  // The pierced drum, and what burns in it: six amber tubes about a wound copper heart.
-  pierced.turned([[0.462, 0.05, M.plate, 0.8], [0.442, 0.345, M.plate, 0.7]], M.plate, 72);
-  f.turned([[0.2, 0.03, M.deep, 0.5], [0.19, 0.36, M.deep, 0.4]], M.deep, 20);
-  for (let k = 0; k < 7; k += 1) f.at(0, 0.06 + k * 0.042, 0, null, 1, () => f.ring(0.215, 0.017, k % 3 === 1 ? M.brass : ribbed(M.copper, 260), 30, 6));
-  for (let i = 0; i < 12; i += 1) {
-    const a = ((i + 0.5) / 12) * TAU;
-    f.at(...polar(a, 0.33, 0.06), null, 1, () => {
-      f.cyl(0.015, 0.013, -0.01, 0.02, M.brass, 10);
-      f.turned([[0.011, 0.02], [0.011, 0.24]], i % 5 === 2 ? lit('#7CE8C0', 1.4) : lit('#FFB45A', 1.7), 10);
-      f.cyl(0.013, 0.015, 0.24, 0.27, M.brass, 10);
-    });
-  }
-  // Twelve posts, riveted, a clamped hose down every other one.
-  for (let i = 0; i < 12; i += 1) {
-    const a = (i / 12) * TAU;
-    f.at(0, 0, 0, [0, a, 0], 1, () => {
-      f.at(0, 0.198, 0.46, [Math.PI / 2 + 0.06, 0, 0], 1, () => {
-        f.plate(rect(0.046, 0.296, 0.004), -0.012, 0.014, M.bronze, { bevel: 0.003, edge: M.edge });
-        f.plate(rect(0.022, 0.262, 0.004), 0.013, 0.02, M.dull, { bevel: 0.002 });
-        for (const z of [-0.13, -0.045, 0.045, 0.13]) f.screw(0, z, 0.02, 0.0055);
+  // An unlit perforated skirt, bolted to a low cast foot. Only the outside hoses catch the light.
+  f.turned([
+    [0.574, 0, black, 0.25], [0.574, 0.012], [0.566, 0.019], [0.5, 0.021],
+    [0.49, 0.048], [0.46, 0.054, black], [0.435, 0.055, black, 0.2], [0.42, 0.35, black, 0.1],
+  ], iron, 72);
+  pierced.turned([[0.462, 0.05, iron, 0.5], [0.442, 0.345, iron, 0.18]], iron, 72);
+  f.shaded(0.66, () => {
+    for (let i = 0; i < 24; i += 1) {
+      const a = (i + 0.5) * TAU / 24;
+      f.at(...polar(a, 0.536, 0.019), [0, a, 0], 1, () => f.nut(0, 0, 0, 0.0095, M.iron));
+    }
+    // Twelve posts, riveted, a clamped hose down every other one.
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * TAU;
+      f.at(0, 0, 0, [0, a, 0], 1, () => {
+        f.at(0, 0.198, 0.46, [Math.PI / 2 + 0.06, 0, 0], 1, () => {
+          f.plate(rect(0.046, 0.296, 0.004), -0.012, 0.014, iron, { bevel: 0.003, edge: M.iron });
+          f.plate(rect(0.022, 0.262, 0.004), 0.013, 0.02, M.iron, { bevel: 0.002 });
+          for (const z of [-0.13, -0.045, 0.045, 0.13]) f.screw(0, z, 0.02, 0.0055);
+        });
+        if (i % 2 === 0 && !clearOf?.(a)) {
+          const s = i % 4 ? 1 : -1;
+          f.pipe([[s * 0.05, 0.35, 0.42], [s * 0.052, 0.27, 0.476], [s * 0.056, 0.12, 0.488], [s * 0.062, 0.05, 0.53], [s * 0.07, 0.026, 0.63], [s * 0.05 + 0.04, 0.02, 0.72], [s * 0.05 + 0.05, -0.01, 0.76]], 0.015, ribbed(i % 4 ? M.rubber : flex, 210), { sides: 9, segs: 34 });
+          f.at(s * 0.05 + 0.05, 0, 0.758, null, 1, () => { f.turned([[0.034, 0, M.iron, 0.5], [0.034, 0.005, M.iron], [0.022, 0.01, iron], [0.0205, 0.02, M.iron], [0.0165, 0.022, M.iron]], iron, 22); for (let q = 0; q < 4; q += 1) f.nut(0.0285 * Math.sin(q * 1.571 + 0.4), 0.0285 * Math.cos(q * 1.571 + 0.4), 0.006, 0.0048, M.iron, false); });
+          for (const y of [0.1, 0.24]) f.at(s * 0.055, y, 0.484, null, 1, () => { f.ring(0.0175, 0.0035, M.steel, 14, 5); });
+        }
       });
-      if (i % 2 === 0 && !clearOf?.(a)) {
-        const s = i % 4 ? 1 : -1;
-        f.pipe([[s * 0.05, 0.35, 0.42], [s * 0.052, 0.27, 0.476], [s * 0.056, 0.12, 0.488], [s * 0.062, 0.05, 0.53], [s * 0.07, 0.026, 0.63], [s * 0.05 + 0.04, 0.02, 0.72], [s * 0.05 + 0.05, -0.01, 0.76]], 0.015, ribbed(i % 4 ? M.rubber : M.copper, 210), { sides: 9, segs: 34 });
-        f.at(s * 0.05 + 0.05, 0, 0.758, null, 1, () => { f.turned([[0.034, 0, M.dull, 0.5], [0.034, 0.005, M.edge], [0.022, 0.01, M.bronze], [0.0205, 0.02, M.brass], [0.0165, 0.022, M.edge]], M.bronze, 22); for (let q = 0; q < 4; q += 1) f.nut(0.0285 * Math.sin(q * 1.571 + 0.4), 0.0285 * Math.cos(q * 1.571 + 0.4), 0.006, 0.0048, M.brass, false); });
-      for (const y of [0.1, 0.24]) f.at(s * 0.055, y, 0.484, null, 1, () => { f.ring(0.0175, 0.0035, M.steel, 14, 5); });
+    }
+  });
+}
+
+// The overhang shades the whole bowl. A little green reflects in its upper fold.
+export function bowl(f, sides = 72) {
+  const reflected = look('#277866', 0.23, 0.54, 0, 0.22);
+  const shell = look('#2A3336', 0.29, 0.51, 0, 0.045);
+  const hose = look('#464142', 0.39, 0.67, 0, 0.05);
+  f.turned([
+    [0.36, 0.327, black, 0.14], [0.478, 0.334, iron, 0.18], [0.534, 0.348, black, 0.25],
+    [0.66, 0.385, shell, 0.48], [0.78, 0.455, shell, 0.5], [0.873, 0.548, shell, 0.43],
+    [0.918, 0.584, shell, 0.48], [0.93, 0.603, iron, 0.38], [0.932, 0.615, black, 0.2],
+    [0.94, 0.63, reflected, 0.34], [0.96, 0.653, iron, 0.3], [0.97, 0.666, black, 0.28],
+    [0.976, 0.679, reflected, 0.56], [0.986, 0.705, iron, 0.35],
+  ], black, sides);
+  for (let i = 0; i < 6; i += 1) {
+    const a = i * SECTION;
+    const s = i % 2 ? -1 : 1;
+    const line = [[0.973, 0.668], [0.943, 0.606], [0.85, 0.495], [0.702, 0.385], [0.53, 0.317], [0.46, 0.276]];
+    f.pipe(line.map(([r, y], j) => polar(a + s * j * 0.063, r, y)), 0.013, hose, { sides: 8, segs: 24 });
+    f.at(...polar(a, 0.973, 0.67), null, 1, () => {
+      f.cyl(0.022, 0.025, -0.013, 0.034, M.iron, 12);
+      f.cyl(0.016, 0.017, -0.02, -0.012, M.plate, 12);
+    });
+    if (i % 2) {
+      const tail = [[0.17, 0.53, 0.339], [0.25, 0.62, 0.248], [0.27, 0.59, 0.106],
+        [0.12, 0.61, 0.035], [-0.07, 0.618, 0.052], [-0.16, 0.471, 0.155]];
+      f.pipe(tail.map(([da, r, y]) => polar(a + da, r, y)), 0.008, hose, { sides: 7, segs: 20 });
+    }
+  }
+}
+
+///////////////
+// A single rolled band with shallow thumb marks along its brow
+///////////////
+
+const enamel = look('#EAE5BD', 0.08, 0.55, 0, 0.12);
+// Radius, height, exposure to light and depth of the press at its centre.
+const RIM = [
+  [0.918, 0.687, 0.17], [0.986, 0.689, 0.26], [1.021, 0.692, 0.41],
+  [1.038, 0.696, 0.56], [1.051, 0.702, 0.7], [1.063, 0.717, 0.78],
+  [1.071, 0.758, 0.89], [1.073, 0.802, 0.97], [1.071, 0.827, 1],
+  [1.07, 0.832, 1], [1.069, 0.838, 1, 0.003], [1.067, 0.849, 1, 0.008],
+  [1.062, 0.873, 1, 0.009], [1.059, 0.882, 1, 0.006], [1.055, 0.888, 1, 0.002],
+  [1.051, 0.893, 1], [1.033, 0.905, 1], [1.005, 0.910, 0.94],
+  [0.958, 0.913, 0.82], [0.928, 0.909, 0.65], [0.924, 0.884, 0.44],
+];
+export function collar(f, sides = 120) {
+  const dents = 168;
+  const n = dents * 6;
+  // Adjacent impressions share the same surface, even at their deepest point.
+  const depth = (i, j) => (RIM[j][3] ?? 0) * Math.max(0, Math.cos((i % 6 - 3) * 0.77)) ** 2;
+  const radius = (i, j) => RIM[j][0] - depth(i, j);
+  const row = (j, paint) => {
+    const [, y, open] = RIM[j];
+    const low = Math.max(0, j - 1);
+    const high = Math.min(RIM.length - 1, j + 1);
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const a = UNDERLEG.from + TAU * i / n;
+      const r = radius(i, j);
+      const dr = (radius(i + 1, j) - radius(i + n - 1, j)) * n / (2 * TAU * r);
+      const dy = RIM[high][1] - RIM[low][1];
+      const normalY = radius(i, low) - radius(i, high);
+      const [s, c] = [Math.sin(a), Math.cos(a)];
+      const wear = (1 - 76 * depth(i, j)) * (0.89 + 0.11 * hash(i + j * 9));
+      return f.vertex(polar(a, r, y), [dy * (s - dr * c), normalY, dy * (c + dr * s)], [a * 1.05, y], paint, open * wear);
+    });
+  };
+  // The old paint survives on the underside. The working face is worn smooth.
+  const bands = [[0, 4, M.cream], [4, RIM.length - 1, enamel]];
+  for (const [from, to, paint] of bands) {
+    let lo = row(from, paint);
+    for (let j = from + 1; j <= to; j += 1) {
+      const hi = row(j, paint);
+      // From a distance keep one point per pitch on the smooth wall. Only the
+      // pressed rows need the extra samples. Join the rows without leaving gaps.
+      const skin = (lay, samples) => {
+        const across = (level) => samples ? (RIM[level][3] ? samples : [0, 6]) : [0, 1, 2, 3, 4, 5, 6];
+        const [a, b] = [across(j - 1), across(j)];
+        for (let i = 0; i < n; i += 6) {
+          let l = 0;
+          let h = 0;
+          while (l + 1 < a.length || h + 1 < b.length) {
+            if ((a[l + 1] ?? Infinity) <= (b[h + 1] ?? Infinity)) {
+              lay(lo[i + a[l]], lo[i + a[l + 1]], hi[i + b[h]]);
+              l += 1;
+            } else {
+              lay(lo[i + a[l]], hi[i + b[h + 1]], hi[i + b[h]]);
+              h += 1;
+            }
+          }
+        }
+      };
+      f.twice(() => skin(f.tri), (stray, lay) => skin(lay, stray < 0.002 ? [0, 2, 3, 4, 6] : [0, 3, 6]));
+      lo = hi;
+    }
+  }
+  glassEdge(f);
+  straps(f, sides < 100, false);
+}
+
+// The bevel of glass between the control panels and the rolled rim. Each sector
+// meets its own sloping deck. Light pools between the wires and their clips.
+function glassEdge(f) {
+  const glass = look('#25FFDE', 0.06, 0.72, 0, 0.48);
+  const slope = (a) => TOP.at - (0.94 * Math.cos(a) - TOP.middle) * TOP.fall;
+  const n = 64;
+  for (let k = 0; k < 6; k += 1) {
+    f.at(0, 0, 0, [0, k * SECTION, 0], 1, () => {
+      const rows = [[1.03, 0], [1.019, 0.18], [1.001, 0.47], [0.979, 0.75], [0.952, 0.98], [0.928, 1]].map(([r, u], j) =>
+        Array.from({ length: n + 1 }, (_, i) => {
+          const a = (i / n - 0.5) * SECTION;
+          const height = mix(0.906, slope(a), u);
+          const pool = 0.48 + 0.26 * Math.cos(26 * a + k) + 0.46 * hash(41 * k + i * 7 + j);
+          const power = [0.04, 0.62, 1.65, 1.37, 0.56, 0.1][j] * pool;
+          const tint = { ...glass, ink: glass.ink.map((c) => c * power) };
+          return f.vertex(polar(a, r, height), [Math.sin(a), 0.85, Math.cos(a)], [a, height], tint);
+        }));
+      for (let j = 1; j < rows.length; j += 1) {
+        const [lo, hi] = [rows[j - 1], rows[j]];
+        for (let i = 0; i < n; i += 1) {
+          f.tri(lo[i], lo[i + 1], hi[i]);
+          f.tri(lo[i + 1], hi[i + 1], hi[i]);
+        }
+      }
+      for (let q = 0; q < 2; q += 1) {
+        const line = Array.from({ length: 15 }, (_, i) => {
+          const a = (i / 14 - 0.5) * SECTION;
+          const u = 0.66 + 0.19 * Math.sin(a * (q ? 14 : 8) + k) + 0.08 * q + 0.07 * hash(i + k);
+          return polar(a, 1.055 - 0.097 * u + 0.006 * q, mix(0.906, slope(a), u));
+        });
+        f.pipe(line, q ? 0.004 : 0.006, flex, { sides: 6, segs: 28, ends: false });
+      }
+      for (const a of [-0.34, -0.11 + 0.18 * hash(k), 0.28]) {
+        f.at(...polar(a, 0.99, (0.906 + slope(a)) / 2), [0, a, 0], 1, () =>
+          f.at(0, 0, 0, [0.82, 0, 0], 1, () => {
+            f.plate(rect(0.019, 0.132, 0.005), -0.013, 0.012, M.iron, { bevel: 0.002 });
+            f.screw(0, 0.042, 0.012, 0.006, M.steel);
+            f.cyl(0.014, 0.013, 0.012, 0.023, M.iron, 12, 0.002);
+            f.cyl(0.009, 0.009, 0.023, 0.027, M.plate, 12);
+          }));
       }
     });
   }
 }
 
-// The bowl: nine louvres turned in under the collar, the dark between them lit a little from within.
-const BOWL = [[0.36, 0.345], [0.44, 0.352], [0.544, 0.372], [0.64, 0.405], [0.728, 0.45], [0.8, 0.5], [0.856, 0.56], [0.888, 0.612], [0.904, 0.665]];
-export function bowl(f, sides = 72) {
-  const curve = new THREE.CatmullRomCurve3(BOWL.map(([r, y]) => new THREE.Vector3(r, y, 0)));
-  const profile = [];
-  const N = 10;
-  for (let k = 0; k < N; k += 1) {
-    const [a, b, c] = [k / N, (k + 0.62) / N, (k + 0.98) / N].map((u) => curve.getPointAt(u));
-    const t = curve.getTangentAt((k + 0.5) / N);
-    const [nr, ny] = [t.y, -t.x];                   // out of the bowl's face
-    profile.push([a.x + nr * -0.008, a.y + ny * -0.008, k % 3 === 1 ? lit('#5A2C0C', 0.7) : M.deep, 0.3], [a.x + nr * 0.02, a.y + ny * 0.02, M.bronze, 0.7], [a.x + nr * 0.025 + t.x * 0.006, a.y + ny * 0.025 + t.y * 0.006, M.edge, 1], [b.x + nr * 0.012, b.y + ny * 0.012, M.brass, 0.9], [c.x - nr * 0.012, c.y - ny * 0.012, M.deep, 0.35]);
-  }
-  f.turned(profile, M.plate, sides);
-  // Two riveted bands, and a lead looped up into it here and there.
-  for (const [r, y] of [[0.505, 0.36], [0.905, 0.655]]) f.turned([[r + 0.008, y - 0.014, M.dull, 0.6], [r + 0.02, y - 0.01, M.edge], [r + 0.024, y + 0.004, M.bronze], [r + 0.012, y + 0.012, M.edge, 0.7]], M.bronze, sides);
-  for (let i = 0; i < 5; i += 1) {
-    const b = (i / 5) * TAU + 0.55;
-    const line = [[0.9, 0.6], [0.86, 0.5], [0.76, 0.42], [0.64, 0.365], [0.52, 0.32]].map(([r, y], j) => polar(b + 0.06 * j * (i % 2 ? 1 : -1), r, y));
-    f.pipe(line, 0.009 + 0.003 * (i % 2), i % 2 ? M.rubber : M.cloth, { sides: 8, segs: 26 });
-    f.at(...line[0], null, 1, () => f.ball(0.017, M.brass, 12));
-  }
-}
-
 ///////////////
-// The collar
+// The six metal straps
 ///////////////
 
-// Its line from the foot up over the rounded lip, [r, y].
-const COLLAR = [[0.896, 0.66], [0.96, 0.675], [1.008, 0.7], [1.044, 0.735], [1.064, 0.775], [1.072, 0.815], [1.068, 0.855], [1.052, 0.89], [1.028, 0.915], [1.0096, 0.94], [1.0096, 0.965], [0.996, 0.99], [0.968, 1.003], [0.944, 0.993], [0.928, 0.975]];
-const SLOTS = 108;
-const [FOOT, HEAD] = [0.742, 0.866];
-export function collar(f, sides = 120) {
-  const curve = new THREE.CatmullRomCurve3(COLLAR.map(([r, y]) => new THREE.Vector3(r, y, 0)));
-  const fine = Array.from({ length: 241 }, (_, i) => curve.getPointAt(i / 240));
-  const atY = (y) => { let best = fine[0]; for (const p of fine) if (p.y <= y && p.x > 0.95) best = p; return best; };
-  const run = (from, to, n) => { const [a, b] = [fine.findIndex((p) => p.x > 0.8 && p.y >= from), to === null ? 240 : fine.findIndex((p) => p.y >= to)]; return Array.from({ length: n + 1 }, (_, i) => { const p = fine[Math.round(mix(a, b, i / n))]; return [p.x, p.y]; }); };
-  // Under the slots, with two scored grooves; over them, a brass bead and the lip, rubbed to bronze where hands rest.
-  f.turned([...run(0.66, FOOT, 7).map(([r, y], i) => [r, y, M.cream, 0.45 + 0.08 * i]), [atY(FOOT).x, FOOT, M.cream]], M.cream, sides, UNDERLEG);
-  const top = run(HEAD, null, 16).map(([r, y]) => [r, y, M.cream, y > 0.9 && y < 0.93 ? 0.7 : 1]);
-  f.turned([[atY(HEAD).x, HEAD, M.cream], ...top], M.cream, sides, { soft: 0.9, ...UNDERLEG });
-  for (const [y, r, m] of [[0.726, 0.0045, M.bronze], [0.884, 0.006, M.brass], [0.9525, 0.007, M.brass]]) f.at(0, y, 0, null, 1, () => f.ring(atY(y).x + 0.001, r, m, sides, 7));
-  // The slots, each a cell of the wall with its hole cut through, its edge eased and pale, dark walls behind.
-  const across = TAU / SLOTS;
-  const P = 12;
-  const hole = Array.from({ length: P }, (_, i) => {
-    const a = ((i + 0.5) / P) * TAU;
-    const half = across * 0.25;
-    const c = Math.cos(a) >= 0 ? 1 : -1;
-    // [round it, up it]: a tall slot with round ends, its height in the same metres as its width.
-    const r = half * 1.066;
-    return [Math.sin(a) * half, (FOOT + HEAD) / 2 + c * ((HEAD - FOOT) / 2 - 0.008 - r) + Math.cos(a) * r];
-  });
-  const edge = Array.from({ length: P }, (_, i) => {
-    const a = ((i + 0.5) / P) * TAU;
-    const [s, c] = [Math.sin(a), Math.cos(a)];
-    // Out to the cell's own corners, so that no gap is left between two.
-    const k = 1 / Math.max(Math.abs(s), Math.abs(c));
-    const corner = Math.abs(Math.abs(s) - Math.abs(c)) < 0.3 ? 1 : 0;
-    const [x, y] = corner ? [Math.sign(s), Math.sign(c)] : [s * k, c * k];
-    return [x * across * 0.5, (FOOT + HEAD) / 2 + y * (HEAD - FOOT) * 0.5];
-  });
-  const put = (a, [u, y], deep, n, m, open) => { const r = atY(y).x - deep; return f.vertex([r * Math.sin(a + u), y, r * Math.cos(a + u)], n, [(a + u) * 1.066, y], m, open); };
-  for (let s = 0; s < SLOTS; s += 1) {
-    const a = Math.PI / 6 + (s + 0.5) * across;
-    const out = [Math.sin(a), 0.05, Math.cos(a)];
-    const rows = [
-      edge.map((p) => put(a, p, 0, [Math.sin(a + p[0]), (p[1] - 0.8) * -0.4 + 0.02, Math.cos(a + p[0])], M.cream, 1)),
-      hole.map((p) => put(a, p, 0, out, M.cream, 1)),
-      hole.map((p) => put(a, [p[0] * 0.86, mix(p[1], 0.804, 0.045)], 0.005, out, M.dull, 0.45)),
-      hole.map((p) => put(a, [p[0] * 0.84, mix(p[1], 0.804, 0.05)], 0.034, [Math.sin(a - Math.sign(p[0]) * 1.4), 0, Math.cos(a - Math.sign(p[0]) * 1.4)], M.deep, 0.25)),
-    ];
-    // Across the room the eased edge is left out: it is thinner than can be seen, and stretched it would be a pale fringe.
-    const cut = (lay, rings) => { for (let k = 0; k + 1 < rings.length; k += 1) for (let i = 0; i < P; i += 1) {
-      const j = (i + 1) % P;
-      const [u, v] = [rows[rings[k]], rows[rings[k + 1]]];
-      lay(u[i], v[i], u[j]);
-      lay(u[j], v[i], v[j]);
-    } };
-    f.twice(() => cut(f.tri, [0, 1, 2, 3]), (stray, lay) => { if (stray < 0.002) cut(lay, [0, 1, 2, 3]); else { cut(lay, [0, 1]); cut(lay, [2, 3]); } });
-  }
-  // Behind them the ship's own amber, a lamp to every other slot or so, some of them gone.
-  const n = 216;
-  const rows = [0.72, 0.78, 0.83, 0.89].map((y, j) => Array.from({ length: n + 1 }, (_, i) => {
-    const a = (i / n) * TAU;
-    const near = 0.5 + 0.5 * Math.cos(a * 36);
-    const dead = hash(Math.floor((a / TAU) * 36 + 0.5) * 3.7) < 0.2 ? 0.25 : 1;
-    const g = (0.015 + 0.42 * near ** 6) * dead * [0.3, 1, 0.7, 0.1][j];
-    return f.vertex(polar(a, 1.012, y), [Math.sin(a), 0, Math.cos(a)], [a, y], { ...lit('#FF9A3C', g) }, 1);
-  }));
-  for (let j = 0; j < 3; j += 1) for (let i = 0; i < n; i += 1) { f.tri(rows[j][i], rows[j][i + 1], rows[j + 1][i]); f.tri(rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]); }
-  // Small slotted screws along the foot and the brow, where the six castings are held.
-  for (let i = 0; i < 48; i += 1) {
-    const a = ((i + 0.5) / 48) * TAU;
-    const p = atY(0.905);
-    f.at(...polar(a, p.x + 0.0005, 0.905), null, 1, () => f.at(0, 0, 0, [0, a, 0], 1, () => f.at(0, 0, 0, [0.98, 0, 0], 1, () => f.screw(0, 0, 0, 0.0055, i % 5 ? M.brass : M.dull))));
-  }
-}
+// Radius, height and half breadth. Each strap opens out as it goes over the roll,
+// and turns in under the bowl in one sweep. Its short inner end sits on the panel seam.
+const LEG = [
+  [0.844, 1.023, 0.068], [0.917, 1.004, 0.092], [0.992, 0.968, 0.122],
+  [1.053, 0.92, 0.148], [1.084, 0.854, 0.156], [1.092, 0.795, 0.158],
+  [1.081, 0.733, 0.157], [1.038, 0.633, 0.155], [0.963, 0.542, 0.15],
+  [0.861, 0.449, 0.149], [0.754, 0.354, 0.151], [0.674, 0.241, 0.153],
+  [0.638, 0.106, 0.156], [0.642, -0.015, 0.161],
+];
+const strap = look('#A68E7B', 0.42, 0.57, 0, 0.034);
+const polished = look('#C0A89C', 0.43, 0.68, 0, 0.084);
+const wornEdge = look('#D2B99C', 0.55, 0.7);
 
-///////////////
-// The coral over it
-///////////////
-
-// A leg's line, [r, y]: a narrow rib from the drum along the panels' edge, over the lip, down the collar and
-// the bowl, to a foot spread on the deck.
-const LEG = [[0.445, 1.264], [0.56, 1.232], [0.66, 1.196], [0.8, 1.137], [0.93, 1.076], [1.034, 1.0], [1.092, 0.91], [1.11, 0.82], [1.096, 0.73], [1.04, 0.632], [0.92, 0.55], [0.79, 0.462], [0.68, 0.36], [0.61, 0.22], [0.6, 0.1], [0.665, -0.012]];
-const GIRTH = [0.034, 0.038, 0.041, 0.045, 0.05, 0.053, 0.053, 0.053, 0.053, 0.054, 0.055, 0.056, 0.06, 0.066, 0.072, 0.09];
-// A limb along [x, y, z] points, its section lumped and fluted; 'girth' a rule along it.
-function limb(f, points, girth, { segs = 60, sides = 16, seed = 1, flat = 1, tone = M.coral } = {}) {
-  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  const long = curve.getLength();
-  const [c, t, n, b] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  // Its frame turns with the bearing it stands on, so it never twists where the line curls under.
-  const mid = curve.getPointAt(0.5);
-  const across = new THREE.Vector3(Math.cos(Math.atan2(mid.x, mid.z)), 0, -Math.sin(Math.atan2(mid.x, mid.z)));
+// Sweep a flat strip with radiused edges. x runs across the strap, the other two
+// coordinates stay in the radial plane so the face never twists on the way down.
+function strip(f, line, steps, backing) {
   const rows = [];
-  for (let i = 0; i <= segs; i += 1) {
-    const u = i / segs;
-    curve.getPointAt(u, c);
-    curve.getTangentAt(u, t);
-    n.crossVectors(t, across).normalize();
-    b.crossVectors(n, t).normalize();
-    const g = girth(u) * (1 + 0.1 * Math.sin(u * 21 + seed) + 0.06 * Math.sin(u * 53 + seed * 2.3));
-    rows.push(Array.from({ length: sides + 1 }, (_, j) => {
-      const a = (j / sides) * TAU;
-      const k = g * (1 + 0.11 * Math.sin(a * 3 + u * 8 + seed) + 0.07 * Math.sin(a * 5 - u * 17 + seed) + 0.05 * Math.sin(a * 8 + u * 40));
-      const [x, y] = [Math.cos(a) * k, Math.sin(a) * k * flat];
-      const d = [b.x * Math.cos(a) + n.x * Math.sin(a), b.y * Math.cos(a) + n.y * Math.sin(a), b.z * Math.cos(a) + n.z * Math.sin(a)];
-      return { p: [c.x + b.x * x + n.x * y, c.y + b.y * x + n.y * y, c.z + b.z * x + n.z * y], d, uv: [(j / sides) * Math.max(0.12, Math.round((TAU * g) / 0.14) * 0.14), u * long] };
+  const thick = backing ? 0.016 : 0.012;
+  const centre = backing ? -0.011 : 0.014;
+  const bevel = thick * 0.65;
+  const length = line.getLength();
+  for (let i = 0; i <= steps; i += 1) {
+    const u = i / steps;
+    const { x: r, y, z: width } = line.getPointAt(u);
+    const t = line.getTangentAt(u);
+    const l = Math.hypot(t.x, t.y);
+    const [ny, nz] = [t.x / l, -t.y / l];
+    const w = width - (backing ? 0.003 : 0);
+    const light = 0.47 + 0.53 * Math.min(1, y + 0.12);
+    const row = [];
+    const rub = Math.exp(-(((y - 0.876) / 0.103) ** 2));
+    const surface = { ...strap, ink: strap.ink.map((v, j) => mix(v, polished.ink[j], rub)),
+      gloss: mix(strap.gloss, polished.gloss, rub), own: mix(strap.own, polished.own, rub) };
+    const point = (x, d, nx, up, metal) => {
+      const bow = 0.005 * (1 - (x / w) ** 2);
+      const edge = nx + 0.01 * up * x / (w * w);
+      const burnish = 0.78 + 0.22 * hash(u + x) + 0.33 * rub;
+      const open = light * (backing ? 0.35 : burnish);
+      return f.vertex([x, y + ny * (d + bow), r + nz * (d + bow)], [edge, ny * up, nz * up],
+        [x + d, u * length], backing ? M.coral : metal, open);
+    };
+    for (const [side, face] of [[-1, -1], [-1, 1], [1, 1], [1, -1]]) {
+      for (let j = 0; j <= 3; j += 1) {
+        const a = (side * face > 0 ? 3 - j : j) * Math.PI / 6;
+        const nx = side * Math.cos(a);
+        const up = face * Math.sin(a);
+        const x = side * (w - bevel) + bevel * nx;
+        const d = centre + face * (thick - bevel) + bevel * up;
+        const metal = face === 1 && j > 0 && j < 3 ? wornEdge : surface;
+        row.push(point(x, d, nx, up, metal));
+      }
+      if (side !== face) {
+        for (let k = -1; k <= 1; k += 1) row.push(point(w * face * k / 2, centre + face * thick, 0, face, surface));
+      }
+    }
+    rows.push(row);
+  }
+  const web = (lay, step) => {
+    for (let i = step; i <= steps; i += step) {
+      const [lo, hi] = [rows[i - step], rows[i]];
+      for (let j = 0; j < lo.length; j += 1) {
+        const k = (j + 1) % lo.length;
+        lay(lo[j], hi[j], lo[k]);
+        lay(lo[k], hi[j], hi[k]);
+      }
+    }
+  };
+  f.twice(() => web(f.tri, 1), (stray, lay) => web(lay, stray < 0.002 ? 2 : 4));
+}
+
+// Cable sockets, a little switch box and a lead looped back down each joint.
+// The panel seams run at the same incline as the glass on either side.
+function bracket(f, i) {
+  f.at(0, 1.037, 0.89, [0.36, 0, 0], 1, () => {
+    f.plate(rect(0.146, 0.143, 0.014), -0.036, 0.011, iron, { bevel: 0.005, edge: M.iron });
+    f.block(0.102, 0.073, 0.105, M.iron, { r: 0.012, bevel: 0.007, edge: M.iron });
+    for (let k = -2; k <= 2; k += 1) {
+      f.at(0, 0.073, k * 0.018, null, 1, () => f.block(0.075, 0.008, 0.01, k % 2 ? M.iron : M.plate));
+    }
+    f.at(0, 0.056, 0, [0, 0, Math.PI / 2], 1, () => {
+      f.cyl(0.021, 0.021, -0.067, 0.067, M.iron, 16, 0.003);
+      for (const x of [-0.058, 0.058]) f.at(0, x, 0, null, 1, () => f.ring(0.021, 0.003, M.steel, 16, 5));
+    });
+    for (const side of [-1, 1]) {
+      f.at(0.034 * side, 0.045, 0.049, [Math.PI / 2, 0, 0], 1, () => {
+        f.cyl(0.016, 0.016, 0, 0.009, M.plate, 16, 0.002);
+        f.nut(0, 0, 0.009, 0.009, M.steel, false);
+      });
+    }
+    f.at(0, 0.047, 0.053, [Math.PI / 2, 0, 0], 1, () => {
+      f.cyl(0.02, 0.02, 0, 0.01, M.steel, 20, 0.002);
+      f.cyl(0.016, 0.015, 0.01, 0.014, M.black, 20);
+      f.screw(0, 0, 0.014, 0.008, M.steel);
+    });
+  });
+  const s = i % 2 ? -1 : 1;
+  // A pair of lighter leads bends around the terminal block before joining the loom.
+  for (const side of [-1, 1]) {
+    const x = side * (0.052 + hash(i * 7 + side) * 0.011);
+    f.pipe([[x, 1.094, 0.904], [x * 1.4, 1.108, 0.827], [x, 1.088, 0.755],
+      [x * 0.25, 1.152 + 0.02 * hash(i), 0.667], [x * 0.4, 1.165, 0.58], [x, 1.181, 0.44]],
+      0.006, black, { sides: 6, segs: 20 });
+  }
+  f.pipe([[0, 1.068, 0.902], [-0.038, 1.088, 0.782], [0.023, 1.126, 0.694],
+    [0.008, 1.148, 0.578], [0, 1.195, 0.486], [0, 1.181, 0.44]], 0.009, flex, { sides: 8, segs: 28 });
+  f.pipe([[0.045 * s, 1.056, 0.889], [0.114 * s, 1.056, 0.952], [0.148 * s, 0.97, 1.06],
+    [0.126 * s, 0.937, 1.079], [0.091 * s, 0.954, 1.051]], 0.0075, black, { sides: 7, segs: 24 });
+  f.at(0.09 * s, 0.962, 1.03, [0.92, 0, 0], 1, () => {
+    f.cyl(0.034, 0.031, -0.022, 0.016, M.iron, 22, 0.003);
+    f.cyl(0.029, 0.028, 0.016, 0.02, M.steel, 22, 0.002);
+    f.cyl(0.025, 0.025, 0.02, 0.026, i % 3 ? M.plate : M.ivory, 22, 0.002);
+  });
+  if (i % 3 !== 0) {
+    // Two strands of slack loop out over the casing beside the dial.
+    for (let j = 0; j < 2; j += 1) {
+      const x = s * (0.158 + j * 0.019);
+      f.pipe([[s * 0.044, 1.081, 0.89], [x, 1.033, 0.963], [x, 0.936, 1.054],
+        [x, 0.813, 1.094], [x, 0.693, 1.074], [x * 0.94, 0.618, 1.009]],
+        0.008 - j * 0.002, flex, { sides: 6, segs: 24 });
+    }
+  }
+  // Flush fitting and the short black return loop on the outside of the bend.
+  f.at(0, 0.507, 0.962, [2.36, 0, 0], 1, () => {
+    f.cyl(0.033, 0.03, -0.01, 0.026, iron, 24, 0.003);
+    f.nut(0, 0, 0.026, 0.017, M.steel);
+  });
+  f.pipe([[0, 0.502, 0.967], [0, 0.464, 1], [0.014, 0.39, 0.935], [0.017, 0.36, 0.785]],
+    0.011, flex, { sides: 8, segs: 20 });
+}
+
+function straps(f, low, backing) {
+  const line = new THREE.CatmullRomCurve3(LEG.map((p) => new THREE.Vector3(...p)));
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i + 0.5) * SECTION;
+    f.as((backing ? 'console-coral-' : 'console-strap-') + i, () => f.at(0, 0, 0, [0, a, 0], 1, () => {
+      strip(f, line, low ? 32 : 40, backing);
+      if (!backing) bracket(f, i);
     }));
   }
-  // Normals from the shape itself, so its lumps catch the light.
-  const at = (i, j) => rows[Math.max(0, Math.min(segs, i))][((j % sides) + sides) % sides].p;
-  const ids = rows.map((row, i) => row.map((v, j) => {
-    const [p, q, r, s] = [at(i - 1, j), at(i + 1, j), at(i, j - 1), at(i, j + 1)];
-    const [e, g] = [[q[0] - p[0], q[1] - p[1], q[2] - p[2]], [s[0] - r[0], s[1] - r[1], s[2] - r[2]]];
-    let nn = [g[1] * e[2] - g[2] * e[1], g[2] * e[0] - g[0] * e[2], g[0] * e[1] - g[1] * e[0]];
-    if (nn[0] * v.d[0] + nn[1] * v.d[1] + nn[2] * v.d[2] < 0) nn = nn.map((x) => -x);
-    const outward = (v.d[0] * v.p[0] + v.d[2] * v.p[2]) / (Math.hypot(v.p[0], v.p[2]) || 1);
-    return f.vertex(v.p, nn, v.uv, tone, 0.62 + 0.38 * Math.max(v.d[1], outward));
-  }));
-  const [a0, b0, c0] = [at(0, 0), at(0, 1), at(1, 0)];
-  const w = [(b0[1] - a0[1]) * (c0[2] - a0[2]) - (b0[2] - a0[2]) * (c0[1] - a0[1]), (b0[2] - a0[2]) * (c0[0] - a0[0]) - (b0[0] - a0[0]) * (c0[2] - a0[2]), (b0[0] - a0[0]) * (c0[1] - a0[1]) - (b0[1] - a0[1]) * (c0[0] - a0[0])];
-  const d0 = rows[0][0].d;
-  const flip = w[0] * d0[0] + w[1] * d0[1] + w[2] * d0[2] < 0;
-  const web = (lay, rows, round) => { for (let i = 0; i + 1 < rows.length; i += 1) for (let j = 0; j + 1 < round.length; j += 1) {
-    const [a, b1, c1, d1] = [ids[rows[i]][round[j]], ids[rows[i]][round[j + 1]], ids[rows[i + 1]][round[j]], ids[rows[i + 1]][round[j + 1]]];
-    if (flip) { lay(a, c1, b1); lay(b1, c1, d1); } else { lay(a, b1, c1); lay(b1, d1, c1); }
-  } };
-  const every = (n, step) => [...Array.from({ length: Math.ceil(n / step) }, (_, i) => i * step), n];
-  f.twice(() => web(f.tri, every(segs, 1), every(sides, 1)), (stray, lay) => (stray < 0.002 ? web(lay, every(segs, 2), every(sides, 1)) : web(lay, every(segs, 4), every(sides, 2))));
 }
+
 export function legs(f, low = false) {
-  const line = new THREE.CatmullRomCurve3(LEG.map(([r, y]) => new THREE.Vector3(r, y, 0)));
-  const spot = (a, u, side, up = 0) => { const p = line.getPointAt(Math.max(0, Math.min(1, u))); const t = line.getTangentAt(Math.max(0, Math.min(1, u))); return polar(a + side / Math.max(p.x, 0.3), p.x - t.y * up, p.y + t.x * up); };
-  const girthAt = (u) => { const at = u * (GIRTH.length - 1); const j = Math.min(GIRTH.length - 2, Math.floor(at)); return mix(GIRTH[j], GIRTH[j + 1], at - j); };
-  for (let i = 0; i < 6; i += 1) f.as(`console-coral-${i}`, () => {
-    const a = i * SECTION + SECTION / 2;
-    const s = i * 2.3 + 1;
-    const n = 15;
-    limb(f, Array.from({ length: n }, (_, k) => spot(a, k / (n - 1), 0.012 * Math.sin(k * 1.1 + s), -0.012)), girthAt, { segs: low ? 26 : 60, sides: low ? 9 : 16, seed: s, flat: 0.78 });
-    if (low) return;
-    // Tendons over it: each leaves the drum, wanders across the limb, and lets go where it likes, on the panel's edge, the collar or the deck.
-    for (const [k, side] of [[0, 1], [1, -1], [2, i % 2 ? 1 : -1]]) {
-      const from = k === 2 ? 0.34 + 0.05 * hash(s) : 0.02 + 0.05 * hash(s + k);
-      const to = k === 2 ? 1 : 0.4 + 0.2 * hash(s * 3 + k);
-      const q = 9;
-      const points = Array.from({ length: q }, (_, j) => {
-        const u = mix(from, to, j / (q - 1));
-        const t = j / (q - 1);
-        const w = girthAt(u);
-        const off = k === 2 ? side * (w * 0.75 + 0.13 * t ** 5) : side * (w * (0.5 + 0.45 * Math.sin(t * 5 + s)) + 0.075 * t ** 3 * (0.6 + hash(s + k * 7)));
-        return spot(a, u, off, w * 0.35 * (1 - t ** 3) - 0.012 * t ** 2);
-      });
-      limb(f, points, (u) => (k === 2 ? 0.024 + 0.014 * u ** 3 : 0.0195 * (1 - u ** 3) + 0.0012), { segs: 34, sides: 9, seed: s * 1.7 + k * 3, tone: k === 1 ? M.root : M.coral });
-    }
-    // Buds where it is still growing.
-    for (let k = 0; k < 4; k += 1) {
-      const p = spot(a, 0.1 + 0.8 * hash(s * 5 + k), (hash(s + k * 3) - 0.5) * 0.09, 0.012);
-      f.at(...p, [hash(k + s) - 0.5, k, 0.3], 1, () => f.ball(0.011 + 0.012 * hash(s * 2 + k), k % 2 ? M.root : M.coral, 10, { tall: 0.8 }));
-    }
-  });
+  straps(f, low, true);
 }
 
 // The bolster by the seat: six quilted lobes of cream leather on a brass rail, each buttoned and strapped.
@@ -265,102 +367,126 @@ export function bolster(f) {
 // The rotor's foot and its housing
 ///////////////
 
-export function drum(f, book) {
-  f.turned([[0.44, 1.085, M.deep, 0.3], [0.452, 1.1, M.bronze, 0.5], [0.46, 1.112, M.edge, 0.8], [0.46, 1.152, M.plate, 0.9], [0.466, 1.156, M.edge], [0.466, 1.164, M.bronze], [0.458, 1.168, M.deep, 0.5]], M.bronze, 80);
-  f.turned([[0.4555, 1.168], [0.4555, 1.186]], lit('#3CE8AC', 0.62), 96);
-  f.turned([[0.458, 1.186, M.deep, 0.5], [0.468, 1.19, M.edge], [0.468, 1.198, ribbed(M.brass, 0)], [0.44, 1.206, M.edge], [0.44, 1.232, M.plate, 0.8], [0.454, 1.238, M.edge], [0.454, 1.252, M.bronze], [0.446, 1.258, M.edge], [0.32, 1.272, M.bronze, 0.5]], M.bronze, 80);
-  // Its engraved band, in twelve lengths, and a rivet between each two.
-  const cut = engraved(book, 'band', 0.24, 0.04, Array.from({ length: 6 }, (_, k) => [(k + 0.5) / 6, 0.5, 0.42, k * 3 + 2]), '#8A6A3C', (pen, w, h, color) => { pen.strokeStyle = color; pen.lineWidth = 2; for (const y of [0.05, 0.95]) { pen.beginPath(); pen.moveTo(0, h * y); pen.lineTo(w, h * y); pen.stroke(); } }, 2400);
-  const face = { ...look('#FFFFFF', 0.75, 0.62, 3), own: 0 };
-  for (let k = 0; k < 12; k += 1) {
-    const S = 6;
-    const ids = Array.from({ length: S + 1 }, (_, i) => { const a = ((k + i / S) / 12) * TAU; return [1.112, 1.152].map((y, j) => f.vertex(polar(a, 0.4608, y), [Math.sin(a), 0, Math.cos(a)], [mix(cut.u0, cut.u1, i / S), j ? cut.v1 : cut.v0], face, 0.85)); });
-    for (let i = 0; i < S; i += 1) { f.tri(ids[i][0], ids[i + 1][0], ids[i][1]); f.tri(ids[i + 1][0], ids[i + 1][1], ids[i][1]); }
-    const a = (k / 12) * TAU;
-    f.at(...polar(a, 0.461, 1.132), [0, a, 0], 1, () => f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => f.ball(0.006, M.brass, 10, { low: 0, tall: 0.6 })));
-  }
-  // The cymbals hung round it, each a turned brass disc on its own hook, no two hanging quite alike.
-  for (let i = 0; i < 14; i += 1) {
-    const a = (i / 14) * TAU + 0.15;
-    const r = 0.043 + 0.008 * hash(i * 3.3);
-    f.at(...polar(a, 0.5, 1.196 + 0.004 * hash(i)), [0, a, 0], 1, () => {
-      f.pipe([[0, 0.02, -0.045], [0, 0.034, -0.02], [0, 0.03, 0.004], [0, 0.012, 0.008]], 0.0032, M.steel, { sides: 6, segs: 12 });
-      f.at(0, 0, 0.004, [Math.PI / 2 - 0.14 - 0.1 * hash(i * 7), 0, 0.16 * (hash(i * 5) - 0.5)], 1, () => {
-        f.turned([[0.002, -0.005, M.dull, 0.4], [r * 0.4, -0.004, M.dull, 0.5], [r, 0.001, M.brass, 0.7], [r + 0.0012, 0.002, M.gilt], [r, 0.0032, M.gilt], [r * 0.86, 0.0036, M.brass], [r * 0.82, 0.0052, M.gilt], [r * 0.6, 0.0056, M.brass], [r * 0.56, 0.0072, M.gilt], [r * 0.38, 0.0076, M.brass], [r * 0.3, 0.013, M.gilt], [r * 0.16, 0.0155, M.brass], [0.001, 0.016, M.brass]], M.brass, 30);
-        f.nut(0, 0, 0.0155, 0.0052, M.steel);
-      });
-    });
-  }
-}
-
-// The saucers and the neck between them; over the upper one the glass stands in a clawed brass ring.
-export function saucers(f) {
-  const saucer = (r, y) => f.turned([[0.05, y - 0.042, M.cream, 0.5], [r * 0.5, y - 0.044, M.cream, 0.6], [r * 0.75, y - 0.034, M.cream, 0.7], [r * 0.93, y - 0.014, M.cream, 0.85], [r * 0.985, y - 0.006, M.brass, 0.9], [r, y - 0.001, M.brass], [r * 0.99, y + 0.0045, M.brass], [r * 0.972, y + 0.007, M.cream, 0.8], [r * 0.9, y + 0.0145, M.cream], [r * 0.8, y + 0.0235, M.cream], [r * 0.79, y + 0.0215, M.deep, 0.5], [r * 0.776, y + 0.0255, M.cream], [r * 0.55, y + 0.0315, M.cream], [0.05, y + 0.036, M.cream, 0.8]], M.cream, 80, { soft: 0.5, ...UNDERLEG });
-  saucer(0.528, 1.29);
-  saucer(0.4224, 1.43);
-  f.turned([[0.215, 1.31, M.deep, 0.4], [0.2, 1.326, M.edge, 0.7], [0.206, 1.336, M.bronze, 0.6], [0.19, 1.345, M.deep, 0.4], [0.206, 1.354, M.edge, 0.7], [0.206, 1.366, M.bronze, 0.6], [0.19, 1.374, M.deep, 0.4], [0.215, 1.39, M.edge, 0.5]], M.bronze, 60);
-  for (let i = 0; i < 24; i += 1) { const a = (i / 24) * TAU; f.at(...polar(a, 0.206, 1.36), [0, a, 0], 1, () => f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => f.ball(0.005, M.brass, 8, { low: 0 }))); }
-  // Studs round the lower saucer's edge, and the ring the glass stands in, with its twelve claws.
-  for (let i = 0; i < 36; i += 1) { const a = ((i + 0.5) / 36) * TAU; f.at(...polar(a, 0.445, 1.3055), [0.12 * Math.cos(a), 0, -0.12 * Math.sin(a)], 1, () => f.ball(0.0062, i % 9 === 4 ? M.dull : M.brass, 10, { low: 0, tall: 0.7 })); }
-  f.turned([[0.334, 1.46, M.bronze, 0.6], [0.334, 1.468, M.edge], [0.326, 1.474, M.brass], [0.326, 1.488, ribbed(M.brass, 0)], [0.318, 1.494, M.gilt], [0.306, 1.496, M.brass], [0.302, 1.47, M.deep, 0.4]], M.brass, 96);
-  for (let i = 0; i < 12; i += 1) {
-    const a = ((i + 0.5) / 12) * TAU;
-    f.at(0, 0, 0, [0, a, 0], 1, () => {
-      f.at(0, 1.4665, 0.35, [0.1, 0, 0], 1, () => { f.plate(rounded([[-0.013, -0.02], [0.013, -0.02], [0.009, 0.026], [-0.009, 0.026]], 0.004), -0.002, 0.007, M.bronze, { bevel: 0.0018, edge: M.edge }); f.screw(0, 0.012, 0.007, 0.0048); });
-      f.pipe([[0, 1.474, 0.336], [0, 1.5, 0.318], [0, 1.53, 0.303], [0, 1.556, 0.2935]], (u) => 0.0065 * (1 - 0.55 * u), M.brass, { sides: 8, segs: 10 });
-    });
-  }
-}
-
-// Where its little lamps are: which trumpet, how far along it, how many, how large. light.js lights the metal by them (RINGS).
-const BULBS = [[2, 0.5, 24, 0.0095], [0, 0.55, 12, 0.0075]];
-// The housing: from the glass's head up to the canopy's collar, turned in worn bronze and steel. Each band
-// flares out to the next in a ribbed trumpet, so that from below it is all lips and hollows; its flange closes
-// on the canopy. Under it the lit grille round the glass's head, and the six lamps on their brackets.
-export function housing(f, foot, crown, sides = 72) {
-  const high = (crown - foot) / 0.75;
-  const y = (h) => foot + h * high;
-  // A trumpet from (r0, h0) up and out to (r1, h1): the metal's worn pale toward its lip.
-  const FLARE = 7;
-  const flare = (r0, h0, r1, h1, u) => [r0 + (r1 - r0) * (1 - Math.cos((u * Math.PI) / 2)), y(h0 + (h1 - h0) * Math.sin((u * Math.PI) / 2))];
-  const trumpet = (r0, h0, r1, h1, metal) => Array.from({ length: FLARE + 1 }, (_, i) => [...flare(r0, h0, r1, h1, i / FLARE), metal, 0.72 + 0.28 * (i / FLARE)]);
-  const bead = (r, h, b, metal) => Array.from({ length: 7 }, (_, i) => { const a = -1.35 + (2.7 * i) / 6; return [r + b * Math.cos(a), y(h) + b * Math.sin(a), metal]; });
-  const FLARES = [[0.338, 0.095, 0.45, 0.155], [0.448, 0.272, 0.625, 0.365], [0.622, 0.476, 0.8, 0.57], [0.797, 0.66, 0.915, 0.705]];
+export function drum(f) {
+  const bronze = look('#534B56', 0.6, 0.76);
+  const tarnished = look('#AA976F', 0.53, 0.71);
+  // The two steel rails of the moving scanner ride the waist at 1.21 m.
   f.turned([
-    [0.262, y(0.03), M.deep, 0.4], [0.266, y(-0.012), M.brass], [0.274, y(-0.018), M.gilt], [0.3, y(-0.016), M.bronze], [0.302, y(0), M.deep, 0.5], [0.331, y(0), M.deep, 0.5],
-    ...bead(0.334, 0, 0.012, M.brass),
-    [0.33, y(0.014), M.deep, 0.5], [0.338, y(0.018), M.steel], [0.338, y(0.05), M.steel], [0.331, y(0.053), M.deep, 0.5], [0.331, y(0.06), M.deep, 0.5], [0.338, y(0.063), M.steel], [0.338, y(0.092), M.steel],
-    ...trumpet(...FLARES[0], M.bronze), ...bead(0.452, 0.168, 0.013, M.edge),
-    [0.44, y(0.183), M.deep, 0.5], [0.44, y(0.264), M.steel, 0.7], [0.45, y(0.268), M.edge],
-    ...trumpet(...FLARES[1], M.steel), ...bead(0.628, 0.38, 0.015, M.brass),
-    [0.612, y(0.397), M.deep, 0.5], [0.62, y(0.402), M.edge], [0.62, y(0.47), M.bronze], [0.614, y(0.474), M.deep, 0.6],
-    ...trumpet(...FLARES[2], M.bronze), ...bead(0.803, 0.585, 0.015, M.edge),
-    [0.787, y(0.602), M.deep, 0.5], [0.787, y(0.652), M.steel, 0.7], [0.798, y(0.656), M.edge],
-    ...trumpet(...FLARES[3], M.steel), [0.928, y(0.707), M.edge], [0.936, y(0.714), M.brass], [0.936, y(0.737), M.bronze], [0.92, y(0.745), M.deep, 0.4],
-  ], M.bronze, sides, { soft: 0.5, girth: 0.62 });   // one width all the way up, or the wear on it is cut at every step
-  // Ribs down the hollow of each trumpet, thinning toward the lip; half round flutes about the steel bands; rivets on the bronze.
-  [[18, 0.0062, M.edge], [24, 0.0074, M.bronze], [30, 0.0074, M.edge], [36, 0.0058, M.bronze]].forEach(([n, r, metal], j) => {
-    for (let i = 0; i < n; i += 1) { const a = ((i + 0.5) / n) * TAU; f.pipe([0.02, 0.3, 0.55, 0.78, 0.97].map((u) => { const [q, h] = flare(...FLARES[j], u); return polar(a, q, h - 0.0015); }), (u) => r * (1 - 0.45 * u), metal, { sides: 5, segs: 6, ends: false }); }
-  });
-  for (const [r, h0, h1, n, b] of [[0.441, 0.19, 0.258, 48, 0.0072], [0.788, 0.61, 0.647, 78, 0.0072]]) for (let i = 0; i < n; i += 1) { const a = ((i + 0.5) / n) * TAU; f.pipe([polar(a, r, y(h0)), polar(a, r, y(h1))], b, i % 11 === 6 ? M.dull : M.steel, { sides: 6, ends: false }); }
-  for (let i = 0; i < 36; i += 1) { const a = ((i + 0.5) / 36) * TAU; f.at(...polar(a, 0.62, y(0.436)), [0, a, 0], 1, () => f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => f.ball(0.0088, i % 13 === 5 ? M.dull : M.edge, 9, { low: 0, tall: 0.65 }))); }
-  // Little lamps in brass cups, a ring in the mouth of the third trumpet and one in the first, that light the metal round them.
-  for (const [j, u, n, r] of BULBS) for (let i = 0; i < n; i += 1) {
-    const [q, h] = flare(...FLARES[j], u);
-    f.at(...polar((i / n) * TAU, q, h), [Math.PI, 0, 0], 1, () => { f.turned([[r * 1.9, -0.006, M.dull, 0.5], [r * 1.9, 0.002, M.edge], [r * 1.5, 0.006, M.brass], [r * 1.15, 0.0065, M.gilt]], M.brass, 14); f.at(0, 0.005, 0, null, 1, () => f.ball(r, lit('#FFE2B0', 1.9), 12, { low: -0.3 })); });
+    [0.437, 1.078, black, 0.35], [0.481, 1.092, iron], [0.481, 1.143, bronze, 0.6],
+    [0.473, 1.154, bronze], [0.47, 1.157, iron, 0.55], [0.464, 1.166, tarnished],
+    [0.452, 1.185, tarnished], [0.45, 1.189, bronze], [0.444, 1.193, bronze, 0.55],
+    [0.443, 1.225, iron, 0.5], [0.436, 1.23, bronze], [0.422, 1.236, bronze],
+    [0.405, 1.264, bronze, 0.85], [0.405, 1.267, iron, 0.65], [0.42, 1.272, tarnished],
+    [0.422, 1.288, bronze], [0.412, 1.293, iron, 0.48], [0.36, 1.303, iron, 0.3],
+  ], bronze, 80);
+  for (let i = 0; i < 12; i += 1) {
+    const a = i * SECTION / 2;
+    f.at(...polar(a, 0.459, 1.175), [0, a, 0], 1, () =>
+      f.at(0, 0, 0, [1.02, 0, 0], 1, () => {
+        for (const x of [-0.009, 0.009]) f.screw(x, 0, 0, 0.004, M.plate);
+      }));
   }
-  f.at(0, y(0) + 0.0015, 0, [Math.PI, 0, 0], 1, () => { for (let i = 0; i < 36; i += 1) f.at(0, 0, 0, [0, (i / 36) * TAU, 0], 1, () => f.at(0, 0, 0.3155, null, 1, () => f.plate(rect(0.018, 0.022, 0.006), 0, 0.003, lit('#7CFFD6', 0.8), { bevel: 0.001 }))); });
-  for (let k = 0; k < 6; k += 1) {
-    const a = k * SECTION;
-    f.at(...polar(a, LAMPS.r, LAMPS.y), [0, a, 0], 1, () => {
-      f.pipe([[0, 0.5, -0.03], [0, 0.32, 0.028], [0, 0.17, 0.02], [0, 0.085, 0]], 0.009, M.brass, { sides: 9, segs: 22 });
-      f.at(0, 0.5, -0.03, null, 1, () => f.cyl(0.03, 0.026, -0.012, 0.02, M.bronze, 18, 0.003));
-      f.at(0, 0.078, 0, null, 1, () => f.ball(0.017, M.gilt, 14));
-      // The shade leans to its panel, open below; its bulb is what shines.
-      f.at(0, 0.03, 0.002, [Math.PI + 0.08, 0, 0], 1, () => {
-        f.turned([[0.012, -0.055, M.brass], [0.021, -0.045, M.brass], [0.024, -0.02, ribbed(M.brass, 0)], [0.04, 0.0, M.brass], [0.056, 0.032, M.brass], [0.06, 0.048, M.gilt], [0.0565, 0.049, M.gilt], [0.052, 0.034, look('#F4E6C0', 0, 0.6), 0.9], [0.034, 0.002, look('#F4E6C0', 0, 0.6), 0.8], [0, -0.006, M.deep, 0.5]], M.brass, 28);
-        f.at(0, 0.02, 0, null, 1, () => f.ball(0.026, lit('#FFE2B0', 2.6), 14));
+  // Plain steel discs on one side, just under the overhang.
+  const steel = look('#C4CDD6', 0.31, 0.79);
+  for (const a of [0.93, 1.185]) {
+    f.at(...polar(a, 0.449, 1.227), [0, a, 0], 1, () => {
+      f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => {
+        f.turned([
+          [0, -0.057], [0.024, -0.057], [0.024, -0.01], [0.03, -0.009],
+          [0.03, 0.009], [0.028, 0.011, steel], [0.006, 0.011, steel],
+          [0.004, 0.008, M.steel], [0, 0.008, black],
+        ], iron, 32);
       });
     });
+  }
+}
+
+export function saucers(f) {
+  const porcelain = look('#68F5DE', 0.1, 0.8, 0, 0.3);
+  const underside = look('#85999C', 0.23, 0.58);
+  const edge = look('#BFD1D7', 0.28, 0.74);
+  // Two shallow convex lenses with a broad rolled edge and a narrow shadow line.
+  const lens = (r, y) => f.turned([
+    [0.06, y - 0.05, underside, 0.28], [r * 0.67, y - 0.051, underside, 0.44],
+    [r * 0.79, y - 0.047, underside, 0.57], [r * 0.92, y - 0.032, underside, 0.74],
+    [r - 0.014, y - 0.021, underside, 0.9], [r - 0.005, y - 0.015, edge],
+    [r, y - 0.005, edge], [r, y + 0.004, edge], [r - 0.005, y + 0.011, edge], [r - 0.015, y + 0.016, edge],
+    [r * 0.91, y + 0.024], [r * 0.77, y + 0.034], [r * 0.61, y + 0.04],
+    [0.06, y + 0.042],
+  ], porcelain, 96, { soft: 0.86, girth: r, ...UNDERLEG });
+  lens(0.532, 1.298);
+  lens(0.423, 1.41);
+  // Raised seats for the three light hoses which finish a little above the lens.
+  for (const degrees of [44, 164, 284]) {
+    f.at(...polar(degrees * Math.PI / 180, 0.352, 1.462), null, 1, () =>
+      f.cyl(0.024, 0.019, -0.031, 0.001, iron, 20, 0.002));
+  }
+  f.turned([
+    [0.336, 1.318, iron, 0.45], [0.363, 1.333, iron, 0.55], [0.358, 1.341, underside, 0.72],
+    [0.344, 1.345, iron, 0.65], [0.347, 1.358, iron, 0.72], [0.358, 1.371, underside, 0.8],
+  ], iron, 80);
+  // The flared glass seats in a thin dark gasket.
+  f.turned([[0.296, 1.433], [0.324, 1.439], [0.307, 1.451, underside], [0.302, 1.46], [0.285, 1.463]], iron, 80);
+}
+
+// Frosted diffuser. The glass lights it most strongly at the bore. Fine radial
+// joints divide the outer edge without breaking the disc into individual bulbs.
+function diffuser(f, y, sides) {
+  const bands = [
+    [0, '#7CFF89'], [0.244, '#87FF9A'], [0.27, '#89F3B7'], [0.285, '#5AB68C'], [0.3, '#8BFFB9'],
+    [0.39, '#85FFC0'], [0.54, '#78F5C2'], [0.606, '#69C9A2'],
+  ];
+  const rows = bands.map(([r, tint], j) => Array.from({ length: sides + 1 }, (_, i) => {
+    const a = TAU * i / sides;
+    const power = (0.95 + 0.04 * hash(i + 4 * j)) * (i % 6 === 0 && j >= 4 ? 0.68 : 1);
+    return f.vertex(polar(a, r, y), [0, -1, 0], [r, a], lit(tint, power));
+  }));
+  for (let j = 1; j < rows.length; j += 1) {
+    const [a, b] = [rows[j - 1], rows[j]];
+    for (let i = 0; i < sides; i += 1) {
+      if (j > 1) f.tri(a[i], a[i + 1], b[i]);
+      f.tri(a[i + 1], b[i + 1], b[i]);
+    }
+  }
+}
+
+export function housing(f, foot, crown, sides = 72) {
+  const clay = look('#84776F', 0.24, 0.49);
+  const lip = look('#A79A88', 0.31, 0.59);
+  const seam = lit('#76EAAE', 0.51);
+  const y = (h) => foot + h * (crown - foot);
+  diffuser(f, foot, sides * 2);
+  feeds(f, foot);
+  // Three rounded castings. Each one projects just far enough to show the
+  // luminous gasket on its underside, even from the foot of the column.
+  const roll = (r, base) => [
+    [r - 0.047, y(base), lip, 0.8], [r - 0.03, y(base + 0.009), clay, 0.86],
+    [r - 0.012, y(base + 0.028)], [r - 0.003, y(base + 0.06)], [r, y(base + 0.106)],
+    [r - 0.003, y(base + 0.168)], [r - 0.012, y(base + 0.211), clay, 0.82],
+    [r - 0.026, y(base + 0.239), clay, 0.62], [r - 0.032, y(base + 0.25), clay, 0.39],
+  ];
+  const gasket = (r, base) => [
+    [r - 0.005, y(base + 0.26), clay, 0.41], [r + 0.012, y(base + 0.262), seam],
+    [r + 0.018, y(base + 0.27), seam],
+  ];
+  f.turned([
+    [0.595, foot + 0.015, iron], [0.603, foot, lip],
+    ...roll(0.665, 0), ...gasket(0.665, 0), ...roll(0.735, 0.27), ...gasket(0.735, 0.27), ...roll(0.805, 0.54),
+    [0.816, y(0.811), clay, 0.53], [0.884, y(0.835), lip], [0.918, y(0.858)], [0.932, y(0.922)], [0.94, crown],
+  ], clay, sides, { soft: 0.92, girth: 0.76 });
+}
+
+// Thin rubber feeds from the diffuser to the sockets around the glass. They
+// stay inside the hanging hoses and well above the moving scanner.
+function feeds(f, foot) {
+  for (const [a, twist, slack] of [[-0.69, 0.47, 0.14], [-0.82, 0.14, 0.19], [1.32, -0.44, 0.1], [1.36, -0.26, 0.07], [3.07, 0.53, 0.16]]) {
+    const path = [
+      polar(a + twist, 0.475, foot), polar(a + twist, 0.49, foot - 0.24),
+      polar(a + twist * 0.68, 0.485 + slack, 2.38), polar(a + twist * 0.3, 0.52 + slack, 1.84),
+      polar(a, 0.488, 1.506), polar(a, 0.374, 1.426),
+    ];
+    f.pipe(path, 0.0075, flex, { sides: 7, segs: 32 });
+    f.at(...path[0], null, 1, () => f.cyl(0.014, 0.019, -0.021, 0.002, M.iron, 14));
+    f.at(...path.at(-1), [0, a, 0], 1, () => f.cyl(0.018, 0.012, -0.008, 0.016, iron, 14));
   }
 }

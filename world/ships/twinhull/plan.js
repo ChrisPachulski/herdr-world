@@ -480,7 +480,7 @@ export const AREAS = {
       id: 'bay',
       name: 'The ramp bay',
       zone: 'bay',
-      budget: 18000,
+      budget: 54000,
       lights: 3,
       spawn: { at: [0, MAIN, -2.4], facing: PI },
       shapes: [
@@ -509,7 +509,7 @@ export const AREAS = {
       id: 'flightdeck',
       name: 'The flight deck',
       zone: 'pod',
-      budget: 22000,
+      budget: 35000,
       lights: 2,
       spawn: { at: [-0.7, POD, 2.6], facing: PI },
       shapes: [{ ...podFloor(1.2, 4.55, 0.3, 8, (z) => (z < CANOPY.aft + 0.3 ? EYE_CLEAR : 0.95)), y: POD }],
@@ -529,7 +529,7 @@ export const AREAS = {
       id: 'aftstation',
       name: 'The aft station',
       zone: 'pod',
-      budget: 10000,
+      budget: 28500,
       lights: 0,
       spawn: { at: [0, POD, -0.6], facing: 0 },
       // The pod's floor runs on out to the wall under the jump seat, where its seated eye is. That
@@ -555,7 +555,7 @@ export const AREAS = {
       id: 'cabin',
       name: 'The passenger cabin',
       zone: 'cabin',
-      budget: 20000,
+      budget: 70000,
       lights: 2,
       spawn: { at: [C.x, MAIN, D.z], facing: PI },
       shapes: [
@@ -579,7 +579,7 @@ export const AREAS = {
       id: 'middeck',
       name: 'The middeck',
       zone: 'middeck',
-      budget: 20000,
+      budget: 84000,
       lights: 2,
       spawn: { at: [M.x, MAIN, D.z], facing: PI },
       shapes: [
@@ -653,12 +653,12 @@ export function seesInto(there, here, feet) {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold. The hull, built by hull.js, is held to 12,000 by the check.
 export const BUDGET = {
-  ramp: 24000,     // the stair inside, the bay and the ladder
-  cockpit: 32000,  // the flight deck and the aft station
-  cabin: 20000,
-  middeck: 20000,
+  ramp: 60000,     // the stair inside, the bay and the ladder
+  cockpit: 63500,  // the flight deck and the aft station
+  cabin: 70000,
+  middeck: 84000,
   entry: 3000,     // what is hung round the hull outside while boarding
-  seen: 100000,
+  seen: 278500,
 };
 
 // The aft monitor's camera, on the pod's roof looking back over the bridge engines to the hull

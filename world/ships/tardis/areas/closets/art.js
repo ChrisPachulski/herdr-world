@@ -8,8 +8,8 @@
 import { FLOOR_UP, THREE, std, basic, canvasTex, heap, lighting, shadows, shell, tiling, FRONT } from './kit.js';
 import { TAU, disc, hash } from '../../kit.js';
 import { bone as worn } from '../../worn.js';
-import { PICTURES, farSky, city, nearGrass, bloom, dice, mix, smooth, clamp } from './art-paintings.js';
-import { FRAMES, PER, frame, joined, sheet, strip, wide } from './art-frames.js';
+import { PICTURES, farSky, city, wreckage, bloom, dice, mix, smooth, clamp } from './art-paintings.js';
+import { FRAMES, PER, bandedWood, frame, joined, sheet, strip, wide } from './art-frames.js';
 import { blocks, bristles, damask, gilding, leaves, moon, pressed, rose, soft, stucco, veined, walnut } from './art-surfaces.js';
 import { circling, clock, round } from './orbits.js';
 import { weeper } from './angel.js';
@@ -53,9 +53,9 @@ const archAt = (x) => (abs(x - CX) < GATE.half ? GATE.spring + GATE.rise * sqrt(
 // Where each picture hangs: a point of its wall, the way that wall faces, its height, its size and its frame.
 const [LEFT, RIGHT, IN, BACK] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const HUNG = [
-  { id: 'gallifrey', on: [CX, DEEP], out: BACK, y: 3.16, w: 4.70, h: 2.79, frame: 'grand' },
+  { id: 'gallifrey', on: [CX, DEEP], out: BACK, y: 3.16, w: 4.92, h: 2.85, frame: 'banded' },
   { id: 'gold', on: [-3.18, DEEP], out: BACK, y: 2.75, w: 1.24, h: 1.77, frame: 'inlay' },
-  { id: 'sunflowers', on: [6.18, DEEP], out: BACK, y: 2.75, w: 1.36, h: 1.70, frame: 'plain' },
+  { id: 'sunflowers', on: [6.18, DEEP], out: BACK, y: 2.75, w: 1.36, h: 1.70, frame: 'ebony' },
   { id: 'canal', on: [X0, 3.28], out: LEFT, y: 4.17, w: 3.20, h: 1.20, frame: 'leaf' },
   { id: 'still', on: [X0, 2.18], out: LEFT, y: 2.21, w: 1.42, h: 1.065, frame: 'ebony' },
   { id: 'winter', on: [X0, 4.42], out: LEFT, y: 2.21, w: 1.46, h: 1.054, frame: 'plain' },
@@ -590,7 +590,11 @@ export function build(ctx) {
   const gilded = [gold.make()];
   const shade1 = soft();
   for (const p of hung) {
-    gilded.push(put(frame(p.w, p.h, p.frame, !plain), p.at[0] + p.face[0] * 0.004, -(p.at[2] + p.face[2] * 0.004), p.y, p.turn));
+    const surround = put(frame(p.w, p.h, p.frame, !plain), p.at[0] + p.face[0] * 0.004, -(p.at[2] + p.face[2] * 0.004), p.y, p.turn);
+    if (p.frame === 'banded') {
+      const moulding = surface(pressed(1792, 256, bandedWood, 0, later, '#633631'), { rough: 0.42, tinted: true });
+      room.add(new THREE.Mesh(surround, moulding));
+    } else gilded.push(surround);
     const [w, h] = [p.w + p.edge * 2 + 0.34, p.h + p.edge * 2 + 0.40];
     pile.put(shade1, new THREE.PlaneGeometry(w, h), [p.at[0] + p.face[0] * 0.005, p.y - 0.10, p.at[2] + p.face[2] * 0.005], [0, p.turn, 0]);
   }
@@ -1296,12 +1300,11 @@ function unpainted(pen, w, h) {
   for (let k = 0; k < 3; k += 1) { const j = () => (roll() - 0.5) * 4; pen.beginPath(); pen.moveTo(w * 0.60 + j(), h * 0.70 + j()); pen.quadraticCurveTo(w * 0.8 + j(), h * 0.60 + j(), w, h * 0.70 + j()); pen.moveTo(w * 0.72 + j(), h * 0.64); pen.lineTo(w * 0.74 + j(), h * 0.30 + j()); pen.lineTo(w * 0.86, h * 0.18 + j()); pen.moveTo(w * 0.74, h * 0.40 + j()); pen.lineTo(w * 0.66 + j(), h * 0.26); pen.moveTo(w * 0.40, h * 0.94 + j()); pen.lineTo(w * 0.95, h * 0.90 + j()); pen.stroke(); }
 }
 
-// The picture painted in depth: the sky far behind its frame, the city nearer, the grass at the
+// The picture painted in depth: the sky far behind its frame, the city nearer, the wreckage at the
 // sill, each sliding by its own distance as one walks.
 function depths(light, easel, [w, h], ridges) {
-  const far = easel(1024, 608, 1, '#8A2A14', farSky, 1);
-  const own = { farther: easel(896, 384, 1, null, city, 1), nearer: easel(896, 320, 1, null, nearGrass, 1) };
-  for (const texture of Object.values(own)) texture.premultiplyAlpha = true;
+  const far = easel(1152, 640, 1, '#683e35', farSky, 1);
+  const own = { farther: easel(1280, 708, 1, null, city, 1), nearer: easel(1104, 420, 1, null, wreckage, 1) };
   const material = std('#FFFFFF', { rough: 0.40, flat: false });
   material.map = far;
   if (ridges) {
@@ -1310,25 +1313,32 @@ function depths(light, easel, [w, h], ridges) {
   }
   material.userData.layers = [far, own.farther, own.nearer];
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { cityMap: { value: own.farther }, grassMap: { value: own.nearer } });
-    shader.fragmentShader = 'uniform sampler2D cityMap;\nuniform sampler2D grassMap;\n' + shader.fragmentShader
+    Object.assign(shader.uniforms, { cityMap: { value: own.farther }, ruinsMap: { value: own.nearer } });
+    shader.fragmentShader = 'uniform sampler2D cityMap;\nuniform sampler2D ruinsMap;\n' + shader.fragmentShader
       .replace('#include <map_fragment>', `
         vec3 fromEye = vInRoom - (toRoom * vec4(cameraPosition, 1.0)).xyz;
         vec2 slope = fromEye.xy / max(-fromEye.z, 0.3);
         slope /= 1.0 + 0.4 * abs(slope);
         vec2 onIt = vMapUv - 0.5;
         vec2 size = vec2(${w.toFixed(3)}, ${h.toFixed(3)});
-        vec2 a = 0.5 + (onIt * size + slope * ${(0.200 * w).toFixed(3)}) / (size * vec2(1.44, 1.30));
-        vec2 b = 0.5 + ((onIt + vec2(0.0, 0.10)) * size + slope * ${(0.112 * w).toFixed(3)}) / (size * vec2(1.283, 0.925));
-        vec2 e = 0.5 + ((onIt + vec2(0.0, 0.215)) * size + slope * ${(0.030 * w).toFixed(3)}) / (size * vec2(1.104, 0.663));
+        // Register the three sheets at the centre of the picture, seen from below.
+        vec2 page = vec2(1000.0, 570.0);
+        vec2 shift = (slope - vec2(0.0, 0.32)) * page * size.x / size;
+        vec2 a = 0.5 + (onIt * page + shift * 0.200) / vec2(1440.0, 800.0);
+        vec2 b = 0.5 + (onIt * page + shift * 0.112) / vec2(1280.0, 708.0);
+        vec2 e = 0.5 + (onIt * page + shift * 0.030 + vec2(0.0, 105.0)) / vec2(1104.0, 420.0);
         vec3 seen = texture2D(map, clamp(a, 0.002, 0.998)).rgb;
-        vec4 town = texture2D(cityMap, clamp(b, 0.002, 0.998)) * step(b.y, 0.998);
-        seen = town.rgb + seen * (1.0 - town.a);
-        vec4 grass = texture2D(grassMap, clamp(e, 0.002, 0.998)) * step(e.y, 0.998);
-        seen = grass.rgb + seen * (1.0 - grass.a);
+        vec4 town = texture2D(cityMap, clamp(b, 0.002, 0.998));
+        seen = mix(seen, town.rgb, town.a);
+        vec4 ruins = texture2D(ruinsMap, clamp(e, 0.002, 0.998)) * step(e.y, 0.998);
+        seen = mix(seen, ruins.rgb, ruins.a);
+        // A veil of umber smoke across the foreground, thinning towards the fire.
+        float dust = 1.0 - smoothstep(0.0, 0.94, vMapUv.y);
+        seen = seen * vec3(0.80, 1.03, 1.03) + vec3(0.093, 0.065, 0.049) * (0.35 + 0.65 * dust);
+        seen *= 1.04 - 0.52 * dot(onIt, onIt);
         diffuseColor.rgb *= seen;`)
       .replace('#include <normal_fragment_maps>', () => IMPASTO('seen'))
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += seen * (0.07 + 0.45 * smoothstep(0.80, 1.0, dot(seen, vec3(0.34, 0.45, 0.21))));');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += seen * (0.15 + 0.67 * smoothstep(0.48, 0.95, dot(seen, vec3(0.34, 0.45, 0.21))));');
   };
   material.customProgramCacheKey = () => 'gallery-depths';
   return light(material);
