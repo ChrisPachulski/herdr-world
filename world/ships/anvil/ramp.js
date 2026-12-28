@@ -22,6 +22,7 @@
 // The hull side is in the hull's coordinates; the room side in the room's (plan.js), the hull's
 // moved down by DECK.
 import { THREE, std, basic, glow, sign, canvasTex, fitFont } from '../../../storyboard/rig.js';
+import { roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { hinge } from '../stock.js';
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, RAMP, UPPER, SILL_Z, STERN, LAYOUT, FLOOR, rampTurn, upperTurn, sectionAt, rampLine, DECK } from './plan.js';
 import { bin, quad, block, cube, rod, pipe, mesh, hitBox, surfaces, section, hazardEdge, unit, wallPlate, COLOURS, LAMPS, FACE } from './kit.js';
@@ -192,6 +193,127 @@ function toes(into) {
   }
 }
 
+// Soft parts for what the hand and the eye meet close to: a box with its edges rounded to `r`, a
+// stuffed pad, a domed button and a woven strap, each put in a heap as the kit's own parts are.
+function soft(into, w, h, d, x, y, z, r, steps = 2) {
+  const { position, normal } = roundedBox(w, h, d, r, steps).attributes;
+  for (let i = 0; i < position.count; i += 1) {
+    into.position.push(position.getX(i) + x, position.getY(i) + y, position.getZ(i) + z);
+    into.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+    into.uv.push(0.5, 0.5);
+  }
+}
+
+// A pad as wide, high and deep as the box it fills, its sides swollen and its corners full.
+const power = (v, e) => Math.sign(v) * Math.abs(v) ** e;
+function pad(into, w, h, d, x, y, z, e = 0.4, round = 32, tall = 16) {
+  const at = (i, j) => {
+    const [a, b] = [(i / round) * 2 * PI, (j / tall - 0.5) * PI];
+    const way = (k) => [power(Math.cos(b), k) * power(Math.cos(a), k), power(Math.sin(b), k), power(Math.cos(b), k) * power(Math.sin(a), k)];
+    const [p, n] = [way(e), way(2 - e)];
+    return [[x + (p[0] * w) / 2, y + (p[1] * h) / 2, z + (p[2] * d) / 2], unit([n[0] / w, n[1] / h, n[2] / d])];
+  };
+  for (let i = 0; i < round; i += 1) {
+    for (let j = 0; j < tall; j += 1) {
+      const c = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)];
+      for (const k of [...(j ? [0, 1, 3] : []), ...(j < tall - 1 || !j ? [1, 2, 3] : [])]) {
+        into.position.push(...c[k][0]);
+        into.normal.push(...c[k][1]);
+        into.uv.push(0.5, 0.5);
+      }
+    }
+  }
+}
+
+// A dome of `radius` standing `high` off a face looking along `n`, stretched to `wide` across.
+function dome(into, c, n, radius, high, { wide = 1, sides = 20, rings = 4, shade = null } = {}) {
+  const across = unit(Math.abs(n[1]) > 0.9 ? [1, 0, 0] : cross([0, 1, 0], n));
+  const up = cross(n, across);
+  const at = (i, j) => {
+    const [a, b] = [(i / sides) * 2 * PI, (j / rings) * (PI / 2)];
+    const [s, h] = [Math.cos(b) * radius, Math.sin(b) * high];
+    const way = [Math.cos(a) * s * wide, Math.sin(a) * s];
+    const lean = [(Math.cos(a) * Math.cos(b)) / (radius * wide), (Math.sin(a) * Math.cos(b)) / radius, Math.sin(b) / high];
+    return [[0, 1, 2].map((k) => c[k] + across[k] * way[0] + up[k] * way[1] + n[k] * h), unit([0, 1, 2].map((k) => across[k] * lean[0] + up[k] * lean[1] + n[k] * lean[2])), j / rings];
+  };
+  for (let i = 0; i < sides; i += 1) {
+    for (let j = 0; j < rings; j += 1) {
+      const p = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+      for (const k of j < rings - 1 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) {
+        into.position.push(...p[k][0]);
+        into.normal.push(...p[k][1]);
+        into.uv.push(0.5, 0.5);
+        if (shade) into.color.push(...Array(3).fill(shade(p[k][2])));
+      }
+    }
+  }
+}
+
+// A strap laid along a run of points, `half` its width to either side along `wide`, thin, its edges
+// rolled, seen from both sides.
+function strap(into, points, wide, half, thick = 0.0022) {
+  const rim = [[1, 0], [0.88, 1], [-0.88, 1], [-1, 0], [-0.88, -1], [0.88, -1]];
+  const rings = points.map((p, i) => {
+    const [a, b] = [points[Math.max(0, i - 1)], points[Math.min(points.length - 1, i + 1)]];
+    const n = unit(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], wide));
+    return rim.map(([u, v]) => [[0, 1, 2].map((k) => p[k] + wide[k] * half * u + n[k] * thick * v), unit([0, 1, 2].map((k) => n[k] * v + wide[k] * (v ? 0.25 * Math.sign(u) : u)))]);
+  });
+  for (let i = 0; i < rings.length - 1; i += 1) {
+    for (let k = 0; k < rim.length; k += 1) {
+      const l = (k + 1) % rim.length;
+      const c = [rings[i][k], rings[i][l], rings[i + 1][l], rings[i + 1][k]];
+      quad(into, c.map(([p]) => p), unit([0, 1, 2].map((d) => c[0][1][d] + c[1][1][d])), undefined, c.map(([, n]) => n));
+    }
+  }
+}
+const curved = (points, steps) => new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))).getPoints(steps).map((p) => p.toArray());
+
+// Webbing woven over a frame: `m` straps along `u` and `n` along `v` from the corner `o`, over and
+// under each other along the face's way out `w`, the middle hanging `sag` behind it.
+function weave(into, o, u, v, w, [long, tall], [m, n], sag) {
+  const at = (a, b, lift) => [0, 1, 2].map((k) => o[k] + u[k] * long * a + v[k] * tall * b + w[k] * (lift - sag * 16 * a * (1 - a) * b * (1 - b)));
+  const run = (count, along) => {
+    const stops = [0, 1];
+    for (let i = 0; i < count; i += 1) stops.push((i + 0.5) / count, ...(i ? [i / count] : []));
+    return stops.sort((a, b) => a - b).map((s) => [s, (s * count) % 1 === 0 ? 0 : (Math.floor(s * count) + along) % 2 ? 0.0032 : -0.0032]);
+  };
+  for (let i = 0; i < m; i += 1) strap(into, run(n, i).map(([s, lift]) => at(s, (i + 0.5) / m, lift)), v, (tall / m) * 0.46);
+  for (let i = 0; i < n; i += 1) strap(into, run(m, i + 1).map(([s, lift]) => at((i + 0.5) / n, s, lift)), u, (long / n) * 0.46);
+}
+
+// The photographed grain laid over what this file makes for itself: worked hard, as the kit's own.
+const WORN = { ship: 'anvil', room: 'room', ahead: 0, scale: 1.2, grime: 0.4, chips: 0, relief: 0.25, spread: 0.2, dirt: '#24231C', bare: '#8E938C' };
+const FACED = { ...WORN, set: 'plastic', setScale: 0.4, setStrength: [1, 3, 1.4], grime: 0.15, relief: 0.1, fill: 4 };
+
+// A placard or a stencil painted on: lit by the room's lamps, not from within.
+function painted(made) {
+  const { map, transparent } = made.material;
+  made.material.dispose();
+  made.material = std('#FFFFFF', { rough: 0.6, metal: 0.1, flat: false });
+  Object.assign(made.material, { map, transparent, depthWrite: !transparent });
+  wear(made.material, FACED);
+  return made;
+}
+
+// What the door floods light on the hull, each worn in its grain, and how much of the floods' light it
+// takes as they come on: it comes in through the wear's fill, so it lies on the relief and the grime.
+const FLOODED = {
+  tread: { fill: 6, how: { set: 'plate', setScale: 0.5, setStrength: [0.7, 1.8, 0.8], chips: 0.02 } },
+  plate: { fill: 3, how: { set: 'painted', setScale: 0.9, setStrength: [0.02, 0.7, 0.3], chips: 0.02 } },
+  primer: { fill: 3, how: { set: 'panels', setScale: 1.6, setStrength: [0.18, 0.7, 0.6], low: 0.3 } },
+  ribs: { fill: 3, how: { set: 'painted', setScale: 1.1, setStrength: [0.035, 0.5, 0.15], chips: 0.008 } },
+};
+function floodlit(name, material) {
+  material.flatShading = false;
+  material.emissive.set('#000000');
+  material.emissiveMap = null;
+  return wear(material, { ...WORN, tint: FLOOD, ...FLOODED[name].how });
+}
+function flood(name, material, lit) {
+  const finish = material?.userData.wear?.wearFinish;                // none at the lowest graphics level, where nothing is worn
+  if (finish) finish.value.w = 1 + (FLOODED[name].fill - 1) * lit;
+}
+
 // The stern well's section at z in the hull: from the port wall's foot (on the shut ramp's line) up
 // the wall, over the ceiling and down the starboard wall, `inset` inside its lining.
 function wellRing(z, inset = 0) {
@@ -298,7 +420,7 @@ function door(b) {
 ///////////////
 
 // A rod of unit length up +y from its foot, set between two points each time it is placed (span).
-const ROD = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).translate(0, 0.5, 0);
+const ROD = new THREE.CylinderGeometry(1, 1, 1, 16, 1, true).translate(0, 0.5, 0);
 const UPWARD = new THREE.Vector3(0, 1, 0);
 const LINE = new THREE.Vector3();
 function bar(parent, radius, material, name) {
@@ -320,7 +442,7 @@ function span(made, a, b, most = Infinity) {
 
 // One metre of the stern well's lining, as the open stern shows it (frame 21): primer plate in
 // panels, each with a lightening hole flanged round its edge, rivet rows on the seams, a cable
-// clipped along, grime low. Mapped in metres (kit.js mesh), lit by its own emissive map once open.
+// clipped along, grime low. Mapped in metres (kit.js mesh).
 function wellPlate(pen, w, h) {
   wallPlate(pen, w, h, '#5F6A59');
   pen.fillStyle = 'rgba(16, 18, 14, 0.55)';
@@ -374,9 +496,6 @@ function lining() {
   })();
   const material = std('#FFFFFF', { rough: 0.8, metal: 0.15, flat: false });
   material.map = wellMap;
-  material.emissive.set('#FFFFFF');
-  material.emissiveMap = wellMap;
-  material.emissiveIntensity = 0;
   material.userData.metrePlate = true;
   return material;
 }
@@ -385,7 +504,7 @@ function lining() {
 let poolMap = null;
 function pool() {
   poolMap ??= canvasTex(128, 128, (pen, w, h) => {
-    const r = pen.createRadialGradient(w / 2, h * 0.4, 0, w / 2, h * 0.4, w * 0.55);
+    const r = pen.createRadialGradient(w / 2, h * 0.45, 0, w / 2, h * 0.45, w * 0.45);
     r.addColorStop(0, 'rgba(255,241,214,0.9)');
     r.addColorStop(0.45, 'rgba(255,236,200,0.35)');
     r.addColorStop(1, 'rgba(255,236,200,0)');
@@ -414,9 +533,7 @@ const noStep = (ink) => (pen, w, h) => {
 export function stern(g, m, made = null, paints = null) {
   if (made) return modelStern(g, made, paints);
   const plate = m.plate;
-  const tread = std('#33362F', { rough: 0.95, metal: 0.1 });
-  tread.emissive.set('#4C4C42');
-  tread.emissiveIntensity = 0;
+  const tread = floodlit('tread', std('#33362F', { rough: 0.95, metal: 0.1 }));
   const metal = std('#7C817A', { rough: 0.45, metal: 0.6 });
   const steel = std('#B9BDB4', { rough: 0.3, metal: 0.75, flat: false });
   // The shut ramp's underside and the upper door's skin face the deck: lit a little from within so
@@ -425,10 +542,8 @@ export function stern(g, m, made = null, paints = null) {
   under.emissive.copy(m.plate.color).multiplyScalar(0.34);
   const skin = m.hull.clone();
   skin.emissive.copy(m.hull.color).multiplyScalar(0.55);
-  const primer = lining();
-  const ribs = std(COLOURS.rib, { rough: 0.7, metal: 0.35 });
-  ribs.emissive.set(COLOURS.rib);
-  ribs.emissiveIntensity = 0;
+  const primer = floodlit('primer', lining());
+  const ribs = floodlit('ribs', std(COLOURS.rib, { rough: 0.7, metal: 0.35 }));
   const pipes = std('#8A8E86', { rough: 0.5, metal: 0.4, flat: false });
   const frame = std('#5A6157', { rough: 0.7, metal: 0.35 });
   const lens = basic(FLOOD_OFF);
@@ -532,12 +647,24 @@ function modelStern(g, made, paints) {
   const ramp = hinged(made.nodes.ramp, RAMP.shut, 'anvil-ramp-hinge');
   const upper = hinged(made.nodes.upper_door, UPPER.shut, 'anvil-upper-hinge');
   const toe = made.nodes.ramp_toes;
-  const tread = std('#33362F', { rough: 0.95, metal: 0.1 });
-  tread.emissive.set('#4C4C42');
-  tread.emissiveIntensity = 0;
-  ramp.traverse((child) => {
-    if (child.isMesh && child.material === paints.tread) child.material = tread;
-  });
+  // The model draws each paint in a copy of its own (hullglb.js), told by its colour. What the floods
+  // light is worn in copies for the stern alone: the side steps and the body wear the same paints.
+  const drawnIn = (paint) => (child) => child.material.name === 'paint' && child.material.color.equals(paint.color);
+  const own = (name, root, is) => {
+    const meshes = [];
+    root.traverse((child) => {
+      if (child.isMesh && is(child)) meshes.push(child);
+    });
+    const worn = meshes.length ? floodlit(name, meshes[0].material.clone()) : null;
+    for (const child of meshes) child.material = worn;
+    return worn;
+  };
+  const lit = {
+    tread: own('tread', ramp, drawnIn(paints.tread)),
+    plate: own('plate', ramp, (child) => child.name === 'anvil-hull-plate'),
+    primer: own('primer', g, drawnIn(paints.primer)),
+    ribs: own('ribs', g, drawnIn(paints.rib)),
+  };
   sign(upper, 1.6, 0.1, noStep('rgba(28, 30, 26, 0.85)'), { y: -UPPER.long + 0.1, z: -0.042, ry: PI, ppm: 160, transparent: true });
   sign(upper, 2 * (WIDE - 0.08), UPPER.long - 0.04, doorLines, { y: -UPPER.long / 2, z: -0.0415, ry: PI, ppm: 90, transparent: true });
   const floods = [];
@@ -554,7 +681,7 @@ function modelStern(g, made, paints) {
   spill.name = 'anvil-ramp-pool';
   spill.renderOrder = 2;
   g.add(spill);
-  const parts = { ramp, upper, floods, sternKit: { toe, struts, jack, spill, tread, primer: paints.primer, ribs: paints.rib, lens: paints.flood, model: true } };
+  const parts = { ramp, upper, floods, sternKit: { toe, struts, jack, spill, ...lit, lens: paints.flood, model: true } };
   lower(parts, 0);
   return parts;
 }
@@ -584,9 +711,7 @@ export function lower(parts, ajar) {
   span(kit.jack.barrel, JACK_TOP, foot, 0.6);
   kit.spill.material.opacity = 0.75 * lit;
   kit.spill.visible = lit > 0.001;
-  kit.tread.emissiveIntensity = 0.55 * lit;
-  kit.primer.emissiveIntensity = 0.3 * lit;
-  kit.ribs.emissiveIntensity = 0.25 * lit;
+  for (const name of Object.keys(FLOODED)) flood(name, kit[name], lit);
   kit.lens.color.set(lit > 0.5 ? FLOOD : FLOOD_OFF);
 }
 
@@ -613,12 +738,15 @@ function doorway(b, zone) {
   }
   // The sill: a threshold bar on the hinge line, bolted down; the hazard stripe on a plate inboard.
   block(b.tube, [0, 0.0125, SILL_Z + 0.06], AX, [FRAME.half, 0.0125, 0.06], ['-v']);
-  for (const x of [-1.0, -0.33, 0.33, 1.0]) cube(b.frame, 0.06, 0.008, 0.06, x, 0.029, SILL_Z + 0.06);
+  for (const x of [-1.0, -0.33, 0.33, 1.0]) {
+    soft(b.frame, 0.06, 0.008, 0.06, x, 0.029, SILL_Z + 0.06, 0.004, 1);
+    dome(b.tube, [x, 0.032, SILL_Z + 0.06], [0, 1, 0], 0.018, 0.009);
+  }
   quad(b.floor, [[-FRAME.half + 0.02, 0.006, SILL_Z + 0.12], [FRAME.half - 0.02, 0.006, SILL_Z + 0.12], [FRAME.half - 0.02, 0.006, SILL_Z + 0.6], [-FRAME.half + 0.02, 0.006, SILL_Z + 0.6]], [0, 1, 0]);
   hazardEdge(b.hazard, [-FRAME.half + 0.02, SILL_Z + 0.2], [FRAME.half - 0.02, SILL_Z + 0.2], 0.009, 0.14);
   // NO STEP over the doorway.
   const top = OPENING[Math.floor(OPENING.length / 2) - 1];
-  sign(zone, Math.min(1.6, 2 * top[0] - 0.1), 0.07, noStep(COLOURS.stencil), { x: 0, y: FRAME.high + 0.045, z: face + 0.002, ppm: 260, transparent: true }).name = 'anvil-ramp-nostep';
+  painted(sign(zone, Math.min(1.6, 2 * top[0] - 0.1), 0.07, noStep(COLOURS.stencil), { x: 0, y: FRAME.high + 0.045, z: face + 0.002, ppm: 260, transparent: true })).name = 'anvil-ramp-nostep';
 }
 
 // The ramp, the well behind it and the upper door, as the bay sees them past the sill: the hull's,
@@ -691,36 +819,34 @@ function chiefSeat(b) {
   rod(b.tube, [x0, pan, front], [x1, pan, front], 0.018, 6);
   rod(b.tube, [x0, 0.88, back], [x1, 0.88, back], 0.016, 6);
   for (const y of [0.3, 1.05]) rod(b.frame, [x0, y, back], [-1.6, y, back], 0.018, 5);
-  // The webbing on the pan and the back.
-  quad(b.webbing, [[x0 + 0.02, pan + 0.012, front + 0.02], [x1 - 0.02, pan + 0.012, front + 0.02], [x1 - 0.02, pan + 0.012, back - 0.02], [x0 + 0.02, pan + 0.012, back - 0.02]], [0, 1, 0], [[0, 0], [1.6, 0], [1.6, 1.6], [0, 1.6]]);
-  quad(b.webbing, [[x0 + 0.02, pan + 0.06, back - 0.012], [x1 - 0.02, pan + 0.06, back - 0.012], [x1 - 0.02, top - 0.1, back - 0.012], [x0 + 0.02, top - 0.1, back - 0.012]], [0, 0, -1], [[0, 0], [1.6, 0], [1.6, 2.4], [0, 2.4]]);
-  // The headrest and the harness: shoulder straps down the back to the pan, the lap belt's halves.
-  cube(b.strap, 0.26, 0.13, 0.06, ex, top - 0.02, back - 0.03);
-  for (const x of [ex - 0.09, ex + 0.09]) {
-    quad(b.strap, [[x - 0.025, top - 0.12, back - 0.025], [x + 0.025, top - 0.12, back - 0.025], [x + 0.025, pan + 0.12, back - 0.06], [x - 0.025, pan + 0.12, back - 0.06]], [0, 0.2, -1]);
-    quad(b.strap, [[x - 0.025, pan + 0.12, back - 0.06], [x + 0.025, pan + 0.12, back - 0.06], [x + 0.025, pan + 0.02, back - 0.14], [x - 0.025, pan + 0.02, back - 0.14]], [0, 0.6, -1]);
-  }
+  // The webbing on the pan and the back, woven strap over strap and hanging a little between the tubes.
+  weave(b.strap, [x0 + 0.01, pan + 0.012, front], [1, 0, 0], [0, 0, 1], [0, 1, 0], [x1 - x0 - 0.02, back - front - 0.01], [6, 6], 0.014);
+  weave(b.strap, [x0 + 0.01, pan + 0.06, back - 0.012], [1, 0, 0], [0, 1, 0], [0, 0, -1], [x1 - x0 - 0.02, top - pan - 0.14], [9, 6], 0.012);
+  // The headrest and the harness: shoulder straps down the back to the buckle on the pan, the lap
+  // belt's halves in to it from the sides.
+  pad(b.strap, 0.27, 0.14, 0.07, ex, top - 0.02, back - 0.03, 0.5, 24, 12);
   for (const side of [-1, 1]) {
-    const x = ex + side * 0.2;
-    quad(b.strap, [[x, pan + 0.02, back - 0.1], [x - side * 0.16, pan + 0.02, back - 0.16], [x - side * 0.16, pan + 0.02, back - 0.21], [x, pan + 0.02, back - 0.15]], [0, 1, 0]);
+    const x = ex + side * 0.09;
+    strap(b.strap, curved([[x, top - 0.08, back - 0.03], [x, 0.9, back - 0.03], [x, pan + 0.2, back - 0.05], [x - side * 0.02, pan + 0.08, back - 0.085], [ex + side * 0.035, pan + 0.035, back - 0.18]], 16), [1, 0, 0], 0.023);
+    strap(b.strap, curved([[ex + side * 0.21, pan + 0.03, back - 0.1], [ex + side * 0.12, pan + 0.024, back - 0.15], [ex + side * 0.03, pan + 0.032, back - 0.19]], 8), unit([side * 0.45, 0, 1]), 0.022);
   }
-  cube(b.yellow, 0.07, 0.015, 0.06, ex, pan + 0.03, back - 0.19);
+  soft(b.yellow, 0.075, 0.018, 0.065, ex, pan + 0.036, back - 0.19, 0.008, 2);
+  dome(b.red, [ex, pan + 0.044, back - 0.19], [0, 1, 0], 0.014, 0.006);
   // The intercom: its cradle on the wall beside the seat, the handset in it, the coiled cord.
   const [hx, hy, hz] = [-1.575, 1.36, ez - 0.27];                    // clear of the bay's rib at z -4.55
-  cube(b.shade, 0.05, 0.24, 0.1, hx, hy, hz);
-  cube(b.shade, 0.035, 0.15, 0.04, hx + 0.045, hy, hz);
-  cube(b.shade, 0.05, 0.05, 0.075, hx + 0.05, hy + 0.1, hz);
-  cube(b.shade, 0.05, 0.05, 0.075, hx + 0.05, hy - 0.1, hz);
-  cube(b.red, 0.012, 0.03, 0.02, hx + 0.08, hy, hz);
+  soft(b.shade, 0.05, 0.24, 0.1, hx, hy, hz, 0.014, 2);
+  soft(b.shade, 0.035, 0.17, 0.04, hx + 0.045, hy, hz, 0.016, 2);
+  for (const dy of [-0.1, 0.1]) soft(b.shade, 0.05, 0.055, 0.078, hx + 0.05, hy + dy, hz, 0.022, 2);
+  soft(b.red, 0.012, 0.03, 0.02, hx + 0.062, hy, hz, 0.005, 2);
   const coil = [];
   const [c0, c1] = [hy - 0.14, 0.86];
-  for (let i = 0; i <= 54; i += 1) {
-    const k = i / 54;
+  for (let i = 0; i <= 81; i += 1) {
+    const k = i / 81;
     const a = k * 9 * 2 * PI;
     coil.push([hx + 0.05 + 0.018 * Math.cos(a), lerp(c0, c1, k), hz + 0.018 * Math.sin(a)]);
   }
   pipe(b.shade, coil, 0.005, 4);
-  cube(b.panel, 0.05, 0.12, 0.1, -1.575, 0.8, hz);
+  soft(b.panel, 0.05, 0.12, 0.1, -1.575, 0.8, hz, 0.014, 2);
 }
 
 // The crew chief's panel and the lever's quadrant forward of it share one housing on the wall. The
@@ -828,33 +954,50 @@ function chiefPanel(zone, b) {
   const [lx, ly, lz] = LEVER;
   const [z0, z1] = [pz - PANEL.w / 2 - 0.02, pz + PANEL.w / 2 + 0.02];
   const [y0, y1] = [ly - QUADRANT.h / 2 - 0.02, py + PANEL.h / 2 + 0.02];
-  cube(b.panel, 0.07, y1 - y0, z1 - z0, px, (y0 + y1) / 2, (z0 + z1) / 2);
+  soft(b.panel, 0.07, y1 - y0, z1 - z0, px, (y0 + y1) / 2, (z0 + z1) / 2, 0.018, 3);
   const face = px + 0.036;
-  sign(zone, PANEL.w, PANEL.h, panelFace, { x: face, y: py, z: pz, ry: PI / 2, ppm: 800 }).name = 'anvil-ramp-chief-panel';
-  sign(zone, QUADRANT.w, QUADRANT.h, quadrantFace, { x: face, y: ly, z: lz, ry: PI / 2, ppm: 700 }).name = 'anvil-ramp-quadrant';
-  const metal = std('#B9BDB4', { rough: 0.3, metal: 0.75, flat: false });
+  painted(sign(zone, PANEL.w, PANEL.h, panelFace, { x: face, y: py, z: pz, ry: PI / 2, ppm: 800 })).name = 'anvil-ramp-chief-panel';
+  painted(sign(zone, QUADRANT.w, QUADRANT.h, quadrantFace, { x: face, y: ly, z: lz, ry: PI / 2, ppm: 700 })).name = 'anvil-ramp-quadrant';
+  // A bead round each face, a screw in the panel's corners, and collars round the lamps and the switch.
+  for (const [y, z, w, h] of [[py, pz, PANEL.w, PANEL.h], [ly, lz, QUADRANT.w, QUADRANT.h]]) {
+    const [dy, dz] = [h / 2, w / 2];
+    pipe(b.frame, [[face, y - dy, z - dz], [face, y + dy, z - dz], [face, y + dy, z + dz], [face, y - dy, z + dz], [face, y - dy, z - dz]], 0.0035, 8);
+  }
+  const onFace = (u, v) => [face, ...PANEL_AT(u, v).slice(1)];
+  for (const [u, v] of [[0.045, 0.028], [0.955, 0.028], [0.045, 0.972], [0.955, 0.972]]) dome(b.tube, onFace(u, v), [1, 0, 0], 0.005, 0.0025, { sides: 12, rings: 3 });
+  for (const [uv, r] of [[SWITCH_UV, 0.019], ...TELLS.map((tell) => [tell.uv, 0.0145])]) {
+    const [cx, cy, cz] = onFace(...uv);
+    pipe(b.tube, Array.from({ length: 21 }, (_, i) => [cx + 0.002, cy + r * Math.sin((i * PI) / 10), cz + r * Math.cos((i * PI) / 10)]), 0.0025, 6);
+  }
+  // The intercom's volume knob, a real one, its mark up and aft as it is drawn.
+  const knob = onFace(0.76, 0.75);
+  rod(b.frame, knob, [knob[0] + 0.014, knob[1], knob[2]], 0.017, 24);
+  dome(b.frame, [knob[0] + 0.014, knob[1], knob[2]], [1, 0, 0], 0.017, 0.004, { sides: 24 });
+  block(b.tube, [knob[0] + 0.018, knob[1] + 0.006, knob[2] - 0.006], [[1, 0, 0], [0, 1, -1], [0, 1, 1]], [0.0012, 0.007, 0.0012]);
+  const metal = surfaces().tube.clone();
+  metal.color.set('#B9BDB4');
   // The jump lamps' test switch: a toggle in its collar, its bat tipped up for TEST.
   const toggle = new THREE.Group();
   toggle.name = 'anvil-ramp-jumplamps';
   toggle.position.set(...PANEL_AT(...SWITCH_UV));
   zone.add(toggle);
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.02, 8), metal);
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.02, 24), metal);
   collar.rotation.z = PI / 2;
   collar.position.x = 0.01;
   toggle.add(collar);
   const pivot = new THREE.Group();
   pivot.position.x = 0.02;
   toggle.add(pivot);
-  const bat = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.007, 0.045, 6).translate(0, 0.0225, 0), metal);
+  const bat = new THREE.Mesh(new THREE.CapsuleGeometry(0.0055, 0.036, 6, 16).translate(0, 0.0225, 0), metal);
   bat.rotation.z = -PI / 2;
   pivot.add(bat);
   hitBox(toggle, 'anvil-ramp-jumplamps-reach', 0.1, 0.12, 0.12, 0.03, 0, 0);
   // The ramp's tell-tales: amber while it moves, green once it is down.
   const tells = TELLS.map(({ uv }, i) => {
     const lit = basic(i ? '#163A20' : '#3A2A0C');
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.012, 10), lit);
-    lens.rotation.z = PI / 2;
-    lens.position.set(...PANEL_AT(...uv));
+    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.013, 20, 8, 0, 2 * PI, 0, PI / 2).scale(1, 0.7, 1), lit);
+    lens.rotation.z = -PI / 2;
+    lens.position.set(...onFace(...uv));
     lens.name = `anvil-ramp-tell-${i ? 'down' : 'moving'}`;
     zone.add(lens);
     return lit;
@@ -864,11 +1007,11 @@ function chiefPanel(zone, b) {
   lever.name = 'anvil-ramp-lever';
   lever.position.set(lx, ly, lz);
   zone.add(lever);
-  cube(b.frame, 0.03, 0.05, 0.05, lx - 0.006, ly, lz);
+  soft(b.frame, 0.03, 0.05, 0.05, lx - 0.006, ly, lz, 0.01, 2);
   const handle = new THREE.Group();
   lever.add(handle);
-  handle.add(new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.012, 0.16, 8).translate(0, 0.08, 0), metal));
-  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 10), std(COLOURS.red, { rough: 0.5, metal: 0.1, flat: false }));
+  handle.add(new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.012, 0.16, 20).translate(0, 0.08, 0), metal));
+  const grip = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.062, 8, 24), surfaces().red.clone());
   grip.rotation.z = PI / 2;
   grip.position.set(0.045, 0.16, 0);
   handle.add(grip);
@@ -884,11 +1027,20 @@ function jumpLamps(zone, b) {
   const colours = [['#3A1410', LAMPS.jump], ['#123A1E', LAMPS.go]];
   return LAYOUT.jumpLamps.map(([px, y, z], i) => {
     const x = Math.sign(px) * JUMP_X;
-    cube(b.shade, 0.2, 0.15, 0.11, x, y + 0.01, z);
+    soft(b.shade, 0.2, 0.15, 0.11, x, y + 0.01, z, 0.022, 2);
     cube(b.frame, 0.04, FRAME.high - (y + 0.085), 0.04, x, (FRAME.high + y + 0.085) / 2, z);
-    for (const dz of [-1, 1]) cube(b.shade, 0.18, 0.02, 0.05, x, y + 0.075, z + dz * 0.075);
+    for (const dz of [-1, 1]) {
+      soft(b.shade, 0.18, 0.02, 0.05, x, y + 0.075, z + dz * 0.075, 0.009, 2);
+      const face = z + dz * 0.056;
+      pipe(b.frame, Array.from({ length: 29 }, (_, k) => [x + 0.073 * Math.cos((k * PI) / 14), y + 0.005 + 0.052 * Math.sin((k * PI) / 14), face]), 0.005, 6);
+    }
+    // A domed lens either side, brightest at its crown and falling off into its rim.
     const lit = basic(colours[i][0]);
-    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.13), lit);
+    lit.vertexColors = true;
+    const domes = { ...bin(), color: [] };
+    for (const dz of [-1, 1]) dome(domes, [0, 0, dz * 0.054], [0, 0, dz], 0.05, 0.02, { wide: 1.4, sides: 28, rings: 6, shade: (k) => 0.35 + 0.65 * smooth(k * 1.2) });
+    const lens = new THREE.Mesh(new THREE.BufferGeometry(), lit);
+    for (const name of ['position', 'normal', 'color']) lens.geometry.setAttribute(name, new THREE.Float32BufferAttribute(domes[name], 3));
     lens.position.set(x, y + 0.005, z);
     lens.name = `anvil-ramp-jumplamp-${i ? 'green' : 'red'}`;
     zone.add(lens);
@@ -903,8 +1055,8 @@ function rampLamp(zone, b) {
   const light = new THREE.PointLight(LAMPS.bay, 1.5, 8, 1.6);
   light.position.set(x, y - 0.03, z);
   zone.add(light);
-  cube(b.shade, 0.24, 0.04, 0.4, x, y + 0.045, z);
-  cube(b.bulb, 0.15, 0.015, 0.32, x, y + 0.018, z);
+  soft(b.shade, 0.24, 0.04, 0.4, x, y + 0.045, z, 0.014, 2);
+  soft(b.bulb, 0.15, 0.015, 0.32, x, y + 0.018, z, 0.007, 2);
   for (const dz of [-0.12, 0, 0.12]) pipe(b.frame, [[x - 0.1, y + 0.03, z + dz], [x - 0.1, y - 0.01, z + dz], [x + 0.1, y - 0.01, z + dz], [x + 0.1, y + 0.03, z + dz]], 0.004, 4);
   return light;
 }
@@ -912,24 +1064,36 @@ function rampLamp(zone, b) {
 // A red bag of kit hung on the port wall by the doorway, as the frames show them on the walls aft.
 function kitBag(b) {
   const [x, y, z] = [1.5, 1.22, SILL_Z + FRAME.deep + 0.22];
-  block(b.red, [x, y, z], AX, [0.06, 0.22, 0.15], []);
-  block(b.red, [x - 0.02, y - 0.24, z], AX, [0.05, 0.03, 0.13], []);
-  for (const dz of [-0.08, 0.08]) cube(b.shade, 0.125, 0.46, 0.03, x, y - 0.01, z + dz);
+  pad(b.bag, 0.12, 0.44, 0.3, x, y, z, 0.42, 36, 16);
+  pad(b.bag, 0.1, 0.07, 0.26, x - 0.02, y - 0.235, z, 0.5, 24, 10);
+  // Two straps buckled round it, drawn in a little over its corners.
+  for (const dz of [-0.08, 0.08]) {
+    const round = Array.from({ length: 41 }, (_, i) => [x + 0.061 * power(Math.cos((i * PI) / 20), 0.42), y + 0.221 * power(Math.sin((i * PI) / 20), 0.42), z + dz]);
+    strap(b.web, round, [0, 0, 1], 0.015);
+    soft(b.tube, 0.008, 0.03, 0.042, x - 0.064, y + 0.06, z + dz, 0.004, 2);
+  }
   rod(b.frame, [x + 0.02, y + 0.22, z], [x + 0.02, y + 0.32, z], 0.01, 4);
-  cube(b.frame, 0.03, 0.03, 0.08, 1.58, y + 0.33, z);
+  soft(b.frame, 0.03, 0.03, 0.08, 1.58, y + 0.33, z, 0.012, 2);
 }
 
 export function build({ zones }) {
   const zone = zones.bay;
   const shared = surfaces();
-  const b = { wall: bin(), rib: bin(), frame: bin(), floor: bin(), hazard: bin(), tube: bin(), webbing: bin(), strap: bin(), yellow: bin(), red: bin(), shade: bin(), panel: bin(), bulb: bin() };
+  const b = { wall: bin(), rib: bin(), frame: bin(), floor: bin(), hazard: bin(), tube: bin(), webbing: bin(), strap: bin(), yellow: bin(), red: bin(), shade: bin(), panel: bin(), bulb: bin(), bag: bin(), web: bin() };
+  // The kit bag's red canvas and its dark straps are the webbing's cloth in other colours.
+  const [bag, web] = [COLOURS.red, '#2C2F2C'].map((colour) => {
+    const cloth = shared.strap.clone();
+    cloth.color.set(colour);
+    return cloth;
+  });
+  const cloths = { ...shared, bag, web };
   doorway(b, zone);
   chiefSeat(b);
   const station = chiefPanel(zone, b);
   const jump = jumpLamps(zone, b);
   const light = rampLamp(zone, b);
   kitBag(b);
-  for (const [name, into] of Object.entries(b)) mesh(zone, into, shared[name], `anvil-ramp-${name}`);
+  for (const [name, into] of Object.entries(b)) mesh(zone, into, cloths[name], `anvil-ramp-${name}`);
   hitBox(zone, 'anvil-ramp-chief-seat', 0.5, 0.95, 0.5, CHIEF.seat[0], 0.62, CHIEF.seat[1]);
   return { ...station, jump, light, shut: shut(zone, shared), test: false, kick: 0 };
 }
