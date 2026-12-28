@@ -433,7 +433,7 @@ export const AREAS = {
       id: 'dorm',
       name: 'The Medical Bay',
       zone: 'dorm',
-      budget: 33500,
+      budget: 62000,
       lights: 3,
       spawn: { at: [0.4, DECKS.dorm, 0.2], facing: 0 },
       shapes: [{ ...rect(-1.25, 1.25, -4.4, 1.7), y: DECKS.dorm, holes: [HOLE] }],
@@ -565,8 +565,8 @@ export const BUDGET = {
   lift: 17100,        // the car, the shaft and its windows, the crystalline landing and the airlock
   control: 30000,     // the control room
   lab: 46200,         // the lab, Rocky's side and the ladder through it
-  dorm: 33500,        // the Medical Bay and the ladder through it
+  dorm: 62000,        // the Medical Bay and the ladder through it
   observation: 13500,  // the observation room and the foot of the ladder
   entry: 1500,        // what is hung round the hull outside while boarding
-  seen: 105000,
+  seen: 133000,
 };
