@@ -11,8 +11,8 @@
 //
 // The look is the modern single-seat fighter's (refs/lancer, frames 25 to 28): grey consoles and
 // tub, a near-black panel and glare shield, green, amber and blue screen light, black grips, and the
-// yellow-and-black striped handles. Every plate is drawn once into one atlas and lit from within, so
-// the many small parts draw in a few calls; the screens and the HUD each have a canvas of their own
+// yellow-and-black striped handles. Every plate is drawn once into one atlas and only its
+// lettering is lit from within, so the many small parts draw in a few calls; the screens and the HUD each have a canvas of their own
 // that idle paints again when what they show changes.
 //
 // What this file gives, as every part of the inside does (stock.js, rooms):
@@ -24,6 +24,7 @@
 //   cockpit(g, m, hull)             what it adds round the hull while boarding (nothing)
 //   outside(g, m)                   what is seen of the cockpit through the shut glass from the deck
 import { THREE, std, basic, box, sign, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { between, hinge } from '../stock.js';
 import {
   SILL_AREA, SEAT_AREA, HELM, HINGE, OPEN, TIMING, TUB, PIT, CONSOLE, PANEL, GLARE, HUD, THROTTLE, STICK,
@@ -127,14 +128,11 @@ function fastener(pen, x, y, r) {
   pen.stroke();
 }
 
-// A plate's face: its paint, a dark seam round it, a fastener in each corner and its title along the
+// A plate's face: its paint, a fastener in each corner and its title along the
 // top edge, in white lettering that glows as the panel lighting does.
 function plateFace(pen, w, h, title = '', tone = TONE.plate, across = 0.5) {
   pen.fillStyle = tone;
   pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = 'rgba(0,0,0,0.6)';
-  pen.lineWidth = Math.max(2, Math.min(w, h) * 0.018);
-  pen.strokeRect(1, 1, w - 2, h - 2);
   const r = Math.max(2.5, Math.min(w, h) * 0.024);
   for (const [x, y] of [[r * 2.2, r * 2.2], [w - r * 2.2, r * 2.2], [r * 2.2, h - r * 2.2], [w - r * 2.2, h - r * 2.2]]) fastener(pen, x, y, r);
   if (title) {
@@ -532,12 +530,28 @@ function drawMirror(pen, w, h) {
 }
 
 ///////////////
-// The atlas: every plate of the cockpit drawn on one canvas, lit from within
+// The atlas: every plate of the cockpit drawn on one canvas, its lettering lit from within
 ///////////////
+
+// Only what is drawn as bright as the lettering glows (linear light: over the stripes' yellow, under
+// the ink), so the paint round it is lit by the cockpit's lamps alone.
+function inkLit(material) {
+  const { onBeforeCompile: worn, customProgramCacheKey: key } = material;
+  material.onBeforeCompile = (shader, renderer) => {
+    worn.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+#ifdef USE_EMISSIVEMAP
+  vec3 inked = texture2D(emissiveMap, vEmissiveMapUv).rgb;
+  totalEmissiveRadiance *= inked * smoothstep(0.81, 0.84, max(inked.r, max(inked.g, inked.b)));
+#endif`);
+  };
+  material.customProgramCacheKey = () => `${key.call(material)}-lancer-ink`;
+}
 
 // Plates are cut from one canvas, WIDTH wide, in rows as they are asked for; each comes back as a
 // flat geometry w by h metres whose uv points at its place, measured as if the canvas were TALL
-// high. paint() draws them all once every plate is known, on a canvas only as tall as they need, and
+// high; `rim` metres are cut off its edge all round, for the rounded edge of what it lies on to
+// show, with the drawing left at its size. paint() draws them all once every plate is known, on a canvas only as tall as they need, and
 // stretches the texture's v to match.
 const WIDTH = 2048;
 const TALL = 2048;
@@ -546,10 +560,12 @@ function atlas() {
   let x = 2;
   let y = 2;
   let row = 0;
-  const material = std('#FFFFFF', { rough: 0.7, metal: 0.08 });
+  const material = std('#FFFFFF', { rough: 0.62, metal: 0.08, flat: false });
   material.emissive.set('#FFFFFF');
-  material.emissiveIntensity = 0.24;
-  function plate(w, h, draw, ppm = 800) {
+  material.emissiveIntensity = 0.45;
+  wear(material, { ...KEPT, ...ENAMEL, fill: 2.2 });
+  inkLit(material);
+  function plate(w, h, draw, ppm = 800, rim = 0) {
     let pw = Math.max(4, Math.round(w * ppm));
     let ph = Math.max(4, Math.round(h * ppm));
     if (pw > WIDTH - 4) {
@@ -565,10 +581,10 @@ function atlas() {
     lots.push(spot);
     x += pw + 3;
     row = Math.max(row, ph);
-    const geometry = new THREE.PlaneGeometry(w, h);
+    const geometry = new THREE.PlaneGeometry(w - rim * 2, h - rim * 2);
     const uv = geometry.attributes.uv;
     for (let i = 0; i < uv.count; i += 1) {
-      const [s, t] = [uv.getX(i), uv.getY(i)];
+      const [s, t] = [0.5 + (uv.getX(i) - 0.5) * (1 - (rim * 2) / w), 0.5 + (uv.getY(i) - 0.5) * (1 - (rim * 2) / h)];
       uv.setXY(i, (spot.x + 0.5 + s * (pw - 1)) / WIDTH, 1 - (spot.y + 0.5 + (1 - t) * (ph - 1)) / TALL);
     }
     return geometry;
@@ -602,35 +618,97 @@ function atlas() {
 // Building
 ///////////////
 
-// The materials of the room, made each time it is built.
+// The photographed grain each surface wears (wear.js) over the colour it has: a fighter in service,
+// its enamel rubbed and a little grimed, its hood under matt cloth, its step and heel floor non-slip.
+const KEPT = { ship: 'lancer', room: 'room', ahead: 0, scale: 1.2, grime: 0.3, chips: 0, relief: 0.14, spread: 0.16, dirt: '#1B1F26', fill: 1.6 };
+const ENAMEL = { set: 'plastic', setScale: 0.32, setStrength: [1.4, 3.2, 1.8] };
+const BRUSHED = { set: 'metal', setScale: 0.2, setStrength: [1.5, 1.8, 1.4], mirror: 0.8 };
+const GRAIN = {
+  wall: { ...ENAMEL, fill: 1.9 },
+  rib: { ...ENAMEL, chips: 0.006, mirror: 0.25 },
+  console: { ...ENAMEL, chips: 0.004, mirror: 0.2 },
+  panel: { ...ENAMEL, fill: 2.2 },
+  floor: { set: 'plate', setScale: 0.4, setStrength: [1, 2, 1], grime: 0.45 },
+  bezel: { ...ENAMEL, mirror: 0.3 },
+  glare: { set: 'canvas', setScale: 0.16, setStrength: [1.2, 2.4, 1], grime: 0.2, fill: 2 },
+  grip: { ...ENAMEL, setScale: 0.12, mirror: 0.35, grime: 0.15 },
+  leather: { set: 'leather', setScale: 0.3, setStrength: [1, 5, 2], mirror: 0.2 },
+  chrome: BRUSHED,
+  step: { ...BRUSHED, chips: 0.01, mirror: 0.35, fill: 1.8 },
+  tread: { set: 'grit', setScale: 0.3, setStrength: [0.9, 2.4, 1], grime: 0.4, fill: 1 },
+  striped: { ...ENAMEL, grime: 0.35 },
+  red: ENAMEL,
+  white: ENAMEL,
+};
+
+// The materials of the room, made each time it is built, smooth-shaded so an eased edge rolls the light.
 function materials() {
+  const R = colours();
+  for (const [name, grain] of Object.entries(GRAIN)) wear(R[name], { ...KEPT, ...grain });
+  return R;
+}
+function colours() {
   const stripes = canvasTex(64, 64, (pen, w, h) => hazard(pen, 0, 0, w, h, 4));
-  const striped = std('#FFFFFF', { rough: 0.55 });
+  const striped = std('#FFFFFF', { rough: 0.55, flat: false });
   striped.map = stripes;
   const glass = basic(PAL.hud, { opacity: 0.07, side: THREE.DoubleSide, fog: false, depthWrite: false });
   return {
-    wall: std(TONE.wall, { rough: 0.78, metal: 0.12 }),
-    rib: std(TONE.rib, { rough: 0.7, metal: 0.2 }),
-    console: std(TONE.console, { rough: 0.68, metal: 0.15 }),
-    floor: std(TONE.floor, { rough: 0.92 }),
-    bezel: std(TONE.bezel, { rough: 0.5, metal: 0.25 }),
-    glare: std(TONE.glare, { rough: 0.95, metal: 0.05 }),
+    wall: std(TONE.wall, { rough: 0.7, metal: 0.12, flat: false }),
+    panel: std(TONE.plate, { rough: 0.62, metal: 0.08, flat: false }),
+    step: std(TONE.rib, { rough: 0.55, metal: 0.35, flat: false }),
+    tread: std(TONE.floor, { rough: 0.95, flat: false }),
+    rib: std(TONE.rib, { rough: 0.6, metal: 0.2, flat: false }),
+    console: std(TONE.console, { rough: 0.6, metal: 0.15, flat: false }),
+    floor: std(TONE.floor, { rough: 0.92, flat: false }),
+    bezel: std(TONE.bezel, { rough: 0.5, metal: 0.25, flat: false }),
+    glare: std(TONE.glare, { rough: 0.95, metal: 0.05, flat: false }),
     grip: std(TONE.grip, { rough: 0.32, metal: 0.15, flat: false }),
     leather: std(TONE.leather, { rough: 0.88, flat: false }),
     chrome: std('#B9C0C6', { rough: 0.25, metal: 0.85, flat: false }),
     knob: std('#141618', { rough: 0.4, metal: 0.1, flat: false }),
-    white: std('#E6E9EB', { rough: 0.5 }),
+    white: std('#E6E9EB', { rough: 0.5, flat: false }),
     red: std(PAL.accent, { rough: 0.5, flat: false }),
-    key: std('#1E2A24', { rough: 0.45, metal: 0.1, emissive: '#2EB46C', ei: 0.42 }),
-    keyDark: std('#22272C', { rough: 0.45, metal: 0.1, emissive: '#8FD8B0', ei: 0.08 }),
+    key: std('#1E2A24', { rough: 0.45, metal: 0.1, emissive: '#2EB46C', ei: 0.42, flat: false }),
+    keyDark: std('#22272C', { rough: 0.45, metal: 0.1, emissive: '#8FD8B0', ei: 0.08, flat: false }),
     striped,
     glass,
   };
 }
 
 // A plate from the atlas put into the batch, w by h metres, placed by a matrix.
-function laid(b, A, w, h, draw, placed, ppm) {
-  b.put(A.plate(w, h, draw, ppm), A.material, placed);
+function laid(b, A, w, h, draw, placed, ppm, rim) {
+  b.put(A.plate(w, h, draw, ppm, rim), A.material, placed);
+}
+
+// A box with rounded edges that carries a picture: each face takes the whole of it, as a plain box's does.
+function pictured(w, h, d, radius) {
+  const g = roundedBox(w, h, d, radius, 2);
+  const { position, normal } = g.attributes;
+  const uv = [];
+  for (let i = 0; i < position.count; i += 3) {
+    // Each triangle is laid on the side it most nearly faces.
+    const way = [0, 1, 2].map((c) => Math.abs([0, 1, 2].reduce((sum, k) => sum + normal.getComponent(i + k, c), 0)));
+    const face = way.indexOf(Math.max(...way));
+    for (let k = i; k < i + 3; k += 1) {
+      const [x, y, z] = [position.getX(k) / w + 0.5, position.getY(k) / h + 0.5, position.getZ(k) / d + 0.5];
+      uv.push(...[[z, y], [x, z], [x, y]][face]);
+    }
+  }
+  return g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+}
+
+// A flat outline pushed `long` along z about its middle, its rims rounded to `radius` within that size.
+function moulded(points, long, radius, crease = 0.7) {
+  const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: long - radius * 2, bevelEnabled: true, bevelThickness: radius, bevelSize: radius, bevelOffset: -radius, bevelSegments: 3 });
+  return smoothed(g.translate(0, 0, radius - long / 2), crease);
+}
+
+// A round rod bent smoothly through `points`, its ends closed with a ball.
+function bent(b, points, r, material, along = 24, sides = 12) {
+  const way = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+  b.add(new THREE.TubeGeometry(way, along, r, sides), material);
+  for (const end of [points[0], points[points.length - 1]]) b.add(new THREE.SphereGeometry(r, sides, 6), material, ...end);
 }
 
 // What stands on a console or a panel, from a plate's items [kind, u, v, colour]: a toggle on its
@@ -640,20 +718,21 @@ function laid(b, A, w, h, draw, placed, ppm) {
 function fittings(b, R, items, where) {
   for (const [kind, u, v, color] of items) {
     if (kind === 'toggle' || kind === 'guard') {
-      b.put(new THREE.CylinderGeometry(0.0048, 0.0048, 0.006, 8), R.chrome, where(u, v, 0.003));
-      b.put(new THREE.CylinderGeometry(0.0017, 0.0024, 0.02, 6), R.chrome, where(u, v, 0.014, 0.35));
-      b.put(new THREE.SphereGeometry(0.0028, 6, 4), R.chrome, where(u, v + 0.0035, 0.024));
+      b.put(new THREE.CylinderGeometry(0.0044, 0.0052, 0.006, 14), R.chrome, where(u, v, 0.003));
+      b.put(new THREE.CylinderGeometry(0.0017, 0.0024, 0.02, 10), R.chrome, where(u, v, 0.014, 0.35));
+      b.put(new THREE.SphereGeometry(0.0028, 10, 6), R.chrome, where(u, v + 0.0035, 0.024));
       if (kind === 'guard') b.put(new THREE.BoxGeometry(0.018, 0.003, 0.03), R.red, where(u, v - 0.006, 0.024, -0.9));
     } else if (kind === 'knob') {
-      b.put(new THREE.CylinderGeometry(0.014, 0.014, 0.003, 12), R.knob, where(u, v, 0.0015));
-      b.put(new THREE.CylinderGeometry(0.0085, 0.0095, 0.013, 10), R.knob, where(u, v, 0.009));
+      b.put(new THREE.CylinderGeometry(0.0132, 0.014, 0.003, 24), R.knob, where(u, v, 0.0015));
+      b.put(new THREE.CylinderGeometry(0.0085, 0.0095, 0.012, 20), R.knob, where(u, v, 0.0085));
+      b.put(new THREE.CylinderGeometry(0.0072, 0.0085, 0.001, 20), R.knob, where(u, v, 0.015));
       b.put(new THREE.BoxGeometry(0.0022, 0.0015, 0.008), R.white, where(u, v + 0.003, 0.0158));
     } else if (kind === 'key') {
       b.put(new THREE.BoxGeometry(KEY, 0.007, KEY), color === 'dark' ? R.keyDark : R.key, where(u, v, 0.0035));
     } else if (kind === 'lamp') {
       b.put(new THREE.BoxGeometry(0.011, 0.004, 0.008), lit(color ?? PAL.green), where(u, v, 0.002));
     } else if (kind === 'stripe') {
-      b.put(new THREE.BoxGeometry(0.02, 0.012, 0.05), R.striped, where(u, v, 0.006));
+      b.put(pictured(0.02, 0.012, 0.05, 0.004), R.striped, where(u, v, 0.006));
     }
   }
 }
@@ -736,14 +815,16 @@ function sideConsole(b, R, A, side) {
     plateFace(pen, w, h, '', TONE.console);
     for (let i = 0; i < 14; i += 1) {
       const x = w * (0.08 + i * 0.065);
-      pen.fillStyle = '#1A1D20';
-      pen.beginPath();
-      pen.arc(x, h * 0.42, h * 0.07, 0, TAU);
-      pen.fill();
       pen.fillStyle = '#DADDE0';
       pen.fillRect(x - h * 0.035, h * 0.62, h * 0.07, h * 0.06);
     }
-  }, at(side * (inner - 0.0012), CONSOLE.top - 0.085, zMid, 0, -side * Math.PI / 2), 400);
+  }, at(side * (inner - 0.0012), CONSOLE.top - 0.085, zMid, 0, -side * Math.PI / 2), 800, 0.004);
+  // The breakers: a collar and a button each, standing out of the strip.
+  for (let i = 0; i < 14; i += 1) {
+    const spot = at(side * (inner - 0.0012), CONSOLE.top - 0.0738, zMid + side * long * (0.08 + i * 0.065 - 0.5), 0, -side * Math.PI / 2);
+    b.put(new THREE.CylinderGeometry(0.0098, 0.0105, 0.003, 18), R.rib, spot.clone().multiply(at(0, 0, 0.0015, Math.PI / 2)));
+    b.put(new THREE.CylinderGeometry(0.0058, 0.0066, 0.009, 14), R.knob, spot.multiply(at(0, 0, 0.0045, Math.PI / 2)));
+  }
   for (const plate of side > 0 ? LEFT : RIGHT) {
     const [x0, x1] = plate.x;
     const [z0, z1] = plate.z;
@@ -755,6 +836,7 @@ function sideConsole(b, R, A, side) {
     // A point of the console top on the plate: across from the edge the pilot reads from (toward
     // -x), down from the forward edge.
     const toPx = (x, z) => [((cx - x) / w + 0.5) * w * ppm, (cz + d / 2 - z) * ppm];
+    b.put(roundedBox(w, 0.01, d, 0.0035, 2), R.panel, at(cx, CONSOLE.top - 0.0047, cz));
     laid(b, A, w, d, (pen, pw, ph) => {
       plateFace(pen, pw, ph, plate.title, TONE.plate, plate.across);
       if (plate.slot) {
@@ -780,7 +862,7 @@ function sideConsole(b, R, A, side) {
         text(pen, plate.readout[2], x, y, { font: fitFont(pen, plate.readout[2], 0.092 * ppm, Math.round(0.02 * ppm), FACE, 700, 2), color: PAL.amber, align: 'center', base: 'middle' });
       }
       marks(pen, plate.items, toPx, ppm);
-    }, at(cx, CONSOLE.top + 0.0005, cz, ...UP), ppm);
+    }, at(cx, CONSOLE.top + 0.0005, cz, ...UP), ppm, 0.0035);
     fittings(b, R, plate.items, (x, z, lift = 0, rx = 0) => at(x, CONSOLE.top + lift, z, rx));
   }
 }
@@ -813,6 +895,11 @@ function tub(b, R, A) {
     for (let z = TUB.rear + 0.16; z < TUB.front - 0.05; z += 0.235) {
       const low = z > CONSOLE.z[0] - 0.02 && z < CONSOLE.z[1] + 0.02 ? CONSOLE.top : TUB.floor;
       b.add(new THREE.BoxGeometry(0.024, 2.77 - low, 0.018), R.rib, side * (TUB.wall - 0.012), (2.77 + low) / 2, z);
+      // The wall's lining between this frame and the next: a pressed panel over the stringer and one under it.
+      const next = Math.min(z + 0.235, TUB.front);
+      for (const [y0, y1] of [[2.656, 2.75], [low + 0.012, 2.624]]) {
+        if (next - z > 0.08) b.add(roundedBox(0.012, y1 - y0, next - z - 0.036, 0.004, 2), R.wall, side * (TUB.wall + 0.0015), (y0 + y1) / 2, (z + next) / 2);
+      }
     }
     b.add(new THREE.BoxGeometry(0.016, 0.022, long), R.rib, side * (TUB.wall - 0.008), 2.64, mid);
     b.add(new THREE.BoxGeometry(rail, 0.05, runs[1] - runs[0]), R.rib, side * (TUB.rail[0] + TUB.rail[1]) / 2, 2.78, (runs[0] + runs[1]) / 2);
@@ -827,19 +914,19 @@ function tub(b, R, A) {
           pen.fill();
         }
       }
-    }, at(side * (TUB.rail[0] + TUB.rail[1]) / 2, 2.8055, (runs[0] + runs[1]) / 2, -Math.PI / 2, side * Math.PI / 2), 300);
-    b.tube([side * (TUB.wall - 0.02), 2.715, TUB.rear + 0.05], [side * (TUB.wall - 0.02), 2.715, CONSOLE.z[1] + 0.06], 0.009, R.leather, 6);
+    }, at(side * (TUB.rail[0] + TUB.rail[1]) / 2, 2.8055, (runs[0] + runs[1]) / 2, -Math.PI / 2, side * Math.PI / 2), 800, 0.011);
+    b.tube([side * (TUB.wall - 0.02), 2.715, TUB.rear + 0.05], [side * (TUB.wall - 0.02), 2.715, CONSOLE.z[1] + 0.06], 0.009, R.leather, 14);
   }
   b.add(new THREE.BoxGeometry(TUB.wall * 2 + 0.06, SILL - TUB.under, 0.03), R.wall, 0, (SILL + TUB.under) / 2, TUB.rear - 0.015);
   b.add(new THREE.BoxGeometry(TUB.wall * 2 - 0.02, 0.03, TUB.rear - CANOPY[0][0] + 0.02), R.wall, 0, SILL - 0.015, (TUB.rear + CANOPY[0][0]) / 2);
   b.add(new THREE.BoxGeometry(0.1, 0.12, 0.05), R.rib, 0.34, 2.62, TUB.rear + 0.03);
-  b.add(new THREE.CylinderGeometry(0.025, 0.025, 0.02, 10), R.knob, 0.34, 2.62, TUB.rear + 0.065, 0, Math.PI / 2);
+  b.add(new THREE.CylinderGeometry(0.023, 0.025, 0.02, 24), R.knob, 0.34, 2.62, TUB.rear + 0.065, 0, Math.PI / 2);
   b.add(new THREE.BoxGeometry(TUB.wall * 2, PANEL.y[0] - TUB.floor + 0.02, 0.03), R.wall, 0, (PANEL.y[0] + TUB.floor) / 2, TUB.front);
   for (const side of [-1, 1]) {
     b.add(new THREE.BoxGeometry(0.085, 0.14, 0.018), R.knob, side * 0.16, TUB.floor + 0.12, 3.14, 0, -0.35);
     b.bar([side * 0.16, TUB.floor + 0.2, 3.17], [side * 0.16, TUB.floor + 0.32, TUB.front - 0.01], 0.018, 0.018, R.chrome);
-    b.add(new THREE.CylinderGeometry(0.026, 0.03, 0.03, 12), R.knob, side * 0.47, 2.66, 2.795, 0, Math.PI / 2 - 0.15);
-    b.add(new THREE.SphereGeometry(0.019, 10, 6), R.chrome, side * 0.47, 2.66, 2.775);
+    b.add(new THREE.CylinderGeometry(0.026, 0.03, 0.03, 28), R.knob, side * 0.47, 2.66, 2.795, 0, Math.PI / 2 - 0.15);
+    b.add(new THREE.SphereGeometry(0.019, 24, 16), R.chrome, side * 0.47, 2.66, 2.775);
   }
   b.add(new THREE.BoxGeometry(0.03, 0.11, 0.22), R.leather, -(TUB.wall - 0.016), 2.58, 1.62);
   laid(b, A, 0.16, 0.07, (pen, w, h) => {
@@ -856,7 +943,7 @@ function tub(b, R, A) {
     for (const [words, k, size] of [[`LANCER ${CODE}`, 0.38, 0.3], ['INTERCEPTOR', 0.72, 0.22]]) {
       text(pen, words, h + 2, h * k, { font: fitFont(pen, words, w - h - 10, Math.round(h * size), STENCIL, 700, 1), color: '#1E2226', base: 'middle' });
     }
-  }, at(-(TUB.wall - 0.001), 2.585, 1.95, 0, Math.PI / 2), 1200);
+  }, at(-(TUB.wall - 0.0055), 2.585, 1.95, 0, Math.PI / 2), 1200);
 }
 
 // The forward side panels between the main panel's wings and the walls: on the left the engine's
@@ -870,7 +957,7 @@ function sidePanels(b, R, A) {
     const w = x1 - x0;
     const high = SIDE.top - SIDE.low;
     const cx = side * (x0 + x1) / 2;
-    b.add(new THREE.BoxGeometry(w, high, 0.05), R.console, cx, (SIDE.top + SIDE.low) / 2, SIDE.z + 0.025);
+    b.add(roundedBox(w, high, 0.05, 0.005, 3), R.console, cx, (SIDE.top + SIDE.low) / 2, SIDE.z + 0.025);
     const items = side > 0
       ? [['guard', 0.465, 2.57, null, 'ARM'], ['toggle', 0.42, 2.57, null, 'SEAL'], ['stripe', 0.44, 2.5, null, '']]
       : [['toggle', -0.42, 2.57, null, 'OXY'], ['toggle', -0.47, 2.57, null, 'DEMIST'], ['lamp', -0.445, 2.5, PAL.green, 'O2']];
@@ -879,7 +966,7 @@ function sidePanels(b, R, A) {
     laid(b, A, w, high, (pen, pw, ph) => {
       plateFace(pen, pw, ph, side > 0 ? 'ENG' : 'ECS');
       marks(pen, items, toPx, ppm);
-    }, at(cx, (SIDE.top + SIDE.low) / 2, SIDE.z - 0.0005, 0, Math.PI), ppm);
+    }, at(cx, (SIDE.top + SIDE.low) / 2, SIDE.z - 0.0005, 0, Math.PI), ppm, 0.0045);
     fittings(b, R, items, (x, y, lift = 0, rx = 0) => at(x, y, SIDE.z - lift, rx - Math.PI / 2));
   }
 }
@@ -936,12 +1023,17 @@ function mainPanel(b, R, A) {
     legend(pen, 'MASTER', mx, my - 0.011 * ppm, 0.0085 * ppm, 0.07 * ppm);
     legend(pen, 'CAUTION', mx, my, 0.0085 * ppm, 0.07 * ppm);
     marks(pen, [...top, ...low], toPx, ppm);
-  }, ppm), A.material, onFace(0, 0, 0.0005, 0, Math.PI));
+  }, ppm, 0.004), A.material, onFace(0, 0, 0.0005, 0, Math.PI));
   fittings(b, R, [...top, ...low], (x, y, lift = 0, rx = 0) => onFace(x, y, lift, rx - Math.PI / 2));
-  for (const [x, y] of [...dials, [-0.255, 0.165]]) b.put(new THREE.CylinderGeometry(0.043, 0.043, 0.008, 18, 1, true), R.bezel, onFace(x, y, 0.004, -Math.PI / 2));
+  for (const [x, y] of [...dials, [-0.255, 0.165]]) b.put(new THREE.TorusGeometry(0.0415, 0.0042, 10, 36), R.bezel, onFace(x, y, 0.002));
   // The three bezels, their faces with the keys' wells and the screen's name, and the keys.
   for (const screen of SCREENS) {
-    b.put(new THREE.BoxGeometry(BEZEL.w, BEZEL.h, BEZEL.deep), R.bezel, onFace(screen.x, 0, BEZEL.deep / 2));
+    b.put(roundedBox(BEZEL.w, BEZEL.h, BEZEL.deep, 0.0045, 3), R.bezel, onFace(screen.x, 0, BEZEL.deep / 2));
+    for (const side of [-1, 1]) {                   // the moulded lip round the glass
+      const reach = DISPLAY.size / 2 + 0.0015;
+      b.put(roundedBox(0.0035, DISPLAY.size + 0.0065, 0.005, 0.0015), R.bezel, onFace(screen.x + side * reach, DISPLAY.rise, BEZEL.deep + 0.001));
+      b.put(roundedBox(DISPLAY.size + 0.0065, 0.0035, 0.005, 0.0015), R.bezel, onFace(screen.x, DISPLAY.rise + side * reach, BEZEL.deep + 0.001));
+    }
     const keys = [];
     for (let k = -2; k <= 2; k += 1) {
       keys.push([screen.x + DISPLAY.size / 2 + 0.0125, DISPLAY.rise + k * PITCH]);
@@ -969,18 +1061,18 @@ function mainPanel(b, R, A) {
         pen.fill();
       }
       legend(pen, screen.id.toUpperCase(), lx, ly, 0.0085 * bppm, 0.09 * bppm, '#AEB6BD');
-    }, bppm), A.material, onFace(screen.x, 0, BEZEL.deep + 0.0004, 0, Math.PI));
+    }, bppm, 0.004), A.material, onFace(screen.x, 0, BEZEL.deep + 0.0004, 0, Math.PI));
     for (const [x, y] of keys) b.put(new THREE.BoxGeometry(KEY, KEY, 0.007), R.key, onFace(x, y, BEZEL.deep + 0.0035));
   }
   // The pedestal under the middle screen, between the knees down to the floor, its face of keys.
   const ped = { half: 0.08, top: PANEL.y[0] + 0.01, z: PANEL.face - 0.02, high: 0.16 };
-  b.add(new THREE.BoxGeometry(ped.half * 2, ped.top - TUB.floor, 0.16), R.console, 0, (ped.top + TUB.floor) / 2, ped.z + 0.08);
+  b.add(roundedBox(ped.half * 2, ped.top - TUB.floor, 0.16, 0.005, 3), R.console, 0, (ped.top + TUB.floor) / 2, ped.z + 0.08);
   const pedItems = [['key', 0.035, 2.25, null, 'IFF'], ['key', 0, 2.25, null, 'TAC'], ['key', -0.035, 2.25, null, 'DL'], ['key', 0.035, 2.195, 'dark', 'ECM'], ['key', 0, 2.195, 'dark', 'CHF'], ['key', -0.035, 2.195, 'dark', 'FLR']];
   const toP = (x, y) => [(0.5 - x / (ped.half * 2)) * ped.half * 2 * 900, (ped.top - y) * 900];
   laid(b, A, ped.half * 2, ped.high, (pen, pw, ph) => {
     plateFace(pen, pw, ph, 'DEFENSIVE');
     marks(pen, pedItems, toP, 900);
-  }, at(0, ped.top - ped.high / 2, ped.z - 0.0005, 0, Math.PI), 900);
+  }, at(0, ped.top - ped.high / 2, ped.z - 0.0005, 0, Math.PI), 900, 0.0045);
   fittings(b, R, pedItems, (x, y, lift = 0, rx = 0) => at(x, y, ped.z - lift, rx - Math.PI / 2));
 }
 
@@ -990,22 +1082,25 @@ const LIP = { low: 2.79 };                         // the hood's face reaches do
 function glareShield(b, R, A) {
   const deep = GLARE.front - GLARE.lip;
   const mid = (GLARE.front + GLARE.lip) / 2;
-  b.add(new THREE.BoxGeometry(GLARE.half * 2, 0.025, deep), R.glare, 0, GLARE.top - 0.0125, mid);
+  // The hood in one moulding, level over the panel and rolling down at each side onto the sill rail.
+  const reach = TUB.rail[0] + 0.02;
+  const level = 0.35;
+  const over = (x) => GLARE.top - (GLARE.top - SILL - 0.01) * (Math.max(0, Math.abs(x) - level) / (reach - level)) ** 1.7;
+  const across = [...Array.from({ length: 9 }, (_, i) => -reach + ((reach - level) * i) / 8), ...Array.from({ length: 9 }, (_, i) => level + ((reach - level) * i) / 8)];
+  b.add(moulded([...across.map((x) => [x, over(x) - 0.025]), ...across.reverse().map((x) => [x, over(x)])], deep, 0.008), R.glare, 0, 0, mid);
   b.add(new THREE.BoxGeometry(GLARE.half * 2, GLARE.top - LIP.low, 0.02), R.glare, 0, (GLARE.top + LIP.low) / 2, GLARE.lip + 0.01);
-  b.add(new THREE.CylinderGeometry(0.016, 0.016, GLARE.half * 2, 10), R.leather, 0, GLARE.top - 0.008, GLARE.lip + 0.004, 0, 0, Math.PI / 2);
-  for (const side of [-1, 1]) b.bar([side * GLARE.half, GLARE.top - 0.012, mid], [side * (TUB.rail[0] + 0.02), SILL - 0.004, mid], deep, 0.024, R.glare);
+  bent(b, across.map((x) => [x, over(x) - 0.008, GLARE.lip + 0.004]), 0.016, R.leather, 56, 14);
   const lamps = ['FUEL', 'HYD', 'OXY', 'GEN', 'FCS', 'CANOPY', 'BURN', 'READY'];
-  laid(b, A, 0.52, 0.03, (pen, w, h) => {
-    pen.fillStyle = '#121416';
-    pen.fillRect(0, 0, w, h);
-    lamps.forEach((name, i) => {
-      const x = (w * (i + 0.5)) / lamps.length;
-      const on = name === 'READY';
+  lamps.forEach((name, i) => {
+    const on = name === 'READY';
+    const [x, y, wide] = [0.26 - (0.52 * (i + 0.5)) / lamps.length, (LIP.low + GLARE.top - 0.016) / 2, 0.52 / lamps.length - 0.003];
+    b.add(roundedBox(wide, 0.029, 0.012, 0.0035, 2), R.bezel, x, y, GLARE.lip + 0.001);
+    laid(b, A, wide, 0.029, (pen, w, h) => {
       pen.fillStyle = on ? '#0D3A1E' : '#1C1F22';
-      pen.fillRect(x - w / lamps.length / 2 + 2, 2, w / lamps.length - 4, h - 4);
-      legend(pen, name, x, h / 2, h * 0.52, w / lamps.length - 10, on ? '#7CFFA0' : '#7C848C');
-    });
-  }, at(0, (LIP.low + GLARE.top - 0.016) / 2, GLARE.lip - 0.0005, 0, Math.PI), 1400);
+      pen.fillRect(0, 0, w, h);
+      legend(pen, name, w / 2, h / 2, h * 0.52, w - 14, on ? '#7CFFA0' : '#7C848C');
+    }, at(x, y, GLARE.lip - 0.0055, 0, Math.PI), 1400, 0.0035);
+  });
   // The deck under the windscreen, from the hood's front edge down to the windscreen's foot.
   const edge = [{ z: GLARE.front, half: GLARE.half, y: GLARE.top - 0.03 }, ...screenRows(1).map((row) => ({ z: row.z, half: row.half * 0.96, y: row.base - 0.006 }))];
   const pts = [];
@@ -1055,9 +1150,19 @@ function sillStep(zone, R) {
   const fold = new THREE.Group();
   fold.position.set(TUB.wall, SILL, LADDER.mid);
   fold.rotation.z = Math.PI / 2;
-  const board = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.03, 0.24), R.rib);
-  board.position.set(-0.22, -0.015, 0);
-  fold.add(board);
+  // The board, its two free corners turned round, and the non-slip pad let into its top.
+  const outline = (w, d, r) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([sx, sy], quarter) => {
+    const c = sx < 0 ? r : 0.008;
+    return [0, 1, 2, 3, 4, 5].map((k) => {
+      const angle = Math.PI + (quarter + k / 5) * (Math.PI / 2);
+      return [sx * (w / 2 - c) + c * Math.cos(angle), sy * (d / 2 - c) + c * Math.sin(angle)];
+    });
+  });
+  for (const [w, d, r, thick, soft, material, top] of [[0.44, 0.24, 0.032, 0.03, 0.009, R.step, 0], [0.37, 0.19, 0.022, 0.006, 0.0014, R.tread, 0.0014]]) {
+    const part = new THREE.Mesh(moulded(outline(w, d, r), thick, soft).rotateX(Math.PI / 2), material);
+    part.position.set(-0.22, top - thick / 2, 0);
+    fold.add(part);
+  }
   zone.add(fold);
   return fold;
 }
@@ -1095,13 +1200,11 @@ function throttle(zone, R) {
   const base = CONSOLE.top - THROTTLE[1];
   b.add(new THREE.BoxGeometry(0.03, 0.01, 0.05), R.chrome, 0, base + 0.005, 0);
   b.add(new THREE.BoxGeometry(0.016, 0.07, 0.022), R.grip, 0, base + 0.04, 0);
-  b.add(new THREE.BoxGeometry(0.046, 0.03, 0.08), R.grip, 0.004, 0.05, 0.004);
-  b.add(crown(0.023, 0.08, 1, 12), R.grip, 0.004, 0.065, 0.004);
-  b.add(new THREE.CylinderGeometry(0.023, 0.023, 0.046, 12), R.grip, 0.004, 0.055, 0.044, 0, 0, Math.PI / 2);
-  b.add(new THREE.SphereGeometry(0.024, 12, 8), R.grip, 0.004, 0.066, 0.044);
-  b.add(new THREE.BoxGeometry(0.014, 0.034, 0.026), R.grip, -0.02, 0.06, 0.05, 0, 0, 0.25);
-  b.add(new THREE.CylinderGeometry(0.006, 0.006, 0.01, 8), R.red, -0.016, 0.112, 0.03, 0, 0, 0.5);
-  b.add(new THREE.CylinderGeometry(0.0055, 0.0055, 0.012, 8), R.chrome, -0.018, 0.1, -0.012, 0, 0, Math.PI / 2);
+  b.add(roundedBox(0.047, 0.054, 0.1, 0.021, 5), R.grip, 0.004, 0.0615, 0.014);
+  b.add(new THREE.SphereGeometry(0.0255, 24, 16), R.grip, 0.004, 0.064, 0.044);
+  b.add(roundedBox(0.014, 0.034, 0.026, 0.006, 3), R.grip, -0.02, 0.06, 0.05, 0, 0, 0.25);
+  b.add(new THREE.CylinderGeometry(0.0055, 0.0062, 0.012, 18), R.red, -0.009, 0.0875, 0.034, 0, 0, 0.5);
+  b.add(new THREE.CylinderGeometry(0.0048, 0.0055, 0.012, 18), R.chrome, -0.02, 0.066, -0.012, 0, 0, Math.PI / 2);
   b.add(new THREE.BoxGeometry(0.012, 0.018, 0.006), R.white, -0.0225, 0.078, 0.022);
   b.add(new THREE.BoxGeometry(0.004, 0.03, 0.06), R.leather, 0.031, 0.065, 0.006);
   b.done(group, false);
@@ -1116,23 +1219,26 @@ function stick(zone, R) {
   group.position.set(STICK[0], CONSOLE.top, STICK[2]);
   zone.add(group);
   const b = batch();
-  b.add(new THREE.CylinderGeometry(0.026, 0.036, 0.04, 12), R.leather, 0, 0.02, 0);
+  // The boot, folded as a bellows.
+  const folds = Array.from({ length: 17 }, (_, i) => new THREE.Vector2(0.038 - 0.013 * (i / 16) + 0.0022 * Math.cos((i / 16) * TAU * 4), 0.042 * (i / 16)));
+  b.add(new THREE.LatheGeometry([...folds, new THREE.Vector2(0.008, 0.044)], 28), R.leather);
   b.add(new THREE.BoxGeometry(0.016, 0.07, 0.016), R.rib, -0.02, 0.035, -0.26);
   b.add(new THREE.BoxGeometry(0.09, 0.008, 0.28), R.rib, -0.02, 0.066, -0.25, 0, 0.06);
-  b.add(new THREE.BoxGeometry(0.084, 0.02, 0.27), R.leather, -0.02, 0.08, -0.25, 0, 0.06);
-  b.add(crown(0.042, 0.27, 0.45, 12), R.leather, -0.02, 0.09, -0.25, 0, 0.06);
+  b.add(roundedBox(0.086, 0.04, 0.274, 0.018, 5), R.leather, -0.02, 0.089, -0.25, 0, 0.06);
   b.done(group, false);
   const grip = new THREE.Group();
   grip.position.y = 0.035;
   group.add(grip);
   const g = batch();
-  g.add(new THREE.CylinderGeometry(0.011, 0.013, 0.04, 10), R.chrome, 0, 0.02, 0);
-  g.add(new THREE.CylinderGeometry(0.019, 0.017, 0.1, 12), R.grip, 0, 0.09, 0.004, 0, 0.12);
-  g.add(new THREE.BoxGeometry(0.044, 0.012, 0.05), R.grip, -0.008, 0.048, -0.004);
-  g.add(new THREE.SphereGeometry(0.022, 12, 8), R.grip, 0, 0.142, 0.012);
-  g.add(new THREE.BoxGeometry(0.018, 0.026, 0.024), R.grip, 0, 0.152, 0.024, 0, 0.3);
-  g.add(new THREE.CylinderGeometry(0.0055, 0.0055, 0.008, 8), R.chrome, 0, 0.168, 0.004);
-  g.add(new THREE.CylinderGeometry(0.005, 0.005, 0.008, 8), R.red, -0.012, 0.16, -0.006, 0, 0, 0.4);
+  g.add(new THREE.CylinderGeometry(0.011, 0.013, 0.04, 20), R.chrome, 0, 0.02, 0);
+  // The grip, waisted for the fingers, on its hand rest.
+  const waist = [[0.0165, 0.04], [0.0185, 0.052], [0.0168, 0.066], [0.0186, 0.08], [0.017, 0.094], [0.019, 0.108], [0.0182, 0.124], [0.0205, 0.14]];
+  g.add(new THREE.LatheGeometry(new THREE.SplineCurve(waist.map(([r, y]) => new THREE.Vector2(r, y - 0.09))).getPoints(21), 24), R.grip, 0, 0.09, 0.004, 0, 0.12);
+  g.add(roundedBox(0.044, 0.012, 0.05, 0.005, 3), R.grip, -0.008, 0.048, -0.004);
+  g.add(new THREE.SphereGeometry(0.022, 24, 16), R.grip, 0, 0.142, 0.012);
+  g.add(roundedBox(0.018, 0.026, 0.024, 0.006, 3), R.grip, 0, 0.152, 0.024, 0, 0.3);
+  g.add(new THREE.CylinderGeometry(0.0048, 0.0055, 0.008, 18), R.chrome, 0, 0.168, 0.004);
+  g.add(new THREE.CylinderGeometry(0.0045, 0.005, 0.008, 18), R.red, -0.012, 0.16, -0.006, 0, 0, 0.4);
   g.add(new THREE.BoxGeometry(0.008, 0.02, 0.01), R.knob, 0, 0.11, 0.03, 0, -0.3);
   g.done(grip, false);
   return grip;
@@ -1142,14 +1248,16 @@ function stick(zone, R) {
 // as the canopy opens, built about its pivot to turn about x.
 function canopyHandle(zone, R) {
   const [x, y, z] = CANOPY_HANDLE;
-  box(zone, 0.03, 0.07, 0.06, R.rib, TUB.wall - 0.015, y, z + 0.03, false);
+  const bracket = new THREE.Mesh(roundedBox(0.03, 0.07, 0.06, 0.008, 3), R.rib);
+  bracket.position.set(TUB.wall - 0.015, y, z + 0.03);
+  zone.add(bracket);
   const lever = new THREE.Group();
   lever.position.set(x, y, z + 0.04);
   zone.add(lever);
   const b = batch();
   b.add(new THREE.BoxGeometry(0.03, 0.022, 0.03), R.chrome, 0.015, 0, 0);
-  b.add(new THREE.BoxGeometry(0.03, 0.03, 0.12), R.striped, 0, 0, -0.07);
-  b.add(new THREE.BoxGeometry(0.06, 0.034, 0.03), R.striped, -0.02, 0, -0.135);
+  b.add(pictured(0.03, 0.03, 0.12, 0.009), R.striped, 0, 0, -0.07);
+  b.add(pictured(0.06, 0.034, 0.03, 0.01), R.striped, -0.02, 0, -0.135);
   b.done(lever, false);
   return lever;
 }
@@ -1165,8 +1273,8 @@ function gearLever(zone, R) {
   holder.add(pivot);
   const b = batch();
   b.add(new THREE.BoxGeometry(0.01, 0.01, 0.05), R.chrome, 0, 0, -0.025);
-  b.add(new THREE.CylinderGeometry(0.017, 0.017, 0.012, 14), R.white, 0, 0, -0.055, 0, Math.PI / 2);
-  b.add(new THREE.CylinderGeometry(0.006, 0.006, 0.014, 8), lit('#FF3B2E'), 0, 0, -0.055, 0, Math.PI / 2);
+  b.add(new THREE.CylinderGeometry(0.0165, 0.0165, 0.012, 28), R.white, 0, 0, -0.055, 0, Math.PI / 2);
+  b.add(new THREE.CylinderGeometry(0.006, 0.006, 0.014, 18), lit('#FF3B2E'), 0, 0, -0.055, 0, Math.PI / 2);
   b.done(pivot, false);
   const lamp = basic('#163A20', { fog: false });
   for (const y of [0.11, 0.087, 0.064]) {
@@ -1189,8 +1297,8 @@ function mirrors(b, R, A) {
     holder.lookAt(eye.clone().add(new THREE.Vector3(-spot[0] * 0.6, 0.15, -0.5)));
     holder.updateMatrix();
     const m = holder.matrix;
-    b.put(new THREE.BoxGeometry(0.14, 0.06, 0.014), R.bezel, m.clone().multiply(at(0, 0, -0.004)));
-    b.put(A.plate(0.128, 0.05, drawMirror, 900), A.material, m.clone().multiply(at(0, 0, 0.0035)));
+    b.put(roundedBox(0.142, 0.062, 0.018, 0.007, 3), R.bezel, m.clone().multiply(at(0, 0, -0.006)));
+    b.put(A.plate(0.128, 0.05, drawMirror, 1100), A.material, m.clone().multiply(at(0, 0, 0.0035)));
     const top = new THREE.Vector3(0, 0.03, -0.004).applyMatrix4(m);
     b.bar([top.x, top.y, top.z], [spot[0] * 1.08, spot[1] + 0.055, spot[2] + 0.02], 0.012, 0.012, R.bezel);
   }
@@ -1201,22 +1309,13 @@ function mirrors(b, R, A) {
 function handles(b, R) {
   const [x, y, z] = GRAB;
   for (const dy of [-0.08, 0.1]) b.bar([x + 0.035, y + dy, z + 0.03], [x - 0.012, y + dy, z], 0.016, 0.016, R.chrome);
-  b.tube([x - 0.012, y - 0.09, z], [x - 0.012, y + 0.11, z], 0.011, R.knob, 8);
-  b.tube([x - 0.012, y - 0.02, z], [x - 0.012, y + 0.05, z], 0.0125, R.striped, 8);
+  bent(b, [[x - 0.012, y - 0.09, z], [x - 0.012, y + 0.11, z]], 0.011, R.knob, 2, 18);
+  b.tube([x - 0.012, y - 0.02, z], [x - 0.012, y + 0.05, z], 0.0125, R.striped, 18);
   const [hx, hy, hz] = HANDLE;
   const sx = hx + 0.03;
-  for (const dz of [-0.075, 0.075]) b.tube([sx, SILL + 0.006, hz + dz], [sx, hy, hz + dz], 0.008, R.chrome, 8);
-  b.tube([sx, hy, hz - 0.082], [sx, hy, hz + 0.082], 0.01, R.chrome, 8);
-}
-
-// A half round, `long` along z, flat side down, squashed to `tall` of its radius: the top of a
-// grip or a pad.
-function crown(r, long, tall = 1, sides = 10) {
-  const g = new THREE.CylinderGeometry(r, r, long, sides, 1, false, 0, Math.PI);
-  g.rotateX(Math.PI / 2);
-  g.rotateZ(Math.PI / 2);
-  g.scale(1, tall, 1);
-  return g;
+  const bow = [[-0.075, 0], [-0.075, 0.55], [-0.071, 0.88], [-0.056, 1], [0, 1], [0.056, 1], [0.071, 0.88], [0.075, 0.55], [0.075, 0]];
+  bent(b, bow.map(([dz, k]) => [sx, SILL + 0.006 + (hy - SILL - 0.006) * k, hz + dz]), 0.009, R.chrome, 40, 14);
+  for (const dz of [-0.075, 0.075]) b.add(new THREE.CylinderGeometry(0.014, 0.016, 0.006, 20), R.chrome, sx, SILL + 0.0085, hz + dz);
 }
 
 // A part to point at: an unseen box, named for its control, over what the hand works.
@@ -1229,7 +1328,7 @@ function pick(parent, name, w, h, d, spot, tilt = 0) {
 
 export function build({ zones }) {
   const zone = zones.cockpit;
-  const frame = std(PAL.frame, { rough: 0.5, metal: 0.4 });
+  const frame = wear(std(PAL.frame, { rough: 0.5, metal: 0.4, flat: false }), { ...KEPT, ...ENAMEL, grime: 0.15, mirror: 0.12, fill: 1 });
   const R = materials();
   const A = atlas();
 
