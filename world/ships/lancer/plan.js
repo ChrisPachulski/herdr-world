@@ -366,7 +366,7 @@ export const SEAT_AREA = {
   id: 'seat',
   name: 'Cockpit',
   zone: 'cockpit',
-  budget: 72500,
+  budget: 85000,
   lights: 2,
   spawn: { at: LANDING.seat, facing: Math.PI },
   shapes: [{ kind: 'rect', at: [0, 2.23], half: [0.14, 0.23], y: LANDING.seat[1] }],
