@@ -483,7 +483,7 @@ export const AREAS = {
     id: 'cockpit',
     name: 'Cockpit',
     zone: 'cockpit',
-    budget: 44000,
+    budget: 48000,
     lights: 2,
     spawn: { at: [0.2, WELL, 3.45], facing: Math.PI - 0.12 },
     shapes: [
