@@ -1,5 +1,5 @@
 // The console room's shell: sheets of beaten gold between round brown ribs, pressed amber lights,
-// the band of globe lamps and the white canopy above the rotor. The bay, door wall and special
+// the band of globe lamps and the cream canopy above the rotor. The bay, door wall and special
 // panels keep their own fittings. Lit by shell-light.js. The hidden leaf is cut out of the finished
 // wall along its arch, so shut it is the wall itself.
 import { THREE, canvasTex } from '../../../storyboard/rig.js';
@@ -39,8 +39,8 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const polar = (a, r, y) => [r * Math.sin(a), y, r * Math.cos(a)];
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const V3 = (p) => new THREE.Vector3(...p);
-const plate = { ink: new THREE.Color('#968567').toArray(), metal: 0.48, gloss: 0.38, glass: -0.5 };
-const ribSkin = { ...plate, ink: new THREE.Color('#78563F').toArray(), metal: 0.08, gloss: 0.24 };
+const plate = { ink: new THREE.Color('#AA8E5B').toArray(), metal: 0.53, gloss: 0.38, glass: -0.5 };
+const ribSkin = { ...plate, ink: new THREE.Color('#797250').toArray(), metal: 0.08, gloss: 0.24 };
 const black = { ...M.rubber, ink: new THREE.Color('#271C19').toArray(), gloss: 0.22 };
 const socket = { ...M.iron, glass: -2 };
 const enamel = { ink: new THREE.Color('#CDBE98').toArray(), metal: 0.05, gloss: 0.5, glass: 0 };
@@ -49,7 +49,7 @@ const lampGlass = { ink: [1, 1, 1], metal: 0, gloss: 0.9, glass: 2 };
 // The shell's own glass finishes, beyond the shared lamps and strips.
 const lens = { ...lampGlass, glass: 4 };
 const collar = { ...lampGlass, glass: 5 };
-const opal = { ...lampGlass, glass: 6 };
+const opal = { ...lampGlass, ink: new THREE.Color('#FFE2B8').toArray(), glass: 6 };
 const globe = { ...lampGlass, glass: 7 };
 
 ///////////////
@@ -517,6 +517,14 @@ function washes(lights, runs) {
       }
     };
     for (const [x, y, squeeze, reach, strength, channel] of lights) round(x, y, squeeze, reach, strength, channel, [[0, 0.9], [0.26, 0.85], [0.4, 0.46], [0.56, 0.2], [0.76, 0.06], [1, 0]]);
+    // Long pools of reflected lamplight run up the sheets between ribs. Stagger
+    // their heights so the brightest patch doesn't form a ring around the room.
+    const stops = [[0, 1], [0.38, 0.54], [0.72, 0.12], [1, 0]];
+    for (let k = 0; k < PANELS; k += 1) {
+      const x = ATLAS.long * k / PANELS;
+      round(x - 0.14, 1.6 + 2.8 * hash(k), 0.22, 3.9, 0.13 + 0.87 * hash(k + 9) ** 2, 1, stops);
+      round(x + 0.18, 5.6 + 2.1 * hash(k + 3), 0.25, 3.3, 0.09 + 0.87 * hash(k + 5) ** 2, 1, stops);
+    }
     // Contact shadows at the bases of the hexagons, in the grime channel.
     for (const [x, y, squeeze, , , , size] of lights) {
       if (size) round(x, y + 0.012, squeeze, size * 0.34, 0.64, 2, [[0, 1], [0.56, 1], [0.76, 0.38], [1, 0]]);
@@ -577,7 +585,7 @@ export function shell(room, fittings) {
     const h = hash(n * 3.17 + 0.7);
     const level = h < 0.035 ? 0.0 : h < 0.2 ? 0.4 + 1.6 * h : 0.8 + 0.28 * hash(n * 7.7);
     marks.push({ matrix: m.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, 0)).multiply(new THREE.Matrix4().makeRotationZ((Math.PI / 3) * Math.floor(hash(n) * 6))).multiply(new THREE.Matrix4().makeScale(g, g, g)), level, own: (n * 0.6180339) % 1, pan: [px / ATLAS.long, py / ATLAS.tall], into, high: high && (g < 0.72 ? 'small' : 'high') });
-    lights.push([px, py, squeeze ?? WALL / r, 0.66 * g + 0.06, 0.54 * level, 0, g]);
+    lights.push([px, py, squeeze ?? WALL / r, 0.67 * g + 0.06, 0.6 * level * level, 0, g]);
     if (hash(n * 5.9) > 0.35) runs.push([px + 0.24 * (hash(n * 2.3) - 0.5) * g, py - 0.17 * g, (0.03 + 0.07 * hash(n * 9.1)) * (WALL / r), (0.14 + 0.5 * hash(n * 4.7)) * g, 0.11 + 0.2 * hash(n * 6.1)]);
   };
 
@@ -804,7 +812,7 @@ function doorWall(all, lights, theirs, runs) {
   for (let i = 0; i < 6; i += 1) runs.push([20 + (hash(i) - 0.5) * 3, 15.4, 0.1, 1.2, 0.4]);
 }
 
-// The white canopy: backlit leaves stretched over slender dark ribs, meeting the rotor collar.
+// The opal canopy: backlit leaves stretched over slender dark ribs, meeting the rotor collar.
 function canopy(gathered) {
   const all = { put: (piece, matrix, how = {}) => gathered.put(piece, matrix, { within: 3, toward: 0, ...how }) };
   const y0 = domeY(CROWNED);
@@ -851,7 +859,7 @@ function canopy(gathered) {
       return [0, line(r) - 0.006, r];
     });
     rib.pipe(stay, (u) => 0.013 - 0.005 * u, M.iron, lean() ? 5 : 8, steps * 2);
-    all.put(rib.done(false), new THREE.Matrix4().makeRotationY(ribAt(k)), { seed: hash(k * 4.1), lit: 0.5 });
+    all.put(rib.done(false), new THREE.Matrix4().makeRotationY(ribAt(k)), { seed: hash(k * 4.1), lit: 1.6 });
   }
   const y = CANOPY.y;
   ring([[inner + 0.015, y, black, 0.5], [inner + 0.012, y - 0.09, black, 0.9],
