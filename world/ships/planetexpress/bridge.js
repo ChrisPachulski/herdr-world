@@ -68,20 +68,24 @@ export const DOORWAYS = OWN.bridge.doorways;
 
 const v = (x, y) => new THREE.Vector2(x, y);
 const shapeOf = (points) => new THREE.Shape(points.map(([x, y]) => v(x, y)));
-// A rectangle 2x by 2y round the origin, its corners turned to `c` in `steps`.
-const turned = (x, y, c, steps) => shapeOf([[x, y, 0], [-x, y, 1], [-x, -y, 2], [x, -y, 3]].flatMap(([cx, cy, quarter]) =>
-  Array.from({ length: steps + 1 }, (_, i) => {
-    const a = (Math.PI / 2) * (quarter + i / steps);
+// A rectangle 2x by 2y round the origin, its corners turned to `c` in `steps`, the two at its foot in `low`.
+const turned = (x, y, c, steps, low = steps) => shapeOf([[x, y, 0], [-x, y, 1], [-x, -y, 2], [x, -y, 3]].flatMap(([cx, cy, quarter]) => {
+  const count = quarter < 2 ? steps : low;
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const a = (Math.PI / 2) * (quarter + i / count);
     return [cx - Math.sign(cx) * c + c * Math.cos(a), cy - Math.sign(cy) * c + c * Math.sin(a)];
-  })));
+  });
+}));
 
 // A fitting made from rounded rectangular stock, w by h and d deep: its corners turned to `r` and its
-// edges rolled over by `pad`, in more steps the larger they are.
-function cushion(w, h, d, r, pad) {
+// edges rolled over by `pad`, in more steps the larger they are. `top` and `low` give the steps of the
+// corners at its head and its foot, for one whose outline is seen close to.
+function cushion(w, h, d, r, pad, top = 0, low = top) {
   const x = w / 2 - pad;
   const y = h / 2 - pad;
   const c = Math.min(r, x, y);
-  const profile = turned(x, y, c, c + pad > 0.03 ? 4 : 2);
+  const steps = c + pad > 0.03 ? 4 : 2;
+  const profile = turned(x, y, c, top || steps, low || steps);
   const depth = Math.max(0.001, d - 2 * pad);
   const rolls = pad > 0.02 ? 3 : pad > 0.007 ? 2 : 1;
   return smoothed(new THREE.ExtrudeGeometry(profile, { depth, bevelEnabled: true, bevelThickness: pad, bevelSize: pad, bevelSegments: rolls }).translate(0, 0, -depth / 2), 0.9);
@@ -176,6 +180,14 @@ export function drawn(shape, w, h) {
   const at = shape.attributes.position;
   for (let i = 0; i < at.count; i += 1) shape.attributes.uv.setXY(i, at.getX(i) / w + 0.5, at.getY(i) / h + 0.5);
   return shape;
+}
+
+// A sign's flat card, its corners turned to `corner`.
+function roundSign(parent, w, h, corner, draw, o) {
+  const card = sign(parent, w, h, draw, o);
+  card.geometry.dispose();
+  card.geometry = drawn(new THREE.ShapeGeometry(turned(w / 2, h / 2, corner, 6)), w, h);
+  return card;
 }
 
 function crt(pen, w, h) {
@@ -356,6 +368,8 @@ function drawScope(pen, w) {
   pen.stroke();
 }
 
+// The eye panel's card: its size, and its corners, which run round inside its plate's own.
+const EYE = { wide: 0.154, high: 0.498, corner: 0.022 };
 // The eye panel (24): a grey plate, the slot over the lens, the dark ring round it, the lower grille,
 // and the two knobs and the green lamp at its foot. The lens is a part of its own.
 function drawEye(pen, w, h) {
@@ -363,7 +377,9 @@ function drawEye(pen, w, h) {
   pen.fillRect(0, 0, w, h);
   pen.strokeStyle = '#2C2E3A';
   pen.lineWidth = w * 0.05;
-  pen.strokeRect(w * 0.04, w * 0.04, w * 0.92, h - w * 0.08);
+  pen.beginPath();
+  pen.roundRect(w * 0.04, w * 0.04, w * 0.92, h - w * 0.08, w * (EYE.corner / EYE.wide - 0.04));
+  pen.stroke();
   pen.fillStyle = '#9A9DAE';
   pen.fillRect(w * 0.2, h * 0.06, w * 0.6, h * 0.1);
   pen.fillStyle = '#3A3C4A';
@@ -398,13 +414,16 @@ function drawKeys(pen, w, h) {
   }
 }
 
-// A station's face: a plate of toggles in their slots and two round dials (20).
+// A station's face, its size and its corners: a plate of toggles in their slots and two round dials (20).
+const STATION = { wide: 1.07, high: 0.19, corner: 0.036 };
 function drawFace(pen, w, h) {
   pen.fillStyle = '#183634';
   pen.fillRect(0, 0, w, h);
   pen.strokeStyle = '#3B6460';
   pen.lineWidth = h * 0.04;
-  pen.strokeRect(h * 0.04, h * 0.04, w - h * 0.08, h - h * 0.08);
+  pen.beginPath();
+  pen.roundRect(h * 0.04, h * 0.04, w - h * 0.08, h - h * 0.08, h * (STATION.corner / STATION.high - 0.04));
+  pen.stroke();
   for (let k = 0; k < 7; k += 1) {
     const x = w * (0.12 + k * 0.08);
     pen.fillStyle = '#0B1716';
@@ -634,7 +653,7 @@ function desk(zone, m, side) {
   const returnX = -side * 0.725;
   place(group, cushion(0.27, 0.27, 0.65, 0.069, 0.007).rotateX(Math.PI / 2), m.desk, returnX, 0.329, 0.14);
   place(group, cushion(0.29, 0.281, 0.038, 0.066, 0.014).rotateX(Math.PI / 2), m.deskTop, returnX, 0.665, 0.14);
-  sign(group, 1.07, 0.19, drawFace, { y: 0.39, z: -0.278, ry: Math.PI, ppm: 320 });
+  roundSign(group, STATION.wide, STATION.high, STATION.corner, drawFace, { y: 0.39, z: -0.278, ry: Math.PI, ppm: 320 });
   return top;
 }
 
@@ -720,9 +739,9 @@ function crewSeat(zone, m, { at, name }) {
   kit.add(new THREE.CylinderGeometry(0.057, 0.077, 0.36, 16), m.bevel, 0, 0.225, 0);
   kit.add(cushion(0.515, 0.46, 0.105, 0.081, 0.026).rotateX(Math.PI / 2), m.tan, 0, 0.441, 0.035);
   kit.add(cushion(0.437, 0.385, 0.08, 0.074, 0.027).rotateX(Math.PI / 2), m.seatPad, 0, 0.512, 0.029);
-  kit.add(cushion(0.498, 0.575, 0.13, 0.104, 0.032), m.tan, 0, 0.742, -0.206, 0, -0.17);
-  kit.add(cushion(0.408, 0.455, 0.076, 0.09, 0.025), m.seatPad, 0, 0.765, -0.143, 0, -0.17);
-  kit.add(cushion(0.275, 0.155, 0.114, 0.06, 0.026), m.tan, 0, 1.078, -0.26, 0, -0.14);
+  kit.add(cushion(0.498, 0.575, 0.13, 0.104, 0.032, 9, 4), m.tan, 0, 0.742, -0.206, 0, -0.17);
+  kit.add(cushion(0.408, 0.455, 0.076, 0.09, 0.025, 8, 4), m.seatPad, 0, 0.765, -0.143, 0, -0.17);
+  kit.add(cushion(0.275, 0.155, 0.114, 0.06, 0.026, 8), m.tan, 0, 1.078, -0.26, 0, -0.14);
   for (const x of [-0.153, 0.153]) {
     for (const y of [0.67, 0.87]) kit.add(cushion(0.036, 0.113, 0.012, 0.01, 0.004), m.seam, x, y, -0.275 - (y - 0.74) * 0.17, 0, -0.17);
   }
@@ -764,7 +783,7 @@ function captainChair({ seat }, m) {
   const molding = new THREE.ExtrudeGeometry(shell, { depth: 0.105, bevelEnabled: true, bevelThickness: 0.027, bevelSize: 0.025, bevelSegments: 4, curveSegments: 8 });
   place(back, smoothed(molding.translate(0, 0, -0.0525), 0.9), m.chair);
   const trim = batch();
-  trim.add(cushion(0.297, 0.157, 0.142, 0.065, 0.026), m.chair, 0, high - 0.073, 0.018);
+  trim.add(cushion(0.297, 0.157, 0.142, 0.065, 0.026, 8), m.chair, 0, high - 0.073, 0.018);
   const pads = [0.174, 0.254, 0.319, 0.376, 0.408];
   for (let i = 0; i < pads.length; i += 1) {
     const y = 0.58 + 0.115 * i;
@@ -831,9 +850,7 @@ function helmColumn({ column, panel, home }, m) {
   kit.add(cushion(0.44, 0.37, 0.053, 0.045, 0.014).rotateX(Math.PI / 2), m.dark, 0, 0.08, -0.021);
 
   place(panel, cushion(0.418, 0.322, 0.075, 0.084, 0.018), m.bevel, 0, 0, -0.04);
-  const card = sign(panel, HOOD.wide, HOOD.high, hoodFace, { z: -0.083, ry: Math.PI, ppm: 850 });
-  card.geometry.dispose();
-  card.geometry = drawn(new THREE.ShapeGeometry(turned(HOOD.wide / 2, HOOD.high / 2, HOOD.corner, 6)), HOOD.wide, HOOD.high);
+  roundSign(panel, HOOD.wide, HOOD.high, HOOD.corner, hoodFace, { z: -0.083, ry: Math.PI, ppm: 850 });
   for (const x of [-0.122, -0.072, 0.083, 0.134]) {
     place(panel, new THREE.CylinderGeometry(0.016, 0.017, 0.009, 12).rotateX(Math.PI / 2), m.dark, x, -0.09, -0.089);
     place(panel, new THREE.CylinderGeometry(0.0055, 0.0065, 0.038, 8), m.steel, x, -0.081, -0.105).rotation.x = -0.64;
@@ -880,7 +897,7 @@ function helmThrottle({ top, throttle }, m) {
     kit.add(new THREE.SphereGeometry(0.02, 16, 8).scale(1, 0.32, 1), mat, 0.105, 0.04, z);
   }
   kit.done(top);
-  sign(top, 0.164, 0.051, throttleScale, { x: -0.036, y: 0.04, z: 0.056, rx: -Math.PI / 2, ppm: 1050 });
+  roundSign(top, 0.164, 0.051, 0.013, throttleScale, { x: -0.036, y: 0.04, z: 0.056, rx: -Math.PI / 2, ppm: 1050 });
   const paddles = batch();
   for (const x of [-0.045, 0.045]) {
     paddles.add(cushion(0.067, 0.076, 0.105, 0.025, 0.021), m.paddle, x, 0.027, -0.005);
@@ -994,7 +1011,7 @@ function aftBulkhead(zone, fittings, m) {
   }
   tube(service, [0.96, CEIL - 0.104, ARCH.z + 0.22], 1.19, '#BDD575', m.housing);
   service.done(fittings);
-  sign(fittings, 0.154, 0.498, drawEye, { x: ex, y: 1.375, z: z + 0.039, ppm: 600 });
+  roundSign(fittings, EYE.wide, EYE.high, EYE.corner, drawEye, { x: ex, y: 1.375, z: z + 0.039, ppm: 600 });
   sign(fittings, 0.131, 0.037, (pen, w, h) => {
     pen.fillStyle = '#344343';
     pen.fillRect(0, 0, w, h);
