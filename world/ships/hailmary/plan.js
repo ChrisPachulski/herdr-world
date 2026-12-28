@@ -568,5 +568,5 @@ export const BUDGET = {
   dorm: 62000,        // the Medical Bay and the ladder through it
   observation: 13500,  // the observation room and the foot of the ladder
   entry: 1500,        // what is hung round the hull outside while boarding
-  seen: 170500,
+  seen: 222000,
 };
