@@ -1,5 +1,6 @@
 // The crew cabin between the aft docking trunk and the forward cockpit.
-import { THREE, box, cyl, std, canvasTex, sign } from '../../../storyboard/rig.js';
+import { THREE, ball, box, cyl, std, canvasTex, sign } from '../../../storyboard/rig.js';
+import { relief, roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { LAYOUT, TILE } from './plan.js';
 import { lockerDoor, stencil, plateOn, compact, gather, wedgeMaterials, studio, padding, roundedJamb, lit } from './kit.js';
 
@@ -32,9 +33,10 @@ function poly(pile, corners, facing) {
   return piece;
 }
 
-function printed(parent, w, h, draw, { ppm = 200, cut = false, rough = 0.8, x = 0, y = 0, z = 0, ry = 0, rx = 0 } = {}) {
+function printed(parent, w, h, draw, { ppm = 200, cut = false, rough = 0.8, raised = 1.1, x = 0, y = 0, z = 0, ry = 0, rx = 0 } = {}) {
   const material = std('#FFFFFF', { rough });
   material.map = canvasTex(Math.max(2, Math.round(w * ppm)), Math.max(2, Math.round(h * ppm)), draw);
+  material.normalMap = relief(material.map.image, { strength: raised });
   if (cut) material.alphaTest = 0.5;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
   mesh.position.set(x, y, z);
@@ -112,6 +114,25 @@ const SIDES = [-1, 1];
 const CLEAR = 0.16;                                // standing eye clearance at a wall or upright
 const railPost = (side) => side * (side > 0 ? 1.19 : 1.27);
 
+// A photographed set over a material's own colour, on a craft in use and kept clean. The roof and
+// the walls, dark and far from the lamps, take more of the light between the lamps (`fill`).
+const worn = (material, set, setScale, setStrength, more = {}) => wear(material, {
+  ship: 'ranger', room: 'room', ahead: 0, scale: 1.1, grime: 0.22, chips: 0, relief: 0.07, spread: 0.14, dirt: '#1D1B18', set, setScale, setStrength, ...more,
+});
+
+// One wall tile as relief: a moulded face with eased edges, standing proud of the joint round it.
+function tileRelief() {
+  const map = relief(canvasTex(192, 144, (pen, w, h) => {
+    for (let i = 0; i <= 9; i += 1) {
+      const tone = Math.round(255 * Math.sin((Math.PI / 2) * (i / 9)));
+      pen.fillStyle = `rgb(${tone},${tone},${tone})`;
+      pen.fillRect(i, i, w - 2 * i, h - 2 * i);
+    }
+  }).image, { strength: 3, wrap: true });
+  if (map) map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  return map;
+}
+
 function cabinMaterials() {
   const m = wedgeMaterials();
   const tile = canvasTex(192, 144, (pen, w, h) => {
@@ -131,75 +152,160 @@ function cabinMaterials() {
   });
   tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
   const padded = std('#D1C9B9', { rough: 0.92, flat: false });
+  padded.normalScale.set(0.6, 0.6);
   padded.map = padding();
   const robot = std('#393C3D', { rough: 0.53, metal: 0.41, flat: false });
   robot.map = tile;
   robot.envMap = studio();
-  robot.envMapIntensity = 0.29;
-  const canvas = std('#B9B1A4', { rough: 1, flat: false });
-  canvas.map = canvasTex(128, 128, (pen, w, h) => {
-    pen.fillStyle = '#E5E1D9';
-    pen.fillRect(0, 0, w, h);
-    for (let i = 1; i < w; i += 3) {
-      pen.fillStyle = '#D6D3CC';
-      pen.fillRect(i, 0, 1, h);
-      pen.fillStyle = '#EBE6DF';
-      pen.fillRect(0, i, w, 1);
-    }
-  });
+  robot.envMapIntensity = 0.45;
+  worn(robot, 'metal', 0.35, [0.8, 1.8, 1.2], { fill: 3.5 });
+  const wall = std('#A4A5A5', { rough: 0.7, metal: 0.22, flat: false });
+  wall.map = tile;
+  wall.normalMap = tileRelief();
+  const cloth = { fill: 1.5 };
   return {
     ...m,
-    tile: Object.assign(std('#A4A5A5', { rough: 0.7, metal: 0.22 }), { map: tile }),
+    tile: worn(wall, 'plastic', 0.45, [1, 2.4, 1.4], { fill: 4.5 }),
+    roof: worn(std('#43474A', { rough: 0.66, flat: false }), 'plastic', 0.6, [1, 2.6, 1.4], { fill: 6, grime: 0.1 }),
     padded,
     robot,
     channel: std('#272B2E', { rough: 0.9 }),
-    channelTread: std('#454746', { rough: 0.83 }),
+    channelTread: worn(std('#54575A', { rough: 0.6, metal: 0.35, flat: false }), 'plate', 0.3, [1, 1.6, 1], { fill: 2, mirror: 0.45 }),
     tread: std('#717473', { rough: 0.7, metal: 0.22 }),
     trim: std('#9C9C93', { rough: 0.55, metal: 0.22 }),
-    webbing: std('#303439', { rough: 1 }),
-    leather: m.upholstery,
-    welt: std('#68434A', { rough: 0.8, flat: false }),
-    canvas,
+    webbing: worn(std('#303439', { rough: 0.95, flat: false }), 'canvas', 0.07, [0.8, 1.6, 1]),
+    vent: std('#77796F', { rough: 0.72 }),
+    leather: worn(std('#46272F', { rough: 0.6, flat: false }), 'leather', 0.3, [0.8, 3.4, 1.4], { fill: 1.6 }),
+    welt: worn(std('#5C363E', { rough: 0.6, flat: false }), 'leather', 0.3, [0.8, 3.4, 1.4]),
+    canvas: worn(std('#A3998A', { rough: 1, flat: false }), 'canvas', 0.22, [1, 2.2, 1], cloth),
     seam: std('#777572', { rough: 0.9, flat: false }),
-    red: std('#854B42', { rough: 0.84 }),
+    red: worn(std('#784239', { rough: 0.9, flat: false }), 'canvas', 0.22, [1, 2.2, 1], cloth),
     white: lit('#F5E9D5'),
     amber: lit('#D2A16A'),
   };
 }
 
 // A rounded fitting with the same outer dimensions as its mounting footprint.
-function softBlock(parent, w, h, d, r, material, x, y, z) {
-  const W = w / 2 - r;
-  const H = h / 2 - r;
-  const outline = new THREE.Shape([
-    new THREE.Vector2(-W, -H), new THREE.Vector2(W, -H),
-    new THREE.Vector2(W, H), new THREE.Vector2(-W, H),
-  ]);
-  const geometry = new THREE.ExtrudeGeometry(outline, {
-    depth: d - 2 * r, bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelSegments: 2, steps: 1,
-  });
-  geometry.translate(0, 0, -d / 2 + r);
+function softBlock(parent, w, h, d, r, material, x, y, z, steps = r < 0.0225 ? 1 : 2) {
+  const geometry = roundedBox(w, h, d, r, steps);
   const position = geometry.getAttribute('position');
   const normal = geometry.getAttribute('normal');
-  const uv = geometry.getAttribute('uv');
-  for (let i = 0; i < uv.count; i += 1) {
+  const uv = new Float32Array(position.count * 2);
+  for (let i = 0; i < position.count; i += 1) {
     const side = Math.abs(normal.getX(i)) > Math.abs(normal.getZ(i));
     const top = Math.abs(normal.getY(i)) > Math.abs(normal.getZ(i));
-    const u = side ? position.getZ(i) / d : position.getX(i) / w;
-    const v = top && !side ? position.getZ(i) / d : position.getY(i) / h;
-    uv.setXY(i, 0.5 + u, 0.5 + v);
+    uv[i * 2] = 0.5 + (side ? position.getZ(i) / d : position.getX(i) / w);
+    uv[i * 2 + 1] = 0.5 + (top && !side ? position.getZ(i) / d : position.getY(i) / h);
   }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return put(parent, geometry, material, x, y, z);
+}
+
+function put(parent, geometry, material, x, y, z) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(x, y, z);
   parent.add(mesh);
   return mesh;
 }
 
+// A lining board whose quilt is sewn to the same measure as the cockpit's: one sheet covers TILE metres.
+function quilted(parent, w, h, d, material, x, y, z) {
+  const mesh = box(parent, w, h, d, material, x, y, z, false);
+  const { position, normal, uv } = mesh.geometry.attributes;
+  for (let i = 0; i < uv.count; i += 1) {
+    const side = Math.abs(normal.getX(i)) > 0.5;
+    const top = Math.abs(normal.getY(i)) > 0.5;
+    uv.setXY(i, (side ? z + position.getZ(i) : x + position.getX(i)) / TILE, (top ? z + position.getZ(i) : y + position.getY(i)) / TILE);
+  }
+  return mesh;
+}
+
+// Where a point of the cube from -1 to 1 lies on a stuffed bag of size `w, h, d` (its faces full in
+// the middle and falling away to round edges, the more so the smaller `full`), and the way out there.
+function stuffed([w, h, d], full, cube) {
+  const long = cube.reduce((sum, c) => sum + Math.abs(c) ** full, 0) ** (1 / full);
+  const half = [w / 2, h / 2, d / 2];
+  const at = cube.map((c, i) => (c / long) * half[i]);
+  const out = cube.map((c, i) => (Math.sign(c) * Math.abs(c / long) ** (full - 1)) / half[i]);
+  const size = Math.hypot(...out);
+  return { at, out: out.map((c) => c / size) };
+}
+
+const STATIONS = [-1, -0.89, -0.7, -0.38, 0, 0.38, 0.7, 0.89, 1];
+
+// A stuffed bag, and the webbing that lies on it: `straps` are [axis, place on that axis, width,
+// material, the cube's points along the strap].
+function pack(parent, size, full, material, at, straps = []) {
+  const points = [];
+  const normals = [];
+  for (let axis = 0; axis < 3; axis += 1) {
+    for (const side of [-1, 1]) {
+      const corner = (u, v) => {
+        const cube = [0, 0, 0];
+        cube[axis] = side;
+        cube[(axis + 1) % 3] = STATIONS[u];
+        cube[(axis + 2) % 3] = STATIONS[v];
+        return stuffed(size, full, cube);
+      };
+      for (let u = 1; u < STATIONS.length; u += 1) {
+        for (let v = 1; v < STATIONS.length; v += 1) {
+          const [a, b, c, d] = [corner(u - 1, v - 1), corner(u, v - 1), corner(u, v), corner(u - 1, v)];
+          for (const point of side > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]) {
+            points.push(...point.at);
+            normals.push(...point.out);
+          }
+        }
+      }
+    }
+  }
+  put(parent, new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3)), material, ...at);
+  for (const [axis, place, wide, webbing, path] of straps) {
+    const strip = [];
+    // Across the strap: its edge on the cloth, its flat a few millimetres off it, and down again.
+    const rows = path.map((cube) => [[-0.5, -0.003], [-0.4, 0.005], [0.4, 0.005], [0.5, -0.003]].map(([over, off]) => {
+      const there = cube.slice();
+      there[axis] = (2 * (place + over * wide)) / size[axis];
+      const { at: p, out } = stuffed(size, full, there);
+      return new THREE.Vector3(...p).addScaledVector(new THREE.Vector3(...out), off);
+    }));
+    const middle = stuffed(size, full, path[0]).out;
+    const [a, b, c] = [rows[0][1], rows[0][2], rows[1][1]];
+    const turned = b.clone().sub(a).cross(c.clone().sub(a)).dot(new THREE.Vector3(...middle)) < 0;
+    for (let i = 1; i < rows.length; i += 1) {
+      for (let j = 1; j < 4; j += 1) {
+        const [p, q, r, s] = [rows[i - 1][j - 1], rows[i - 1][j], rows[i][j], rows[i][j - 1]];
+        for (const v of turned ? [p, r, q, p, s, r] : [p, q, r, p, r, s]) strip.push(v.x, v.y, v.z);
+      }
+    }
+    put(parent, smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(strip, 3)), 0.9), webbing, ...at);
+  }
+}
+
+// A cushion's sewn channels: `count` stuffed rolls lying across a pad `w` by `h` that faces +z, their
+// ends tucked down into the cushion under it.
+function channels(parent, w, h, count, material) {
+  const across = [[-1, 0], [-0.965, 0.62], [-0.88, 1], [0, 1], [0.88, 1], [0.965, 0.62], [1, 0]];
+  const PARTS = 6;
+  const point = ([x, lift], row) => [(x * w) / 2, (row / (count * PARTS) - 0.5) * h,
+    lift * (0.004 + 0.011 * Math.sin((Math.PI * (row % PARTS)) / PARTS) ** 0.55)];
+  const points = [];
+  for (let row = 0; row < count * PARTS; row += 1) {
+    for (let i = 1; i < across.length; i += 1) {
+      const [a, b, c, d] = [point(across[i - 1], row), point(across[i], row), point(across[i], row + 1), point(across[i - 1], row + 1)];
+      points.push(...a, ...b, ...c, ...a, ...c, ...d);
+    }
+  }
+  const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  return put(parent, smoothed(geometry, 0.9), material, 0, 0, 0);
+}
+
 function tube(parent, a, b, r, material) {
   const start = new THREE.Vector3(...a);
   const end = new THREE.Vector3(...b);
   const run = end.clone().sub(start);
-  const mesh = cyl(parent, r, r, run.length(), material, 0, 0, 0, 10, false);
+  const mesh = cyl(parent, r, r, run.length(), material, 0, 0, 0, r > 0.019 ? 16 : 10, false);
   mesh.position.copy(start).lerp(end, 0.5);
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), run.normalize());
   return mesh;
@@ -225,7 +331,10 @@ function grating() {
     }
   });
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  return Object.assign(std('#AEB1AB', { rough: 0.8, metal: 0.25 }), { map, alphaTest: 0.48 });
+  const raised = relief(map.image, { strength: 2, wrap: true });
+  if (raised) raised.wrapS = raised.wrapT = THREE.RepeatWrapping;
+  const material = Object.assign(std('#B8BBB5', { rough: 0.6, metal: 0.35, flat: false }), { map, normalMap: raised, alphaTest: 0.48 });
+  return worn(material, 'metal', 0.35, [0.8, 1.4, 1.2], { fill: 2.4, mirror: 0.45 });
 }
 
 const LID = { wide: 0.48, long: 0.60, side: 0.69, rows: [-1.68, -1, -0.32] };
@@ -263,8 +372,8 @@ function crewDeck(group, m) {
     box(group, 0.69, 0.008, 0.018, m.channelTread, 0, DECK - 0.014, z - 0.07, false);
   }
   for (const s of SIDES) {
-    box(group, 0.036, 0.038, FRONT - REAR, m.tread, s * channel, DECK - 0.018, mid, false);
-    box(group, 0.027, 0.032, FRONT - REAR - 0.08, m.edge, s * HALF, DECK - 0.014, mid, false);
+    softBlock(group, 0.036, 0.038, FRONT - REAR, 0.009, m.tread, s * channel, DECK - 0.018, mid);
+    softBlock(group, 0.027, 0.032, FRONT - REAR - 0.08, 0.008, m.edge, s * HALF, DECK - 0.014, mid);
     const panel = (x0, x1, z0, z1) => {
       const w = x1 - x0;
       const d = z1 - z0;
@@ -290,6 +399,10 @@ function crewDeck(group, m) {
       printed(group, LID.wide - 0.027, LID.long - 0.024, deckLid(2 * row + (s > 0 ? 2 : 1)), {
         x, y: DECK + 0.001, z, rx: -Math.PI / 2, ppm: 420,
       });
+      // The bar across the lid's hand hole and the two catches at its other end.
+      const hole = z - LID.long * 0.255;
+      tube(group, [x - 0.07, DECK + 0.004, hole], [x + 0.07, DECK + 0.004, hole], 0.007, m.steel);
+      for (const dx of [-0.33, 0.33]) softBlock(group, LID.wide * 0.1, 0.007, 0.03, 0.003, m.trim, x + dx * LID.wide, DECK + 0.004, z + LID.long * 0.365);
     }
     panel(channel, HALF, edge, FRONT);
     for (const z of [REAR + 0.065, -3.58, -2.67, -1.996, -1.34, -0.66, FRONT - 0.022]) {
@@ -318,28 +431,45 @@ function cabinLiner(group, m) {
       const uv = geometry.getAttribute('uv');
       const pos = geometry.getAttribute('position');
       for (let j = 0; j < uv.count; j += 1) {
-        uv.setXY(j, (pos.getZ(j) - REAR) / 0.4, (pos.getY(j) - ay) / 0.32);
+        const along = pos.getZ(j) - REAR;
+        const up = Math.hypot(Math.abs(pos.getX(j)) - Math.abs(ax), pos.getY(j) - ay);
+        if (i === 3) uv.setXY(j, along / TILE, up / TILE);
+        else uv.setXY(j, along / 0.4, up / 0.32);
       }
       group.add(new THREE.Mesh(geometry, i === 3 ? m.padded : m.tile));
     }
+    // A rail over the joint where the tiles meet the quilt.
+    softBlock(group, 0.034, 0.03, FRONT - REAR - 0.16, 0.01, m.tread, s * (HALF - 0.016), DECK + 1.77, (REAR + FRONT) / 2);
     // Pale return panels flank the docking part's rounded padded jamb.
-    box(group, HALF - 1.10, CREW.headroom, 0.10, m.padded, s * (HALF + 1.10) / 2, DECK + CREW.headroom / 2, REAR + 0.05, false);
+    quilted(group, HALF - 1.10, CREW.headroom, 0.10, m.padded, s * (HALF + 1.10) / 2, DECK + CREW.headroom / 2, REAR + 0.05);
     box(group, 0.69, CREW.headroom, 0.073, m.edge, s * 1.58, DECK + CREW.headroom / 2, FRONT - 0.045, false);
-    box(group, 0.08, 2.05, 0.09, m.trim, s * 1.22, DECK + 1.025, FRONT - 0.075, false);
+    softBlock(group, 0.08, 2.05, 0.09, 0.022, m.trim, s * 1.22, DECK + 1.025, FRONT - 0.075);
     for (const dy of [0.26, 0.32, 1.39, 1.48]) {
-      box(group, 0.039, 0.023, FRONT - REAR - 0.16, m.tread, s * (HALF - 0.019), DECK + dy, (REAR + FRONT) / 2, false);
+      softBlock(group, 0.039, 0.023, FRONT - REAR - 0.16, 0.008, m.tread, s * (HALF - 0.019), DECK + dy, (REAR + FRONT) / 2);
     }
   }
-  box(group, 2.24, 0.13, 0.10, m.padded, 0, ROOF - 0.065, REAR + 0.05, false);
+  quilted(group, 2.24, 0.13, 0.10, m.padded, 0, ROOF - 0.065, REAR + 0.05);
   box(group, 3.08, 0.046, FRONT - REAR, m.cabin, 0, ROOF + 0.023, (REAR + FRONT) / 2, false);
-  for (const z of [REAR + 0.16, -3.32, -2.10, -0.94, FRONT - 0.05]) {
-    box(group, 3.03, 0.078, 0.12, m.tread, 0, ROOF - 0.04, z, false);
-    box(group, 2.96, 0.018, 0.11, m.trim, 0, ROOF - 0.082, z, false);
+  const beams = [REAR + 0.16, -3.32, -2.10, -0.94, FRONT - 0.05];
+  for (const z of beams) {
+    softBlock(group, 3.03, 0.078, 0.12, 0.02, m.tread, 0, ROOF - 0.04, z);
+    softBlock(group, 2.96, 0.018, 0.11, 0.007, m.trim, 0, ROOF - 0.082, z);
+  }
+  // The roof is lined between its beams: three moulded panels to a bay, a screw at each corner.
+  for (let bay = 1; bay < beams.length; bay += 1) {
+    const deep = beams[bay] - beams[bay - 1] - 0.15;
+    const z = (beams[bay] + beams[bay - 1]) / 2;
+    for (const x of [-1.0, 0, 1.0]) {
+      softBlock(group, 0.975, 0.032, deep, 0.014, m.roof, x, ROOF - 0.004, z);
+      for (const dx of [-0.44, 0.44]) {
+        for (const dz of [-1, 1]) cyl(group, 0.011, 0.011, 0.004, m.trim, x + dx, ROOF - 0.021, z + dz * (deep / 2 - 0.05), 8, false);
+      }
+    }
   }
   for (const z of [-3.50, -1.76, -0.26]) {
-    box(group, 1.28, 0.044, 0.14, m.edge, 0.04, ROOF - 0.075, z, false);
-    box(group, 1.17, 0.026, 0.055, m.white, 0.04, ROOF - 0.098, z, false);
-    for (const x of [-0.61, 0.69]) box(group, 0.061, 0.051, 0.15, m.trim, x, ROOF - 0.076, z, false);
+    softBlock(group, 1.28, 0.044, 0.14, 0.014, m.edge, 0.04, ROOF - 0.075, z);
+    softBlock(group, 1.17, 0.026, 0.055, 0.0125, m.white, 0.04, ROOF - 0.098, z);
+    for (const x of [-0.61, 0.69]) softBlock(group, 0.061, 0.051, 0.15, 0.018, m.trim, x, ROOF - 0.076, z);
   }
 }
 
@@ -348,11 +478,16 @@ function crewFurnishings(group, m) {
     // These banks face forward beside the white jamb. The fall-front panels
     // and framed equipment bays remain outside the aft walking clearance.
     const x = s * 1.45;
-    box(group, 0.67, 1.63, 0.14, m.edge, x, DECK + 0.86, REAR + 0.105, false);
+    softBlock(group, 0.67, 1.63, 0.14, 0.03, m.edge, x, DECK + 0.86, REAR + 0.105);
     const panel = new THREE.Group();
     panel.position.set(x, DECK + 1.22, REAR + 0.187);
     group.add(panel);
-    box(panel, 0.63, 0.77, 0.037, m.trim, 0, 0, 0, false);
+    softBlock(panel, 0.63, 0.77, 0.037, 0.014, m.trim, 0, 0, 0);
+    // A louvred plate over the vent and a raised rim round the readout.
+    softBlock(panel, 0.212, 0.314, 0.014, 0.005, m.vent, 0.149, -0.084, 0.025);
+    for (let i = 0; i < 8; i += 1) box(panel, 0.145, 0.014, 0.014, m.edge, 0.149, 0.026 - i * 0.028, 0.031, false).rotation.x = 0.6;
+    for (const dy of [-0.055, 0.06]) box(panel, 0.48, 0.014, 0.016, m.edge, 0, 0.175 + dy, 0.026, false);
+    for (const dx of [-0.233, 0.233]) box(panel, 0.014, 0.12, 0.016, m.edge, dx, 0.175, 0.026, false);
     printed(panel, 0.595, 0.735, equipmentFace, { z: 0.02, ppm: 560 });
     for (const dy of [-0.16, -0.035, 0.09]) {
       for (const dx of [-0.211, -0.147, -0.084]) {
@@ -368,36 +503,36 @@ function crewFurnishings(group, m) {
     printed(drop, 0.544, 0.343, (pen, w, h) => lockerDoor(pen, 3, 3, w - 3, h - 3, s > 0 ? 'MED' : 'EVA STORES'), {
       z: 0.032, y: -0.015, ppm: 380,
     });
+    softBlock(drop, 0.034, 0.066, 0.016, 0.006, m.trim, 0.204, -0.032, 0.036);
     tube(drop, [-0.22, 0.18, 0.045], [0.22, 0.18, 0.045], 0.013, m.steel);
 
     // A wall-mounted shelf with an equipment case and tie-down loops.
     const caseZ = -2.96;
-    box(group, 0.19, 0.034, 0.78, m.trim, s * 1.85, DECK + 0.97, caseZ, false);
-    box(group, 0.024, 0.075, 0.78, m.tread, s * 1.754, DECK + 0.99, caseZ, false);
-    softBlock(group, 0.16, 0.28, 0.57, 0.026, m.canvas, s * 1.86, DECK + 1.13, caseZ);
-    for (const z of [caseZ - 0.18, caseZ + 0.18]) {
-      box(group, 0.162, 0.018, 0.038, m.webbing, s * 1.86, DECK + 1.276, z, false);
-      box(group, 0.017, 0.274, 0.038, m.webbing, s * 1.772, DECK + 1.135, z, false);
-    }
+    softBlock(group, 0.19, 0.034, 0.78, 0.012, m.trim, s * 1.85, DECK + 0.97, caseZ);
+    softBlock(group, 0.024, 0.075, 0.78, 0.01, m.tread, s * 1.754, DECK + 0.99, caseZ, 2);
+    const overCase = [...STATIONS.map((t) => [-s, t, 0]), ...STATIONS.slice(1).map((t) => [s * t, 1, 0])];
+    pack(group, [0.16, 0.28, 0.57], 8, m.canvas, [s * 1.86, DECK + 1.13, caseZ],
+      [-0.18, 0.18].map((dz) => [2, dz, 0.038, m.webbing, overCase]));
 
     // Racked soft packs beside the cockpit. Straps cross the faces and return
     // over the edges to the rack fasteners.
     const rackX = s * 1.61;
-    box(group, 0.63, 1.96, 0.09, m.edge, rackX, DECK + 0.99, FRONT - 0.115, false);
+    softBlock(group, 0.63, 1.96, 0.09, 0.022, m.edge, rackX, DECK + 0.99, FRONT - 0.115);
     for (const dy of [0.18, 0.73, 1.27, 1.82]) {
-      box(group, 0.61, 0.035, 0.56, m.tread, rackX, DECK + dy, -0.105, false);
+      softBlock(group, 0.61, 0.035, 0.56, 0.014, m.tread, rackX, DECK + dy, -0.105);
     }
     for (const dy of [0.45, 0.99, 1.53]) {
       const material = s < 0 && dy === 0.99 ? m.red : m.canvas;
-      softBlock(group, 0.53, 0.46, 0.43, 0.05, material, rackX, DECK + dy, -0.04);
+      const overPack = [...STATIONS.map((t) => [0, t, -1]), ...STATIONS.slice(1).map((t) => [0, 1, t])];
+      pack(group, [0.53, 0.46, 0.43], 8, material, [rackX, DECK + dy, -0.04], [
+        ...[-0.164, 0.164].map((dx) => [0, dx, 0.04, m.webbing, overPack]),
+        [1, -0.10, 0.027, m.seam, STATIONS.map((t) => [t, 0, -1])],
+      ]);
       for (const dx of [-0.164, 0.164]) {
         const bx = rackX + dx;
-        box(group, 0.04, 0.43, 0.012, m.webbing, bx, DECK + dy, -0.260, false);
-        box(group, 0.04, 0.013, 0.38, m.webbing, bx, DECK + dy + 0.233, -0.04, false);
         box(group, 0.053, 0.047, 0.022, m.trim, bx, DECK + dy + 0.055, -0.269, false);
         box(group, 0.031, 0.018, 0.024, m.rubber, bx, DECK + dy + 0.055, -0.276, false);
       }
-      box(group, 0.48, 0.027, 0.011, m.seam, rackX, DECK + dy - 0.10, -0.26, false);
     }
 
     // The transverse bar is split outboard of the walking lane. The vertical
@@ -409,8 +544,9 @@ function crewFurnishings(group, m) {
     tube(group, [post, DECK + 0.015, RAIL], [post, ROOF - 0.053, RAIL], 0.022, m.trim);
     tube(group, [railEnd, height, RAIL], [end, height, RAIL], 0.024, m.trim);
     tube(group, [end, height, RAIL], [end, height, FRONT - 0.07], 0.022, m.trim);
+    for (const x of [railEnd, end]) ball(group, 0.024, m.trim, x, height, RAIL, 12, 8, false);
     for (const y of [DECK + 0.01, height, ROOF - 0.055]) {
-      cyl(group, 0.046, 0.046, 0.022, m.tread, post, y, RAIL, 10, false);
+      cyl(group, 0.046, 0.046, 0.022, m.tread, post, y, RAIL, 24, false);
     }
   }
   tube(group, [railPost(-1), ROOF - 0.18, RAIL], [railPost(1), ROOF - 0.18, RAIL], 0.023, m.trim);
@@ -418,9 +554,13 @@ function crewFurnishings(group, m) {
   // Canvas duffel slung under the overhead net, up against the port shoulder.
   const bagX = 1.32;
   const bagZ = -1.02;
-  softBlock(group, 0.57, 0.25, 0.68, 0.075, m.canvas, bagX, ROOF - 0.198, bagZ);
+  const round = [[-1, 1], [-1, -1], [1, -1], [1, 1], [-1, 1]];
+  const girth = round.slice(1).flatMap(([y, z], i) => STATIONS.slice(i ? 1 : 0).map((t) => {
+    const [y0, z0] = round[i];
+    return [0, y0 + (y - y0) * (t + 1) / 2, z0 + (z - z0) * (t + 1) / 2];
+  }));
+  pack(group, [0.57, 0.25, 0.68], 5, m.canvas, [bagX, ROOF - 0.198, bagZ], [-0.18, 0.18].map((dx) => [0, dx, 0.05, m.webbing, girth]));
   for (const x of [bagX - 0.18, bagX + 0.18]) {
-    box(group, 0.05, 0.025, 0.59, m.webbing, x, ROOF - 0.319, bagZ, false);
     for (const s of SIDES) {
       tube(group, [x, ROOF - 0.316, bagZ + s * 0.28], [x, ROOF - 0.045, bagZ + s * 0.35], 0.013, m.webbing);
     }
@@ -428,6 +568,7 @@ function crewFurnishings(group, m) {
   }
   for (const x of [1.02, 1.62]) {
     tube(group, [x, ROOF - 0.321, -1.45], [x, ROOF - 0.321, -0.61], 0.015, m.steel);
+    for (const z of [-1.45, -0.61]) ball(group, 0.015, m.steel, x, ROOF - 0.321, z, 10, 6, false);
   }
   for (let i = 0; i < 7; i += 1) {
     const z = -1.43 + i * 0.13;
@@ -476,15 +617,14 @@ function sternCrewSeat(zone, name, m) {
     tube(seat, [x, 0.04, -0.29], [x, 0.48, -0.24], 0.025, m.steel);
     tube(seat, [x, 0.12, -0.27], [x, 0.36, 0.15], 0.014, m.tread);
     tube(seat, [x * 1.17, 0.45, 0.1], [x * 1.17, 0.75, 0.1], 0.022, m.steel);
-    softBlock(seat, 0.063, 0.054, 0.33, 0.016, m.edge, x * 1.17, 0.765, -0.023);
+    softBlock(seat, 0.063, 0.054, 0.33, 0.024, m.edge, x * 1.17, 0.765, -0.023);
   }
   box(seat, 0.52, 0.054, 0.034, m.tread, 0, 0.15, 0.13, false);
   softBlock(seat, 0.58, 0.11, 0.57, 0.022, m.edge, 0, 0.471, -0.015);
   softBlock(seat, 0.56, 0.128, 0.53, 0.041, m.leather, 0, 0.553, 0.01);
-  for (let i = 0; i < 11; i += 1) {
-    const z = -0.197 + i * 0.041;
-    tube(seat, [-0.233, 0.610, z], [0.233, 0.610, z], 0.016, m.leather);
-  }
+  const pan = channels(seat, 0.49, 0.451, 11, m.leather);
+  pan.position.set(0, 0.612, 0.008);
+  pan.rotation.x = -Math.PI / 2;
 
   const back = new THREE.Group();
   back.position.set(0, 0.56, -0.24);
@@ -493,14 +633,11 @@ function sternCrewSeat(zone, name, m) {
   softBlock(back, 0.625, 1.14, 0.104, 0.032, m.edge, 0, 0.57, -0.028);
   softBlock(back, 0.592, 1.077, 0.113, 0.037, m.leather, 0, 0.57, 0.031);
   for (const s of SIDES) {
-    softBlock(back, 0.064, 1.035, 0.067, 0.022, m.welt, s * 0.268, 0.572, 0.077);
+    softBlock(back, 0.064, 1.035, 0.067, 0.03, m.welt, s * 0.268, 0.572, 0.077);
     box(back, 0.024, 0.88, 0.055, m.steel, s * 0.319, 0.55, -0.023, false);
   }
-  for (let i = 0; i < 28; i += 1) {
-    const y = 0.094 + i * 0.035;
-    tube(back, [-0.246, y, 0.083], [0.246, y, 0.083], 0.015, m.leather);
-  }
-  softBlock(back, 0.33, 0.13, 0.08, 0.024, m.leather, 0, 1.11, 0.070);
+  channels(back, 0.50, 0.98, 28, m.leather).position.set(0, 0.5665, 0.083);
+  softBlock(back, 0.33, 0.13, 0.08, 0.034, m.leather, 0, 1.11, 0.070, 3);
   for (const s of SIDES) {
     const belt = box(seat, 0.044, 0.012, 0.253, m.webbing, s * 0.14, 0.629, 0.02, false);
     belt.rotation.y = s * -0.84;
@@ -581,7 +718,7 @@ function sternTars(zone, fixed, m) {
     box(piece, pitch - 0.01, tall - 0.039, depth * 0.82, m.rubber, 0, tall / 2, 0, false);
     const panels = [[0.018, 0.445], [0.449, 0.719], [0.723, 1.183], [1.187, 1.455], [1.459, tall]];
     for (const [lo, hi] of panels) {
-      softBlock(piece, pitch - 0.009, hi - lo, depth, 0.0025, m.robot, 0, (lo + hi) / 2, 0);
+      softBlock(piece, pitch - 0.009, hi - lo, depth, 0.006, m.robot, 0, (lo + hi) / 2, 0);
     }
     for (const edge of [-1, 1]) {
       box(piece, 0.0025, tall - 0.10, 0.004, m.steel, edge * 0.057, tall / 2, face, false);
