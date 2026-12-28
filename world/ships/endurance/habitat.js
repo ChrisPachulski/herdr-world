@@ -144,9 +144,9 @@ function skin(into, rings, place) {
 // A moulded frame round a rounded-square opening `w` by `h` about [a, y] of a wall: its reveal from
 // `deep` behind its face, both edges of the face rolled over, its outer side back to the wall. The
 // opening is a hair inside the kit's coarser outline of the same, so it covers that one's corners.
-function frameRound(into, at, a, y, w, h, { r, frame, deep, proud = 0.03 }) {
+function frameRound(into, at, a, y, w, h, { r, frame, deep, proud = 0.03, steps = 6 }) {
   const less = r * (1 - Math.cos(PI / 16));
-  const ring = (grow) => rounded(a, y, w + 2 * grow, h + 2 * grow, r + grow, 6);
+  const ring = (grow) => rounded(a, y, w + 2 * grow, h + 2 * grow, r + grow, steps);
   const roll = 0.014;
   skin(into, [
     [ring(-less), proud - deep, PI], [ring(-less), proud - roll, PI], [ring(roll - less), proud, FRONT],
@@ -167,9 +167,82 @@ function roundRim(bins, o) {
   ], at);
 }
 
+// The two plain placings: an outline in the wall's plane standing toward +z, and one lying level.
+const FLAT = (a, y, d) => [a, y, d];
+const LEVEL = (a, c, up) => [a, up, c];
+
+// A flat fitting standing out of a face from depth d0 to d1: a plate `w` by `h` about [a, b] with its
+// corners rounded `r` and its face rolled over `roll` into its sides (all its depth, when it is no
+// deeper than that), put in the room by `place(a, b, depth)`.
+function boss(into, [a, b, w, h, r], d0, d1, place, { roll = 0.005, steps = 2 } = {}) {
+  const ring = (inset) => rounded(a, b, w - 2 * inset, h - 2 * inset, Math.max(0.001, r - inset), steps);
+  const crown = ring(Math.min(roll, w * 0.3, h * 0.3));
+  skin(into, [[ring(0), d0, 0], ...(d1 - d0 > roll + 1e-6 ? [[ring(0), d1 - roll, 0]] : []), [crown, d1, FRONT]], place);
+  const zero = place(0, 0, 0);
+  sheet(into, crown, [], (p, q) => place(p, q, d1), unit(place(0, 0, 1).map((v, k) => v - zero[k])));
+}
+
+// A grip let into a face about [a, b], `long` by `tall`: its round-ended rim rolled up out of the
+// face, the dark slot in it, and the bar across the slot.
+function grip(rimInto, slotInto, barInto, [a, b, long, tall, rim], place, steps = 2) {
+  const ring = (w, h) => rounded(a, b, w, h, h / 2 - 0.001, steps);
+  const [slotLong, slotTall] = [long - 2.4 * rim, tall - 2 * rim];
+  const slot = ring(slotLong, slotTall);
+  skin(rimInto, [[ring(long, tall), 0, 0], [ring(long - 0.01, tall - 0.01), 0.007, FRONT], [slot, 0.007, FRONT], [slot, 0.001, PI]], place);
+  const zero = place(0, 0, 0);
+  sheet(slotInto, slot, [], (p, q) => place(p, q, 0.0015), unit(place(0, 0, 1).map((v, k) => v - zero[k])));
+  const bar = Math.min(0.017, slotTall * 0.42);
+  boss(barInto, [a, b, slotLong - 0.02, bar, bar * 0.45], 0.0085, 0.0115, place, { roll: 0.003, steps: 1 });
+}
+
+// A part turned about an upright axis at [x, z]: its rings from the foot up, each [radius, height,
+// lean] as skin takes them, and its flat top; and a disc lying level.
+const circle = ([x, z], r, sides) => Array.from({ length: sides }, (_, i) => [x + r * Math.cos((i / sides) * TAU), z + r * Math.sin((i / sides) * TAU)]);
+const disc = (into, middle, r, y, sides = 20) => plate(into, circle(middle, r, sides), y, 1);
+function turned(into, middle, rings, sides = 20) {
+  skin(into, rings.map(([r, y, lean]) => [circle(middle, r, sides), y, lean]), LEVEL);
+  const [r, y] = rings[rings.length - 1];
+  disc(into, middle, r, y, sides);
+}
+
+// A hose or a bent bar through `points` with no elbow in it: each corner is turned over as much of its
+// two runs as `reach` allows, half of each at the most, in `turns` pieces.
+function bent(into, points, radius, { sides = 6, reach = Infinity, turns = 3 } = {}) {
+  const at = points.map((p) => new THREE.Vector3(...p));
+  const path = [at[0]];
+  const add = (p) => { if (p.distanceTo(path[path.length - 1]) > 1e-4) path.push(p); };
+  for (let i = 1; i < at.length - 1; i += 1) {
+    const [from, to] = [at[i - 1], at[i + 1]].map((q) => {
+      const run = q.clone().sub(at[i]);
+      return run.setLength(Math.min(reach, run.length() / 2)).add(at[i]);
+    });
+    const curve = new THREE.QuadraticBezierCurve3(from, at[i], to);
+    for (let k = 0; k <= turns; k += 1) add(curve.getPoint(k / turns));
+  }
+  add(at[at.length - 1]);
+  const along = (i) => path[Math.min(path.length - 1, i + 1)].clone().sub(path[Math.max(0, i - 1)]).normalize();
+  const side = new THREE.Vector3(...(Math.abs(along(0).y) > 0.9 ? [1, 0, 0] : [0, 1, 0]));
+  const rings = path.map((p, i) => {
+    const way = along(i);
+    side.addScaledVector(way, -side.dot(way)).normalize();
+    const up = way.clone().cross(side);
+    return Array.from({ length: sides }, (_, k) => {
+      const n = side.clone().multiplyScalar(Math.cos((k / sides) * TAU)).addScaledVector(up, Math.sin((k / sides) * TAU));
+      return { n: n.toArray(), p: p.clone().addScaledVector(n, radius).toArray() };
+    });
+  });
+  for (let i = 1; i < rings.length; i += 1) {
+    for (let k = 0; k < sides; k += 1) {
+      const j = (k + 1) % sides;
+      const four = [rings[i - 1][k], rings[i][k], rings[i][j], rings[i - 1][j]];
+      quad(into, four.map((c) => c.p), unit([0, 1, 2].map((d) => four[0].n[d] + four[3].n[d])), undefined, four.map((c) => c.n));
+    }
+  }
+}
+
 // A thin shelf `w` by `d` and `h` thick about [x, y, z], its corners and its upper edge rounded.
 function slab(into, w, h, d, x, y, z) {
-  const ring = (inset) => rounded(x, z, w - 2 * inset, d - 2 * inset, 0.03 - inset, 1);
+  const ring = (inset) => rounded(x, z, w - 2 * inset, d - 2 * inset, 0.03 - inset, 2);
   const roll = Math.min(0.012, h * 0.45);
   skin(into, [[ring(0), y - h / 2, 0], [ring(0), y + h / 2 - roll, 0], [ring(roll), y + h / 2, FRONT]], (a, b, up) => [a, up, b]);
   plate(into, ring(roll), y + h / 2, 1);
@@ -298,13 +371,28 @@ function decal(parent, w, h, draw, { at, rx = 0, ry = 0, ppm = 300, transparent 
 }
 
 // A rectangular ceiling lamp in its white frame (24), `w` by `d` about [x, z] under the ceiling y: the
-// frame's face and its edge, the lit panel set up in it, and the white bars across the panel.
+// moulded frame, its outer side rolled round into its face and the face over into the opening, the lit
+// panel set up in it, and the white bars across the panel.
 function ceilingLamp(bins, x, z, y, [w, d] = [1.0, 0.34]) {
-  const ring = (inset, r) => rounded(x, z, w - 2 * inset, d - 2 * inset, r, 2);
-  const inner = rounded(x, z, w - 0.14, d - 0.12, 0.022, 2);
-  skin(bins.lampFrame, [[ring(0, 0.05), 0, 0], [ring(0.016, 0.036), 0.037, FRONT], [inner, 0.037, FRONT], [inner, 0.006, PI]], (a, b, down) => [a, y - down, b]);
+  const ring = (inset) => rounded(x, z, w - 2 * inset, d - 2 * inset, 0.06 - inset, 3);
+  const inner = rounded(x, z, w - 0.14, d - 0.12, 0.028, 3);
+  const down = (a, b, depth) => [a, y - depth, b];
+  skin(bins.lampFrame, [
+    [ring(0), 0, 0], [ring(0), 0.017, 0], [ring(0.006), 0.031, PI / 4], [ring(0.02), 0.037, FRONT],
+    [inner, 0.037, FRONT], [inner, 0.006, PI],
+  ], down);
   plate(bins.tubeLamp, inner, y - 0.018, -1);
-  for (const f of [-0.15, 0.15]) cube(bins.lampFrame, 0.028, 0.02, d - 0.12, x + f * w, y - 0.023, z, ['+v', '+w', '-w']);
+  // Each bar an arch across, its ends in the frame.
+  const arch = [[-0.014, 0.013, PI], [-0.014, 0.024, PI], [-0.007, 0.033, FRONT * 1.2], [0.007, 0.033, FRONT * 0.8], [0.014, 0.024, 0], [0.014, 0.013, 0]];
+  for (const f of [-0.15, 0.15]) {
+    for (let k = 1; k < arch.length; k += 1) {
+      const [p, q] = [arch[k - 1], arch[k]];
+      const [np, nq] = [p, q].map(([, , t]) => [Math.cos(t), -Math.sin(t), 0]);
+      const [z0, z1] = [z - d / 2 + 0.055, z + d / 2 - 0.055];
+      const at = ([a, depth], b) => down(x + f * w + a, b, depth);
+      quad(bins.lampFrame, [at(p, z0), at(p, z1), at(q, z1), at(q, z0)], unit([np[0] + nq[0], np[1] + nq[1], 0]), undefined, [np, np, nq, nq]);
+    }
+  }
 }
 
 ///////////////
@@ -313,7 +401,7 @@ function ceilingLamp(bins, x, z, y, [w, d] = [1.0, 0.34]) {
 
 // A recess's outline in the aft wall, [a, y] along it, grown `grow` all round: the opening, and its
 // black frame's outside.
-const recessHole = (r, grow = 0) => rounded(r.at[0], r.at[1] + r.tall / 2, r.wide + 2 * grow, r.tall + 2 * grow, RECESS.corner + grow, 8);
+const recessHole = (r, grow = 0) => rounded(r.at[0], r.at[1] + r.tall / 2, r.wide + 2 * grow, r.tall + 2 * grow, RECESS.corner + grow, 10);
 
 // The floor and ceiling in white tile, the four walls: the recesses cut in the aft wall, the window
 // bay's outline in the fore wall, the round hatchways in the end walls with their black bolted rims;
@@ -351,7 +439,7 @@ function windowBay(bins, zone) {
   edge(bins.frame, trim, at, 0, 0.015);
   const panes = PANES.map(({ a, y, w, h }, i) => {
     const pane = roundWindow(zone, bin(), 'cryo', '+z', a, y, w, h, { r: 0.16, frame: 0.104, deep: 0.072, name: `endurance-hab-cryo-window${i + 1}` });
-    frameRound(bins.frame, at, a, y, w, h, { r: 0.16, frame: 0.104, deep: 0.072 });
+    frameRound(bins.frame, at, a, y, w, h, { r: 0.16, frame: 0.104, deep: 0.072, steps: 8 });
     for (const dx of [-0.32, 0, 0.32]) for (const dy of [-1, 1]) {
       cube(bins.hardware, 0.018, 0.018, 0.004, a + dx, y + dy * (h / 2 + 0.042), FORE - 0.033);
     }
@@ -360,22 +448,26 @@ function windowBay(bins, zone) {
   for (const [x, y, w, h] of [[-13.15, 2.03, 0.46, 0.36], [-12.14, 2.08, 0.44, 0.36], [-10.94, 2.06, 0.47, 0.35]]) {
     pack(bins, [x, Y0 + y, FORE - 0.074], [w, h, 0.143], [0, 0, -1]);
   }
-  cube(bins.hardware, 0.52, 0.31, 0.105, -12.65, Y0 + 2.07, FORE - 0.054, ['+w']);
-  cube(bins.frame, 0.42, 0.28, 0.06, -11.52, Y0 + 2.00, FORE - 0.08, ['+w']);
+  // A steel case, its lid's face raised and a carrying bar across it, and a white one with its label.
+  boss(bins.hardware, [-12.65, Y0 + 2.07, 0.52, 0.31, 0.034], 0, 0.1065, at, { roll: 0.02, steps: 3 });
+  const front = (a, y, d) => at(a, y, 0.1065 + d);
+  boss(bins.hardware, [-12.65, Y0 + 2.07, 0.44, 0.23, 0.024], -0.002, 0.006, front, { steps: 3 });
+  bent(bins.cradle, [[-12.74, 0], [-12.74, 0.034], [-12.56, 0.034], [-12.56, 0]].map(([a, d]) => front(a, Y0 + 2.09, d)), 0.008, { reach: 0.02 });
+  boss(bins.frame, [-11.52, Y0 + 2.00, 0.42, 0.28, 0.03], 0, 0.11, at, { roll: 0.018, steps: 3 });
   decal(zone, 0.36, 0.22, boxLabel, { at: [-11.52, Y0 + 2.00, FORE - 0.111], ry: PI, ppm: 500, name: 'endurance-hab-bay-label' });
   // The gas cylinder, upright in two brackets at the bay's end: its valve, its handle, its label.
   const [gx, gz] = [-10.38, FORE - 0.11];
-  put(bins.door, new THREE.CylinderGeometry(0.085, 0.085, 0.62, 14), [gx, Y0 + 0.88, gz]);
-  put(bins.door, new THREE.SphereGeometry(0.085, 14, 4, 0, TAU, 0, PI / 2), [gx, Y0 + 1.19, gz]);
-  put(bins.door, new THREE.SphereGeometry(0.085, 14, 4, 0, TAU, PI / 2, PI / 2), [gx, Y0 + 0.57, gz]);
-  put(bins.steel, new THREE.CylinderGeometry(0.022, 0.026, 0.1, 8), [gx, Y0 + 1.31, gz]);
-  rod(bins.steel, [gx - 0.07, Y0 + 1.33, gz], [gx + 0.07, Y0 + 1.33, gz], 0.012, 6);
+  put(bins.door, new THREE.CylinderGeometry(0.085, 0.085, 0.62, 20, 1, true), [gx, Y0 + 0.88, gz]);
+  put(bins.door, new THREE.SphereGeometry(0.085, 20, 4, 0, TAU, 0, PI / 2), [gx, Y0 + 1.19, gz]);
+  put(bins.door, new THREE.SphereGeometry(0.085, 20, 4, 0, TAU, PI / 2, PI / 2), [gx, Y0 + 0.57, gz]);
+  turned(bins.steel, [gx, gz], [[0.026, Y0 + 1.26, 0], [0.022, Y0 + 1.354, 0], [0.018, Y0 + 1.36, FRONT]], 14);
+  rod(bins.steel, [gx - 0.07, Y0 + 1.33, gz], [gx + 0.07, Y0 + 1.33, gz], 0.012, 10);
   for (const y of [Y0 + 0.66, Y0 + 1.11]) {
     cube(bins.gasket, 0.238, 0.045, 0.044, gx, y, FORE - 0.029);
-    put(bins.hardware, new THREE.CylinderGeometry(0.089, 0.089, 0.029, 16, 1, true), [gx, y, gz]);
+    put(bins.hardware, new THREE.CylinderGeometry(0.089, 0.089, 0.029, 24, 1, true), [gx, y, gz]);
   }
   decal(zone, 0.12, 0.2, cylinderLabel, { at: [gx, Y0 + 0.89, gz - 0.089], ry: PI, ppm: 600, name: 'endurance-hab-cylinder-label' });
-  cube(bins.hardware, 0.26, 0.42, 0.038, -10.7, Y0 + 0.87, FORE - 0.027);
+  boss(bins.hardware, [-10.7, Y0 + 0.87, 0.26, 0.42, 0.022], 0, 0.046, at, { roll: 0.009, steps: 3 });
   decal(zone, 0.19, 0.34, labelBoard, { at: [-10.7, Y0 + 0.87, FORE - 0.047], ry: PI, ppm: 500, name: 'endurance-hab-window-board' });
   return panes;
 }
@@ -384,24 +476,16 @@ function windowBay(bins, zone) {
 // carried a little way in, the navy padded lining back to its back wall, and the bolts round it.
 function recess(bins, r, deep) {
   const { at } = onWall('cryo', '-z');
-  const inner = recessHole(r);
-  const outer = recessHole(r, RECESS.frame);
-  const shoulder = recessHole(r, RECESS.frame - 0.021);
-  const middle = [r.at[0], r.at[1] + r.tall / 2];
-  band(bins.gasket, inner, shoulder, (a, y) => at(a, y, RECESS.proud), [0, 0, 1]);
-  for (let i = 0; i < outer.length; i += 1) {
-    const j = (i + 1) % outer.length;
-    quad(bins.rim, [
-      at(...shoulder[i], RECESS.proud), at(...shoulder[j], RECESS.proud),
-      at(...outer[j], 0.004), at(...outer[i], 0.004),
-    ], [0, 0, 1]);
-  }
-  reveal(bins.rim, inner, (a, y, d) => at(a, y, RECESS.proud - d), RECESS.proud + RECESS.black, middle);
-  reveal(bins.navy, inner, (a, y, d) => at(a, y, -RECESS.black - d), deep - RECESS.black, middle);
-  sheet(bins.navy, inner, [], (a, y) => at(a, y, -deep), [0, 0, 1]);
-  cube(bins.hardware, r.wide - 0.4, 0.012, deep - 0.05, r.at[0], r.at[1] + 0.016, AFT - deep / 2);
+  const hole = (grow) => recessHole(r, grow);
+  const { frame, proud, black } = RECESS;
+  skin(bins.rim, [[hole(0.013), proud, FRONT], [hole(0), proud - 0.013, PI], [hole(0), -black, PI]], at);
+  skin(bins.gasket, [[hole(0.013), proud, FRONT], [hole(frame - 0.024), proud, FRONT]], at);
+  skin(bins.rim, [[hole(frame - 0.024), proud, FRONT], [hole(frame), proud - 0.022, 0], [hole(frame), 0, 0]], at);
+  skin(bins.navy, [[hole(0), -black, PI], [hole(0), -deep, PI]], at);
+  sheet(bins.navy, hole(0), [], (a, y) => at(a, y, -deep), [0, 0, 1]);
+  slab(bins.hardware, r.wide - 0.4, 0.012, deep - 0.05, r.at[0], r.at[1] + 0.016, AFT - deep / 2);
   for (const [a, y] of around(recessHole(r, RECESS.frame / 2), RECESS.bolts)) {
-    put(bins.hardware, new THREE.CircleGeometry(0.013, 6), at(a, y, RECESS.proud + 0.007));
+    sheet(bins.hardware, [0, 1, 2, 3, 4, 5].map((k) => [a + 0.013 * Math.sin(k * PI / 3), y + 0.013 * Math.cos(k * PI / 3)]), [], (p, q) => at(p, q, RECESS.proud + 0.007), [0, 0, 1]);
     put(bins.bolt, new THREE.CylinderGeometry(0.013, 0.016, 0.007, 6, 1, true), at(a, y, RECESS.proud + 0.0035), [PI / 2, 0, 0]);
   }
 }
@@ -414,28 +498,27 @@ function tower(bins, zone, r, deep, side, n) {
   const x = r.at[0] + side * 0.34;
   const y0 = r.at[1];
   cube(bins.hardware, 0.42, 1.63, 0.11, x, y0 + 0.925, back + 0.076, ['-w']);
-  for (const s of [-1, 1]) cube(bins.frame, 0.015, 1.62, 0.035, x + s * 0.205, y0 + 0.925, back + 0.13);
+  for (const s of [-1, 1]) boss(bins.frame, [x + s * 0.205, y0 + 0.925, 0.015, 1.62, 0.005], back + 0.112, back + 0.1475, FLAT, { roll: 0.005, steps: 1 });
   decal(zone, 0.39, 1.58, towerFace, { at: [x, y0 + 0.925, back + 0.133], ppm: 350, name: `endurance-hab-tower${n}` });
   const px = x - side * 0.42;
-  rod(bins.hardware, [px, y0 + 0.28, back + 0.29], [px, y0 + 1.49, back + 0.29], 0.014, 8);
-  rod(bins.hardware, [px, y0 + 1.49, back + 0.29], [x, y0 + 1.49, back + 0.15], 0.013, 8);
+  bent(bins.hardware, [[px, y0 + 0.28, back + 0.29], [px, y0 + 1.49, back + 0.29], [x, y0 + 1.49, back + 0.15]], 0.014, { sides: 10, reach: 0.06, turns: 4 });
   for (const y of [y0 + 0.92, y0 + 1.24]) {
     const pump = px - side * 0.066;
-    cube(bins.trim, 0.12, 0.225, 0.08, pump, y, back + 0.29);
-    cube(bins.gasket, 0.089, 0.14, 0.009, pump, y + 0.025, back + 0.333);
+    boss(bins.trim, [pump, y, 0.12, 0.225, 0.022], back + 0.25, back + 0.33, FLAT, { roll: 0.013, steps: 3 });
+    boss(bins.gasket, [pump, y + 0.025, 0.089, 0.14, 0.01], back + 0.33, back + 0.3375, FLAT, { roll: 0.009 });
     sign(zone, 0.069, 0.108, pumpScreen, { x: pump, y: y + 0.027, z: back + 0.339, ppm: 800, fog: false });
-    cube(bins.frame, 0.04, 0.016, 0.008, pump, y - 0.071, back + 0.335);
+    boss(bins.frame, [pump, y - 0.071, 0.04, 0.016, 0.005], back + 0.329, back + 0.338, FLAT, { roll: 0.009, steps: 1 });
     cube(bins.hardware, 0.049, 0.025, 0.04, px - side * 0.02, y, back + 0.27);
-    pipe(bins.rail, [[pump, y - 0.105, back + 0.32], [pump, y - 0.23, back + 0.32], [pump + side * 0.02, y - 0.25, back + 0.27]], 0.006, 5);
+    bent(bins.rail, [[pump, y - 0.105, back + 0.32], [pump, y - 0.23, back + 0.32], [pump + side * 0.02, y - 0.25, back + 0.27]], 0.006, { turns: 2 });
   }
   for (let k = 0; k < 3; k += 1) {
     const portX = x + (k - 1) * 0.098;
-    put(bins.hardware, new THREE.CylinderGeometry(0.021, 0.027, 0.065, 10), [portX, y0 + 1.43, back + 0.163], [PI / 2, 0, 0]);
-    pipe(bins.hose, [[portX, y0 + 1.42, back + 0.194], [portX, y0 + 1.34, back + 0.245], [portX - side * 0.03, y0 + 1.22, back + 0.258], [x + side * 0.05, y0 + 1.15, back + 0.234]], 0.008, 5);
+    put(bins.hardware, new THREE.CylinderGeometry(0.021, 0.027, 0.065, 12), [portX, y0 + 1.43, back + 0.163], [PI / 2, 0, 0]);
+    bent(bins.hose, [[portX, y0 + 1.42, back + 0.194], [portX, y0 + 1.34, back + 0.245], [portX - side * 0.03, y0 + 1.22, back + 0.258], [x + side * 0.05, y0 + 1.15, back + 0.234]], 0.008, { turns: 2 });
   }
   const coil = x - side * 0.87;
-  pipe(bins.hose, [[coil, y0 + 1.41, back + 0.07], [coil - side * 0.077, y0 + 1.16, back + 0.13], [coil - side * 0.05, y0 + 0.93, back + 0.174], [coil + side * 0.04, y0 + 0.91, back + 0.17], [coil + side * 0.105, y0 + 1.12, back + 0.12], [coil + side * 0.075, y0 + 1.33, back + 0.05]], 0.014, 6);
-  cube(bins.frame, 0.14, 0.14, 0.035, x + side * 0.32, y0 + 1.22, back + 0.019, ['-w']);
+  bent(bins.hose, [[coil, y0 + 1.41, back + 0.07], [coil - side * 0.077, y0 + 1.16, back + 0.13], [coil - side * 0.05, y0 + 0.93, back + 0.174], [coil + side * 0.04, y0 + 0.91, back + 0.17], [coil + side * 0.105, y0 + 1.12, back + 0.12], [coil + side * 0.075, y0 + 1.33, back + 0.05]], 0.014, { turns: 2 });
+  boss(bins.frame, [x + side * 0.32, y0 + 1.22, 0.14, 0.14, 0.02], back, back + 0.0365, FLAT, { roll: 0.007, steps: 3 });
   decal(zone, 0.11, 0.11, dial, { at: [x + side * 0.32, y0 + 1.22, back + 0.038], ppm: 600, name: `endurance-hab-dial${n}` });
 }
 
@@ -446,8 +529,8 @@ function pressureDoor(bins, zone, r, deep, glass) {
   const back = AFT - deep;
   const cx = r.at[0];
   const cy = r.at[1] + PDOOR.sill + PDOOR.tall / 2;
-  const leaf = rounded(cx, cy, PDOOR.wide, PDOOR.tall, PDOOR.corner, 6);
-  const surround = (grow) => rounded(cx, cy, PDOOR.wide + 2 * grow, PDOOR.tall + 2 * grow, PDOOR.corner + grow, 6);
+  const leaf = rounded(cx, cy, PDOOR.wide, PDOOR.tall, PDOOR.corner, 8);
+  const surround = (grow) => rounded(cx, cy, PDOOR.wide + 2 * grow, PDOOR.tall + 2 * grow, PDOOR.corner + grow, 8);
   const gasket = surround(0.016);
   const ring = surround(PDOOR.ring);
   const at = (a, y, d = 0) => [a, y, back + d];
@@ -458,34 +541,35 @@ function pressureDoor(bins, zone, r, deep, glass) {
   edge(bins.door, ring, at, 0, face - 0.024);
   reveal(bins.door, gasket, (a, y, d) => at(a, y, face - 0.014 - d), PDOOR.stand - 0.014, [cx, cy]);
   const py = cy + 0.005;
-  for (const [r, lip, d, material] of [[0.195, 0.027, 0.046, 'trim'], [0.174, 0.017, 0.07, 'hardware'], [0.162, 0.009, 0.071, 'gasket']]) {
-    put(bins[material], new THREE.TorusGeometry(r, lip, lip > 0.02 ? 8 : 4, 32), [cx, py, back + d]);
+  for (const [r, lip, d, material] of [[0.195, 0.027, 0.046, 'trim'], [0.174, 0.017, 0.07, 'hardware']]) {
+    put(bins[material], new THREE.TorusGeometry(r, lip, lip > 0.02 ? 6 : 4, 32), [cx, py, back + d]);
   }
+  band(bins.gasket, circle([cx, py], 0.153, 32), circle([cx, py], 0.168, 32), (a, y) => at(a, y, 0.077), [0, 0, 1]);
   const pane = new THREE.Mesh(new THREE.CircleGeometry(PDOOR.port, 32), glass);
   pane.position.set(cx, py, back + 0.055);
   pane.name = 'endurance-hab-door-porthole';
   zone.add(pane);
   decal(zone, PDOOR.wide - 0.04, PDOOR.tall - 0.04, doorFace, { at: [cx, cy, back + 0.022], ppm: 300, transparent: true, name: 'endurance-hab-door' });
   for (const s of [-1, 1]) {
-    cube(bins.hardware, 0.09, 0.09, 0.012, cx + s * 0.29, cy + 0.54, back + 0.031);
-    cube(bins.dark, 0.06, 0.061, 0.004, cx + s * 0.29, cy + 0.545, back + 0.039);
-    pipe(bins.hardware, [[cx + s * 0.34, cy - s * 0.13, back + 0.034], [cx + s * 0.34, cy - s * 0.13, back + 0.07], [cx + s * 0.24, cy - s * 0.25, back + 0.07], [cx + s * 0.24, cy - s * 0.25, back + 0.033]], 0.011, 6);
+    boss(bins.hardware, [cx + s * 0.29, cy + 0.54, 0.09, 0.09, 0.016], back + 0.021, back + 0.037, FLAT, { steps: 3 });
+    boss(bins.dark, [cx + s * 0.29, cy + 0.545, 0.06, 0.061, 0.01], back + 0.036, back + 0.041, FLAT, { roll: 0.002 });
+    bent(bins.hardware, [[cx + s * 0.34, cy - s * 0.13, back + 0.034], [cx + s * 0.34, cy - s * 0.13, back + 0.07], [cx + s * 0.24, cy - s * 0.25, back + 0.07], [cx + s * 0.24, cy - s * 0.25, back + 0.033]], 0.011, { reach: 0.02, turns: 2 });
   }
   for (const s of [-1, 1]) {
     const px = cx + s * 0.81;
-    cube(bins.hardware, 0.044, 1.46, 0.068, px, r.at[1] + 0.95, back + 0.15);
+    boss(bins.hardware, [px, r.at[1] + 0.95, 0.044, 1.46, 0.012], back + 0.116, back + 0.184, FLAT, { roll: 0.012, steps: 1 });
     slab(bins.frame, 0.25, 0.034, 0.34, cx + s * 0.7, r.at[1] + 0.59, back + 0.25);
-    cube(bins.trim, 0.24, 0.013, 0.32, cx + s * 0.7, r.at[1] + 0.613, back + 0.252);
+    slab(bins.trim, 0.24, 0.013, 0.32, cx + s * 0.7, r.at[1] + 0.613, back + 0.252);
     slab(bins.hardware, 0.22, 0.025, 0.23, cx + s * 0.71, r.at[1] + 0.85, back + 0.19);
     slab(bins.hardware, 0.2, 0.025, 0.2, cx + s * 0.72, r.at[1] + 1.39, back + 0.18);
     rod(bins.hardware, [px, r.at[1] + 0.42, back + 0.13], [px, r.at[1] + 0.58, back + 0.39], 0.012, 6);
   }
   const [sx, sz] = [cx + 0.12, AFT - 0.2];
   const floor = r.at[1];
-  put(bins.steel, new THREE.CylinderGeometry(0.13, 0.15, 0.025, 16), [sx, floor + 0.0125, sz]);
-  put(bins.steel, new THREE.CylinderGeometry(0.026, 0.026, 0.44, 8), [sx, floor + 0.245, sz]);
-  put(bins.blue, new THREE.CylinderGeometry(0.16, 0.16, 0.05, 18), [sx, floor + 0.49, sz]);
-  put(bins.rim, new THREE.CylinderGeometry(0.162, 0.162, 0.015, 18), [sx, floor + 0.46, sz]);
+  turned(bins.steel, [sx, sz], [[0.15, floor, 0], [0.147, floor + 0.012, FRONT / 2], [0.12, floor + 0.025, FRONT]], 28);
+  put(bins.steel, new THREE.CylinderGeometry(0.026, 0.026, 0.44, 14, 1, true), [sx, floor + 0.245, sz]);
+  turned(bins.blue, [sx, sz], [[0.16, floor + 0.465, 0], [0.16, floor + 0.494, 0], [0.148, floor + 0.515, FRONT]], 32);
+  put(bins.rim, new THREE.CylinderGeometry(0.162, 0.162, 0.015, 32, 1, true), [sx, floor + 0.46, sz]);
 }
 
 // The fittings between and beside the recesses (24, 25): the switch panel over the grey label board,
@@ -494,23 +578,23 @@ function aftFittings(bins, zone) {
   const [r0, r1, r2] = RECESSES;
   const z = AFT;
   const px = (CRYO.x[0] + r0.at[0] - r0.wide / 2 - RECESS.frame) / 2 + 0.04;
-  cube(bins.door, 0.46, 0.3, 0.025, px, Y0 + 1.62, z + 0.0125, ['-w']);
+  boss(bins.door, [px, Y0 + 1.62, 0.46, 0.3, 0.016], z, z + 0.025, FLAT, { steps: 3 });
   decal(zone, 0.44, 0.28, switchPanel, { at: [px, Y0 + 1.62, z + 0.026], ppm: 500, name: 'endurance-hab-switch-panel' });
   for (let i = 0; i < 4; i += 1) rod(bins.steel, [px - 0.12 + i * 0.07, Y0 + 1.6, z + 0.026], [px - 0.12 + i * 0.07, Y0 + 1.63, z + 0.05], 0.006, 4);
-  cube(bins.door, 0.4, 0.46, 0.02, px, Y0 + 1.12, z + 0.01, ['-w']);
+  boss(bins.door, [px, Y0 + 1.12, 0.4, 0.46, 0.016], z, z + 0.02, FLAT, { steps: 3 });
   decal(zone, 0.38, 0.44, labelBoard, { at: [px, Y0 + 1.12, z + 0.021], ppm: 500, name: 'endurance-hab-label-board' });
   const mx = (r0.at[0] + r1.at[0]) / 2;
-  cube(bins.hardware, 0.09, 0.48, 0.034, mx, Y0 + 1.52, z + 0.017, ['-w']);
-  pipe(bins.hardware, [[mx, Y0 + 1.5, z + 0.025], [mx, Y0 + 1.53, z + 0.051], [mx, Y0 + 1.67, z + 0.062], [mx, Y0 + 1.8, z + 0.064]], 0.024, 8);
-  pipe(bins.hose, [[mx - 0.12, Y0 + 1.78, z + 0.063], [mx - 0.135, Y0 + 1.62, z + 0.084], [mx - 0.035, Y0 + 1.58, z + 0.084], [mx, Y0 + 1.53, z + 0.035]], 0.008, 6);
-  cube(bins.trim, 0.365, 0.305, 0.053, mx, Y0 + 1.82, z + 0.083);
-  cube(bins.gasket, 0.318, 0.221, 0.009, mx, Y0 + 1.84, z + 0.113);
+  boss(bins.hardware, [mx, Y0 + 1.52, 0.09, 0.48, 0.02], z, z + 0.034, FLAT, { roll: 0.009, steps: 3 });
+  bent(bins.hardware, [[mx, Y0 + 1.5, z + 0.025], [mx, Y0 + 1.53, z + 0.051], [mx, Y0 + 1.67, z + 0.062], [mx, Y0 + 1.8, z + 0.064]], 0.024, { sides: 12 });
+  bent(bins.hose, [[mx - 0.12, Y0 + 1.78, z + 0.063], [mx - 0.135, Y0 + 1.62, z + 0.084], [mx - 0.035, Y0 + 1.58, z + 0.084], [mx, Y0 + 1.53, z + 0.035]], 0.008);
+  boss(bins.trim, [mx, Y0 + 1.82, 0.365, 0.305, 0.028], z + 0.0565, z + 0.1095, FLAT, { roll: 0.014, steps: 3 });
+  boss(bins.gasket, [mx, Y0 + 1.84, 0.318, 0.221, 0.012], z + 0.105, z + 0.1175, FLAT, { roll: 0.004, steps: 3 });
   sign(zone, 0.29, 0.194, monitorScreen, { x: mx, y: Y0 + 1.84, z: z + 0.12, ppm: 700, fog: false });
   for (let k = 0; k < 6; k += 1) cube(bins.hardware, 0.02, 0.011, 0.008, mx + (k - 2.5) * 0.048, Y0 + 1.691, z + 0.112, ['-w']);
   const dx = (r1.at[0] + r2.at[0]) / 2 + 0.05;
-  cube(bins.rim, 0.27, 0.12, 0.1, dx, Y0 + 1.5, z + 0.05, ['-w']);
-  cube(bins.rim, 0.27, 0.36, 0.02, dx, Y0 + 1.27, z + 0.01, ['-w']);
-  cube(bins.yellow, 0.24, 0.3, 0.085, dx, Y0 + 1.25, z + 0.0625);
+  boss(bins.rim, [dx, Y0 + 1.5, 0.27, 0.12, 0.028], z, z + 0.1, FLAT, { roll: 0.02, steps: 3 });
+  boss(bins.rim, [dx, Y0 + 1.27, 0.27, 0.36, 0.02], z, z + 0.02, FLAT);
+  boss(bins.yellow, [dx, Y0 + 1.25, 0.24, 0.3, 0.028], z + 0.02, z + 0.105, FLAT, { roll: 0.014, steps: 3 });
   for (let k = 0; k < 4; k += 1) cube(bins.hardware, 0.208, 0.006, 0.004, dx, Y0 + 1.467 + k * 0.021, z + 0.101);
   rod(bins.hardware, [dx - 0.085, Y0 + 1.388, z + 0.119], [dx + 0.085, Y0 + 1.388, z + 0.119], 0.014, 8);
   decal(zone, 0.22, 0.28, defibFace, { at: [dx, Y0 + 1.25, z + 0.106], ppm: 600, name: 'endurance-hab-defibrillator' });
@@ -537,34 +621,34 @@ function bed(bins, zone, b, n) {
   const head = z - hl;
   const deck = foot - BED.deck;
   const y = (h) => Y0 + h;
-  prism(bins.mesh, bedOutline(b, foot - 0.07, 0.07), y(0), y(BED.plinth), { top: false });
+  prism(bins.mesh, soften(bedOutline(b, foot - 0.07, 0.07), 0.05, 3), y(0), y(BED.plinth), { top: false });
   for (const s of [-1, 1]) {
     const runner = x + s * (hw - 0.047);
-    for (const railY of [0.075, 0.145]) rod(bins.hardware, [runner, y(railY), head + 0.21], [runner, y(railY), foot - 0.12], 0.013, 8);
-    for (const zz of [head + 0.23, z, foot - 0.13]) cube(bins.trim, 0.047, 0.187, 0.048, runner - s * 0.024, y(0.102), zz);
+    for (const railY of [0.075, 0.145]) rod(bins.hardware, [runner, y(railY), head + 0.21], [runner, y(railY), foot - 0.12], 0.013, 10);
+    for (const zz of [head + 0.23, z, foot - 0.13]) boss(bins.trim, [zz, y(0.102), 0.048, 0.187, 0.012], hw - 0.0945, hw - 0.0475, (a, h, d) => [x + s * d, h, a], { roll: 0.01, steps: 1 });
   }
-  const outline = soften(bedOutline(b, foot), 0.06);
-  const sill = soften(bedOutline(b, foot - 0.026, 0.026), 0.05);
-  skin(bins.frame, [[outline, y(BED.plinth + 0.045), 0], [outline, y(BED.top - 0.032), 0], [sill, y(BED.top), FRONT]], (a, c, up) => [a, up, c]);
-  prism(bins.gasket, sill, y(BED.plinth + 0.006), y(BED.plinth + 0.041), { top: false });
-  for (let i = 0; i < outline.length; i += 1) {
-    const j = (i + 1) % outline.length;
-    const [a, az] = outline[i];
-    const [d, dz] = outline[j];
-    const corners = (outerY, innerY) => [[a, y(outerY), az], [d, y(outerY), dz], [sill[j][0], y(innerY), sill[j][1]], [sill[i][0], y(innerY), sill[i][1]]];
-    quad(bins.trim, corners(BED.plinth + 0.045, BED.plinth + 0.015), [0, -1, 0]);
-  }
-  const tub = bedOutline(b, deck - 0.02, BED.rim);
-  const seal = bedOutline(b, deck - 0.04, BED.rim + 0.021);
-  plate(bins.frame, sill, y(BED.top), 1, [tub]);
-  plate(bins.gasket, tub, y(BED.top - 0.035), 1, [seal]);
+  // The body, `inset` in from its outline: its foot rolled under, its sides, its upper edge rolled over.
+  const body = (inset) => soften(bedOutline(b, foot - inset, inset), 0.09 - inset, 4);
+  const [low, high, roll] = [BED.plinth + 0.045, BED.top - 0.034, 0.03];
+  skin(bins.trim, [[body(0.03), y(low - 0.03), -FRONT], [body(0), y(low), 0]], LEVEL);
+  skin(bins.frame, [
+    [body(0), y(low), 0], [body(0), y(high), 0], [body(0.13 * roll), y(high + 0.017), FRONT / 3],
+    [body(0.5 * roll), y(high + 0.0295), FRONT * 2 / 3], [body(roll), y(BED.top), FRONT],
+  ], LEVEL);
+  prism(bins.gasket, body(0.03), y(BED.plinth + 0.006), y(BED.plinth + 0.041), { top: false });
+  // The tub let into its top, the edge rolled down into it.
+  const well = (inset) => soften(bedOutline(b, deck - 0.026 - inset, BED.rim + inset), 0.09 - inset, 3);
+  const [lip, tub] = [well(-0.008), well(0)];
+  plate(bins.frame, body(roll), y(BED.top), 1, [lip]);
+  skin(bins.frame, [[lip, y(BED.top), FRONT], [tub, y(BED.top - 0.012), PI]], LEVEL);
+  plate(bins.gasket, tub, y(BED.top - 0.035), 1, [well(0.021)]);
   const cx = tub.reduce((sum, [px]) => sum + px, 0) / tub.length;
   const cz = tub.reduce((sum, [, pz]) => sum + pz, 0) / tub.length;
   for (let k = 0; k < tub.length; k += 1) {
     const [x0, z0] = tub[k];
     const [x1, z1] = tub[(k + 1) % tub.length];
     const toward = unit([cx - (x0 + x1) / 2, 0, cz - (z0 + z1) / 2]);
-    quad(bins.hardware, [[x0, y(BED.floor), z0], [x1, y(BED.floor), z1], [x1, y(BED.top), z1], [x0, y(BED.top), z0]], toward);
+    quad(bins.hardware, [[x0, y(BED.floor), z0], [x1, y(BED.floor), z1], [x1, y(BED.top - 0.012), z1], [x0, y(BED.top - 0.012), z0]], toward);
   }
   plate(bins.mesh, tub, y(BED.floor), 1);
   const cut = head + 0.258;
@@ -572,28 +656,26 @@ function bed(bins, zone, b, n) {
   sheetOver(bins.sheet, bins.strap, x, cut + 0.024, deck - 0.092, hw - BED.rim - 0.072);
   for (const s of [-1, 1]) {
     const railX = x + s * (hw - BED.rim - 0.04);
-    pipe(bins.cradle, [[railX - s * 0.12, y(0.608), cut - 0.107], [railX, y(0.655), cut + 0.07], [railX, y(0.655), deck - 0.082], [railX - s * 0.054, y(0.612), deck - 0.042]], 0.011, 6);
+    bent(bins.cradle, [[railX - s * 0.12, y(0.608), cut - 0.107], [railX, y(0.655), cut + 0.07], [railX, y(0.655), deck - 0.082], [railX - s * 0.054, y(0.612), deck - 0.042]], 0.011, { reach: 0.05, turns: 2 });
     for (const zz of [cut + 0.09, cut + 0.7, deck - 0.09]) cube(bins.hardware, 0.048, 0.115, 0.035, railX + s * 0.024, y(0.584), zz);
     for (const zz of [z - 0.67, z + 0.42]) {
-      for (const [name, tall, long, r, up, out] of [['trim', 0.092, 0.29, 0.024, 0.595, 0.003], ['gasket', 0.048, 0.237, 0.018, 0.591, 0.0075]]) {
-        sheet(bins[name], rounded(zz, y(up), long, tall, r, 2), [], (a, h) => [x + s * (hw + out), h, a], [s, 0, 0]);
-      }
-      cube(bins.hardware, 0.009, 0.017, 0.188, x + s * (hw + 0.009), y(0.601), zz);
+      grip(bins.trim, bins.gasket, bins.hardware, [zz, y(0.593), 0.29, 0.092, 0.022], (a, h, d) => [x + s * (hw + d), h, a], 3);
     }
   }
   cube(bins.frame, 0.53, 0.044, 0.052, x, y(0.702), cut + 0.21);
   for (const s of [-1, 1]) cube(bins.hardware, 0.025, 0.055, 0.08, x + s * 0.265, y(0.684), cut + 0.206);
   const [hx, hz] = [x + 0.12, head + 0.177];
-  cube(bins.trim, 0.53, 0.055, 0.148, x, y(BED.top - 0.021), hz);
-  cube(bins.hardware, 0.34, 0.021, 0.126, x + 0.024, y(BED.top + 0.014), hz);
-  put(bins.cradle, new THREE.CylinderGeometry(0.064, 0.078, 0.045, 20), [hx + 0.033, y(BED.top + 0.035), hz]);
-  put(bins.dark, new THREE.CylinderGeometry(0.048, 0.048, 0.004, 18), [hx + 0.033, y(BED.top + 0.059), hz]);
-  cube(bins.hardware, 0.09, 0.011, 0.022, hx + 0.033, y(BED.top + 0.062), hz);
+  const top = y(BED.top);
+  boss(bins.trim, [x, hz, 0.53, 0.148, 0.024], top - 0.0485, top + 0.0065, LEVEL, { roll: 0.01 });
+  boss(bins.hardware, [x + 0.024, hz, 0.34, 0.126, 0.016], top + 0.004, top + 0.0245, LEVEL, { roll: 0.006 });
+  turned(bins.cradle, [hx + 0.033, hz], [[0.078, top + 0.0125, 0.3], [0.066, top + 0.051, 0.5], [0.059, top + 0.0575, FRONT]]);
+  disc(bins.dark, [hx + 0.033, hz], 0.048, top + 0.0585);
+  boss(bins.hardware, [hx + 0.033, hz, 0.09, 0.022, 0.009], top + 0.0585, top + 0.0665, LEVEL, { roll: 0.008, steps: 1 });
   sign(zone, 0.097, 0.083, (pen, w, h) => display(pen, w, h, n), { x: hx - 0.128, y: y(BED.top + 0.025), z: hz, rx: -PI / 2, ppm: 870, fog: false });
-  const canister = [x - 0.19, y(BED.top + 0.035), foot - 0.086];
-  put(bins.hardware, new THREE.CylinderGeometry(0.067, 0.076, 0.071, 18), canister);
-  put(bins.gasket, new THREE.CylinderGeometry(0.052, 0.052, 0.008, 16), [canister[0], canister[1] + 0.037, canister[2]]);
-  for (const dz of [-0.025, 0.014]) cube(bins.cradle, 0.056, 0.006, 0.006, canister[0], canister[1] + 0.042, canister[2] + dz);
+  const canister = [x - 0.19, foot - 0.086];
+  turned(bins.hardware, canister, [[0.076, top, 0.13], [0.0685, top + 0.064, 0.4], [0.061, top + 0.0705, FRONT]]);
+  disc(bins.gasket, canister, 0.052, top + 0.0715);
+  for (const dz of [-0.02, 0.02]) boss(bins.cradle, [canister[0], canister[1] + dz, 0.056, 0.008, 0.003], top + 0.072, top + 0.076, LEVEL, { roll: 0.004, steps: 1 });
 }
 
 // The wet clear sheet over a bed (26): a shallow mound in the tub from z0 to z1, `half` either side
@@ -644,35 +726,29 @@ function lid(zone, s, b, n) {
   const slots = bin();
   const y0 = Y0 + BED.top;
   const y1 = y0 + BED.lid;
-  const [span, chamfer] = [hw - 0.009, 0.092];
-  const outline = (inset) => [
-    [x - span + inset, head + chamfer], [x - span + chamfer, head + inset],
-    [x + span - chamfer, head + inset], [x + span - inset, head + chamfer],
-    [x + span - inset, foot - chamfer], [x + span - chamfer, foot - inset],
-    [x - span + chamfer, foot - inset], [x - span + inset, foot - chamfer],
-  ];
+  const span = hw - 0.009;
   // Its shoulder keeps the slope the handles lie on, rolled over into the side below and the top.
-  const ring = (inset) => soften(outline(inset), 0.05);
-  const [base, crown] = [ring(0), ring(0.05)];
+  const ring = (inset) => rounded(x, (head + foot) / 2, 2 * (span - inset), foot - head - 2 * inset, 0.13 - inset, 6);
+  const [base, crown] = [ring(0.006), ring(0.054)];
   const slope = Math.atan2(0.038, 0.052);
   skin(cap, [
-    [base, y0 + 0.01, 0], [base, y0 + 0.048, 0], [ring(0.0055), y0 + 0.0655, slope], [ring(0.0327), y0 + 0.1027, slope], [crown, y1, FRONT],
-  ], (a, c, up) => [a, up, c]);
+    [base, y0 + 0.01, -FRONT / 2], [ring(0), y0 + 0.018, 0], [ring(0), y0 + 0.048, 0], [ring(0.0055), y0 + 0.0655, slope],
+    [ring(0.0327), y0 + 0.1027, slope], [ring(0.041), y0 + 0.1082, 1.15], [crown, y1, FRONT],
+  ], LEVEL);
   plate(slots, base, y0 + 0.011, -1);
   plate(cap, crown, y1, 1);
   for (const fz of [z - 0.41, z + 0.49]) {
-    put(fittings, new THREE.CylinderGeometry(0.06, 0.072, 0.011, 20), [x + 0.035, y1 + 0.005, fz]);
-    put(slots, new THREE.CylinderGeometry(0.047, 0.047, 0.004, 18), [x + 0.035, y1 + 0.011, fz]);
-    cube(fittings, 0.075, 0.006, 0.016, x + 0.035, y1 + 0.014, fz);
+    const c = [x + 0.035, fz];
+    turned(fittings, c, [[0.072, y1, 0.5], [0.06, y1 + 0.0105, FRONT]]);
+    disc(slots, c, 0.047, y1 + 0.0115);
+    boss(fittings, [...c, 0.075, 0.016, 0.007], y1 + 0.0115, y1 + 0.0165, LEVEL, { roll: 0.005, steps: 1 });
   }
   for (const s of [-1, 1]) {
     for (const fz of [head + 0.246, foot - 0.18]) {
       const normal = unit([s * 0.052, 0.038, 0]);
-      const axes = [[0, 0, 1], unit([s * -0.038, 0.052, 0]), normal];
-      const at = (offset) => [x + s * (span - 0.017) + normal[0] * offset, y0 + 0.084 + normal[1] * offset, fz];
-      block(fittings, at(0.002), axes, [0.123, 0.018, 0.004]);
-      block(slots, at(0.007), axes, [0.102, 0.011, 0.002]);
-      block(fittings, at(0.01), axes, [0.094, 0.004, 0.002]);
+      const up = unit([s * -0.038, 0.052, 0]);
+      const middle = [x + s * (span - 0.0191), y0 + 0.0841, fz];
+      grip(fittings, slots, fittings, [0, 0, 0.246, 0.036, 0.007], (a, b, d) => [0, 1, 2].map((k) => middle[k] + up[k] * b + normal[k] * d + (k === 2 ? a : 0)));
     }
     cube(fittings, 0.035, 0.025, 0.055, x + s * 0.23, y0 - 0.002, z);
   }

@@ -465,7 +465,7 @@ export const AREAS = {
     {
       id: 'cryo',
       name: ROOMS.cryo.name,
-      budget: 18000,
+      budget: 27000,
       lights: 2,
       spawn: { at: spawnOf('cryo', 0, -1.6), facing: PI / 2 },
       shapes: deck('cryo', THROUGH),
@@ -598,7 +598,7 @@ export const PORCH = {
 export const BUDGET = {
   command: 31000,  // the airlock and the cockpit
   dock: 84500,     // the docking tube, the supply module, the tunnel and the corridor
-  hab: 27000,      // the cryo-lab and the crew quarters
+  hab: 36000,      // the cryo-lab and the crew quarters
   lab: 31000,      // the command module's flight deck and comms room
   entry: 3000,     // what is hung round the hull outside while boarding
   seen: 90000,
