@@ -119,6 +119,69 @@ function screw(parent, material, at, way, r) {
 // A turned part: `rings` are [radius, height] from its foot up.
 const turned = (rings, sides = 14) => smoothed(new THREE.LatheGeometry(rings.map(([r, y]) => new THREE.Vector2(r, y)), sides), Math.max(0.7, (Math.PI * 2) / sides + 0.1));
 
+///////////////
+// Walls no lamp faces
+///////////////
+
+// The room's lamps hang over its middle line, so what looks outward from the shaft, or aft at the
+// landing, has none in front of it. Such parts take the room's fill instead, and carry on their
+// corners how much of it each gets from the fitting over them, so the light falls off down a wall
+// and rolls round an edge as a lamp's would.
+
+// A triangle cut in two along its longest edge, and again, until what light() gives halfway along
+// that edge is what its two ends would give there: so a long wall has corners for the light to lie on.
+function* cutUp(corners, light) {
+  const waiting = [corners];
+  while (waiting.length) {
+    const tri = waiting.pop();
+    const long = [0, 1, 2].map((i) => tri[i].p.distanceTo(tri[(i + 1) % 3].p));
+    const i = long.indexOf(Math.max(...long));
+    const [a, b, c] = [tri[i], tri[(i + 1) % 3], tri[(i + 2) % 3]];
+    const mid = { p: a.p.clone().lerp(b.p, 0.5), n: a.n.clone().lerp(b.n, 0.5).normalize() };
+    mid.lit = light(mid);
+    if (long[i] < 0.35 || Math.abs(mid.lit - (a.lit + b.lit) / 2) < 0.12) yield tri;
+    else waiting.push([a, mid, c], [mid, b, c]);
+  }
+}
+
+// The meshes of `group` joined into one in `parent`, lit so. `lamps` are { a, b, power }: a tube of
+// light from a to b; `least` is what reaches a face that sees none of them.
+export function washed(parent, group, lamps, { least = 0.35, finish = {} } = {}) {
+  const position = [];
+  const normal = [];
+  const color = [];
+  const near = new THREE.Vector3();
+  const light = ({ p, n }) => Math.min(1.7, lamps.reduce((sum, { a, b, power }) => {
+    new THREE.Line3(a, b).closestPointToPoint(p, true, near);
+    const far = Math.max(0.12, near.distanceTo(p));
+    return sum + (power * Math.max(0, near.sub(p).dot(n) / far)) / far;
+  }, least));
+  group.updateMatrixWorld(true);
+  group.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    const part = (mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()).applyMatrix4(mesh.matrixWorld);
+    const at = (i) => {
+      const corner = { p: new THREE.Vector3().fromBufferAttribute(part.attributes.position, i), n: new THREE.Vector3().fromBufferAttribute(part.attributes.normal, i) };
+      return { ...corner, lit: light(corner) };
+    };
+    for (let i = 0; i < part.attributes.position.count; i += 3) {
+      for (const tri of cutUp([at(i), at(i + 1), at(i + 2)], light)) {
+        for (const corner of tri) {
+          position.push(...corner.p.toArray());
+          normal.push(...corner.n.toArray());
+          color.push(...mesh.material.color.toArray().map((v) => v * corner.lit));
+        }
+      }
+    }
+    part.dispose();
+    mesh.geometry.dispose();
+  });
+  const shape = new THREE.BufferGeometry();
+  for (const [name, values] of Object.entries({ position, normal, color })) shape.setAttribute(name, new THREE.Float32BufferAttribute(values, 3));
+  const paint = wear(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { ship: 'mule', room: 'room', ahead: 0, fill: 24, tint: '#FFEBD4', scale: 1.1, grime: 0.28, chips: 0.004, relief: 0.25, spread: 0.2, dirt: '#33291E', bare: '#8C8F90', set: 'plastic', setScale: 0.6, setStrength: [1.5, 2.2, 1.8], ...finish });
+  return solid(parent, shape, paint, 0, 0, 0);
+}
+
 // One shared stripe texture for the nosings, laid on each tread's front edge.
 function nosingMaterial() {
   const map = canvasTex(256, 16, (pen, w, h) => {
@@ -233,6 +296,17 @@ const UP = new THREE.Vector3(0, 1, 0);
 const A = new THREE.Vector3();
 const B = new THREE.Vector3();
 
+// A pilot lamp's lens, r across, looking up +y: cut in rings about a bright middle, dark where it
+// goes down into its bezel. Its shades are on its corners; its material gives the colour.
+function jewel(r) {
+  const rings = [[1, 0, 0.16], [0.97, 0.26, 0.3], [0.8, 0.44, 0.85], [0.76, 0.42, 0.42], [0.55, 0.58, 1], [0.51, 0.56, 0.5], [0.26, 0.66, 1.25], [0, 0.68, 1.9]];
+  const sides = 20;
+  const shape = new THREE.LatheGeometry(rings.map(([out, up]) => new THREE.Vector2(out * r, up * r)), sides);
+  const color = [];
+  for (let i = 0; i <= sides; i += 1) for (const [, , shade] of rings) color.push(shade, shade, shade);
+  return shape.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+}
+
 // Set a tube made 1 m long along +y to run from a to b.
 function stretch(mesh, a, b) {
   mesh.position.copy(a).add(b).multiplyScalar(0.5);
@@ -287,9 +361,12 @@ function buildShaft(parent, k) {
   const top = FLOOR.cab + 1.55;
   const face = SHAFT.half - 0.005;
   // Their back is one picture behind the lattice: each hole lit by a lamp under the shelf over it.
-  sign(parent, cols * cw, rows * ch, (pen, w, h) => cubbyLight(pen, w, h, cols, rows), { x: face - 0.021, y: top - (rows * ch) / 2, z: (z0 + z1) / 2, ry: -Math.PI / 2, ppm: 160, fog: false });
+  sign(parent, cols * cw, rows * ch, (pen, w, h) => cubbyLight(pen, w, h, cols, rows, !k.fine), { x: face - 0.021, y: top - (rows * ch) / 2, z: (z0 + z1) / 2, ry: -Math.PI / 2, ppm: 160, fog: false });
   if (k.fine) {
     cubbyGlow(parent, face, top, z0 + 0.1, cols, rows, cw, ch);
+    for (const [r, c, kind] of STOWED) stow(parent, k, kind, [face - 0.075, top - (r + 1) * ch + 0.0125, z0 + 0.1 + (c + 0.5) * cw]);
+    // A bar across each row's mouth keeps it all in on the climb.
+    for (let r = 0; r < rows; r += 1) tube(parent, [face - 0.134, top - (r + 1) * ch + 0.05, z0 + 0.1], [face - 0.134, top - (r + 1) * ch + 0.05, z1 - 0.1], 0.0045, k.steel, 6);
     for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) box(parent, 0.02, 0.008, cw - 0.07, k.strip, face - 0.034, top - r * ch - 0.0165, z0 + 0.1 + (c + 0.5) * cw, false);
   }
   for (let r = 0; r <= rows; r += 1) box(parent, 0.14, 0.025, z1 - z0 - 0.2, k.dark, face - 0.07, top - r * ch, (z0 + z1) / 2, false);
@@ -353,6 +430,43 @@ function buildShaft(parent, k) {
     for (const turn of [0, Math.PI / 2]) solid(parent, new THREE.TorusGeometry(0.115, 0.005, 5, 12, Math.PI).rotateX(Math.PI).scale(1, 0.45, 1).rotateY(turn), k.steel, x, h, z);
   }
   return lamp(parent, [0, y1 - 0.04, (z0 + z1) / 2], { face: 'down', size: 0.2, color: PAL.glow, guard: !k.fine, halo: 0.5, opacity: 0.35 });
+}
+
+// What the cubbies hold, by row (from the top) and column (from aft): the crew's kit. Two are empty.
+const STOWED = [[0, 0, 'blankets'], [0, 1, 'helmet'], [0, 2, 'flasks'], [0, 3, 'case'], [1, 0, 'books'], [1, 1, 'straps'], [1, 3, 'bag'], [2, 0, 'roll'], [2, 1, 'case'], [2, 3, 'blankets']];
+const KIT = { blankets: PAL.quilt, helmet: PAL.hazard, flasks: PAL.steel, case: PAL.fleet, books: PAL.white, straps: PAL.webbing, bag: PAL.strap, roll: PAL.cushion };
+
+// One cubby's load standing on its shelf at (x, y, z), its middle, no deeper than the hole.
+function stow(parent, k, kind, [x, y, z]) {
+  const cloth = (color) => std(color, { rough: 1, flat: false });
+  const paint = (color) => std(color, { rough: 0.6, flat: false });
+  const flask = turned([[0, 0], [0.028, 0], [0.031, 0.004], [0.031, 0.098], [0.026, 0.11], [0.019, 0.115], [0.019, 0.14], [0.016, 0.144], [0, 0.144]], 12);
+  if (kind === 'blankets') {
+    for (let i = 0; i < 3; i += 1) solid(parent, roundedBox(0.096 - i * 0.004, 0.038, 0.2 - i * 0.008, 0.015), cloth(i === 1 ? PAL.cushion : PAL.quilt), x, y + 0.019 + i * 0.037, z + 0.004 * (i % 2));
+  } else if (kind === 'helmet') {
+    const shell = new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.046, 0.088, 0.078);
+    solid(parent, shell, paint(PAL.hazard), x, y + 0.022, z);
+    solid(parent, turned([[0.97, 0], [1.08, 0.02], [1.08, 0.06], [0.97, 0.1]], 16).scale(0.048, 0.09, 0.08), paint(PAL.hazard), x, y + 0.016, z);
+    solid(parent, roundedBox(0.02, 0.09, 0.02, 0.008), paint(PAL.hazard), x - 0.012, y + 0.068, z);
+  } else if (kind === 'flasks') {
+    solid(parent, flask, k.steel, x, y, z - 0.055);
+    solid(parent, flask, paint(PAL.danger), x + 0.008, y, z + 0.02);
+  } else if (kind === 'case') {
+    solid(parent, roundedBox(0.09, 0.125, 0.2, 0.012), paint(PAL.fleet), x, y + 0.0625, z);
+    box(parent, 0.092, 0.005, 0.202, k.dark, x, y + 0.085, z, false);
+    for (const dz of [-0.06, 0.06]) solid(parent, roundedBox(0.012, 0.03, 0.022, 0.004), k.steel, x - 0.046, y + 0.084, z + dz);
+  } else if (kind === 'books') {
+    const spines = [PAL.white, PAL.danger, PAL.white, PAL.fleet, PAL.band];
+    spines.forEach((color, i) => solid(parent, roundedBox(0.085, 0.15 - 0.012 * (i % 3), 0.024, 0.005), paint(color), x, y + 0.075 - 0.006 * (i % 3), z - 0.085 + i * 0.027));
+  } else if (kind === 'straps') {
+    for (const [dz, r] of [[-0.05, 0.046], [0.05, 0.04]]) solid(parent, turned([[r * 0.35, -0.02], [r * 0.92, -0.024], [r, -0.018], [r, 0.018], [r * 0.92, 0.024], [r * 0.35, 0.02]], 16).rotateZ(Math.PI / 2), cloth(PAL.webbing), x, y + r, z + dz);
+  } else if (kind === 'bag') {
+    solid(parent, roundedBox(0.092, 0.13, 0.19, 0.036, 2), cloth(PAL.strap), x, y + 0.065, z);
+    solid(parent, roundedBox(0.02, 0.05, 0.12, 0.009), cloth('#A8976E'), x - 0.041, y + 0.055, z);
+  } else if (kind === 'roll') {
+    solid(parent, turned([[0, -0.105], [0.036, -0.105], [0.046, -0.095], [0.046, 0.095], [0.036, 0.105], [0, 0.105]], 14).rotateX(Math.PI / 2), cloth(PAL.cushion), x, y + 0.046, z);
+    for (const dz of [-0.05, 0.05]) solid(parent, turned([[0.0475, -0.011], [0.0485, 0], [0.0475, 0.011]], 14).rotateX(Math.PI / 2), cloth(PAL.strap), x, y + 0.046, z + dz);
+  }
 }
 
 // What the forward wall carries stands on plates of its own: the breakers' box with a real button in
@@ -436,13 +550,15 @@ function cubbyGlow(parent, face, top, from, cols, rows, cw, ch) {
 }
 
 // The back of the cubbies, all in one: orange, brightest under the lamp at each hole's head.
-function cubbyLight(pen, w, h, cols, rows) {
+// `full` paints in what the room's cubbies hold, for the hull's, which are seen from the stair.
+function cubbyLight(pen, w, h, cols, rows, full) {
   const [cw, ch] = [w / cols, h / rows];
   for (let r = 0; r < rows; r += 1) {
     const fall = pen.createLinearGradient(0, r * ch, 0, (r + 1) * ch);
-    fall.addColorStop(0, '#FFB765');
-    fall.addColorStop(0.3, '#E8862A');
-    fall.addColorStop(1, '#7A3A0C');
+    fall.addColorStop(0, '#F0A24E');
+    fall.addColorStop(0.22, '#B8621C');
+    fall.addColorStop(0.6, '#6E360F');
+    fall.addColorStop(1, '#3E1D08');
     pen.fillStyle = fall;
     pen.fillRect(0, r * ch, w, ch);
   }
@@ -454,6 +570,13 @@ function cubbyLight(pen, w, h, cols, rows) {
     side.addColorStop(1, 'rgba(50,20,4,0.6)');
     pen.fillStyle = side;
     pen.fillRect(c * cw, 0, cw, h);
+  }
+  for (const [r, c, kind] of full ? STOWED : []) {
+    const tall = kind === 'straps' || kind === 'roll' ? 0.45 : 0.62;
+    pen.fillStyle = KIT[kind];
+    pen.fillRect((c + 0.15) * cw, (r + 0.95 - tall) * ch, cw * 0.7, ch * tall);
+    pen.fillStyle = 'rgba(40,18,6,0.45)';
+    pen.fillRect((c + 0.15) * cw, (r + 0.95 - tall * 0.5) * ch, cw * 0.7, ch * tall * 0.5);
   }
 }
 
@@ -481,16 +604,79 @@ function breakers(pen, w, h) {
   }
 }
 
-// What only the room has of the shaft: panels screwed to the walls' outer faces, which the aisles
-// pass, scuffed at the foot, and NO STOWAGE ON HATCH to starboard.
+// What only the room has of the shaft: its outer faces, which the aisles pass, lined as the cab's own
+// walls are framed. A steel kick plate, pressed panels under and over a rubber rub strip, a rib at
+// each of the cab's frames and an angle round the forward corner; a breaker door and a louvre among
+// them, a caged strip lamp along the head, NO STOWAGE ON HATCH to starboard. The posts and the header
+// at the shaft's mouth are lit from a lamp over the landing.
+const SIDE = SHAFT.half + 0.05;                     // the shaft's outer faces
+const RIBS = [9.5, 10.0];                           // in line with the cab's frames
+const AFT_LAMP = [0, SHAFT.top - 0.045, 8.74];
 function dressShaft(parent, k) {
+  const { cab } = FLOOR;
+  const kick = [cab + 0.02, cab + 0.27];
+  const rub = cab + 1.04;
+  const head = SHAFT.top - 0.012;
+  const columns = [[SHAFT.z0 + 0.012, RIBS[0] - 0.015], [RIBS[0] + 0.015, RIBS[1] - 0.015], [RIBS[1] + 0.015, SHAFT.z1 + 0.022]];   // in under the ribs, so no joint gapes beside one
+  const parts = new THREE.Group();
   for (const side of [-1, 1]) {
-    lining(parent, k.wall, k.dark, side > 0 ? '+x' : '-x', side * (SHAFT.half + 0.05), [SHAFT.z0 + 0.02, (SHAFT.z0 + SHAFT.z1) / 2, SHAFT.z1 + 0.03], [FLOOR.cab + 0.02, FLOOR.cab + 1.05, SHAFT.top - 0.01], k.steel);
-    const x = side * (SHAFT.half + 0.052 + PROUD);
-    decal(parent, SHAFT.z1 - SHAFT.z0 - 0.1, SHAFT.top - FLOOR.cab - 0.1, { seed: side > 0 ? 11 : 12, scuffs: true }, { x, y: (FLOOR.cab + SHAFT.top) / 2, z: (SHAFT.z0 + SHAFT.z1) / 2, ry: side > 0 ? Math.PI / 2 : -Math.PI / 2 });
+    // A part on the wall: `off` how far its face stands out, its height and length, its middle.
+    const on = (material, off, h, l, y, z, r = 0.008, steps = 1) => solid(parts, pared(roundedBox(off * 2, h, l, r, steps), (at, n) => n[0] * side > -0.5 && at[0] * side > 0), material, side * SIDE, y, z);
+    const [z0, z1] = [columns[0][0], columns[2][1]];
+    box(parent, 0.004, head - kick[0], z1 - z0, k.dark, side * SIDE, (head + kick[0]) / 2, (z0 + z1) / 2, false);
+    on(k.steel, 0.014, kick[1] - kick[0], z1 - z0, (kick[0] + kick[1]) / 2, (z0 + z1) / 2, 0.006);
+    on(k.rubber, 0.03, 0.055, z1 - z0, rub, (z0 + z1) / 2, 0.014);
+    for (const z of RIBS) on(k.rib, 0.032, head - kick[1], 0.05, (head + kick[1]) / 2, z, 0.011);
+    solid(parts, roundedBox(0.05, head - cab - 0.01, 0.05, 0.012), k.rib, side * (SIDE - 0.009), (head + cab + 0.01) / 2, SHAFT.z1 + 0.041);
+    columns.forEach(([a, b], i) => {
+      const [z, l] = [(a + b) / 2, b - a];
+      for (const [low, high] of [[kick[1] + 0.005, rub - 0.024], [rub + 0.024, head]]) {
+        on(k.wall, 0.012, high - low, l, (low + high) / 2, z, 0.01);
+        for (const y of [low + 0.03, high - 0.03]) for (const dz of [-1, 1]) screw(parts, k.steel, [side * (SIDE + 0.012), y, z + dz * (l / 2 - 0.045)], [side, 0, 0], 0.0075);
+      }
+      // The lower panels are pressed in long beads that stiffen them.
+      for (const y of [kick[1] + 0.17, kick[1] + 0.37, kick[1] + 0.57]) on(k.wall, 0.021, 0.05, l - 0.13, y, z, 0.018);
+      const y = rub + 0.5;
+      if (i === 1) {
+        // The breaker door: a dark seal round it, two quarter-turn catches and a long hinge.
+        on(k.dark, 0.014, 0.452, 0.302, y, z, 0.004);
+        on(k.wall, 0.024, 0.44, 0.29, y, z, 0.012);
+        on(k.wall, 0.032, 0.3, 0.16, y, z, 0.014, 2);
+        for (const dy of [-0.16, 0.16]) {
+          solid(parts, turned([[0.02, 0], [0.02, 0.004], [0.016, 0.008], [0, 0.009]], 14), k.steel, side * (SIDE + 0.024), y + dy, z + 0.118).rotation.z = -side * Math.PI / 2;
+          solid(parts, roundedBox(0.008, 0.026, 0.007, 0.003), k.dark, side * (SIDE + 0.034), y + dy, z + 0.118);
+        }
+        solid(parts, turned([[0, -0.2], [0.009, -0.2], [0.009, 0.2], [0, 0.2]], 8), k.steel, side * (SIDE + 0.02), y, z - 0.152);
+      } else if (i === 2) {
+        // The louvre the shaft breathes through.
+        on(k.rib, 0.018, 0.25, l - 0.12, y + 0.05, z, 0.008);
+        for (let n = 0; n < 6; n += 1) on(k.wall, 0.026, 0.018, l - 0.17, y - 0.045 + n * 0.038, z, 0.008);
+      }
+    });
+    decal(parent, z1 - z0, 0.5, { seed: side > 0 ? 11 : 12, scuffs: true }, { x: side * (SIDE + 0.0145), y: cab + 0.28, z: (z0 + z1) / 2, ry: side * Math.PI / 2 });
+    // The strip lamp along the head: a rolled channel, a round tube of light in it, wire hoops over it.
+    const [x, y, z] = [side * (SIDE + 0.062), SHAFT.top - 0.075, (z0 + z1) / 2];
+    solid(parts, roundedBox(0.1, 0.045, 1.06, 0.013), k.rib, x, y, z);
+    for (const dz of [-0.5, 0.5]) solid(parts, roundedBox(0.066, 0.05, 0.05, 0.014), k.rib, x, y - 0.028, z + dz);
+    solid(parent, new THREE.CylinderGeometry(0.024, 0.024, 0.96, 14, 1, true).rotateX(Math.PI / 2), k.tube, x, y - 0.03, z);
+    for (let n = -3; n <= 3; n += 1) solid(parent, new THREE.TorusGeometry(0.036, 0.0028, 4, 8, Math.PI).rotateX(Math.PI), k.steel, x, y - 0.024, z + n * 0.13);
+    // The posts at the mouth, eased, with a steel edge the boots and boxes knock.
+    solid(parts, roundedBox(0.1, 1.9, 0.08, 0.013), k.rib, side * SIDE, cab + 0.95, HATCH.z0 - 0.04);
+    for (const y of [0.12, 0.7, 1.28, 1.84]) screw(parts, k.steel, [side * SIDE, cab + y, HATCH.z0 - 0.08], [0, 0, -1], 0.009);
   }
-  stencil(parent, 'NO STOWAGE\nON HATCH', 0.045, { color: PAL.stencil, at: { x: -(SHAFT.half + 0.056 + PROUD), y: FLOOR.cab + 1.5, z: (SHAFT.z0 + SHAFT.z1) / 2, ry: -Math.PI / 2 } });
+  solid(parts, roundedBox(SHAFT.half * 2 + 0.2, 0.15, 0.05, 0.012), k.wall, 0, cab + 1.955, HATCH.z0 - 0.032);
+  // What the strip lamps throw on the walls comes mostly back off the cab's: from out in the aisle.
+  const out = (side) => ({ a: new THREE.Vector3(side * (SIDE + 0.5), SHAFT.top - 0.1, 9.2), b: new THREE.Vector3(side * (SIDE + 0.5), SHAFT.top - 0.1, 10.35), power: 1 });
+  washed(parent, parts, [out(-1), out(1), landingLamp(0.9)], { least: 0.26 });
+  // Behind the seats the wall faces the dome, and is lit by it.
+  lining(parent, k.wall, k.dark, '+z', SHAFT.z1 + 0.05, [-SIDE + 0.04, 0, SIDE - 0.04], [cab + 0.02, cab + 1.05, SHAFT.top - 0.01], k.steel);
+  lamp(parent, AFT_LAMP, { face: 'down', size: 0.15, color: PAL.glow });
+  stencil(parent, 'NO STOWAGE\nON HATCH', 0.045, { color: PAL.stencil, at: { x: -(SIDE + 0.0145), y: cab + 1.55, z: (columns[0][0] + columns[0][1]) / 2, ry: -Math.PI / 2 } });
 }
+const landingLamp = (power, from = [0, 0, 0]) => {
+  const at = new THREE.Vector3(...AFT_LAMP).sub(new THREE.Vector3(...from));
+  return { a: at, b: at.clone(), power };
+};
 
 ///////////////
 // On the hull
@@ -536,7 +722,7 @@ export function hull(g, hm) {
 export function build({ zones }) {
   const zone = zones.cab;
   const m = mats();
-  const k = { tread: m.floor, steel: m.steel, dark: m.trim, skin: std(PAL.paint, { rough: 0.72 }), rubber: m.rubber, wall: m.wall, fine: true, strip: lit('#FFD08A'), button: std('#BDB8AA', { rough: 0.55 }), alarm: std(PAL.red, { rough: 0.25, emissive: PAL.red, ei: 0.3, flat: false }) };
+  const k = { tread: m.floor, steel: m.steel, dark: m.trim, skin: std(PAL.paint, { rough: 0.72 }), rubber: m.rubber, wall: m.wall, fine: true, rib: m.trim, tube: lit(PAL.glow), strip: lit('#FFD08A'), button: std('#BDB8AA', { rough: 0.55 }), alarm: std(PAL.red, { rough: 0.25, emissive: PAL.red, ei: 0.3, flat: false }) };
   const flight = buildStair(zone, k);
   const fixed = new THREE.Group();
   zone.add(fixed);
@@ -558,26 +744,37 @@ export function build({ zones }) {
       solid(fixed, new THREE.SphereGeometry(0.0202, 10, 5), m.steel, x, h, z);
       solid(fixed, turned([[0.036, 0.008], [0.036, 0.014], [0.02, 0.02], [0.02, 0.06]], 12), m.steel, side * SHAFT.half, h, z).rotation.z = side * Math.PI / 2;
     }
-    box(fixed, 0.1, 1.9, 0.08, m.trim, side * (SHAFT.half + 0.05), FLOOR.cab + 0.95, z1 - 0.04, false);
   }
-  // The header across the posts' heads, which the warning is painted on.
-  solid(fixed, roundedBox(SHAFT.half * 2 + 0.2, 0.15, 0.05, 0.012), m.wall, 0, FLOOR.cab + 1.955, z1 - 0.032);
+  // The warning on the header across the posts' heads.
   stencil(fixed, 'MIND THE HATCH', 0.06, { color: PAL.stencil, ppm: 700, at: { x: 0, y: FLOOR.cab + 1.95, z: z1 - 0.06, ry: Math.PI } });
   // The hatch lever: a box on the port corner post with its handle and a lamp, red while shut.
   const lever = new THREE.Group();
   lever.position.set(SHAFT.half + 0.12, FLOOR.cab + 1.15, z1 - 0.12);
   lever.name = 'mule-hatch-lever';
   zone.add(lever);
-  solid(lever, roundedBox(0.16, 0.26, 0.1, 0.014), m.console, 0, 0, 0);
-  box(lever, 0.05, 0.2, 0.006, m.ink, 0, -0.02, -0.0505, false);
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) screw(lever, m.steel, [sx * 0.064, sy * 0.114, -0.05], [0, 0, -1], 0.006);
-  solid(lever, turned([[0.03, 0], [0.03, 0.005], [0.026, 0.01], [0.021, 0.008]]), m.trim, 0.045, 0.085, -0.05).rotation.x = -Math.PI / 2;
+  // A cast box on a bolted flange, its cover plate let into a raised rim, the lever's slot in a steel
+  // guide with its two stops, and the armoured lead going up the post into the roof.
+  const cast = new THREE.Group();
+  solid(cast, roundedBox(0.2, 0.3, 0.022, 0.009), m.console, 0, 0, 0.038);
+  solid(cast, roundedBox(0.16, 0.26, 0.096, 0.017, 2), m.console, 0, 0, 0.002);
+  solid(cast, roundedBox(0.136, 0.236, 0.01, 0.005), m.trim, 0, 0, -0.0462);
+  solid(cast, roundedBox(0.128, 0.228, 0.01, 0.004), m.console, 0, 0, -0.0475);
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) screw(cast, m.steel, [sx * 0.09, sy * 0.138, 0.027], [0, 0, -1], 0.0085);
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) screw(cast, m.steel, [sx * 0.055, sy * 0.104, -0.0525], [0, 0, -1], 0.0055);
+  solid(cast, turned([[0.021, 0], [0.021, 0.018], [0.017, 0.022], [0.0125, 0.024]], 12), m.steel, -0.03, 0.128, 0);
+  washed(lever, cast, [landingLamp(0.9, lever.position.toArray())], { least: 0.42 });
+  tube(lever, [-0.03, 0.14, 0], [-0.03, SHAFT.top - lever.position.y, 0], 0.0115, m.steel, 10);
+  for (const y of [0.34, 0.72]) solid(lever, roundedBox(0.05, 0.022, 0.03, 0.007), m.steel, -0.038, y, 0.004);
+  solid(lever, roundedBox(0.056, 0.206, 0.008, 0.003), m.steel, 0, -0.02, -0.052);
+  box(lever, 0.034, 0.184, 0.004, m.ink, 0, -0.02, -0.0555, false);
+  solid(lever, turned([[0, 0], [0.03, 0], [0.03, 0.007], [0.0265, 0.013], [0.0225, 0.0135], [0.0205, 0.004]], 20), m.steel, 0.039, 0.085, -0.052).rotation.x = -Math.PI / 2;
   const handle = new THREE.Group();
   handle.position.set(0, 0.05, -0.06);
   lever.add(handle);
   solid(handle, roundedBox(0.028, 0.18, 0.022, 0.008), m.danger, 0, -0.09, 0);
   solid(handle, turned([[0, -0.045], [0.013, -0.045], [0.018, -0.039], [0.0165, 0], [0.018, 0.039], [0.013, 0.045], [0, 0.045]]), m.ink, 0, -0.18, 0).rotation.z = Math.PI / 2;
-  const status = solid(lever, turned([[0.022, 0], [0.02, 0.009], [0.012, 0.015], [0, 0.017]]), lit(PAL.red), 0.045, 0.085, -0.052);
+  const status = solid(lever, jewel(0.0205), lit(PAL.red), 0.039, 0.085, -0.053);
+  status.material.vertexColors = true;
   status.rotation.x = -Math.PI / 2;
   status.userData.keep = true;
   stencil(lever, 'STAIR', 0.035, { color: PAL.ink, at: { x: 0, y: 0.165, z: -0.051, ry: Math.PI } });
