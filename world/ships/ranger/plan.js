@@ -164,5 +164,5 @@ export const LAYOUT = {
     at: [3.85, 2.65, -2.0], look: [1.3, 1.9, 27], fov: 55,
     orbit: { at: [3.85, 2.65, -2.0], look: [5.8, -28, 27], fov: 60 },
   },
-  budget: { airlock: 44500, cabin: 49000, cockpit: 27000, entry: 2500, seen: 87500 },
+  budget: { airlock: 44500, cabin: 49000, cockpit: 27000, entry: 2500, seen: 101000 },
 };
