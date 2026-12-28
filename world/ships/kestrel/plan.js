@@ -317,7 +317,7 @@ export const HOLD_AREA = {
   id: 'hold',
   name: 'Hold',
   zone: 'hold',
-  budget: 60000,
+  budget: 76000,
   lights: 3,
   spawn: { at: [0, HOLD.floor, -1.0], facing: Math.PI },
   shapes: [
@@ -391,7 +391,7 @@ export const PORCH = {
 export const BUDGET = {
   boarding: 1500,                                   // the sill, the grab handles, the climbs' parts
   cockpit: 26000,                                   // tub, panel, yokes, seats, pedestal, consoles, canopy, windows
-  hold: 60500,                                      // bulkhead both faces, lockers, ribs, rails, floor, cargo, door
+  hold: 76500,                                      // bulkhead both faces, lockers, ribs, rails, floor, cargo, door
   entry: 600,                                       // what is built round the hull outside while boarding
-  seen: 75500,
+  seen: 92000,
 };
