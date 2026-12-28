@@ -1,6 +1,7 @@
 // The oval bridge, aft arch, captain's helm, stations and sprung CRT (frames 14–28, 33, 41–44).
 // panel.js fits out the desk around the glazing.
 import { THREE, box, canvasTex, sign, std } from '../../../storyboard/rig.js';
+import { roundedBox, smoothed } from '../../../storyboard/shipkit.js';
 import { AREAS as PLAN, DOORWAYS as WAYS, BRIDGE, CHAIR, HELM, RISE, STANDS, CADET, VIEWSCREEN, INLAY, CONES, CONTROL } from './plan.js';
 import { PAL, TAU, clamp, hash, lit, mats, rod, smooth, speckle } from './kit.js';
 
@@ -113,11 +114,49 @@ function strip(parent, a0, a1, rows, material, steps = 36, flip = false) {
   return mesh(parent, geometry, material);
 }
 
-function bevel(parent, outline, depth, edge, material, at, name) {
+// A cut plate whose rim stands `edge` proud of its outline and faces. `ease` is how far the rim
+// rolls over, inside that same size; the light runs round it and round the outline's own curves.
+function bevel(parent, outline, depth, edge, material, at, name, ease = edge) {
+  const more = ease - edge;
+  const fine = ease < 0.01;
   const geometry = new THREE.ExtrudeGeometry(outline, {
-    depth, bevelEnabled: edge > 0, bevelThickness: edge, bevelSize: edge,
-    bevelSegments: 2, curveSegments: 6,
+    depth: depth - 2 * more, bevelEnabled: ease > 0, bevelThickness: ease, bevelSize: ease, bevelOffset: -more,
+    bevelSegments: fine ? 2 : 3, curveSegments: fine ? 4 : 7,
+  }).translate(0, 0, more);
+  return mesh(parent, smoothed(geometry), material, at, name);
+}
+
+// A closed outline whose corners are turned at `r`, or at what its shorter side allows.
+function softened(points, r) {
+  const outline = new THREE.Shape();
+  points.forEach(([x, y], i) => {
+    const [from, to] = [points.at(i - 1), points[(i + 1) % points.length]].map(([px, py]) => {
+      const long = Math.hypot(px - x, py - y);
+      const k = Math.min(r, long * 0.48) / long;
+      return [x + (px - x) * k, y + (py - y) * k];
+    });
+    outline[i ? 'lineTo' : 'moveTo'](...from);
+    outline.quadraticCurveTo(x, y, ...to);
   });
+  outline.closePath();
+  return outline;
+}
+
+// A block with rolled edges, and a turned disc or post with rolled rims, each about its middle.
+function block(parent, w, h, d, material, at, r = Math.min(w, h, d) * 0.3, steps = 2) {
+  return mesh(parent, roundedBox(w, h, d, r, steps), material, at);
+}
+
+function turned(parent, top, bottom, high, material, at, name = '', r = Math.min(high * 0.4, 0.014)) {
+  const points = [[0, -high / 2]];
+  for (const [radius, end] of [[bottom, -1], [top, 1]]) {
+    for (let i = 0; i <= 3; i += 1) {
+      const a = (end < 0 ? 3 - i : i) * Math.PI / 6;
+      points.push([radius - r + r * Math.cos(a), end * (high / 2 - r + r * Math.sin(a))]);
+    }
+  }
+  points.push([0, high / 2]);
+  const geometry = new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), top < 0.03 ? 16 : 28);
   return mesh(parent, geometry, material, at, name);
 }
 
@@ -137,7 +176,7 @@ function rounded(w, h, r) {
   return outline;
 }
 
-function bar(parent, from, to, width, depth, material, towards) {
+function bar(parent, from, to, width, depth, material, towards, ease = Math.min(width, depth) * 0.3) {
   const a = v3(from);
   const b = v3(to);
   const along = b.clone().sub(a);
@@ -146,7 +185,7 @@ function bar(parent, from, to, width, depth, material, towards) {
   const normal = v3(towards);
   normal.addScaledVector(along, -normal.dot(along)).normalize();
   const side = new THREE.Vector3().crossVectors(along, normal);
-  const part = mesh(parent, new THREE.BoxGeometry(width, length, depth), material, a.lerp(b, 0.5).toArray());
+  const part = block(parent, width, length, depth, material, a.lerp(b, 0.5).toArray(), ease, ease < 0.01 ? 1 : 2);
   part.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, along, normal));
   return part;
 }
@@ -159,7 +198,7 @@ function archX(y, half, spring, top) {
   return y < spring ? half : half * Math.sqrt(Math.max(0, 1 - ((y - spring) / (top - spring)) ** 2));
 }
 
-function arch(half, base, spring, top, steps = 24) {
+function arch(half, base, spring, top, steps = 48) {
   const points = [[-half, base]];
   for (let i = 0; i <= steps; i += 1) {
     const a = Math.PI - i * Math.PI / steps;
@@ -300,9 +339,9 @@ function shell(parent, m) {
     const end = oval(top, headY(top) + 0.05, 0.415);
     const rib = bar(struts, bottom, end, 0.228, 0.156, m.steel, face);
     rib.name = 'dodgers-strut';
-    const edge = (p, a) => [p[0] - 0.065 * side * Math.cos(a) + 0.073 * face[0], p[1],
-      p[2] + 0.065 * side * Math.sin(a) + 0.073 * face[2]];
-    bar(struts, edge(bottom, b), edge(end, top), 0.066, 0.031, m.rib, face);
+    // The lit rib lies along the lower half of the strut's inner edge, in the strut's own frame.
+    const long = v3(bottom).distanceTo(v3(end));
+    block(rib, 0.066, long / 2, 0.031, m.rib, [0.062 * side, -long / 4, 0.073], 0.012);
     const shoulder = bar(struts, end, eave(top), 0.27, 0.17, m.headerEdge, [face[0], -0.9, face[2]]);
     shoulder.name = 'dodgers-strut-shoulder';
   }
@@ -395,7 +434,7 @@ function bay(parent, m, side) {
   const outer = arch(half + 0.16, BAYS.sill - 0.08, shoulder, BAYS.top + 0.18);
   const lip = shape(outer);
   lip.holes.push(new THREE.Path(opening.map(([x, y]) => new THREE.Vector2(x, y))));
-  bevel(frame, lip, 0.065, 0.023, [m.steel, m.headerEdge], [0, 0, -0.04], 'dodgers-bay-arch');
+  bevel(frame, lip, 0.065, 0.023, [m.steel, m.headerEdge], [0, 0, -0.04], 'dodgers-bay-arch', 0.034);
 
   // Close the shoulder between the end of the swept windscreen and the bay's chord.
   const b0 = side * ARC;
@@ -418,7 +457,7 @@ function aft(parent, m) {
   const wallFace = shape([[-wallHalf, 0], ...outer, [wallHalf, 0], [wallHalf, HIGH], [-wallHalf, HIGH]]);
   bevel(parent, wallFace, 0.075, 0, [m.wall, m.wallBlue], [0, 0, wallZ - 0.075], 'dodgers-door-wall');
   const surround = shape([...outer, ...inner.slice().reverse()]);
-  bevel(parent, surround, 0.10, 0.018, [m.seam, m.steel], [0, 0, wallZ - 0.10], 'dodgers-door-surround');
+  bevel(parent, surround, 0.10, 0.018, [m.seam, m.steel], [0, 0, wallZ - 0.10], 'dodgers-door-surround', 0.026);
 
   // An arched reveal takes the wider room opening back to the existing passage's jambs.
   const back = arch(half, 0, spring, top - 0.035);
@@ -437,7 +476,7 @@ function aft(parent, m) {
     const side = inner.filter(([x]) => s * x >= -1e-6).map(([x, y]) => [x + s * 0.005, y]);
     side.push([s * 0.005, 0.008]);
     bevel(leaf, shape(side), 0.034, 0, [m.door, m.wallBlue], [0, 0, 0]);
-    const disc = new THREE.CircleGeometry(0.56, 24, s > 0 ? -Math.PI / 2 : Math.PI / 2, Math.PI);
+    const disc = new THREE.CircleGeometry(0.56, 48, s > 0 ? -Math.PI / 2 : Math.PI / 2, Math.PI);
     mesh(leaf, disc, m.disc, [s * 0.005, 1.38, 0.036]);
     mesh(leaf, disc.clone().rotateX(Math.PI), m.disc, [s * 0.005, 1.38, -0.001]);
     return leaf;
@@ -450,12 +489,15 @@ function aft(parent, m) {
   grille.moveTo(-0.97, upper);
   grille.lineTo(0.97, upper);
   grille.lineTo(0.875, lower);
-  grille.quadraticCurveTo(0, lower + 0.9, -0.875, lower);
+  for (let i = 1; i <= 32; i += 1) {
+    const k = i / 32;
+    grille.lineTo(0.875 * (1 - 2 * k), lower + 1.8 * k * (1 - k));
+  }
   grille.closePath();
   bevel(dressing, grille, 0.029, 0.018, [m.recess, m.seam], [0, 0, 0]);
   for (const [y, w, center] of [[3.12, 0.88, 0.60], [3.31, 0.90, 0.32], [3.51, 0.92, 0], [3.72, 0.94, 0]]) {
     const ranges = center ? [[-w, -center], [center, w]] : [[-w, w]];
-    for (const [left, right] of ranges) box(dressing, right - left, 0.034, 0.03, m.headerEdge, (left + right) / 2, y, 0.053, false);
+    for (const [left, right] of ranges) block(dressing, right - left, 0.034, 0.03, m.headerEdge, [(left + right) / 2, y, 0.053], 0.012);
   }
 
   // Bulkhead seams run down beside the grille and curl outward at the deck.
@@ -465,7 +507,7 @@ function aft(parent, m) {
       [s * 1.04, 4.58, zSeam], [s * 1.04, 2.77, zSeam], [s * 1.04, 1.02, zSeam],
       [s * 1.13, 0.76, zSeam], [s * 1.38, 0.57, zSeam + 0.08], [s * 1.72, 0.36, zSeam + 0.22],
     ].map(v3));
-    mesh(parent, new THREE.TubeGeometry(curve, 24, 0.012, 4, false), m.seam);
+    mesh(parent, new THREE.TubeGeometry(curve, 40, 0.012, 6, false), m.seam);
   }
 
   const profile = [
@@ -473,7 +515,9 @@ function aft(parent, m) {
     [0.39, 1.02], [0.48, 1.38], [0.57, 1.82], [0.66, 2.28], [0.72, 2.74], [0.76, 3.12],
   ];
   const lift = BRIDGE.cones.tip + 0.04;
-  const lathe = (points) => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), 24);
+  // Turned from a curve through the profile's points, so neither the cone nor its rings show a facet.
+  const lathe = (points) => new THREE.LatheGeometry(
+    new THREE.SplineCurve(points.map(([r, y]) => new THREE.Vector2(r, y))).getPoints((points.length - 1) * 2), 40);
   const rings = [[0.58, 0.282], [1.32, 0.465], [2.08, 0.62]];
   const cones = CONES.map(([x, zz]) => {
     const cone = group(parent, 'cone', [x * 1.03, lift, zz + 0.04]);
@@ -507,9 +551,9 @@ function chairBack(parent, m) {
       const back = -0.45 - 0.17 * rise - 0.019 * (x / 0.59) ** 2;
       p.setXYZ(i, x, y, back + (p.getZ(i) + dz) * (0.82 - 0.31 * rise));
     }
-    part.geometry.computeVertexNormals();
+    smoothed(part.geometry);
   };
-  bend(bevel(parent, outline, 0.265, 0.035, [m.chair, m.shell], [0, 0, 0], 'dodgers-chair-back'), 1.24, 1, 0);
+  bend(bevel(parent, outline, 0.265, 0.035, [m.chair, m.shell], [0, 0, 0], 'dodgers-chair-back', 0.075), 1.24, 1, 0);
   bend(bevel(parent, outline, 0.01, 0.018, m.cushion, [0, 0, 0]), 0.91, 0.84, 0.269);
   bend(bevel(parent, outline, 0.012, 0.014, m.cushion, [0, 0, 0]), 0.89, 0.74, -0.029);
 }
@@ -520,7 +564,7 @@ function log(parent, m) {
   bevel(book, rounded(0.22, 0.31, 0.02), 0.009, 0.005, m.shell, [0, 0, -0.019]);
   bevel(book, rounded(0.20, 0.295, 0.018), 0.025, 0.003, skin('#BBCECE'), [0.004, 0, -0.011]);
   bevel(book, rounded(0.22, 0.31, 0.02), 0.008, 0.005, m.shell, [0, 0, 0.015]);
-  box(book, 0.032, 0.298, 0.045, m.shell, -0.098, 0, 0.004, false);
+  block(book, 0.032, 0.298, 0.045, m.shell, [-0.098, 0, 0.004]);
   sign(book, 0.151, 0.214, (pen, w, h) => {
     pen.fillStyle = '#BEDCDD';
     pen.fillRect(0, 0, w, h);
@@ -530,18 +574,24 @@ function log(parent, m) {
     pen.fillText("SHIP'S", w / 2, h * 0.46);
     pen.fillText('LOG', w / 2, h * 0.68);
   }, { x: 0.013, z: 0.029, ppm: 640 });
-  for (const y of [-0.087, 0.087]) box(book, 0.034, 0.017, 0.046, m.rim, -0.098, y, 0.005, false);
+  for (const y of [-0.087, 0.087]) block(book, 0.034, 0.017, 0.046, m.rim, [-0.098, y, 0.005]);
 }
 
 function helm(parent, m) {
   const chair = group(parent, 'chair', [CHAIR.at[0], 0, CHAIR.at[1]]);
-  const base = bevel(chair, rounded(0.81, 0.72, 0.10), 0.065, 0.021, m.plinth, [0, 0.025, -0.14]);
+  const base = bevel(chair, rounded(0.81, 0.72, 0.10), 0.065, 0.021, m.plinth, [0, 0.025, -0.14], '', 0.036);
   base.rotation.x = -Math.PI / 2;
-  mesh(chair, new THREE.CylinderGeometry(0.31, 0.36, 0.29, 4, 1, false, Math.PI / 4).scale(1.32, 1, 1.03),
-    m.plinthTop, [0, 0.24, -0.14]);
-  const pan = bevel(chair, rounded(1.39, 0.98, 0.12), 0.17, 0.036, m.shell, [0, 0.38, -0.077]);
+  const pedestal = roundedBox(0.672, 0.29, 0.524, 0.045, 3);
+  const corners = pedestal.attributes.position;
+  for (let i = 0; i < corners.count; i += 1) {
+    const taper = 0.9306 - 0.0694 * corners.getY(i) / 0.145;
+    corners.setX(i, corners.getX(i) * taper);
+    corners.setZ(i, corners.getZ(i) * taper);
+  }
+  mesh(chair, smoothed(pedestal), m.plinthTop, [0, 0.24, -0.14]);
+  const pan = bevel(chair, rounded(1.39, 0.98, 0.12), 0.17, 0.036, m.shell, [0, 0.38, -0.077], '', 0.065);
   pan.rotation.x = -Math.PI / 2;
-  const seat = bevel(chair, rounded(0.88, 0.93, 0.14), 0.06, 0.031, m.chair, [0, CHAIR.seat - 0.091, -0.018]);
+  const seat = bevel(chair, rounded(0.88, 0.93, 0.14), 0.06, 0.031, m.chair, [0, CHAIR.seat - 0.091, -0.018], '', 0.05);
   seat.rotation.x = -Math.PI / 2;
   chairBack(chair, m);
 
@@ -560,30 +610,30 @@ function helm(parent, m) {
     profile.quadraticCurveTo(-0.51, 0.89, -0.51, 0.79);
     profile.lineTo(-0.51, 0.55);
     profile.quadraticCurveTo(-0.51, 0.49, -0.44, 0.48);
-    const block = bevel(chair, profile, arm.depth, 0.024, [m.chair, m.shell], [s * arm.x + arm.depth / 2, 0, -0.06]);
-    block.rotation.y = -Math.PI / 2;
+    const rest = bevel(chair, profile, arm.depth, 0.024, [m.chair, m.shell], [s * arm.x + arm.depth / 2, 0, -0.06], '', 0.03);
+    rest.rotation.y = -Math.PI / 2;
     const cap = rounded(arm.depth - 0.013, 0.45, 0.019);
     for (const [side, z, colors] of Object.values(pads)) {
       if (side !== s) continue;
       const hole = rounded(0.167, padLength(colors) + 0.015, 0.021);
       cap.holes.push(new THREE.Path(hole.getPoints(4).map((p) => p.setY(p.y - z - 0.025))));
     }
-    mesh(chair, new THREE.ShapeGeometry(cap, 4).rotateX(-Math.PI / 2), m.chair,
+    mesh(chair, new THREE.ShapeGeometry(cap, 8).rotateX(-Math.PI / 2), m.chair,
       [s * arm.x, 0.898, -0.025]);
     const outside = arm.x + arm.depth / 2;
     const port = bevel(chair, rounded(0.11, 0.055, 0.015), 0.006, 0.004, m.inset, [s * (outside + 0.005), 0.56, -0.24]);
     port.rotation.y = s * Math.PI / 2;
     for (const dz of [-0.026, 0.026]) {
-      const pin = mesh(chair, new THREE.CircleGeometry(0.012, 8), m.rim, [s * (outside + 0.013), 0.56, -0.24 + dz]);
+      const pin = mesh(chair, new THREE.CircleGeometry(0.012, 20), m.rim, [s * (outside + 0.013), 0.56, -0.24 + dz]);
       pin.rotation.y = s * Math.PI / 2;
     }
 
     const grip = group(chair, 'pilot-grip', [s * arm.x, 0.909, 0.275]);
-    mesh(grip, new THREE.CylinderGeometry(0.071, 0.081, 0.039, 14), m.inset, [0, 0.015, 0]);
-    mesh(grip, new THREE.CylinderGeometry(0.052, 0.062, 0.038, 14), m.steel, [0, 0.044, 0]);
+    turned(grip, 0.071, 0.081, 0.039, m.inset, [0, 0.015, 0]);
+    turned(grip, 0.052, 0.062, 0.038, m.steel, [0, 0.044, 0]);
     rod(grip, [0, 0.05, 0], [-s * 0.015, 0.22, 0.045], 0.039, m.grip, 12);
-    mesh(grip, new THREE.CylinderGeometry(0.046, 0.039, 0.085, 12), m.grip, [-s * 0.015, 0.189, 0.036]).rotation.x = 0.19;
-    const tip = mesh(grip, new THREE.SphereGeometry(0.032, 12, 6), m.purple, [-s * 0.016, 0.235, 0.045]);
+    turned(grip, 0.046, 0.039, 0.085, m.grip, [-s * 0.015, 0.189, 0.036]).rotation.x = 0.19;
+    const tip = mesh(grip, new THREE.SphereGeometry(0.032, 18, 10), m.purple, [-s * 0.016, 0.235, 0.045]);
     tip.scale.y = 0.54;
   }
 
@@ -598,8 +648,8 @@ function helm(parent, m) {
     const radius = 0.018;
     colors.forEach((color, i) => {
       const zz = (i - (colors.length - 1) / 2) * 0.044;
-      mesh(face, new THREE.CylinderGeometry(radius, radius + 0.003, 0.012, 10), skin(color), [0, 0.004, zz]);
-      mesh(face, new THREE.CircleGeometry(radius * 0.65, 10).rotateX(-Math.PI / 2), lit(color), [0, 0.011, zz]);
+      turned(face, radius, radius + 0.003, 0.012, skin(color), [0, 0.004, zz]);
+      mesh(face, new THREE.CircleGeometry(radius * 0.65, 24).rotateX(-Math.PI / 2), lit(color), [0, 0.011, zz]);
     });
     box(plate, 0.17, 0.052, length + 0.01, mats().hidden, 0, 0.022, 0, false);
     return face;
@@ -677,30 +727,30 @@ function station(parent, m, { at: [x, z], cadet }) {
   const side = cadet ? -1 : Math.sign(x);
   const lampX = side * 0.33;
   // One cast bent support joins the back of the display to the companion mushroom lamp.
-  const support = shape([
+  const support = softened([
     [-0.07, 0.014], [-0.36, 0.014], [-0.38, 0.069], [-0.28, 0.80], [-0.11, y - 0.10],
     [-0.04, y - 0.15], [-0.16, 0.72], [-0.22, 0.18], [-0.045, 0.15],
-  ]);
-  const stem = bevel(stand, support, cadet ? 0.19 : 0.11, 0.016, [m.steel, m.headerEdge], [0.06, 0, 0], 'dodgers-stand-post');
+  ], 0.07);
+  const stem = bevel(stand, support, cadet ? 0.19 : 0.11, 0.016, [m.steel, m.headerEdge], [0.06, 0, 0], 'dodgers-stand-post', 0.03);
   stem.rotation.y = -Math.PI / 2;
   bar(stand, [0, 0.081, -0.35], [lampX, 0.089, -0.19], 0.078, 0.095, m.steel, [0, 1, 0]);
-  bar(stand, [lampX, 0.12, -0.19], [lampX, 0.46, -0.14], 0.095, 0.09, m.steel, [0, 0, 1]);
+  bar(stand, [lampX, 0.075, -0.195], [lampX, 0.46, -0.14], 0.095, 0.09, m.steel, [0, 0, 1]);
 
   const lamp = group(stand, 'mushroom-lamp', [lampX, 0.49, -0.14]);
-  mesh(lamp, new THREE.CylinderGeometry(0.134, 0.115, 0.042, 20), m.steel);
-  mesh(lamp, new THREE.CylinderGeometry(0.124, 0.115, 0.017, 20), m.lampGlass, [0, 0.024, 0]);
-  mesh(lamp, new THREE.SphereGeometry(0.137, 20, 8, 0, TAU, 0, Math.PI / 2).scale(1, 0.53, 1), m.lamp, [0, 0.032, 0]);
+  turned(lamp, 0.134, 0.115, 0.042, m.steel, [0, 0, 0]);
+  turned(lamp, 0.124, 0.115, 0.017, m.lampGlass, [0, 0.024, 0]);
+  mesh(lamp, new THREE.SphereGeometry(0.137, 28, 9, 0, TAU, 0, Math.PI / 2).scale(1, 0.53, 1), m.lamp, [0, 0.032, 0]);
 
   const panel = group(stand, cadet ? 'cadet-panel' : 'stand-panel', [0, y, 0]);
   panel.rotation.x = -0.62;
-  bevel(panel, rounded(w, h, 0.073), 0.08, 0.022, [m.stand, m.headerEdge], [0, 0, 0]);
+  bevel(panel, rounded(w, h, 0.073), 0.08, 0.022, [m.stand, m.headerEdge], [0, 0, 0], '', 0.034);
   bevel(panel, rounded(w - 0.10, h - 0.084, 0.048), 0.01, 0.009, m.inset, [0, 0, 0.088]);
   sign(panel, w - 0.148, h - 0.13 - (cadet ? 0.045 : 0), (pen, width, height) => drawScope(pen, width, height, cadet),
     { y: cadet ? 0.022 : 0, z: 0.109, ppm: 520 }).name = 'dodgers-stand-screen';
   if (cadet) {
     cadetRelief(panel, m, w - 0.067, h - 0.05);
     for (const [i, color] of [PAL.lime, PAL.orange, PAL.pinkLight, PAL.green].entries()) {
-      const lamp = mesh(panel, new THREE.SphereGeometry(0.018, 9, 5), skin(color), [-0.10 + i * 0.064, -0.159, 0.103]);
+      const lamp = mesh(panel, new THREE.SphereGeometry(0.018, 12, 8), skin(color), [-0.10 + i * 0.064, -0.159, 0.103]);
       lamp.scale.z = 0.55;
     }
   }
@@ -708,10 +758,10 @@ function station(parent, m, { at: [x, z], cadet }) {
   if (cadet) {
     const sx = 0.22;
     const sz = 0.24;
-    mesh(stand, new THREE.CylinderGeometry(0.17, 0.18, 0.048, 20), m.steel, [sx, 0.024, sz]);
-    mesh(stand, new THREE.CylinderGeometry(0.048, 0.072, 0.37, 12), m.headerEdge, [sx, 0.223, sz]);
-    mesh(stand, new THREE.CylinderGeometry(0.192, 0.175, 0.067, 20), m.stand, [sx, 0.431, sz], 'dodgers-cadet-stool');
-    mesh(stand, new THREE.SphereGeometry(0.193, 20, 7, 0, TAU, 0, Math.PI / 2).scale(1, 0.22, 1),
+    turned(stand, 0.17, 0.18, 0.048, m.steel, [sx, 0.024, sz]);
+    turned(stand, 0.048, 0.072, 0.37, m.headerEdge, [sx, 0.223, sz]);
+    turned(stand, 0.192, 0.175, 0.067, m.stand, [sx, 0.431, sz], 'dodgers-cadet-stool');
+    mesh(stand, new THREE.SphereGeometry(0.193, 28, 8, 0, TAU, 0, Math.PI / 2).scale(1, 0.22, 1),
       m.chair, [sx, 0.464, sz]);
   }
 }
@@ -890,8 +940,31 @@ function drawCommunications(pen, w, h) {
   scanLines(pen, w, h);
 }
 
+// Where the tube's face and its case are cut across and up it, -1 to 1: close together round the
+// corners, which turn at `TURN` of the half size each way, and shared, so glass and case meet.
+const TURN = [0.13, 0.24];
+const cuts = (turn, across) => [
+  ...Array.from({ length: 6 }, (_, i) => -1 + turn * i / 6),
+  ...Array.from({ length: across + 1 }, (_, i) => (1 - turn) * (2 * i / across - 1)),
+  ...Array.from({ length: 6 }, (_, i) => 1 - turn * (5 - i) / 6),
+];
+const [ACROSS, UP] = [cuts(TURN[0], 14), cuts(TURN[1], 10)];
+
+// The square's corners drawn in to round ones, the face inside them following toward the rim.
+function roundCorner(u, v) {
+  const reach = Math.max(Math.abs(u), Math.abs(v));
+  if (reach < 1e-6) return [u, v];
+  const over = [u, v].map((c, i) => Math.max(0, (Math.abs(c) / reach - 1 + TURN[i]) / TURN[i]));
+  const [a, b] = over;
+  if (!a || !b) return [u, v];
+  const angle = a >= b ? b * Math.PI / 4 : Math.PI / 2 - a * Math.PI / 4;
+  const rim = [Math.cos(angle), Math.sin(angle)];
+  return [u, v].map((c, i) => c + Math.sign(c) * TURN[i] * (rim[i] - over[i]) * reach ** 6);
+}
+
 // A picture tube's edges bow out from its corners and the glass bulges forward at the centre.
-function crtPoint(u, v, width, height, at, bow) {
+function crtPoint(across, up, width, height, at, bow) {
+  const [u, v] = roundCorner(across, up);
   return [
     u * width / 2 * (1 - 0.050 * v * v - 0.038 * v ** 10 * u ** 8),
     v * height / 2 * (1 - 0.080 * u * u - 0.033 * u ** 10 * v ** 8),
@@ -900,19 +973,23 @@ function crtPoint(u, v, width, height, at, bow) {
 }
 
 function pictureGeometry(width, height, at, bow) {
-  const geometry = new THREE.PlaneGeometry(2, 2, 16, 12);
-  const p = geometry.attributes.position;
-  for (let i = 0; i < p.count; i += 1) p.setXYZ(i, ...crtPoint(p.getX(i), p.getY(i), width, height, at, bow));
+  const geometry = new THREE.PlaneGeometry(2, 2, ACROSS.length - 1, UP.length - 1);
+  const { position: p, uv } = geometry.attributes;
+  for (let i = 0; i < p.count; i += 1) {
+    const u = ACROSS[i % ACROSS.length];
+    const v = -UP[Math.floor(i / ACROSS.length)];
+    p.setXYZ(i, ...crtPoint(u, v, width, height, at, bow));
+    uv.setXY(i, (u + 1) / 2, (v + 1) / 2);
+  }
   geometry.computeVertexNormals();
   return geometry;
 }
 
 function crtCase(parent, layers, material) {
-  const edge = [];
-  for (let i = 0; i < 16; i += 1) edge.push([-1 + i / 8, -1]);
-  for (let i = 0; i < 12; i += 1) edge.push([1, -1 + i / 6]);
-  for (let i = 0; i < 16; i += 1) edge.push([1 - i / 8, 1]);
-  for (let i = 0; i < 12; i += 1) edge.push([-1, 1 - i / 6]);
+  const edge = [
+    ...ACROSS.slice(0, -1).map((u) => [u, -1]), ...UP.slice(0, -1).map((v) => [1, v]),
+    ...ACROSS.slice(1).toReversed().map((u) => [u, 1]), ...UP.slice(1).toReversed().map((v) => [-1, v]),
+  ];
   const points = layers.flatMap((layer) => edge.map(([u, v]) => crtPoint(u, v, ...layer)));
   const indices = [];
   for (let j = 1; j < layers.length; j += 1) {
@@ -938,13 +1015,16 @@ function viewscreen(parent, m) {
   frame.rotation.y = Math.PI;
   const enclosure = group(frame, 'viewscreen-enclosure', [0, 0.095, 0.204]);
   enclosure.rotation.x = tilt;
-  const outside = [wide, high + 0.08, 0.076, 0.045];
+  // The frame starts a little down the case's side and rolls over its front edge to the inset.
+  const outside = [wide, high + 0.08, 0.044, 0.045];
+  const roll = [[0.004, 0.058], [0.016, 0.071], [0.038, 0.083], [0.072, 0.091]]
+    .map(([less, at]) => [wide - less, high + 0.08 - less, at, 0.05]);
   const inset = [wide - 0.135, high - 0.063, 0.094, 0.060];
   const glass = [wide - 0.204, high - 0.123, 0.103, 0.084];
   crtCase(enclosure, [
     [wide * 0.84, high * 0.80, -0.27, 0.015], [wide * 0.92, high * 0.94, -0.20, 0.028], outside,
   ], m.case).name = 'dodgers-viewscreen-body';
-  crtCase(enclosure, [outside, inset], m.bevel).name = 'dodgers-viewscreen-frame';
+  crtCase(enclosure, [outside, ...roll, inset], m.bevel).name = 'dodgers-viewscreen-frame';
   crtCase(enclosure, [inset, glass], m.crtEdge);
   const back = pictureGeometry(wide * 0.84, high * 0.80, 0.27, -0.015).rotateY(Math.PI);
   mesh(enclosure, back, m.case);
@@ -973,9 +1053,9 @@ function viewscreen(parent, m) {
     const end = tip.clone().addScaledVector(axis, 0.07);
     rod(hang, head, top.toArray(), 0.075, m.case, 16).name = 'dodgers-viewscreen-arm';
     rod(hang, top.toArray(), pivot, 0.017, m.steel, 9);
-    const cylinder = mesh(hang, new THREE.CylinderGeometry(0.078, 0.078, 0.05, 16), m.bevel, top.toArray());
-    cylinder.quaternion.setFromUnitVectors(v3([0, 1, 0]), axis);
-    const plate = box(hang, 0.25, 0.11, 0.23, m.steel, ...head, false);
+    const collar = turned(hang, 0.078, 0.078, 0.05, m.bevel, top.toArray());
+    collar.quaternion.setFromUnitVectors(v3([0, 1, 0]), axis);
+    const plate = block(hang, 0.25, 0.11, 0.23, m.steel, head, 0.03, 3);
     plate.rotation.z = s * 0.13;
     const cross = new THREE.Vector3().crossVectors(axis, v3([0, 0, 1])).normalize();
     const side = new THREE.Vector3().crossVectors(axis, cross);
@@ -984,12 +1064,12 @@ function viewscreen(parent, m) {
       const a = i * TAU * 5 / 54;
       coil.push(end.clone().lerp(top, i / 54).addScaledVector(cross, 0.057 * Math.cos(a)).addScaledVector(side, 0.057 * Math.sin(a)));
     }
-    mesh(hang, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coil), 56, 0.010, 5, false),
+    mesh(hang, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coil), 90, 0.010, 6, false),
       m.bevel, [0, 0, 0], 'dodgers-viewscreen-spring');
-    mesh(hang, new THREE.SphereGeometry(0.102, 16, 10), m.case, pivot, 'dodgers-viewscreen-knob');
+    mesh(hang, new THREE.SphereGeometry(0.102, 26, 16), m.case, pivot, 'dodgers-viewscreen-knob');
     const pin = [x + 0.16 * s, pivot[1], pivot[2]];
     rod(hang, [s * (wide / 2 - 0.075), pivot[1], pivot[2]], pin, 0.02, m.bevel, 8);
-    mesh(hang, new THREE.SphereGeometry(0.034, 10, 6), m.steel, pin);
+    mesh(hang, new THREE.SphereGeometry(0.034, 16, 10), m.steel, pin);
   }
   return picture;
 }

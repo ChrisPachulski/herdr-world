@@ -354,7 +354,7 @@ export const AREAS = {
     id: 'bridge',
     name: 'Bridge',
     zone: 'bridge',
-    budget: 44000,
+    budget: 89000,
     lights: 3,
     spawn: { at: [0, 0, -3.4], facing: Math.PI },
     shapes: [
@@ -481,12 +481,12 @@ export const CONTROL = { helm: 'helm', screen: 'viewscreen', depart: 'take-off',
 // Each part and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  bridge: 26000,                                    // cockpit.js: the bridge's shell, window, ceiling, door, cones, chair, stands, viewscreen
+  bridge: 71000,                                    // cockpit.js: the bridge's shell, window, ceiling, door, cones, chair, stands, viewscreen
   console: 18000,                                   // panel.js: the console ring and everything on it, and the wings in the bays
   decks: 23000,                                     // decks.js: the aft passage, the port bay passage, the cargo hold
   chambers: 92000,                                  // chambers.js: the transporter room, the energy core, the briefing room
   entry: 2000,                                      // what is built round the hull outside while boarding: the beam at the deck pad
-  seen: 97000,
+  seen: 112000,
 };
 
 export const INTERIOR = { climb: 0.45, eye: 1.7, hull: HULL, pads: PADS, porch: PORCH, budget: BUDGET };
