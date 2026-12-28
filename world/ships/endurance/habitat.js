@@ -25,7 +25,7 @@ import { THREE, std, sign } from '../../../storyboard/rig.js';
 import { AREAS as ALL, DOORWAYS as WAYS, LAYOUT, ROOMS, OPENINGS, HATCHWAY, RZ, BUNK_STORE } from './plan.js';
 import {
   COLOURS, FACE, hash, unit, bin, quad, block, cube, rod, pipe, mesh, meshes, hitBox, plate, wall, rounded, openingHole,
-  band, reveal, onWall, hatchRim, roundHole, roundWindow, bag, fullBag, lamp, fill, gate, painted, quilting, quiltRise, surfaces,
+  band, reveal, onWall, roundHole, roundWindow, fullBag, lamp, fill, gate, painted, quilting, quiltRise, surfaces,
 } from './kit.js';
 import { roundedBox, wear } from '../../../storyboard/shipkit.js';
 
@@ -144,7 +144,7 @@ function skin(into, rings, place) {
 // A moulded frame round a rounded-square opening `w` by `h` about [a, y] of a wall: its reveal from
 // `deep` behind its face, both edges of the face rolled over, its outer side back to the wall. The
 // opening is a hair inside the kit's coarser outline of the same, so it covers that one's corners.
-function frameRound(into, at, a, y, w, h, { r, frame, deep, proud = 0.03, steps = 6 }) {
+function frameRound(into, at, a, y, w, h, { r, frame, deep, proud = 0.03, steps = 9 }) {
   const less = r * (1 - Math.cos(PI / 16));
   const ring = (grow) => rounded(a, y, w + 2 * grow, h + 2 * grow, r + grow, steps);
   const roll = 0.014;
@@ -154,17 +154,26 @@ function frameRound(into, at, a, y, w, h, { r, frame, deep, proud = 0.03, steps 
   ], at);
 }
 
-// The round hatchway's black rim, truly round from this side: the kit's bolts on a finer ring that lies
-// a hair inside the kit's own, and inside the mouth the next room lines the same way with.
+// The round hatchway's black rim, truly round from this side: a finer ring that lies a hair inside the
+// kit's own, and inside the mouth the next room lines the same way with, and on it a domed head where
+// the kit has each bolt.
 function roundRim(bins, o, steps = 44) {
   const { at } = onWall(o.room, o.wall);
   const [proud, roll, less] = [0.06, 0.024, HATCHWAY.r * (1 - Math.cos(PI / 28)) + 0.003];
   const ring = (grow) => roundHole(o.middle, ROOMS[o.room].floor, grow, steps);
-  hatchRim(bin(), bins.bolt, o, { proud });
   skin(bins.rim, [
     [ring(-less), -0.12, PI], [ring(-less), proud - roll, PI], [ring(roll - less), proud, FRONT],
     [ring(HATCHWAY.rim - roll), proud, FRONT], [ring(HATCHWAY.rim), proud - roll, 0], [ring(HATCHWAY.rim), 0, 0],
   ], at);
+  const [count, floor, r] = [16, ROOMS[o.room].floor, HATCHWAY.r + HATCHWAY.rim / 2];
+  for (let i = 0; i < count; i += 1) {
+    const t = ((i + 0.5) / count) * TAU;
+    const middle = [o.middle + r * Math.cos(t), floor + HATCHWAY.y + r * Math.sin(t)];
+    if (middle[1] < floor + 0.04) continue;
+    const head = (size) => circle(middle, size, 12);
+    skin(bins.bolt, [[head(0.024), proud, 0.3], [head(0.015), proud + 0.011, FRONT * 0.75]], at);
+    sheet(bins.bolt, head(0.015), [], (a, y) => at(a, y, proud + 0.011), onWall(o.room, o.wall).inward);
+  }
 }
 
 // The two plain placings: an outline in the wall's plane standing toward +z, and one lying level.
@@ -339,22 +348,8 @@ function around(outline, step) {
   return points;
 }
 
-// A soft pack, the kit's strapped bag, with a square label and a buckle on each of its straps.
-function pack(bins, c, [w, h, d], facing) {
-  const side = [facing[2], 0, -facing[0]];
-  const at = (a, y, depth) => c.map((v, k) => v + side[k] * a + (k === 1 ? y : 0) + facing[k] * depth);
-  bag(bins.bagCloth, bins.strap, c, [w, h, d], facing);
-  const axes = [side, [0, 1, 0], facing];
-  for (const x of [-0.28 * w, 0.28 * w]) {
-    block(bins.hardware, at(x, -h * 0.21, d / 2 + 0.009), axes, [0.026, 0.018, 0.005], ['-w']);
-    block(bins.dark, at(x, -h * 0.21, d / 2 + 0.015), axes, [0.016, 0.006, 0.002], ['-w']);
-  }
-  block(bins.hardware, at(0, h * 0.12, d / 2 + 0.002), axes, [w * 0.14, h * 0.088, 0.002], ['-w']);
-  for (const y of [0.1, 0.15]) block(bins.frame, at(0, h * y, d / 2 + 0.005), axes, [w * 0.105, h * 0.009, 0.001], ['-w']);
-}
-
-// The same pack bulging full: its label sewn on, a pull tab over it, and on each strap a moulded buckle,
-// rounded off all round, its bar across the dark slot.
+// A soft pack, the kit's strapped bag packed full: its label sewn on, a pull tab over it, and on each
+// strap a moulded buckle, rounded off all round, its bar across the dark slot.
 function fullPack(bins, c, size, facing) {
   const [w, h] = size;
   const on = fullBag(bins.bagCloth, bins.strap, c, size, facing);
@@ -368,6 +363,21 @@ function fullPack(bins, c, size, facing) {
   boss(bins.hardware, [0, 0, w * 0.28, h * 0.176, 0.01], -0.004, 0.003, label, { roll: 0.002 });
   for (const q of [-0.02, 0.03]) sheet(bins.frame, rounded(0, h * q, w * 0.21, h * 0.018, 0.003, 1), [], (a, b) => label(a, b, 0.0036), facing);
   boss(bins.strap, [0, 0, 0.062, 0.024, 0.008], 0, 0.009, on(0, h * 0.3), { roll: 0.005 });
+}
+
+// The same pack for the crew quarters, where a dozen hang: the same shape and fittings in fewer turns.
+function pack(bins, c, size, facing) {
+  const [w, h] = size;
+  const on = fullBag(bins.bagCloth, bins.strap, c, size, facing, { round: 20, over: 6, domes: [1, 0.96, 0.84, 0.52], lift: 0.008 });
+  for (const x of [-0.28 * w, 0.28 * w]) {
+    const place = on(x, -h * 0.21);
+    boss(bins.hardware, [0, 0, 0.06, 0.044, 0.01], 0.004, 0.013, place, { roll: 0.009, steps: 1 });
+    sheet(bins.dark, rounded(0, 0, 0.036, 0.016, 0.005, 1), [], (p, q) => place(p, q, 0.0134), facing);
+  }
+  const label = on(0, h * 0.12);
+  boss(bins.hardware, [0, 0, w * 0.28, h * 0.176, 0.01], -0.004, 0.003, label, { roll: 0.007, steps: 1 });
+  for (const q of [-0.02, 0.03]) quad(bins.frame, [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => label(i * w * 0.1, h * q + j * h * 0.009, 0.0036)), facing);
+  boss(bins.strap, [0, 0, 0.062, 0.024, 0.008], 0, 0.009, on(0, h * 0.3), { roll: 0.009, steps: 1 });
 }
 
 // A small domed screw head on a wall about [a, y], its foot `d` out of it.
@@ -463,7 +473,7 @@ function windowBay(bins, zone) {
   edge(bins.frame, trim, at, 0, 0.015);
   const panes = PANES.map(({ a, y, w, h }, i) => {
     const pane = roundWindow(zone, bin(), 'cryo', '+z', a, y, w, h, { r: 0.16, frame: 0.104, deep: 0.072, name: `endurance-hab-cryo-window${i + 1}` });
-    frameRound(bins.frame, at, a, y, w, h, { r: 0.16, frame: 0.104, deep: 0.072, steps: 8 });
+    frameRound(bins.frame, at, a, y, w, h, { r: 0.16, frame: 0.104, deep: 0.072, steps: 14 });
     for (const dx of [-0.32, 0, 0.32]) for (const dy of [-1, 1]) {
       stud(bins.hardware, [a + dx, y + dy * (h / 2 + 0.042)], 0.0295, at);
     }
