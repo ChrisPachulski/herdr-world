@@ -248,7 +248,7 @@ export const WINGWALK = {
   id: 'wingwalk',
   name: 'Wing walk',
   zone: 'bays',
-  budget: 3000,
+  budget: 3900,
   lights: 1,
   spawn: { at: [1.05, WALK_Y, -0.45], facing: -Math.PI / 2 },
   shapes: [
@@ -263,7 +263,7 @@ export const NACELLE = {
   id: 'nacelle',
   name: 'Port engine',
   zone: 'bays',
-  budget: 3000,
+  budget: 3900,
   lights: 1,
   spawn: { at: [2.75, WALK_Y, 0.0], facing: Math.PI / 2 },
   shapes: [
@@ -313,7 +313,7 @@ export const PORCH = {
 // zones through its doorways may hold.
 export const BUDGET = {
   cockpit: 14000,                                   // the tub, seat, panel, consoles, stick and throttles, the canopy from inside, the window
-  bays: 6000,                                       // the wing walk, the avionics bay and the port engine under its cowl, and their window
+  bays: 7800,                                       // the wing walk, the avionics bay and the port engine under its cowl, and their window
   entry: 800,                                       // what is built round the hull outside while boarding
   seen: 20000,
 };
