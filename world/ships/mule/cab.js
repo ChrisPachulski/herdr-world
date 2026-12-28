@@ -30,6 +30,7 @@
 // taking up; in the burn everything loose judders with the shake.
 import { THREE, std, box, cyl, ball, sign, glow, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
 import { CABIN, DOORS, CAB, FLOOR, CEILING, SEATS, HELM, STATUS, SHAFT, GLAZING, PODS, onFace, onChin } from './plan.js';
+import { roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { PAL, FACE, mats, lit, hash, tube, stencil, gauge, toggles, bake } from './kit.js';
 import { throttle } from './flight.js';
 
@@ -77,9 +78,29 @@ const ramp = (v, a, b) => clamp((v - a) / (b - a));
 const V = (p) => new THREE.Vector3(...p);
 const UP = new THREE.Vector3(0, 1, 0);
 
+// How the cab's own drawn surfaces are worn, as the ship's kit wears its plain ones.
+const WORN = { ship: 'mule', room: 'room', ahead: 0, dirt: '#33291E', bare: '#8C8F90', scale: 1.1, grime: 0.3, chips: 0, relief: 0.25, spread: 0.2 };
+
 ///////////////
 // Shapes
 ///////////////
+
+// A moulded part: a box with its edges rolled over by r.
+function soft(parent, w, h, d, material, x, y, z, r) {
+  const mesh = new THREE.Mesh(roundedBox(w, h, d, r), material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+
+// A rivet's or a screw's low round head on a face that looks along `out`.
+function rivet(parent, [x, y, z], r, material, out) {
+  const mesh = new THREE.Mesh(new THREE.ConeGeometry(r, r * 0.8, 8, 1, true), material);
+  mesh.quaternion.setFromUnitVectors(UP, V(out).normalize());
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
 
 // A box from a to b, w across and d deep, its depth turned toward `out`: posts, straps, rails.
 function bar(parent, a, b, w, d, material, out = [0, 0, 1]) {
@@ -128,6 +149,11 @@ function sheet() {
         uv.push(s, t);
       }
     },
+    // The same, kept `edge` metres in from the rolled edges of the body it lies on.
+    label(at, right, up, w, h, [u0, v0, u1, v1], edge = 0.016) {
+      const [du, dv] = [(edge / w) * (u1 - u0), (edge / h) * (v1 - v0)];
+      this.plate(at, right, up, w - 2 * edge, h - 2 * edge, [u0 + du, v0 + dv, u1 - du, v1 - dv]);
+    },
     mesh(parent, material) {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
@@ -173,7 +199,7 @@ function coil(parent, points, r, turns, thick, material, ref = [1, 0, 0]) {
 
 // A ring standing in front of a dial or a button: its bezel. `out` is the way the face looks.
 function ring(parent, [x, y, z], r, material, out = [0, 0, -1], thick = 0.007) {
-  const mesh = new THREE.Mesh(new THREE.TorusGeometry(r, thick, 3, 14), material);
+  const mesh = new THREE.Mesh(new THREE.TorusGeometry(r, thick, r > 0.07 ? 5 : 3, r > 0.07 ? 28 : 16), material);
   mesh.position.set(x, y, z);
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), V(out));
   parent.add(mesh);
@@ -273,67 +299,24 @@ function shieldTop() {
     pen.fillStyle = 'rgba(255,255,255,0.05)';                       // a worn patch where hands rest
     pen.fillRect(w * 0.7, cut + 90, 200, 110);
   });
-  return new THREE.MeshStandardMaterial({ map, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide });
+  return wear(new THREE.MeshStandardMaterial({ map, roughness: 0.8, metalness: 0.05, side: THREE.DoubleSide }), { ...WORN, set: 'leather', setScale: 0.45, setStrength: [0.25, 2.2, 1], mirror: 0.2 });
 }
 
-// The tread plate underfoot: raised lozenges in pairs at right angles, a panel joint at the edge
-// of each 0.6 m tile with a screw at its corners.
+// The deck underfoot: 0.6 m panels, a dark joint round each and a screw at its corners; the raised
+// lozenges on them are the photographed tread plate's.
 function treadPlate() {
   const map = canvasTex(256, 256, (pen, w, h) => {
-    pen.fillStyle = '#4A4F54';
+    pen.fillStyle = '#5C6267';
     pen.fillRect(0, 0, w, h);
-    const step = w / 8;
-    for (let i = 0; i < 8; i += 1) {
-      for (let j = 0; j < 8; j += 1) {
-        pen.save();
-        pen.translate((i + 0.5) * step, (j + 0.5) * step);
-        pen.rotate((i + j) % 2 ? Math.PI / 4 : -Math.PI / 4);
-        pen.fillStyle = '#737A80';
-        pen.fillRect(-step * 0.32, -step * 0.07, step * 0.64, step * 0.14);
-        pen.fillStyle = '#2C3034';
-        pen.fillRect(-step * 0.32, step * 0.05, step * 0.64, step * 0.04);
-        pen.restore();
-      }
-    }
-    pen.strokeStyle = '#1C1F22';
-    pen.lineWidth = 4;
-    pen.strokeRect(1, 1, w - 2, h - 2);
-    pen.fillStyle = '#8C9399';
-    for (const [x, y] of [[8, 8], [w - 8, 8], [8, h - 8], [w - 8, h - 8]]) {
-      pen.beginPath();
-      pen.arc(x, y, 3.5, 0, Math.PI * 2);
-      pen.fill();
-    }
-  });
-  map.wrapS = THREE.RepeatWrapping;
-  map.wrapT = THREE.RepeatWrapping;
-  return new THREE.MeshStandardMaterial({ map, roughness: 0.6, metalness: 0.45 });
-}
-
-// Quilted insulation blankets: olive cloth stitched in diamonds, each puffed, a button at each
-// crossing; one tile is 0.25 m.
-function quilting() {
-  const map = canvasTex(128, 128, (pen, w, h) => {
-    pen.fillStyle = '#6E7A5C';
-    pen.fillRect(0, 0, w, h);
-    for (const [cx, cy] of [[w / 2, h / 2], [0, 0], [w, 0], [0, h], [w, h]]) {
-      const puff = pen.createRadialGradient(cx - 8, cy - 10, 4, cx, cy, w * 0.5);
-      puff.addColorStop(0, 'rgba(176,188,146,0.7)');
-      puff.addColorStop(1, 'rgba(40,46,30,0)');
-      pen.fillStyle = puff;
-      pen.fillRect(0, 0, w, h);
-    }
-    pen.strokeStyle = '#3E4732';
+    pen.strokeStyle = '#23272A';
     pen.lineWidth = 3;
-    pen.beginPath();
-    pen.moveTo(0, h / 2);
-    pen.lineTo(w / 2, 0);
-    pen.lineTo(w, h / 2);
-    pen.lineTo(w / 2, h);
-    pen.closePath();
-    pen.stroke();
-    pen.fillStyle = '#2E3526';
-    for (const [x, y] of [[0, h / 2], [w / 2, 0], [w, h / 2], [w / 2, h]]) {
+    pen.strokeRect(0, 0, w, h);
+    for (const [x, y] of [[10, 10], [w - 10, 10], [10, h - 10], [w - 10, h - 10]]) {
+      pen.fillStyle = '#2C3033';
+      pen.beginPath();
+      pen.arc(x, y, 4, 0, Math.PI * 2);
+      pen.fill();
+      pen.fillStyle = '#8C9399';
       pen.beginPath();
       pen.arc(x, y, 3, 0, Math.PI * 2);
       pen.fill();
@@ -341,7 +324,64 @@ function quilting() {
   });
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
-  return new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0 });
+  return wear(new THREE.MeshStandardMaterial({ map, roughness: 0.65, metalness: 0.4 }), { ...WORN, set: 'plate', setScale: 0.5, setStrength: [1.4, 2.8, 1.2], grime: 0.4, mirror: 0.35 });
+}
+
+// Quilted insulation blankets: olive cloth stitched in diamonds, a button at each crossing; one
+// tile is 0.25 m. The puff between the seams is relief, so the lamps shade it, not paint.
+const seams = (u, v) => [u + v - 0.5, u - v - 0.5].map((a) => Math.abs(Math.sin(Math.PI * a)));
+function puffed(u, v) {
+  const [a, b] = seams(u, v);
+  return (a * b) ** 0.7;
+}
+function quilting() {
+  const map = canvasTex(256, 256, (pen, w, h) => {
+    pen.fillStyle = '#76806A';
+    pen.fillRect(0, 0, w, h);
+    const seam = (dash, wide, color) => {
+      pen.setLineDash(dash);
+      pen.strokeStyle = color;
+      pen.lineWidth = wide;
+      pen.beginPath();
+      pen.moveTo(0, h / 2);
+      pen.lineTo(w / 2, 0);
+      pen.lineTo(w, h / 2);
+      pen.lineTo(w / 2, h);
+      pen.closePath();
+      pen.stroke();
+      pen.setLineDash([]);
+    };
+    seam([], 14, 'rgba(40,46,32,0.16)');            // the cloth drawn in along the seam
+    seam([], 6, 'rgba(40,46,32,0.3)');
+    seam([7, 5], 2, '#A3A98F');                     // the thread
+    for (const [x, y] of [[0, h / 2], [w / 2, 0], [w, h / 2], [w / 2, h]]) {
+      pen.fillStyle = '#4A523E';
+      pen.beginPath();
+      pen.arc(x, y, 6, 0, Math.PI * 2);
+      pen.fill();
+    }
+  });
+  const relief = canvasTex(256, 256, (pen, w, h) => {
+    const face = pen.createImageData?.(w, h);
+    if (!face?.data) return;                        // no canvas to draw on (the tests)
+    const step = 1 / w;
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const [u, v] = [(x + 0.5) / w, 1 - (y + 0.5) / h];
+        const nx = (puffed(u - step, v) - puffed(u + step, v)) * w * 0.09;
+        const ny = (puffed(u, v - step) - puffed(u, v + step)) * w * 0.09;
+        const long = Math.hypot(nx, ny, 1);
+        face.data.set([127.5 * (1 + nx / long), 127.5 * (1 + ny / long), 127.5 * (1 + 1 / long), 255], (y * w + x) * 4);
+      }
+    }
+    pen.putImageData(face, 0, 0);
+  });
+  relief.colorSpace = THREE.NoColorSpace;
+  for (const texture of [map, relief]) {
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+  }
+  return wear(new THREE.MeshStandardMaterial({ map, normalMap: relief, roughness: 0.95, metalness: 0 }), { ...WORN, set: 'canvas', setScale: 0.16, setStrength: [0.7, 1.1, 0.8], grime: 0.35 });
 }
 
 // Lettering on a canvas, fitted to `room` pixels wide.
@@ -395,6 +435,7 @@ function breakers(pen, x, y, cols, rows, pitch) {
 const PANEL_W = HALF * 2;
 const PANEL_H = TOP - LOW;
 const PANEL_PPM = 560;
+const PANEL_GLOW = 0.6;                             // how strongly its dials and lettering are lit from behind
 const WING = HALF - MID;                            // 0.85
 const WING_H = TOP - KNEE;                          // 0.47
 const toPanel = (px, py, out = 0.006) => [HALF - px, TOP - py, PANEL - out];
@@ -539,6 +580,12 @@ function dial(pen, d, cx, cy, r, s) {
     hook: [s.hook, 'HOOK T'],
   }[d.kind];
   return gauge(pen, cx, cy, r, value, label, '#E8E6DC');
+}
+
+// A drawn panel face as an enamelled plate: lit by the room's lamps and worn, its lettering and
+// dials lit from behind by `glow`.
+function backlit(map, glow, color = '#FFFFFF') {
+  return wear(new THREE.MeshStandardMaterial({ map, color, emissive: '#FFFFFF', emissiveMap: map, emissiveIntensity: glow, roughness: 0.6, metalness: 0.1 }), { ...WORN, set: 'plastic', setScale: 0.6, setStrength: [1, 1.6, 1.4], grime: 0.15, mirror: 0.2 });
 }
 
 // The whole panel face from the state: the plates, the dials, the annunciators, the load panel,
@@ -878,23 +925,23 @@ function chair(parent, m, k, at, name) {
   }
   box(g, 0.42, 0.05, 0.36, m.trim, 0, 0.06, 0, false);
   cyl(g, 0.06, 0.085, 0.26, m.trim, 0, 0.2, 0, 10, false);
-  box(g, 0.47, 0.06, 0.46, m.trim, 0, 0.36, 0.01, false);
-  box(g, 0.4, 0.08, 0.42, k.cloth, 0, 0.43, 0.0, false);
+  soft(g, 0.47, 0.06, 0.46, m.trim, 0, 0.36, 0.01, 0.025);
+  soft(g, 0.4, 0.08, 0.42, k.cloth, 0, 0.43, 0.0, 0.03);
   const roll = cyl(g, 0.045, 0.045, 0.42, k.cloth, 0, 0.435, 0.22, 10, false);
   roll.rotation.z = Math.PI / 2;
-  for (const sx of [-0.215, 0.215]) box(g, 0.06, 0.1, 0.42, k.seam, sx, 0.445, 0.0, false);
-  box(g, 0.03, 0.06, 0.08, m.danger, 0.25, 0.33, 0.19, false);
+  for (const sx of [-0.215, 0.215]) soft(g, 0.06, 0.1, 0.42, k.seam, sx, 0.445, 0.0, 0.026);
+  soft(g, 0.03, 0.06, 0.08, k.red, 0.25, 0.33, 0.19, 0.012);
   const back = new THREE.Group();
   back.position.set(0, 0.42, -0.25);
   back.rotation.x = -0.12;
   g.add(back);
-  box(back, 0.48, 0.74, 0.07, m.trim, 0, 0.39, -0.04, false);
-  box(back, 0.38, 0.6, 0.07, k.cloth, 0, 0.36, 0.025, false);
-  box(back, 0.36, 0.13, 0.05, k.cloth, 0, 0.15, 0.07, false);
-  for (const sx of [-0.21, 0.21]) box(back, 0.06, 0.62, 0.11, k.seam, sx, 0.37, 0.03, false);
+  soft(back, 0.48, 0.74, 0.07, m.trim, 0, 0.39, -0.04, 0.032);
+  soft(back, 0.38, 0.6, 0.07, k.cloth, 0, 0.36, 0.025, 0.03);
+  soft(back, 0.36, 0.13, 0.05, k.cloth, 0, 0.15, 0.07, 0.024);
+  for (const sx of [-0.21, 0.21]) soft(back, 0.06, 0.62, 0.11, k.seam, sx, 0.37, 0.03, 0.028);
   for (const sx of [-0.08, 0.08]) cyl(back, 0.01, 0.01, 0.1, m.chrome, sx, 0.79, -0.01, 6, false);
-  box(back, 0.3, 0.17, 0.09, k.cloth, 0, 0.9, 0.0, false);
-  box(back, 0.32, 0.19, 0.05, m.trim, 0, 0.9, -0.05, false);
+  soft(back, 0.3, 0.17, 0.09, k.cloth, 0, 0.9, 0.0, 0.035);
+  soft(back, 0.32, 0.19, 0.05, m.trim, 0, 0.9, -0.05, 0.024);
   // The harness: the shoulder straps over the top of the back down to the buckle, the lap belts
   // from the pan's sides, the crotch strap, the buckle.
   for (const sx of [-1, 1]) {
@@ -908,11 +955,13 @@ function chair(parent, m, k, at, name) {
   // The armrests, on posts at the back's frame, padded on top.
   for (const sx of [-0.275, 0.275]) {
     box(g, 0.035, 0.24, 0.035, m.trim, sx, 0.57, -0.2, false);
-    box(g, 0.07, 0.05, 0.36, k.cloth, sx, 0.71, -0.04, false);
+    soft(g, 0.07, 0.05, 0.36, k.cloth, sx, 0.71, -0.04, 0.022);
     box(g, 0.072, 0.02, 0.36, m.trim, sx, 0.68, -0.04, false);
   }
   bake(back);
   bake(g);
+  // A finer, softer weave than the bags' and blankets' of the other rooms.
+  for (const part of [...back.children, ...g.children]) if (part.userData.baked?.startsWith('cloth')) wear(part.material, { ...WORN, set: 'canvas', setScale: 0.14, setStrength: [0.8, 0.9, 0.8] });
   return g;
 }
 
@@ -926,7 +975,7 @@ function column(fixed, live, m, k, x) {
   const yoke = new THREE.Group();
   yoke.position.set(x, 4.25, 11.52);
   live.add(yoke);
-  box(yoke, 0.085, 0.12, 0.08, k.black, 0, -0.02, 0.0, false);
+  soft(yoke, 0.085, 0.12, 0.08, k.black, 0, -0.02, 0.0, 0.022);
   box(yoke, 0.05, 0.03, 0.01, m.band, 0, 0.0, -0.041, false);
   box(yoke, 0.22, 0.032, 0.035, k.black, 0, -0.065, -0.005, false);
   for (const s of [-1, 1]) {
@@ -962,16 +1011,19 @@ function pedals(parent, m, k, x) {
 export function build({ zones }) {
   const zone = zones.cab;
   const m = mats();
+  for (const material of Object.values(m)) delete material.userData.faceted;   // the moulded parts bring normals of their own
   const k = {
-    cloth: std('#4E5E72', { rough: 1 }),            // seat cloth, a worn blue
-    seam: std('#3E4B5C', { rough: 1 }),             // its bolsters, a shade darker
-    strap: std(PAL.strap, { rough: 0.95 }),         // harness webbing
-    black: std('#1C1E21', { rough: 0.55 }),         // yokes, knobs, bezels, the brow's pad
-    edge: lit('#B4B9BD'),                           // the posts' lit leading edges
+    cloth: std('#4E5E72', { rough: 1, flat: false }),            // seat cloth, a worn blue
+    seam: std('#3E4B5C', { rough: 1, flat: false }),             // its bolsters, a shade darker
+    strap: std(PAL.strap, { rough: 1, flat: false }),         // harness webbing
+    black: std('#1C1E21', { rough: 0.6, metal: 0.2, flat: false }),         // yokes, knobs, bezels, the brow's pad
+    edge: std('#A2A8AD', { rough: 0.6, metal: 0.2, flat: false }), // the bead down each post's face
+    red: std(PAL.danger, { rough: 0.6, metal: 0.2, flat: false }), // the red handles
+    grip: std('#CFCBBC', { rough: 0.55, flat: false }), // the thrust levers' grips
     shield: shieldTop(),                            // the glareshield's top: slate vinyl, vents, placards
     post: std('#737B83', { rough: 0.6, metal: 0.2 }), // the windscreen posts and cheeks, painted slate, lighter than the trim
     paint: std('#8B949B', { rough: 0.75 }),         // the panel's painted body
-    rivet: std('#9AA0A6', { rough: 0.4, metal: 0.6 }),
+    rivet: std('#83898F', { rough: 0.45, metal: 0.6, flat: false }),
     smoke: std('#3A2A20', { rough: 0.3, opacity: 0.72, side: THREE.DoubleSide }),
     tread: treadPlate(),
     quilt: quilting(),
@@ -1106,17 +1158,17 @@ export function build({ zones }) {
   bar(fixed, inn(face(-1.02, V_ROOF + 0.02)), inn(face(1.02, V_ROOF + 0.02)), 0.09, 0.07, k.post, INTO);
   for (const u of [-0.34, 0.34]) {
     bar(fixed, inn(face(u, V_ROOF)), inn(face(u, V_SHIELD + 0.02)), 0.06, 0.06, k.post, INTO);
-    bar(fixed, inn(face(u, V_ROOF + 0.01), 3.2), inn(face(u, V_SHIELD + 0.01), 3.2), 0.014, 0.008, k.edge, INTO);   // the lit edge: the dome's light on the post's face
+    bar(fixed, inn(face(u, V_ROOF + 0.01), 3.2), inn(face(u, V_SHIELD + 0.01), 3.0), 0.02, 0.014, k.edge, INTO);    // a bright bead down the post's face, which takes the dome's light
     for (let i = 1; i < 15; i += 1) {
       for (const du of [-0.02, 0.02]) {
         const p = inn(face(u + du, V_ROOF + ((V_SHIELD - V_ROOF) * i) / 15), 2.25);
-        box(fixed, 0.012, 0.012, 0.012, k.rivet, p[0], p[1], p[2], false);
+        rivet(fixed, p, 0.008, k.rivet, INTO);
       }
     }
   }
   for (let i = 0; i < 16; i += 1) {
     const p = inn(face(-0.95 + (1.9 * i) / 15, V_ROOF + 0.02), 2.25);
-    box(fixed, 0.012, 0.012, 0.012, k.rivet, p[0], p[1] - 0.02, p[2], false);
+    rivet(fixed, [p[0], p[1] - 0.02, p[2]], 0.008, k.rivet, INTO);
   }
 
   // Round the chin: its frame and centre web, the footwell's sides and front.
@@ -1151,8 +1203,8 @@ export function build({ zones }) {
   top.mesh(fixed, k.shield);
   box(fixed, HALF * 2 - 0.2, 0.05, 0.02, k.black, 0, SHIELD.y - 0.04, nearGlass - 0.01, false);               // the coaming lip where the grille meets the glass
   box(fixed, HALF * 2 - 0.1, 0.008, 0.012, lit('#FFC27A'), 0, SHIELD.y - 0.068, SHIELD.z0 + 0.03, false);
-  box(fixed, 0.04, 0.1, 0.04, k.black, 0, SHIELD.y + 0.05, SHIELD.z0 + 0.25, false);
-  box(fixed, 0.1, 0.07, 0.08, k.black, 0, SHIELD.y + 0.13, SHIELD.z0 + 0.25, false);
+  cyl(fixed, 0.016, 0.03, 0.1, k.black, 0, SHIELD.y + 0.05, SHIELD.z0 + 0.25, 10, false);
+  soft(fixed, 0.1, 0.07, 0.08, k.black, 0, SHIELD.y + 0.13, SHIELD.z0 + 0.25, 0.016);
   box(fixed, 0.06, 0.035, 0.004, lit('#E8DCB0'), 0, SHIELD.y + 0.135, SHIELD.z0 + 0.208, false);
   box(fixed, 0.004, 0.04, 0.005, m.danger, 0, SHIELD.y + 0.135, SHIELD.z0 + 0.205, false);
 
@@ -1165,8 +1217,7 @@ export function build({ zones }) {
   box(fixed, MID * 2, TOP - LOW, 0.3, k.paint, 0, (TOP + LOW) / 2, PANEL + 0.15, false);
   box(fixed, 0.62, LOW - DECK, 0.3, m.trim, 0, (LOW + DECK) / 2, PANEL + 0.15, false);
   const panelTex = canvasTex(Math.round(PANEL_W * PANEL_PPM), Math.round(PANEL_H * PANEL_PPM), (pen, w, h) => drawPanel(pen, w, h, panelState()));
-  const panelMat = new THREE.MeshBasicMaterial({ map: panelTex, toneMapped: false });
-  panelMat.color.setScalar(0.82);
+  const panelMat = backlit(panelTex, PANEL_GLOW * 0.82);
   const faceSheet = sheet();
   const uvx = (px) => px / PANEL_W;
   const uvy = (py) => 1 - py / PANEL_H;
@@ -1184,14 +1235,17 @@ export function build({ zones }) {
   for (const d of DIALS) {
     const at = toPanel(d.px, d.py, 0.008);
     ring(fixed, at, d.r + 0.003, k.black, [0, 0, -1], d.r > 0.05 ? 0.009 : 0.007);
-    for (const a of [0.8, 2.4, 3.9, 5.5]) box(fixed, 0.008, 0.008, 0.006, k.rivet, at[0] + Math.cos(a) * (d.r + 0.016), at[1] + Math.sin(a) * (d.r + 0.016), at[2] - 0.002, false);
+    for (const a of [0.8, 2.4, 3.9, 5.5]) rivet(fixed, [at[0] + Math.cos(a) * (d.r + 0.016), at[1] + Math.sin(a) * (d.r + 0.016), at[2] - 0.001], 0.005, k.rivet, [0, 0, -1]);
   }
   for (const side of [1, -1]) {
     const at = (px) => (side > 0 ? px : PANEL_W - px);
     for (const px of [0.48, 0.78]) knob(fixed, toPanel(at(px), 0.38, 0.004), 0.013, k.black, [0, 0, -1], m.lamp);
     for (let i = 0; i < 5; i += 1) toggle(fixed, m, toPanel(at(0.05 + (i + 0.5) * 0.056), 0.34, 0.004), [0, 0, -1], [0, 1, 0], i % 2 === 0 ? 1 : -1);
-    box(fixed, 0.05, 0.034, 0.016, lit('#9A2218'), ...toPanel(at(0.12), 0.24, 0.01), false);
-    box(fixed, 0.05, 0.034, 0.016, lit('#8A6014'), ...toPanel(at(0.25), 0.24, 0.01), false);
+    // The two warning lenses, each a lit middle in a darker moulded edge.
+    for (const [px, rim, lens] of [[0.12, '#5A130D', '#A8281C'], [0.25, '#523808', '#9A6C18']]) {
+      box(fixed, 0.05, 0.034, 0.016, lit(rim), ...toPanel(at(px), 0.24, 0.01), false);
+      box(fixed, 0.04, 0.024, 0.006, lit(lens), ...toPanel(at(px), 0.24, 0.02), false);
+    }
   }
   for (let i = 0; i < 3; i += 1) toggle(fixed, m, toPanel(0.95 + i * 0.08, 0.66, 0.004), [0, 0, -1], [0, 1, 0], -1, true);
   for (let i = 0; i < 5; i += 1) knob(fixed, toPanel(1.29 + i * 0.08, 0.68, 0.004), 0.016, k.black, [0, 0, -1], m.lamp);
@@ -1213,10 +1267,10 @@ export function build({ zones }) {
   const pedSheet = sheet();
   const pw = PED_W + PED_L * 2;
   const pz = (PED.z0 + PED.z1) / 2;
-  pedSheet.plate([0, PED.top + 0.002, pz], [-1, 0, 0], [0, 0, 1], PED_W, PED_L, [0, 1 - PED_L / PED_H, PED_W / pw, 1]);
-  pedSheet.plate([PED.half + 0.002, DECK + PED_H / 2, pz], [0, 0, -1], [0, 1, 0], PED_L, PED_H, [PED_W / pw, 0, (PED_W + PED_L) / pw, 1]);
-  pedSheet.plate([-PED.half - 0.002, DECK + PED_H / 2, pz], [0, 0, 1], [0, 1, 0], PED_L, PED_H, [(PED_W + PED_L) / pw, 0, 1, 1]);
-  pedSheet.mesh(cab, new THREE.MeshBasicMaterial({ map: pedTex, toneMapped: false, color: '#B8B8B8' }));
+  pedSheet.label([0, PED.top + 0.002, pz], [-1, 0, 0], [0, 0, 1], PED_W, PED_L, [0, 1 - PED_L / PED_H, PED_W / pw, 1]);
+  pedSheet.label([PED.half + 0.002, DECK + PED_H / 2, pz], [0, 0, -1], [0, 1, 0], PED_L, PED_H, [PED_W / pw, 0, (PED_W + PED_L) / pw, 1]);
+  pedSheet.label([-PED.half - 0.002, DECK + PED_H / 2, pz], [0, 0, 1], [0, 1, 0], PED_L, PED_H, [(PED_W + PED_L) / pw, 0, 1, 1]);
+  pedSheet.mesh(cab, backlit(pedTex, 0.3));
   for (let i = 0; i < 4; i += 1) knob(fixed, [0.15 - i * 0.1, PED.top, PED.z1 - 0.445], 0.014, k.black, [0, 1, 0], m.lamp);
   const gang = new THREE.Group();
   gang.name = 'mule-throttle';
@@ -1227,8 +1281,7 @@ export function build({ zones }) {
     lever.position.set(x, PED.top, pivotZ);
     gang.add(lever);
     box(lever, 0.016, 0.17, 0.016, m.chrome, 0, 0.085, 0, false);
-    box(lever, 0.05, 0.034, 0.045, std('#D8D6CC', { rough: 0.5 }), 0, 0.18, 0, false);
-    box(lever, 0.052, 0.008, 0.047, k.black, 0, 0.2, 0, false);
+    soft(lever, 0.05, 0.034, 0.045, k.grip, 0, 0.18, 0, 0.014);
     bake(lever);
     return lever;
   });
@@ -1248,7 +1301,7 @@ export function build({ zones }) {
     box(trim, 0.034, 0.012, 0.012, m.lamp, 0, Math.cos(a) * 0.11, Math.sin(a) * 0.11, false);
   }
   bake(trim);
-  cyl(fixed, 0.025, 0.02, 0.05, m.hazard, BRAKE[0], PED.top + 0.025, BRAKE[1], 8, false);
+  cyl(fixed, 0.025, 0.02, 0.05, m.hazard, BRAKE[0], PED.top + 0.025, BRAKE[1], 16, false);
   box(fixed, 0.06, 0.014, 0.014, m.hazard, BRAKE[0], PED.top + 0.05, BRAKE[1], false);
   const dockY = PED.top + 0.015;
   const dock = cyl(live, 0.028, 0.03, 0.025, m.band, DOCK[0], dockY, DOCK[1], 12, false);
@@ -1277,7 +1330,7 @@ export function build({ zones }) {
     const xb = s > 0 ? OVER.half : -OVER.wing;
     overSheet.plate([(xa + xb) / 2, oy, (OVER.z0 + OVER.wingZ) / 2], [-1, 0, 0], [0, 0, -1], OVER.wing - OVER.half, OVER.wingZ - OVER.z0, [ox(xa), oz(OVER.wingZ), ox(xb), oz(OVER.z0)]);
   }
-  overSheet.mesh(cab, new THREE.MeshBasicMaterial({ map: overTex, toneMapped: false, color: '#C8C8C8' }));
+  overSheet.mesh(cab, backlit(overTex, 0.5, '#5A5A5A'));
   OVER_ROWS.forEach(([, guarded], i) => {
     for (let j = 0; j < 6; j += 1) toggle(fixed, m, [overX(j), oy, overRowZ(i)], [0, -1, 0], [0, 0, -1], (i + j) % 3 !== 0 ? 1 : -1, guarded.includes(j));
   });
@@ -1303,9 +1356,9 @@ export function build({ zones }) {
     box(fixed, 0.03, 0.06, LEDGE_L, m.trim, s * (LEDGE.x0 + 0.015), LEDGE.y - 0.055, (LEDGE.z0 + LEDGE.z1) / 2, false);
     for (const z of [LEDGE.z0 + 0.1, LEDGE.z1 - 0.1]) bar(fixed, [s * (HALF - 0.01), LEDGE.y - 0.3, z], [s * (LEDGE.x0 + 0.02), LEDGE.y - 0.05, z], 0.03, 0.03, m.trim, [0, 0, 1]);
     const i = s > 0 ? 0 : 1;
-    ledgeSheet.plate([cx, LEDGE.y + 0.002, (LEDGE.z0 + LEDGE.z1) / 2], [-1, 0, 0], [0, 0, 1], LEDGE_W, LEDGE_L, [i / 2, 0, (i + 1) / 2, 1]);
+    ledgeSheet.label([cx, LEDGE.y + 0.002, (LEDGE.z0 + LEDGE.z1) / 2], [-1, 0, 0], [0, 0, 1], LEDGE_W, LEDGE_L, [i / 2, 0, (i + 1) / 2, 1]);
   }
-  ledgeSheet.mesh(cab, new THREE.MeshBasicMaterial({ map: ledgeTex, toneMapped: false, color: '#C8C8C8' }));
+  ledgeSheet.mesh(cab, backlit(ledgeTex, 0.3));
 
   // Round the side windows and the eyebrows: their frames, the side window's latch.
   for (const s of [-1, 1]) {
@@ -1343,7 +1396,7 @@ export function build({ zones }) {
       const [bx, by] = outline[(i + 1) % outline.length];
       bar(visor, [ax, 0.004, ay], [bx, 0.004, by], 0.016, 0.012, m.trim, [0, 1, 0]);
     });
-    box(visor, 0.09, 0.025, 0.03, m.danger, s * 0.14, -0.01, -0.235, false);
+    soft(visor, 0.09, 0.025, 0.03, k.red, s * 0.14, -0.01, -0.235, 0.011);
     cyl(visor, 0.012, 0.012, 0.42, m.steel, 0, 0, 0, 6, false).rotation.z = Math.PI / 2;
     bake(visor);
   }
@@ -1352,7 +1405,7 @@ export function build({ zones }) {
   fan.position.set(postAt[0] + 0.07, postAt[1] - 0.04, postAt[2] - 0.12);
   fan.rotation.y = Math.PI + 0.35;
   live.add(fan);
-  box(fan, 0.04, 0.06, 0.06, k.black, 0, -0.08, 0.04, false);
+  soft(fan, 0.04, 0.06, 0.06, k.black, 0, -0.08, 0.04, 0.012);
   bar(fan, [0, -0.06, 0.05], [-0.07, 0.02, 0.13], 0.025, 0.02, k.black, [0, 1, 0]);
   const motor = cyl(fan, 0.035, 0.04, 0.07, k.black, 0, 0, -0.01, 10, false);
   motor.rotation.x = Math.PI / 2;
@@ -1392,12 +1445,12 @@ export function build({ zones }) {
   const swing = [];
   for (const s of [-1, 1]) {
     const hook = [s * (HALF - 0.05), 4.98, windowAft - 0.18];
-    box(fixed, 0.06, 0.08, 0.025, m.trim, s * (HALF - 0.015), hook[1], hook[2], false);
+    soft(fixed, 0.06, 0.08, 0.025, m.trim, s * (HALF - 0.015), hook[1], hook[2], 0.01);
     bar(fixed, [s * (HALF - 0.02), hook[1] - 0.02, hook[2]], [s * (HALF - 0.09), hook[1] + 0.01, hook[2]], 0.012, 0.012, m.chrome, [0, 1, 0]);
     const set = new THREE.Group();
     set.position.set(s * (HALF - 0.09), hook[1] + 0.01, hook[2]);
     live.add(set);
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.011, 4, 10, Math.PI), k.black);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.011, 6, 14, Math.PI), k.black);
     band.position.set(0, -0.085, 0);
     band.rotation.y = Math.PI / 2;
     set.add(band);
@@ -1412,11 +1465,11 @@ export function build({ zones }) {
     swing.push({ part: set, axis: 'x', phase: s });
   }
   const micClip = [HALF - 0.05, 4.62, 11.7];
-  box(fixed, 0.03, 0.05, 0.04, m.trim, HALF - 0.02, micClip[1] + 0.02, micClip[2], false);
+  soft(fixed, 0.03, 0.05, 0.04, m.trim, HALF - 0.02, micClip[1] + 0.02, micClip[2], 0.01);
   const mic = new THREE.Group();
   mic.position.set(...micClip);
   live.add(mic);
-  box(mic, 0.035, 0.1, 0.055, k.black, 0, -0.06, 0, false);
+  soft(mic, 0.035, 0.1, 0.055, k.black, 0, -0.06, 0, 0.014);
   box(mic, 0.036, 0.04, 0.045, std('#3A3D41', { rough: 0.8 }), 0, -0.04, -0.006, false);
   box(mic, 0.01, 0.03, 0.02, m.danger, -0.02, -0.07, 0, false);
   bake(mic);
@@ -1470,9 +1523,11 @@ export function build({ zones }) {
   stencil(cab, 'FIRE EXT', 0.045, { color: PAL.white, ground: PAL.danger, at: { x: HALF - 0.012, y: DECK + 0.78, z: ez, ry: -Math.PI / 2 } });
 
   bake(fixed);
+  // The cream walls and roof as smooth sprayed panels, not the coarser enamel of the small fittings.
+  for (const part of fixed.children) if (part.userData.baked?.startsWith('enamel|0.8|0|')) wear(part.material, { ...WORN, set: 'plastic', setScale: 0.6, setStrength: [1.5, 0.9, 1.5], chips: 0.004, mirror: 0.2 });
 
   // The lights: the dome, warm, and the instrument glow low over the panel.
-  const dome = new THREE.PointLight('#FFE6C4', 2.6, 5.5, 1.6);
+  const dome = new THREE.PointLight('#FFE6C4', 3.2, 5.5, 1.6);
   dome.position.set(0, ROOF - 0.3, 10.8);
   zone.add(dome);
   const glowLight = new THREE.PointLight('#FFB15C', 0.6, 2.4, 1.6);
@@ -1577,7 +1632,7 @@ export function idle(t, own, drive = {}) {
     const canvas = own.panel.tex.image;
     drawPanel(canvas.getContext('2d'), canvas.width, canvas.height, s);
     own.panel.tex.needsUpdate = true;
-    own.panel.mat.color.setScalar(s.power);
+    own.panel.mat.emissiveIntensity = PANEL_GLOW * s.power;
     own.glowLight.intensity = 0.6 + 5 * (s.power - 0.82);
   }
   own.blink.visible = docked;
