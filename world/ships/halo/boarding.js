@@ -23,6 +23,7 @@
 //   AREAS, DOORWAYS                 none: the cockpit's one area is cockpit.js's
 //   build({ zones })                the window round the cockpit, in the room
 import { THREE, basic, glow } from '../../../storyboard/rig.js';
+import { roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { between, hinge } from '../stock.js';
 import { PAL, surfaces, lit, rod, loft, clamp } from './kit.js';
 import { AXIS, SILL, LADDER, SLANT, BAY, LANDING, BRIDGE, TIMING, CANOPY, THRESHOLD, section } from './plan.js';
@@ -32,6 +33,54 @@ const LAP = 0.06;                                   // how far each section of t
 const SINK = 0.018;                                 // how far each section sits behind the one above it, so they nest
 const RAIL = { w: 0.055, t: 0.022 };                // a flat rail: across the band, and its thickness
 const STEP = { t: 0.02 };                           // a flat tread plate between the rails: its thickness (its depth is the walked tread, LADDER.tread)
+const EASE = 0.007;                                 // how far every edge of the way in is rounded over
+
+let shared = null;
+// What the way in is finished in, over the ship's own colours and made once: brushed metal rails,
+// perforated treads, a ribbed rubber shoe, and the kit's yellow on the edges.
+function finishes() {
+  if (shared) return shared;
+  const { gear, graphite, tyre, yellow } = surfaces();
+  const as = (material, from, how) => wear(material.clone(), { ...from.userData.wearWith, ...how });
+  shared = {
+    rail: as(gear, gear, { set: 'metal', setScale: 0.3, setStrength: [1.6, 1.8, 1.4], mirror: 0.5 }),
+    tread: as(graphite, graphite, { set: 'walkway', setScale: 0.5, setStrength: [0.35, 2.2, 1.2] }),
+    shoe: as(tyre, graphite, { set: 'rubber', setScale: 0.4, setStrength: [1, 1.6, 1] }),
+    edge: yellow,
+  };
+  return shared;
+}
+
+// A plate or a rail of the ladder: a bar `w` by `h` in section and `d` long, its four long edges
+// rounded over with the light rolling round them. `ends` false leaves off the ends, for a bar
+// that butts against others. It keeps its size as a box does.
+function eased(w, h, d, ends = true) {
+  const around = [];
+  for (const [k, sx, sy] of [[0, 1, 1], [1, -1, 1], [2, -1, -1], [3, 1, -1]]) {
+    for (const turn of [k, k + 1]) {
+      const [nx, ny] = [Math.cos((turn * Math.PI) / 2), Math.sin((turn * Math.PI) / 2)];
+      around.push({ at: [sx * (w / 2 - EASE) + nx * EASE, sy * (h / 2 - EASE) + ny * EASE], n: [nx, ny, 0] });
+    }
+  }
+  const position = [];
+  const normal = [];
+  const put = (p, z, n) => {
+    position.push(...p.at, z);
+    normal.push(...n);
+  };
+  around.forEach((a, i) => {
+    const b = around[(i + 1) % around.length];
+    for (const [p, side] of [[a, -1], [b, -1], [b, 1], [a, -1], [b, 1], [a, 1]]) put(p, (side * d) / 2, p.n);
+    if (!ends || i === 0 || i === around.length - 1) return;
+    for (const p of [around[0], a, b]) put(p, d / 2, [0, 0, 1]);
+    for (const p of [around[0], b, a]) put(p, -d / 2, [0, 0, -1]);
+  });
+  const geometry = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  geometry.parameters = { width: w, height: h, depth: d };
+  return geometry;
+}
 
 // The flank's half-width at height y on the section at z: where the bay door lies.
 function flankX(y, z) {
@@ -59,8 +108,7 @@ function slant() {
 // own y running down the slant. Each holds the step bars that land on the walkable treads once it
 // is run out, so the bars are where the feet are.
 function ladder(g, s) {
-  const mats = surfaces();
-  const tread = mats.graphite;
+  const mats = finishes();
   const group = new THREE.Group();
   group.name = 'halo-ladder';
   g.add(group);
@@ -71,13 +119,17 @@ function ladder(g, s) {
   const mid = (LADDER.z0 + LADDER.z1) / 2;
   const half = (LADDER.z1 - LADDER.z0) / 2;
   const sections = [];
+  // The first section's rails stand over the sill as handholds, so their ends are rounded as well.
+  const grip = roundedBox(RAIL.t, long, RAIL.w, EASE);
+  const rail = eased(RAIL.t, RAIL.w, long).rotateX(Math.PI / 2);
+  const plate = eased(LADDER.tread, STEP.t, 2 * half, false);   // the whole band the plan walks, edge to edge, its ends against the rails
   for (let k = 0; k < LADDER.sections; k += 1) {
     const section = new THREE.Group();
     section.rotation.z = angle;
     pack.add(section);
     const behind = -k * SINK;
     for (const z of [mid - half - RAIL.w / 2, mid + half + RAIL.w / 2]) {   // the rails stand just outside the walked band
-      const r = new THREE.Mesh(new THREE.BoxGeometry(RAIL.t, long, RAIL.w), mats.gear);
+      const r = new THREE.Mesh(k === 0 ? grip : rail, mats.rail);
       r.position.set(behind, -long / 2, z - mid);
       section.add(r);
     }
@@ -98,14 +150,14 @@ function ladder(g, s) {
     const local = along - section.userData.deployed;
     const dx = LADDER.foot - (i + 0.5) * LADDER.tread - sx(y);
     const dy = -STEP.t / 2;
-    const slot = new THREE.Mesh(new THREE.BoxGeometry(LADDER.tread, STEP.t, 2 * half), tread);   // the whole band the plan walks, edge to edge
+    const slot = new THREE.Mesh(plate, mats.tread);
     slot.rotation.z = -angle;
     slot.position.set(dx * Math.cos(angle) + dy * Math.sin(angle), -local - dx * Math.sin(angle) + dy * Math.cos(angle), 0);
     section.add(slot);
   }
-  // A rubber shoe at the foot of the last section, and a grip at the top of the first.
+  // A rubber shoe at the foot of the last section.
   const last = sections[LADDER.sections - 1];
-  const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 2 * half + 2 * RAIL.w), mats.tyre);
+  const shoe = new THREE.Mesh(eased(0.08, 0.05, 2 * half + 2 * RAIL.w), mats.shoe);
   shoe.position.set(-(LADDER.sections - 1) * SINK, -long + 0.02, 0);
   last.add(shoe);
   for (const section of sections) section.position.z = mid;
@@ -113,7 +165,7 @@ function ladder(g, s) {
 }
 
 export function outside(g, m, parts) {
-  const mats = surfaces();
+  const mats = finishes();
   // The canopy's hinge and the bay door are the model's own nodes (model.js).
   const canopy = parts.canopy;
   const pivot = parts.bay;
@@ -126,10 +178,11 @@ export function outside(g, m, parts) {
   // ---- the sill step: a tread plate that slides out level with the sill over the ladder's head ----
   const step = new THREE.Group();
   g.add(step);
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(LANDING.x1 - LANDING.x0, 0.04, LADDER.z1 - LADDER.z0 + 0.04), mats.graphite);
-  plate.position.set((LANDING.x0 + LANDING.x1) / 2, SILL - 0.02, (LADDER.z0 + LADDER.z1) / 2);
+  // The plate runs in under its yellow edge, which stands a millimetre proud of it all round.
+  const plate = new THREE.Mesh(roundedBox(LANDING.x1 - 0.015 - LANDING.x0, 0.04, LADDER.z1 - LADDER.z0 + 0.04, EASE), mats.tread);
+  plate.position.set((LANDING.x0 + LANDING.x1 - 0.015) / 2, SILL - 0.02, (LADDER.z0 + LADDER.z1) / 2);
   step.add(plate);
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.042, LADDER.z1 - LADDER.z0 + 0.04), mats.yellow);
+  const nose = new THREE.Mesh(eased(0.03, 0.042, LADDER.z1 - LADDER.z0 + 0.042), mats.edge);
   nose.position.set(LANDING.x1 - 0.015, SILL - 0.02, (LADDER.z0 + LADDER.z1) / 2);
   step.add(nose);
   step.userData.out = 0;
@@ -137,9 +190,9 @@ export function outside(g, m, parts) {
 
   // ---- the tongue: a plate that runs out from under the sill step across the left console, level with the sill, to the seat's edge ----
   const tongue = new THREE.Group();
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(BRIDGE.x1 - BRIDGE.x0, 0.02, BRIDGE.z1 - BRIDGE.z0), mats.graphite);
+  const slab = new THREE.Mesh(eased(BRIDGE.x1 - BRIDGE.x0, 0.02, BRIDGE.z1 - BRIDGE.z0), mats.tread);
   slab.position.set((BRIDGE.x0 + BRIDGE.x1) / 2, SILL - 0.01, (BRIDGE.z0 + BRIDGE.z1) / 2);
-  const lip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.022, BRIDGE.z1 - BRIDGE.z0), mats.yellow);
+  const lip = new THREE.Mesh(eased(0.03, 0.022, BRIDGE.z1 - BRIDGE.z0), mats.edge);
   lip.position.set(BRIDGE.x0 + 0.015, SILL - 0.01, (BRIDGE.z0 + BRIDGE.z1) / 2);
   tongue.add(slab, lip);
   tongue.visible = false;
