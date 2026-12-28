@@ -257,7 +257,7 @@ export const CAB_AREA = {
   id: 'cab',
   name: 'Cab',
   zone: 'cab',
-  budget: 61000,
+  budget: 62500,
   lights: 3,
   spawn: { at: [-3.0, LEVEL.upper, 8.2], facing: Math.PI },
   shapes: [
