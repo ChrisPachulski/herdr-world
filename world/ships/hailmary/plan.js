@@ -383,7 +383,7 @@ export const AREAS = {
       id: 'airlock',
       name: 'The airlock',
       zone: 'airlock',
-      budget: 6000,
+      budget: 9400,
       lights: 1,
       spawn: { at: [0, DECKS.top, 3.4], facing: 0 },
       // The grating on the barrel's chord, and the strip through the inner hatch.
@@ -414,7 +414,7 @@ export const AREAS = {
       id: 'lab',
       name: 'The lab',
       zone: 'lab',
-      budget: 26000,
+      budget: 46200,
       lights: 4,
       spawn: { at: [0.3, DECKS.lab, 0.1], facing: 0 },
       // The ladder bay, through the hatchway and down the lab proper to the xenonite wall; Rocky's
@@ -433,7 +433,7 @@ export const AREAS = {
       id: 'dorm',
       name: 'The Medical Bay',
       zone: 'dorm',
-      budget: 20000,
+      budget: 33500,
       lights: 3,
       spawn: { at: [0.4, DECKS.dorm, 0.2], facing: 0 },
       shapes: [{ ...rect(-1.25, 1.25, -4.4, 1.7), y: DECKS.dorm, holes: [HOLE] }],
@@ -449,7 +449,7 @@ export const AREAS = {
       id: 'observation',
       name: 'The observation room',
       zone: 'observation',
-      budget: 9000,
+      budget: 13500,
       lights: 2,
       spawn: { at: [0.45, DECKS.observation, 0.3], facing: PI },
       shapes: [{ ...rect(-1.35, 1.35, -1.25, 2.05), y: DECKS.observation, holes: [{ kind: 'circle', at: LAYOUT.redHatch.at, r: LAYOUT.redHatch.r + 0.04 }] }],
@@ -562,11 +562,11 @@ export const STACK = { x: [round(lo[0]), round(hi[0])], y: [round(lo[1]), round(
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  lift: 14500,        // the car, the shaft and its windows, the crystalline landing and the airlock
+  lift: 17100,        // the car, the shaft and its windows, the crystalline landing and the airlock
   control: 30000,     // the control room
-  lab: 26000,         // the lab, Rocky's side and the ladder through it
-  dorm: 20000,        // the Medical Bay and the ladder through it
-  observation: 9000,  // the observation room and the foot of the ladder
+  lab: 46200,         // the lab, Rocky's side and the ladder through it
+  dorm: 33500,        // the Medical Bay and the ladder through it
+  observation: 13500,  // the observation room and the foot of the ladder
   entry: 1500,        // what is hung round the hull outside while boarding
-  seen: 80000,
+  seen: 105000,
 };
