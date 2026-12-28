@@ -780,7 +780,7 @@ palette('planetexpress', {
 
 // How rough or bright each kind of surface is, and the colours of the room files that are of that kind.
 // A cartoon ship: flat drawn colour, no photographed grain, no grime, no chips.
-const WORN = { ship: 'planetexpress', room: 'room', ahead: 0, dirt: '#3B3A2C', scale: 1.4, grime: 0, chips: 0, relief: 0, spread: 0.2, mirror: 0 };
+const WORN = { ship: 'planetexpress', room: 'room', ahead: 0, dirt: '#3B3A2C', scale: 1.4, grime: 0, chips: 0, relief: 0, spread: 0, mirror: 0 };
 const GRAINS = {
   enamel: { rough: 0.62 },
   plating: { rough: 0.72 },

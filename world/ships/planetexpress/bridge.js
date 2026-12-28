@@ -1031,7 +1031,7 @@ function lens(color) {
 }
 
 // The fittings made here in the same light as the kit's surfaces: flat drawn colour, no photographed grain.
-const HANDLED = { ship: 'planetexpress', room: 'room', ahead: 0, dirt: '#3B3A2C', scale: 1.4, grime: 0, chips: 0, relief: 0, spread: 0.2, fill: 0.5 };
+const HANDLED = { ship: 'planetexpress', room: 'room', ahead: 0, dirt: '#3B3A2C', scale: 1.4, grime: 0, chips: 0, relief: 0, spread: 0, fill: 0.5 };
 const STUFF = {
   enamel: { rough: 0.5, mirror: 0.25 },
   metal: { rough: 0.42, metal: 0.25, mirror: 0.45 },
