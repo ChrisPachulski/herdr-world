@@ -2,6 +2,7 @@
 // without loading the hall, station, shuttles or gallery.
 import { THREE } from '../../storyboard/rig.js';
 import { parse } from '../ships/glb.js';
+import { wear as lay, LEVEL } from '../../storyboard/wear/wear.js';
 
 const TILE = 0.7;                                   // metres of surface to one tile of the wear
 
@@ -131,12 +132,47 @@ function grain(tile) {
   return GRAINS.get(tile);
 }
 
+// Whether a photographed surface can be laid on here: there is a page to load its pictures in, and
+// the graphics level draws them. Where not, a surface keeps the scuffs drawn above.
+const LAID = LEVEL !== 'low' && typeof globalThis.document?.createElementNS === 'function';
+
+// The hangar's own wear (storyboard/wear/wear.js, not the scuffs above), in the name, the dirt and
+// the bare metal the grand ramps have (deck.js, which gives the name its fill). One set of
+// switches for every paint, so they all draw with one program.
+const HANGAR = { ship: 'hangar', ahead: 0, chips: 0, mirror: 0, dirt: '#15181D', bare: '#8A929C', scale: 0.5, grime: 0.4, relief: 0.12, spread: 0.2, fill: 1.5 };
+
+// A photographed surface (`how`: wear's set, setScale, setStrength and the rest) laid on a finished
+// material in place of its scuffs, once. The material itself is given back, so all it is on wears it.
+export function photograph(material, how) {
+  if (!LAID || material.userData.wear) return material;
+  if (material.userData.scuffed !== undefined) {
+    material.map = null;
+    material.roughnessMap = null;
+    material.roughness = material.userData.scuffed;
+  }
+  return lay(material, { ...HANGAR, ...how });
+}
+
+// The surface each of bay.glb's paints has: worktops and the nozzle are brushed metal, tools
+// and fittings the same rubbed bright, what is sprayed is scuffed steel under its paint, the
+// thruster's skin and the crates are moulded.
+const sprayed = { set: 'steel', setScale: 0.9, setStrength: [0.9, 1, 0.8] };
+const brushed = { set: 'metal', setScale: 0.7, setStrength: [1.1, 0.8, 1], grime: 0.3 };
+const polished = { ...brushed, setStrength: [0.9, 0.25, 0.8], grime: 0.15, relief: 0.06, spread: 0.1 };
+const moulded = { set: 'plastic', setScale: 0.35, setStrength: [1, 1, 1], grime: 0.45 };
+export const BAY_SURFACES = {
+  body: sprayed, frame: sprayed, case: sprayed, yellow: sprayed, blue: sprayed,
+  top: brushed, heat: brushed, steel: polished, brass: polished,
+  hull: moulded, crate_grey: moulded, crate_green: moulded, crate_tan: moulded, crate_blue: moulded,
+};
+
 // A lit surface: its colour, how rough and how much a metal it is, how brightly the hangar
 // (`shine`, the deck's reflection map) shows in it, and a little of its own colour given off (the
-// middle of the deck is dim, and what crosses it should not sink into the floor). plain leaves
-// the wear off it; tile is the wear's grain in metres.
-export function finish(color, shine, { rough = 0.5, metal = 0, mirror = 1, glow = 0, plain = false, tile = TILE } = {}) {
-  const worn = plain ? null : grain(tile);
+// middle of the deck is dim, and what crosses it should not sink into the floor; nothing that
+// stands in the hall for good has it). plain leaves the scuffs off it; tile is their grain in
+// metres; photo a photographed surface in their place, where one can be laid (photograph).
+export function finish(color, shine, { rough = 0.5, metal = 0, mirror = 1, glow = 0, plain = false, tile = TILE, photo = null } = {}) {
+  const worn = plain || (photo && LAID) ? null : grain(tile);
   const material = new THREE.MeshStandardMaterial({ color, roughness: worn ? Math.min(1, rough / 0.77) : rough, metalness: metal, envMap: shine, envMapIntensity: mirror, vertexColors: true });
   if (glow) {
     material.emissive = new THREE.Color(color);
@@ -145,8 +181,9 @@ export function finish(color, shine, { rough = 0.5, metal = 0, mirror = 1, glow 
   if (worn) {
     material.map = worn.tint;
     material.roughnessMap = worn.rough;
+    material.userData.scuffed = rough;
   }
-  return material;
+  return photo ? photograph(material, photo) : material;
 }
 
 // Something lit: its own colour whatever the light.
