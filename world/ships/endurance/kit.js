@@ -682,9 +682,12 @@ export function bag(cloth, webbing, c, [w, h, d], facing = [0, 0, 1]) {
 }
 
 // The same bag packed full, for a room it is seen close in: its outline bows out on every side, its
-// front domes up from there and the straps lie over it. Returns `on(a, y)`, where a fitting sewn to it
+// front domes up from there and the straps lie over it. `round` is the points of its outline, `over`
+// the turns of a strap, `domes` the rings of its front, each a share of the outline, and `lift` how far
+// the straps stand off the cloth (more on a coarser front, whose flats would come through them). Its
+// quilting is laid over it as one cloth and kept so (mesh above). Returns `on(a, y)`, where a fitting sewn to it
 // sits: a placing (p, q, depth) out of its front `a` along it and `y` up it from its middle.
-export function fullBag(cloth, webbing, c, [w, h, d], facing = [0, 0, 1], { round = 28, over = 10 } = {}) {
+export function fullBag(cloth, webbing, c, [w, h, d], facing = [0, 0, 1], { round = 28, over = 10, domes = [1, 0.975, 0.9, 0.74, 0.45], lift: proud = 0.005 } = {}) {
   const n = unit(facing);
   const up = [0, 1, 0];
   const side = unit(cross(up, n));
@@ -709,24 +712,42 @@ export function fullBag(cloth, webbing, c, [w, h, d], facing = [0, 0, 1], { roun
   });
   const ring = (s, f = depth(s)) => outline.map(([a, y]) => ({ p: at(a * s, y * s, f), n: way(a * s, y * s) }));
   const back = ring(0.94, -d / 2).map(({ p }, i) => ({ p, n: unit(way(...outline[i]).map((v, k) => v - 0.3 * n[k])) }));
-  const rings = [back, ...[1, 0.975, 0.9, 0.74, 0.45].map((s) => ring(s))];
-  const patch = (into, four) => quad(into, four.map(({ p }) => p), unit([0, 1, 2].map((k) => four.reduce((sum, corner) => sum + corner.n[k], 0))), undefined, four.map((corner) => corner.n));
+  const rings = [back, ...domes.map((s) => ring(s))];
+  // The quilting (three squares to a repeat) runs from the middle of the front over the shoulder to the
+  // wall by the length of the cloth, so no line of it breaks on a corner: a stitch line under each
+  // strap, and one across the middle.
+  const sewn = (a, y) => [a / (1.68 * w) + 1 / 6, (y * 2) / (3 * (h + 1.6 * d))];
+  outline.forEach(([a, y], i) => {
+    const out = way(a, y);
+    const [across, rise] = unit([power(dot(out, side), 3), power(out[1], 3), 0]);  // straight over each side, turning at the corners
+    let [from, long] = [at(0, 0, d / 2), 0];
+    for (let k = rings.length - 1; k >= 0; k -= 1) {
+      const s = k ? domes[k - 1] : 1;
+      long += Math.hypot(...sub(rings[k][i].p, from));
+      from = rings[k][i].p;
+      const more = long - s * Math.hypot(a, y);
+      rings[k][i].uv = sewn(a * s + across * more, y * s + rise * more);
+    }
+  });
+  const start = cloth.position.length / 3;
+  const patch = (into, four) => quad(into, four.map(({ p }) => p), unit([0, 1, 2].map((k) => four.reduce((sum, corner) => sum + corner.n[k], 0))), four[0].uv && four.map(({ uv }) => uv), four.map((corner) => corner.n));
   for (let k = 1; k < rings.length; k += 1) {
     for (let i = 0; i < round; i += 1) {
       const j = (i + 1) % round;
       patch(cloth, [rings[k - 1][i], rings[k - 1][j], rings[k][j], rings[k][i]]);
     }
   }
-  const [front, middle] = [rings.at(-1), { p: at(0, 0, d / 2), n }];
+  const [front, middle] = [rings.at(-1), { p: at(0, 0, d / 2), n, uv: sewn(0, 0) }];
   for (let i = 0; i < round; i += 1) {
     const [a, b] = [front[i], front[(i + 1) % round]];
     const three = dot(cross(sub(a.p, middle.p), sub(b.p, middle.p)), n) >= 0 ? [middle, a, b] : [middle, b, a];
     for (const corner of three) {
       cloth.position.push(...corner.p);
       cloth.normal.push(...corner.n);
-      cloth.uv.push(0, 0);
+      cloth.uv.push(...corner.uv);
     }
   }
+  (cloth.fixed ??= []).push([start, cloth.position.length / 3]);
   // Each strap from the wall over the front and back to the wall, its two edges turned down to the cloth.
   for (const x of [-0.28 * w, 0.28 * w]) {
     const run = (a, lift) => {
@@ -739,7 +760,7 @@ export function fullBag(cloth, webbing, c, [w, h, d], facing = [0, 0, 1], { roun
       const wall = (y, end) => ({ p: at(a, y * 0.94, -d / 2).map((v, k) => v + end.n[k] * lift), n: end.n });
       return [wall(top, points[0]), ...points, wall(-top, points[over])];
     };
-    const strap = [[-0.021, -0.001, -0.8], [-0.018, 0.005, 0], [0.018, 0.005, 0], [0.021, -0.001, 0.8]]
+    const strap = [[-0.021, -0.001, -0.8], [-0.018, proud, 0], [0.018, proud, 0], [0.021, -0.001, 0.8]]
       .map(([a, lift, lean]) => run(x + a, lift).map(({ p, n: faces }) => ({ p, n: unit(faces.map((v, k) => v + side[k] * lean)) })));
     for (let e = 1; e < strap.length; e += 1) {
       for (let i = 1; i < strap[e].length; i += 1) patch(webbing, [strap[e - 1][i - 1], strap[e][i - 1], strap[e][i], strap[e - 1][i]]);
