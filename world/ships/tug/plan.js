@@ -257,7 +257,7 @@ export const CAB_AREA = {
   id: 'cab',
   name: 'Cab',
   zone: 'cab',
-  budget: 24000,
+  budget: 61000,
   lights: 3,
   spawn: { at: [-3.0, LEVEL.upper, 8.2], facing: Math.PI },
   shapes: [
@@ -490,11 +490,11 @@ export const PORCH = {
 // doorways may hold.
 export const BUDGET = {
   boarding: 1500,                                   // boarding.js: the cab door's inner leaf and frame
-  cab: 22600,                                       // cab.js: the cab (24,000 with the door)
+  cab: 59500,                                       // cab.js: the cab (61,000 with the door)
   quarters: 21000,                                  // quarters.js: the mess (10,000), the bunks (8,000) and the companionway (3,000)
   engines: 22000,                                   // engines.js: the engine room (16,000) and the thrust bay (6,000)
   entry: 1500,
-  seen: 50000,
+  seen: 80000,
 };
 
 // What each file may add to the hull, outside; check.mjs holds the whole to 12,000.
