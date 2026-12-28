@@ -16,6 +16,8 @@ import { buildChart } from './chart.js';
 import { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH, STREET, PLAZA, RISE, HALO, BAY, at, paintedOf } from './bowl.js';
 import { buildBays, tintBays, GLASS_TOP } from './bays.js';
 import { hallPaints } from './blender/hall/paints.js';
+import { wear, palette } from '../storyboard/wear/wear.js';
+import { roundedBox, smoothed } from '../storyboard/wear/round.js';
 
 const GLASS = { dome: 0.12, eye: 15, bay: 6.5, ribs: 20 };   // the dome's rise as a share of its span, its open eye's radius, metres between the stores bridge's posts, ribs over the dome
 
@@ -173,6 +175,45 @@ function platedFloor(w, h, polish = 1) {
   map.repeat.set(w / 4, h / 4);
   map.userData.rough.repeat.copy(map.repeat);
   return new THREE.MeshStandardMaterial({ map, roughnessMap: map.userData.rough, roughness: 0.62 / polish, metalness: 0.55, color: '#D4DCE8', envMap: SHINE, envMapIntensity: 0.9 });
+}
+
+// The grand ramps' metal, worn (storyboard/wear/wear.js) under the hangar's own name: the body in
+// scuffed steel, the deck in tread plate over the hall's plating, the kick strips brushed. Made
+// once and kept however often the terrace is laid out again, so no layout compiles them anew.
+palette('hangar', {
+  sky: new THREE.Color('#9DB6D8').multiplyScalar(0.12),
+  ground: new THREE.Color('#5A6472').multiplyScalar(0.05),
+  ahead: new THREE.Color('#000000'),
+});
+const HANGAR_WEAR = { ship: 'hangar', ahead: 0, chips: 0, mirror: 0, dirt: '#15181D', bare: '#8A929C' };
+let rampMetal = null;
+function rampMetals() {
+  if (rampMetal) return rampMetal;
+  const body = new THREE.MeshStandardMaterial({ color: '#465160', roughness: 0.6, metalness: 0.45, envMap: SHINE, envMapIntensity: 0.6 });
+  const kick = std('#1E242D', { rough: 0.5, metal: 0.6 });
+  const deck = platedFloor(4, 4, 0.9);                // its geometry's uvs count the 4 m tiles
+  wear(body, { ...HANGAR_WEAR, scale: 0.5, grime: 0.5, relief: 0.2, spread: 0.3, fill: 2, low: 0.45, under: 0.9, set: 'steel', setScale: 2.4, setStrength: [2.2, 1.4, 1.4] });
+  wear(kick, { ...HANGAR_WEAR, scale: 1, grime: 0.4, relief: 0.15, spread: 0.2, set: 'metal', setScale: 0.6, setStrength: [1, 0.8, 1] });
+  wear(deck, { ...HANGAR_WEAR, scale: 0.5, grime: 0.45, relief: 0.1, spread: 0.3, set: 'plate', setScale: 1.6, setStrength: [1.3, 1.2, 1] });
+  for (const material of [body, kick, deck]) material.userData.keep = true;
+  rampMetal = { body, kick, deck };
+  return rampMetal;
+}
+
+// A ramp's body: a solid wedge `run` long and `wide` either side of its middle, its long edges
+// and its foot's corners rounded to `r`. It goes on a little under the floor and into the terrace,
+// so it meets both on a flat face and not on a rounded one.
+function rampBody(run, wide, r = 0.1) {
+  const under = r + 0.02;
+  const profile = new THREE.Shape();
+  profile.moveTo((-under * run) / RISE, -under);
+  profile.lineTo(run + under, -under);
+  profile.lineTo(run + under, RISE - 0.01);
+  profile.lineTo(run, RISE);
+  profile.closePath();
+  const solid = new THREE.ExtrudeGeometry(profile, { depth: (wide - r) * 2, bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelOffset: -r, bevelSegments: 3 });
+  solid.translate(0, 0, r - wide);
+  return smoothed(solid);
 }
 
 // A shaft of light down through the dome's open eye onto the podium: the haze it lights, brightest
@@ -951,9 +992,8 @@ function buildTerrace(plan, wedges) {
   // plated deck between two low glass rails, each capped with a line lit in the bay's colour,
   // a few lit chevrons laid flat on it pointing up, and a lit threshold where it meets the
   // terrace.
-  const rampMat = new THREE.MeshStandardMaterial({ color: '#2E3641', roughness: 0.6, metalness: 0.45, envMap: SHINE, envMapIntensity: 0.6 });
+  const metal = rampMetals();
   const railGlass = new THREE.MeshStandardMaterial({ color: '#9FC4EA', roughness: 0.06, metalness: 0.8, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, envMap: SHINE, envMapIntensity: 0.8 });
-  const kick = std('#1E242D', { rough: 0.5, metal: 0.6 });
   // A chevron lying flat, its point up the ramp (+x): one joined piece, not two bars.
   const arrow = new THREE.Shape();
   [[-0.35, -1.2], [0.45, 0], [-0.35, 1.2], [-0.7, 1.2], [0.1, 0], [-0.7, -1.2]].forEach(([x, y], i) => (i ? arrow.lineTo(x, y) : arrow.moveTo(x, y)));
@@ -974,19 +1014,15 @@ function buildTerrace(plan, wedges) {
     holder.position.set(fx, 0, fz);
     holder.rotation.y = ramp.phi - Math.PI / 2;      // x runs out along the bearing, up the ramp
     // The body: a solid wedge as wide as the parapets' outsides.
-    const profile = new THREE.Shape();
-    profile.moveTo(0, 0);
-    profile.lineTo(run, 0);
-    profile.lineTo(run, RISE);
-    profile.closePath();
-    const wide = half + 0.45;
-    const solid = new THREE.Mesh(new THREE.ExtrudeGeometry(profile, { depth: wide * 2, bevelEnabled: false }), rampMat);
-    solid.position.z = -wide;
+    const solid = new THREE.Mesh(rampBody(run, half + 0.45), metal.body);
     solid.castShadow = true;
     solid.receiveShadow = true;
     holder.add(solid);
     // The deck: plated, laid along the slope just over the body.
-    const deck = new THREE.Mesh(new THREE.PlaneGeometry(long, half * 2), platedFloor(long, half * 2, 0.9));
+    const tread = new THREE.PlaneGeometry(long, half * 2);
+    const uv = tread.attributes.uv;
+    for (let i = 0; i < uv.count; i += 1) uv.setXY(i, (uv.getX(i) * long) / 4, (uv.getY(i) * half * 2) / 4);
+    const deck = new THREE.Mesh(tread, metal.deck);
     deck.rotation.set(-Math.PI / 2, 0, 0);
     const tilt = new THREE.Group();
     tilt.position.set(run / 2, RISE / 2 + 0.015, 0);
@@ -999,7 +1035,9 @@ function buildTerrace(plan, wedges) {
     const capMat = basic(accent, { opacity: 0.95, fog: false });
     parts.lit.push(capMat);
     for (const side of [-1, 1]) {
-      box(tilt, long, 0.14, 0.2, kick, 0, 0.07, side * (half + 0.2), false);
+      const strip = new THREE.Mesh(roundedBox(long, 0.14, 0.2, 0.035, 2), metal.kick);
+      strip.position.set(0, 0.07, side * (half + 0.2));
+      tilt.add(strip);
       const pane = box(tilt, long, 0.95, 0.03, railGlass, 0, 0.62, side * (half + 0.2), false);
       pane.renderOrder = 2;
       box(tilt, long, 0.045, 0.07, capMat, 0, 1.11, side * (half + 0.2), false);
