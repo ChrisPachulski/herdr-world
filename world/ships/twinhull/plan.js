@@ -658,7 +658,7 @@ export const BUDGET = {
   cabin: 70000,
   middeck: 84000,
   entry: 3000,     // what is hung round the hull outside while boarding
-  seen: 190000,
+  seen: 239500,
 };
 
 // The aft monitor's camera, on the pod's roof looking back over the bridge engines to the hull
