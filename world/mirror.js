@@ -29,7 +29,7 @@
 // probes with their depth, so the walk finds each where it stands and every point of the glass
 // shows it where a true mirror does. From inside the gallery the glass is all but clear.
 import { THREE } from '../storyboard/rig.js';
-import { patchChunks, hookMaterial, ownShader, warpUniforms, lineTexture, warpTarget, finer, drawMap, PICK_NONE, splitSpots, lineDepth, hollow, WARP } from './warp.js';
+import { patchChunks, hookMaterial, ownShader, warpUniforms, lineTexture, warpTarget, finer, drawMap, splitSpots, lineDepth, hollow, WARP } from './warp.js';
 import { createGather, GATHER } from './gather.js';
 import { LEAN } from './lean.js';
 import { LABELS } from './displays.js';
@@ -1062,7 +1062,7 @@ const SEEN = 64;
 const seenAt = { n: 0, s: new Float32Array(SEEN), x: new Float32Array(SEEN), z: new Float32Array(SEEN), tx: new Float32Array(SEEN), tz: new Float32Array(SEEN), own: new Float32Array(SEEN), off: new Float32Array(SEEN), bulge: new Float32Array(SEEN), reach: new Float32Array(SEEN), hollow: new Uint8Array(SEEN), lo: [0, 0, 0], hi: [0, 0, 0], asked: 15 };
 const bends = new WeakMap();
 function laySeen(split, from) {
-  const line = state.line;
+  const line = state.warp.long;
   const a = from[0] * WARP.texel;
   const b = from[1] * WARP.texel;
   seenAt.lo = [split[0] - WARP.overlap, split[1] - WARP.overlap, -Infinity];
@@ -1324,15 +1324,21 @@ function drawWarp(renderer, scene, camera, stretches, refresh) {
   // the eye, each drawn only of what it can show (laySeen). What is drawn further along a line of
   // sight is drawn first, so what is see-through lies over it. Where the path is longest the
   // picture is turned round once more: its faces are not turned over.
-  const split = MIRROR.second ? splitSpots(state.line, eye.x, eye.z) : [-1e9, 1e9];
+  // Places along the glass are metres of the line carried on past its ends (carriedOn), and the
+  // glass's own ends are the ends of a stretch that is not parted: a spot past them is taken only
+  // by a point with none on the glass itself.
+  const split = MIRROR.second ? splitSpots(warp.long, eye.x, eye.z) : [-1e9, 1e9];
   const drawings = [];
-  for (const { lo, hi } of stretches) {
-    const from = [Math.max(0, lo - WARP.margin) / WARP.texel, Math.min(state.line.length, hi + WARP.margin) / WARP.texel];
+  const own = [WARP.overlap, WARP.overlap + state.line.length];
+  for (const stretch of stretches) {
+    const lo = stretch.lo + own[0];
+    const hi = stretch.hi + own[0];
+    const from = [Math.max(0, lo - WARP.margin) / WARP.texel, Math.min(warp.long.length, hi + WARP.margin) / WARP.texel];
     const sides = [];
     if (split[1] < hi) sides.push(1);
     if (split[0] > lo) sides.push(2);
     const parted = sides.length > 0;
-    const ends = parted ? split.map((s) => Math.abs(s) < 1e8 ? s / WARP.texel : s) : PICK_NONE;
+    const ends = parted ? split.map((s) => Math.abs(s) < 1e8 ? s / WARP.texel : s) : own.map((s) => s / WARP.texel);
     const range = { from, ends, parted, cull: parted && MIRROR.warpCull, asked: 0 };
     if (parted) {
       drawings.push({ range, pick: 3, side: sides[0], turned: false });
@@ -1570,6 +1576,27 @@ function stepWarp(renderer, scene) {
   job = null;
 }
 
+// The glass's line carried straight on past both its ends, for the pass's search alone. A face
+// of the hall that the end of the glass shows only part of has corners whose spots lie past it:
+// with no line there they had no place, and the whole face was dropped, so the picture ended in
+// a torn edge short of the glass's. Its metres run from WARP.overlap before the glass's own.
+function carriedOn(line) {
+  const past = WARP.overlap;
+  const end = (s, inward) => {
+    const [x, z, nx, nz] = line.at(s);
+    const [x1, z1] = line.at(s + inward * 0.01);
+    const long = Math.hypot(x - x1, z - z1) || 1;
+    return (u) => [x + ((x - x1) * u) / long, z + ((z - z1) * u) / long, nx, nz];
+  };
+  const before = end(0, 1);
+  const after = end(line.length, -1);
+  return {
+    length: line.length + 2 * past,
+    pieces: line.pieces?.map((piece) => ({ ...piece, s0: piece.s0 + past })),
+    at: (s) => (s < past ? before(past - s) : s > past + line.length ? after(s - past - line.length) : line.at(s - past)),
+  };
+}
+
 // The visible glass must be complete for this view before the main scene draws. Only a
 // refresh of a picture already shown from this camera can be shared across frames.
 const seenView = new THREE.Matrix4();
@@ -1585,7 +1612,8 @@ function tickWarp(renderer, scene, camera) {
   }
   if (warp.of !== state.line) {
     warp.line?.texture.dispose();
-    warp.line = lineTexture(state.line);
+    warp.long = carriedOn(state.line);
+    warp.line = lineTexture(warp.long);
     const n = Math.max(1, Math.ceil(state.line.length / 0.25));
     warp.columns = Array.from({ length: n + 1 }, (_, i) => {
       const s = state.line.length * i / n;
