@@ -354,7 +354,7 @@ export const AREAS = {
     id: 'bridge',
     name: 'Bridge',
     zone: 'bridge',
-    budget: 89000,
+    budget: 123500,
     lights: 3,
     spawn: { at: [0, 0, -3.4], facing: Math.PI },
     shapes: [
