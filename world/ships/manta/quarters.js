@@ -290,6 +290,24 @@ function moulding(into, at, [r0, r1], h, z, s, lift) {
   band(into, at, [c, top, face], [d, z, (p) => inward(p, h).map((value) => -value)]);
 }
 
+// The band that clamps a round bottle to a wall behind it (toward +z): a strip of sheet `high` tall about
+// `at`, the bottle's middle, screwed to the wall `back` behind that by a foot either side and bent
+// round the front of the bottle, `r` its radius; its upper and lower edges are rolled.
+const ROLL = [[-1, 0, [-0.9, 0.44]], [-0.7, 1, [-0.3, 0.95]], [0.7, 1, [0.3, 0.95]], [1, 0, [0.9, 0.44]]];
+export function clampBand(into, [x, y, z], r, back, high) {
+  const gap = 0.004;                                // how far the band stands off the bottle
+  const side = [[r + 0.042, back - 0.004, 0, 1], [r + 0.013, back - 0.005, 0.3, 0.95], [r + gap, back - 0.016, 0.95, 0.3]];
+  const front = Array.from({ length: 9 }, (_, i) => [Math.cos((i / 8) * Math.PI), -Math.sin((i / 8) * Math.PI)]).map(([c, s]) => [c * (r + gap), s * (r + gap), c, -s]);
+  const line = [...side, ...front, ...side.map(([a, b, n, o]) => [-a, b, -n, o]).reverse()];
+  const at = ([a, b, n, o], [s, lift, [up, out]]) => [[x + a + n * lift * 0.003, y + (s * high) / 2, z + b - o * lift * 0.003], [n * out, up, -o * out]];
+  for (let i = 1; i < line.length; i += 1) {
+    for (let j = 1; j < ROLL.length; j += 1) {
+      const four = [at(line[i - 1], ROLL[j - 1]), at(line[i], ROLL[j - 1]), at(line[i], ROLL[j]), at(line[i - 1], ROLL[j])];
+      quad(into, four.map(([p]) => p), unit(four.reduce((sum, [, n]) => sum.map((v, k) => v + n[k]), [0, 0, 0])), undefined, four.map(([, n]) => unit(n)));
+    }
+  }
+}
+
 // The lining's panels, moulded, with a gap between them: over the rect u by v of a wall or a ceiling
 // square to `axis` (0 x, 1 y, 2 z) whose face is at `plane` and looks to `side`, cut on the
 // half-metre grid its picture is painted on, over a dark backing two centimetres behind that runs
@@ -1049,7 +1067,7 @@ function shellOfQuarters(parent, h, m) {
   turned(h.of('steel'), [[0.024, 0.455], [0.024, 0.5], [0.016, 0.505], [0.016, 0.54], [0, 0.54]], bottle, 14);
   pipe(h.of('rubber'), bent([[0.72, DECK + 0.84, z1 - 0.08], [0.65, DECK + 0.84, z1 - 0.08], [0.645, DECK + 0.6, z1 - 0.08]], 0.03), 0.008);
   soft(h.of('red'), [0.024, 0.014, 0.1], [0.72, DECK + 0.865, z1 - 0.1], 0.005);
-  for (const y of [0.42, 0.68]) cube(h.of('steel'), 0.14, 0.03, 0.03, 0.72, DECK + y, z1 - 0.025);
+  for (const y of [0.405, 0.68]) clampBand(h.of('steel'), [bottle[0], DECK + y, bottle[2]], 0.06, 0.08, 0.034);
 }
 
 // The bunk's window: a well up through the lining to the pane in the hump's flank, its sides
@@ -1356,6 +1374,30 @@ const WALL = {
 const onWall = (w, u, y, d = 0) => (w.axis === 'x' ? [w.at + w.dir * d, y, u] : [u, y, w.at + w.dir * d]);
 const BAGS = ['olive', 'khaki', 'navy', 'linen', 'orange', 'cardboard', 'denim', 'sand'];
 
+// A sewn tag on the face of a stuffed bag (sack) against a wall, about [u, y]: `wide` by `tall`, its corners round,
+// its edge rolled over and its face lying on the bag's swell. The bag is `depth` deep, its half sizes `half`
+// along the wall and up it, its middle at `mid`.
+function tag(into, w, [u, y], wide, tall, depth, mid, half) {
+  const [r, lift] = [0.011, 0.005];
+  const ring = (inset) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([a, b], n) => [0, 1, 2].map((k) => {
+    const t = ((n + k / 2) * Math.PI) / 2;
+    return [a * (wide / 2 - r) + Math.cos(t) * (r - inset), b * (tall / 2 - r) + Math.sin(t) * (r - inset)];
+  }));
+  const place = ([a, b], out) => {
+    const off = Math.abs((u + a - mid[0]) / half[0]) ** 5 + Math.abs((y + b - mid[1]) / half[1]) ** 5;
+    return onWall(w, u + a, y + b, (depth / 2) * (1 + (1 - off) ** 0.2) + out);
+  };
+  const way = (a, b, out) => sub(onWall(w, a, b, out), onWall(w, 0, 0));
+  const [foot, top] = [ring(0), ring(0.004)];
+  const ahead = way(0, 0, 1);
+  const rim = foot.map((p, i) => unit(way(p[0] - top[i][0], p[1] - top[i][1], 0.001)));
+  foot.forEach((p, i) => {
+    const k = (i + 1) % foot.length;
+    quad(into, [place(p, -0.001), place(foot[k], -0.001), place(top[k], lift), place(top[i], lift)], unit(rim[i].map((v, d) => v + rim[k][d] + ahead[d])), undefined, [rim[i], rim[k], ahead, ahead]);
+    if (i > 0 && k > 0) tri(into, place(top[0], lift), place(top[i], lift), place(top[k], lift), ahead);
+  });
+}
+
 // A net of bags in `cols` by `rows` over the rect [u0, u1] x [y0, y1], each bag its own depth and
 // colour, with bungee cords crossed over them from hook to hook.
 function net(h, w, [u0, u1], [y0, y1], cols, rows, seed, cord = 'cable') {
@@ -1372,7 +1414,8 @@ function net(h, w, [u0, u1], [y0, y1], cols, rows, seed, cord = 'cable') {
       const box = w.axis === 'x' ? [span, [ya, yb], [ua, ub]] : [[ua, ub], [ya, yb], span];
       sack(h.of(BAGS[k % BAGS.length]), ...box, (w.dir > 0 ? '-' : '+') + w.axis);
       // A tag on it.
-      cube(h.of('tape'), ...(w.axis === 'x' ? [0.006, 0.04, 0.07] : [0.07, 0.04, 0.006]), ...onWall(w, (ua + ub) / 2, (ya + yb) / 2 - 0.02, depth + 0.003));
+      const mid = [(ua + ub) / 2, (ya + yb) / 2];
+      tag(h.of('tape'), w, [mid[0], mid[1] - 0.02], 0.07, 0.04, depth, mid, [(ub - ua) / 2, (yb - ya) / 2]);
       top = Math.max(top, depth);
     }
   }
@@ -1380,8 +1423,9 @@ function net(h, w, [u0, u1], [y0, y1], cols, rows, seed, cord = 'cable') {
   for (let r = 0; r <= rows; r += 1) rod(h.of(cord), at(u0 - 0.02, y0 + r * ch), at(u1 + 0.02, y0 + r * ch), 0.007, 4);
   rod(h.of(cord), at(u0, y0), at(u1, y1), 0.006, 4);
   rod(h.of(cord), at(u0, y1), at(u1, y0), 0.006, 4);
+  const behind = (w.dir > 0 ? '-' : '+') + (w.axis === 'x' ? 'u' : 'w');    // a hook's side toward the wall, never seen
   for (const u of [u0 - 0.02, u1 + 0.02]) {
-    for (let r = 0; r <= rows; r += 1) cube(h.of('steel'), 0.03, 0.03, 0.03, ...onWall(w, u, y0 + r * ch, top + 0.012));
+    for (let r = 0; r <= rows; r += 1) cube(h.of('steel'), 0.03, 0.03, 0.03, ...onWall(w, u, y0 + r * ch, top + 0.012), [behind]);
   }
 }
 
@@ -1475,15 +1519,30 @@ function chamber(parent, h, m, own) {
   soft(h.of('cool'), [0.12, 0.012, 0.56], [0, LOCK.top - 0.006, zm], 0.005);
   for (const s of [-1, 1]) cube(h.of('steel'), 0.02, 0.025, 0.6, s * 0.07, LOCK.top - 0.0125, zm);
   panels(h, 'lining', 0, -1, x, [za, zb], [DECK, LOCK.top], [0.03, 0.03]);
-  for (const [y0, y1] of [[DECK, NICHE.y[0]], [NICHE.y[1], LOCK.top]]) quad(h.of('lining'), [[-x, y0, za], [-x, y0, zb], [-x, y1, zb], [-x, y1, za]], [1, 0, 0]);
+  const lip = 0.04;                                 // how far the lower edge of the panel over the helmets is rolled under
+  for (const [y0, y1] of [[DECK, NICHE.y[0]], [NICHE.y[1] + lip, LOCK.top]]) quad(h.of('lining'), [[-x, y0, za], [-x, y0, zb], [-x, y1, zb], [-x, y1, za]], [1, 0, 0]);
   // The helmet niche: its back, shelf, top and ends, the lip with its label, the strap.
   const [ny0, ny1] = NICHE.y;
   const nb = NICHE.back;
   quad(h.of('grey'), [[nb, ny0, za], [nb, ny0, zb], [nb, ny1, zb], [nb, ny1, za]], [1, 0, 0]);
   quad(h.of('lining'), [[nb, ny0, za], [-x, ny0, za], [-x, ny0, zb], [nb, ny0, zb]], [0, 1, 0]);
-  quad(h.of('lining'), [[nb, ny1, za], [-x, ny1, za], [-x, ny1, zb], [nb, ny1, zb]], [0, -1, 0]);
-  quad(h.of('lining'), [[nb, ny0, za], [-x, ny0, za], [-x, ny1, za], [nb, ny1, za]], [0, 0, 1]);
-  quad(h.of('lining'), [[nb, ny0, zb], [-x, ny0, zb], [-x, ny1, zb], [nb, ny1, zb]], [0, 0, -1]);
+  quad(h.of('lining'), [[nb, ny0, za], [-x, ny0, za], [-x, ny1 + lip, za], [nb, ny1 + lip, za]], [0, 0, 1]);
+  quad(h.of('lining'), [[nb, ny0, zb], [-x, ny0, zb], [-x, ny1 + lip, zb], [nb, ny1 + lip, zb]], [0, 0, -1]);
+  // The panel over the helmets, from its rolled lower edge back and down to the niche's back in a shallow
+  // cove, so its underside looks out toward the chamber's lamp. Each step is [the turn of its face down
+  // from level, in degrees, x, y]; the lining's picture changes from wall to overhead at 45, so that step is there twice.
+  const under = [[0, 0], [22, 22], [44.9, 45], [45.1, 45], [66, 66]].map(([a, t]) => [a, -x - lip * (1 - Math.cos((t * Math.PI) / 180)), ny1 + lip * (1 - Math.sin((t * Math.PI) / 180))]);
+  for (const a of [61, 56, 51]) {
+    const [was, px, py] = under.at(-1);
+    const run = (-x - lip * (1 - Math.cos((66 * Math.PI) / 180)) - nb) / 3;
+    under.push([a, px - run, py - run / Math.tan((((a + was) / 2) * Math.PI) / 180)]);
+  }
+  for (let i = 1; i < under.length; i += 1) {
+    if (i === 3) continue;                          // the step that is there twice
+    const [[a, ax, ay], [b, bx, by]] = [under[i - 1], under[i]];
+    const [na, nb_] = [a, b].map((t) => [Math.cos((t * Math.PI) / 180), -Math.sin((t * Math.PI) / 180), 0]);
+    quad(h.of('lining'), [[ax, ay, za], [ax, ay, zb], [bx, by, zb], [bx, by, za]], unit([na[0] + nb_[0], na[1] + nb_[1], 0]), undefined, [na, na, nb_, nb_]);
+  }
   cube(h.of('steel'), 0.03, 0.045, zb - za, -x + 0.0, ny0 + 0.0225, zm);
   plate(h.of('plates'), [-x + 0.0155, ny0 + 0.0225, zm], ...FACES['+x'], zb - za - 0.06, 0.038, uvOf(CELLS.helmets));
   // The strap: webbing drawn round the front of both helmets between two anchors on the niche's ends,
