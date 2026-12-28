@@ -7,6 +7,7 @@
 // The Lancer is an original design: no emblem, roundel, code or logo of a real air arm or of any
 // film's craft is drawn anywhere. Its own marks are its code LN-03, its lance badge and its red.
 import { THREE, std, basic, place, sign, text } from '../../../storyboard/rig.js';
+import { palette, roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { BODY, section, topAt, SILL, CANOPY, WINDSCREEN, BUBBLE, HINGE } from './plan.js';
 
 // The colours: a light grey skin and a slightly darker radome and panels; the Lancer's red on the
@@ -70,8 +71,36 @@ export function hash(i) {
 // Materials
 ///////////////
 
-// The skin and the surfaces every part shares, made once: smooth-shaded where the shape is curved
-// (std() is flat-shaded unless told), flat where it is plated. Shared between every Lancer built.
+// The dim light between the lamps, on what is worn: the hangar's cool sky, the deck's grey below.
+// Kept low, for the hull outside wears the same surfaces.
+palette('lancer', {
+  sky: new THREE.Color('#B8C4D2').multiplyScalar(0.3),
+  ground: new THREE.Color('#5E656D').multiplyScalar(0.25),
+  ahead: new THREE.Color('#000000'),
+});
+
+// The photographed grain each surface wears (wear.js) over the colour it has: a fighter in service,
+// kept in good order, so a little grime and no rust.
+const KEPT = { ship: 'lancer', room: 'room', ahead: 0, scale: 1.2, grime: 0.15, chips: 0, relief: 0.1, spread: 0.12, dirt: '#1B1F26' };
+const ENAMEL = { set: 'plastic', setScale: 0.45, setStrength: [1.2, 3, 1.6], fill: 0.4 };
+const BRUSHED = { set: 'metal', setScale: 0.3, setStrength: [1.4, 1.8, 1.2], mirror: 0.6 };
+const GRAIN = {
+  skin: ENAMEL,
+  plate: ENAMEL,
+  radome: ENAMEL,
+  accent: ENAMEL,
+  dark: ENAMEL,
+  gear: { ...ENAMEL, fill: 2 },                    // in the hull's own shade: the fill stands for the bounce off the deck
+  metal: BRUSHED,
+  ladder: { ...ENAMEL, grime: 0.3, chips: 0.01 },
+  rubber: { set: 'grit', setScale: 0.5, setStrength: [1.2, 2.4, 1] },
+  pad: { set: 'leather', setScale: 0.3, setStrength: [1, 6, 2] },
+  frame: { ...ENAMEL, mirror: 0.3 },
+  tub: ENAMEL,
+};
+
+// The skin and the surfaces every part shares, made once, smooth-shaded throughout so a rounded
+// edge rolls the light. Shared between every Lancer built.
 let shared = null;
 export function mats() {
   if (shared) return shared;
@@ -80,26 +109,27 @@ export function mats() {
     plate: std(PAL.plate, { rough: 0.66, metal: 0.05, flat: false }),
     radome: std(PAL.radome, { rough: 0.55, metal: 0.02, flat: false }),
     accent: std(PAL.accent, { rough: 0.5, flat: false }),
-    dark: std(PAL.dark, { rough: 0.7, metal: 0.1 }),
+    dark: std(PAL.dark, { rough: 0.7, metal: 0.1, flat: false }),
     duct: std(PAL.duct, { rough: 0.8, flat: false, side: THREE.DoubleSide }),
-    // The wells and the gear: pale, as real wells are painted, with a little light of their own for
-    // the bounce off the deck, since the hull shades them from every lamp in the hangar.
+    // The wells: pale, as real wells are painted, with a little light of their own for the bounce
+    // off the deck, since the hull shades them from every lamp in the hangar.
     well: std(PAL.well, { rough: 0.85, side: THREE.BackSide, emissive: '#3C4146', ei: 1 }),
-    gear: std(PAL.gear, { rough: 0.5, metal: 0.25, emissive: '#2E3236', ei: 1 }),
+    gear: std(PAL.gear, { rough: 0.5, metal: 0.25, flat: false }),
     metal: std(PAL.metal, { rough: 0.35, metal: 0.7, flat: false }),
     burnt: std(PAL.burnt, { rough: 0.38, metal: 0.75, flat: false }),
     tyre: std(PAL.tyre, { rough: 0.95, flat: false }),
-    ladder: std(PAL.ladder, { rough: 0.5, metal: 0.15 }),
-    rubber: std(PAL.rubber, { rough: 0.95 }),
-    pad: std(PAL.pad, { rough: 0.85 }),
-    frame: std(PAL.frame, { rough: 0.5, metal: 0.4 }),
-    seal: std(PAL.seal, { rough: 0.8 }),
+    ladder: std(PAL.ladder, { rough: 0.5, metal: 0.15, flat: false }),
+    rubber: std(PAL.rubber, { rough: 0.95, flat: false }),
+    pad: std(PAL.pad, { rough: 0.85, flat: false }),
+    frame: std(PAL.frame, { rough: 0.5, metal: 0.4, flat: false }),
+    seal: std(PAL.seal, { rough: 0.8, flat: false }),
     // The canopy and windscreen from outside: clear, a faint cool tint, so the seat's headbox, the
     // glare shield and the HUD read through it from the deck.
     glass: std(PAL.glass, { rough: 0.04, metal: 0.5, opacity: 0.2, flat: false, side: THREE.DoubleSide }),
-    tub: std(PAL.tub, { rough: 0.8 }),
+    tub: std(PAL.tub, { rough: 0.8, flat: false }),
   };
   shared.glass.depthWrite = false;
+  for (const [name, grain] of Object.entries(GRAIN)) wear(shared[name], { ...KEPT, ...grain });
   for (const name of ['skin', 'plate', 'radome', 'accent', 'metal']) underlit(shared[name]);
   return shared;
 }
@@ -109,7 +139,9 @@ export function mats() {
 // fill() sets its strength (1 over the deck, 0 in orbit, where there is no deck under the ship).
 export const BOUNCE = { color: new THREE.Color('#545A60'), strength: { value: 1 } };
 function underlit(material) {
-  material.onBeforeCompile = (shader) => {
+  const { onBeforeCompile: worn, customProgramCacheKey: key } = material;
+  material.onBeforeCompile = (shader, renderer) => {
+    worn.call(material, shader, renderer);
     shader.uniforms.bounceColor = { value: BOUNCE.color };
     shader.uniforms.bounceStrength = BOUNCE.strength;
     shader.vertexShader = shader.vertexShader
@@ -119,7 +151,7 @@ function underlit(material) {
       .replace('#include <common>', '#include <common>\nvarying float vDown;\nuniform vec3 bounceColor;\nuniform float bounceStrength;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * bounceColor * bounceStrength * smoothstep(0.05, 0.9, vDown);');
   };
-  material.customProgramCacheKey = () => 'lancer-underlit';
+  material.customProgramCacheKey = () => `${key.call(material)}-lancer-underlit`;
 }
 export function fill(strength) {
   BOUNCE.strength.value = strength;
@@ -136,17 +168,105 @@ export function lit(color) {
 // Building
 ///////////////
 
+// Whether `parent` is part of the room (stock.js zones), not of the hull or of what stands by it.
+function aboard(parent) {
+  for (let at = parent; at; at = at.parent) if (at.userData.zone) return true;
+  return false;
+}
+
+// A placed box (BoxGeometry's corners, un-indexed) with its edges eased, the same size in the same
+// place. Slivers, and anything longer than the cockpit, are returned as they were.
+function eased(box) {
+  const at = box.attributes.position;
+  const [all, low, back, across, over] = [0, 1, 2, 4, 8].map((i) => new THREE.Vector3().fromBufferAttribute(at, i));
+  const sides = [over, low, back].map((other) => all.clone().sub(other));
+  const size = sides.map((side) => side.length());
+  const thin = Math.min(...size);
+  if (thin < 0.006 || Math.max(...size) > 3) return box;
+  const placed = new THREE.Matrix4().makeBasis(...sides.map((side) => side.normalize())).setPosition(across.add(over).multiplyScalar(0.5));
+  return roundedBox(...size, Math.min(0.012, thin * 0.3)).applyMatrix4(placed);
+}
+
+// The outline of a bar w by h with its corners rounded, anticlockwise from +x: [x, y, nx, ny].
+function rounded(w, h, most = 0.012) {
+  const r = Math.min(most, Math.min(w, h) * 0.3);
+  return [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sx, sy], quarter) => [0, 1, 2].map((step) => {
+    const angle = (quarter + step / 2) * (Math.PI / 2);
+    const [nx, ny] = [Math.cos(angle), Math.sin(angle)];
+    return [sx * (w / 2 - r) + r * nx, sy * (h / 2 - r) + r * ny, nx, ny];
+  }));
+}
+
+// A bar w by h swept through `stations`, each { at, u, v }: a point and the two ways the bar's
+// width and height lie there. Its long edges are rounded and its ends square, so one length runs
+// into the next with no notch.
+function swept(stations, w, h, most) {
+  const outline = rounded(w, h, most);
+  const positions = [];
+  const normals = [];
+  const point = ({ at, u, v }, [x, y]) => at.map((c, i) => c + x * u[i] + y * v[i]);
+  const normal = ({ u, v }, [, , x, y]) => u.map((c, i) => x * c + y * v[i]);
+  const face = (...corners) => {
+    for (const [p, n] of corners) {
+      positions.push(...p);
+      normals.push(...n);
+    }
+  };
+  for (let k = 0; k + 1 < stations.length; k += 1) {
+    const [near, far] = [stations[k], stations[k + 1]];
+    outline.forEach((a, i) => {
+      const b = outline[(i + 1) % outline.length];
+      const [p, q, r, s] = [[near, a], [near, b], [far, b], [far, a]].map(([station, o]) => [point(station, o), normal(station, o)]);
+      face(p, q, r, p, r, s);
+    });
+  }
+  for (const [station, way] of [[stations[0], -1], [stations[stations.length - 1], 1]]) {
+    const n = new THREE.Vector3(...station.u).cross(new THREE.Vector3(...station.v)).multiplyScalar(way).toArray();
+    const ring = outline.map((o) => [point(station, o), n]);
+    for (let i = 1; i + 1 < ring.length; i += 1) face(ring[0], ...(way > 0 ? [ring[i], ring[i + 1]] : [ring[i + 1], ring[i]]));
+  }
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+}
+
+// A bar w by h and one metre long, along z about the middle: what barMatrix() stretches.
+const unitBar = (w, h, most) => swept([-0.5, 0.5].map((z) => ({ at: [0, 0, z], u: [1, 0, 0], v: [0, 1, 0] })), w, h, most);
+
+// Every material that came to a batch in the room flat-shaded, and is smooth-shaded since.
+const eases = new WeakSet();
+
+// A plain colour the room laid in a batch, given the grain of what its finish says it is: brushed
+// metal, woven webbing (matt and pale), a hide (matt and dark) or moulded enamel. One already worn,
+// one with a picture on it and one polished like a visor are left as they are.
+const LAID = {
+  metal: { ...BRUSHED, fill: 1 },
+  cloth: { set: 'canvas', setScale: 0.15, setStrength: [0.8, 2, 1] },
+  hide: { set: 'leather', setScale: 0.3, setStrength: [0.8, 4, 1.2] },
+  paint: { ...ENAMEL, setStrength: [0.8, 2, 1.2], fill: 1 },
+};
+function dressed(material) {
+  const { color, map, metalness, roughness, transparent, userData } = material;
+  if (userData.wear || map || transparent || roughness < 0.2) return;
+  const matt = color.r + color.g + color.b > 0.25 ? 'cloth' : 'hide';
+  wear(material, { ...KEPT, ...LAID[metalness >= 0.6 ? 'metal' : roughness >= 0.85 ? matt : 'paint'] });
+}
+
 // Static parts, gathered by material and merged into one mesh each when done, so the many small
-// parts of a fighter stay at a few draw calls.
+// parts of a fighter stay at a few draw calls. In the room, boxes come out with eased edges, curved
+// parts smooth, and plain colours take a photographed grain; the hull's, seen from metres off, stay
+// as they are, and so does a box that takes no light or carries a picture.
 export function batch() {
   const lots = new Map();
+  const boxes = new WeakSet();
   const matrix = new THREE.Matrix4();
   const turn = new THREE.Quaternion();
   const euler = new THREE.Euler();
   const spot = new THREE.Vector3();
   const one = new THREE.Vector3(1, 1, 1);
-  const keep = (g, material) => {
-    if (!g.attributes.normal) g.computeVertexNormals();
+  const keep = (g, material, box) => {
+    if (!g.attributes.normal) smoothed(g);
+    if (box) boxes.add(g);
     if (!lots.has(material)) lots.set(material, []);
     lots.get(material).push(g);
     return g;
@@ -156,28 +276,41 @@ export function batch() {
     const g = geometry.index ? geometry.toNonIndexed() : geometry;
     euler.set(rx, ry, rz, 'YXZ');
     g.applyMatrix4(matrix.compose(spot.set(x, y, z), turn.setFromEuler(euler), one));
-    return keep(g, material);
+    return keep(g, material, geometry.type === 'BoxGeometry');
   }
   // Add a geometry already placed by a matrix.
   function put(geometry, material, placed) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry;
     g.applyMatrix4(placed);
-    return keep(g, material);
+    return keep(g, material, geometry.type === 'BoxGeometry');
   }
-  // A box of w by h running from a to b, longer by `grow` so that corners close.
+  // A bar of w by h running from a to b, its long edges rounded, longer by `grow` so that corners close.
   function bar(a, b, w, h, material, grow = 0) {
-    put(new THREE.BoxGeometry(w, h, 1), material, barMatrix(a, b, grow));
+    put(unitBar(w, h), material, barMatrix(a, b, grow));
   }
-  // A round rod of radius r from a to b, `sides` round.
+  // A round rod of radius r from a to b, `sides` round and never fewer than ten.
   function tube(a, b, r, material, sides = 6) {
-    const g = new THREE.CylinderGeometry(r, r, 1, sides, 1, true);
+    const g = new THREE.CylinderGeometry(r, r, 1, Math.max(10, sides), 1, true);
     g.rotateX(Math.PI / 2);
     put(g, material, barMatrix(a, b));
   }
   // Merge everything added into `parent`, one mesh for each material. Returns the meshes.
   function done(parent, shadow = true) {
     const made = [];
-    for (const [material, list] of lots) {
+    const near = aboard(parent);
+    for (const [material, laid] of lots) {
+      const takes = near && material.isMeshStandardMaterial;
+      if (takes) dressed(material);
+      if (takes && material.flatShading) {
+        eases.add(material);
+        material.flatShading = false;
+        material.needsUpdate = true;
+      }
+      const list = laid.map((g) => {
+        if (!takes) return g;
+        if (boxes.has(g)) return material.map ? g : eased(g);
+        return eases.has(material) ? smoothed(g, 0.8) : g;
+      });
       const count = list.reduce((sum, g) => sum + g.attributes.position.count, 0);
       const position = new Float32Array(count * 3);
       const normal = new Float32Array(count * 3);
@@ -214,9 +347,9 @@ export function barMatrix(a, b, grow = 0) {
   return new THREE.Matrix4().compose(at, turn, new THREE.Vector3(1, 1, length));
 }
 
-// A bar of w by h running from a to b, as its own mesh.
+// A bar of w by h running from a to b, its long edges rounded, as its own mesh.
 export function bar(parent, a, b, w, h, material, grow = 0, shadow = false) {
-  const mesh = place(parent, new THREE.Mesh(new THREE.BoxGeometry(w, h, 1), material), 0, 0, 0, shadow);
+  const mesh = place(parent, new THREE.Mesh(unitBar(w, h), material), 0, 0, 0, shadow);
   barMatrix(a, b, grow).decompose(mesh.position, mesh.quaternion, mesh.scale);
   return mesh;
 }
@@ -226,9 +359,9 @@ export function rebar(mesh, a, b, grow = 0) {
   barMatrix(a, b, grow).decompose(mesh.position, mesh.quaternion, mesh.scale);
 }
 
-// A round rod of radius r from a to b, as its own mesh.
+// A round rod of radius r from a to b, ten sides or more, as its own mesh.
 export function rod(parent, a, b, r, material, sides = 6, shadow = false) {
-  const g = new THREE.CylinderGeometry(r, r, 1, sides, 1, false);
+  const g = new THREE.CylinderGeometry(r, r, 1, Math.max(10, sides), 1, false);
   g.rotateX(Math.PI / 2);
   const mesh = place(parent, new THREE.Mesh(g, material), 0, 0, 0, shadow);
   barMatrix(a, b).decompose(mesh.position, mesh.quaternion, mesh.scale);
@@ -389,11 +522,18 @@ export function glassShape(list, shift = [0, 0, 0], n = 10) {
   return geometry;
 }
 
-// An arch of the glass at one row as bars into a batch: the frame over the crown from sill to sill,
-// w across the glass and d deep, shifted as glassShape is.
-function archBars(b, row, w, d, material, shift, n = 8) {
-  const pts = arc(row.half, row.base, row.crown, n).map(([x, y]) => [x - shift[0], y - shift[1], row.z - shift[2]]);
-  for (let k = 0; k < n; k += 1) b.bar(pts[k], pts[k + 1], w, d, material, w);
+// An arch of the glass at one row into a batch: the frame over the crown from sill to sill in one
+// smooth sweep, w along the ship and d deep, shifted as glassShape is, its feet w / 2 past the sills.
+function arch(b, row, w, d, material, shift, n = 20) {
+  const pts = arc(row.half, row.base, row.crown, n);
+  const stations = pts.map(([x, y], k) => {
+    const [from, to] = [pts[Math.max(0, k - 1)], pts[Math.min(n, k + 1)]];
+    const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const [tx, ty] = [(to[0] - from[0]) / long, (to[1] - from[1]) / long];
+    const past = k === 0 ? -w / 2 : k === n ? w / 2 : 0;
+    return { at: [x + tx * past - shift[0], y + ty * past - shift[1], row.z - shift[2]], u: [0, 0, 1], v: [-ty, tx, 0] };
+  });
+  b.add(swept(stations, w, d), material);
 }
 
 // The canopy's frame, in the hinge's own coordinates, into a batch: the rear arch on the spine, the
@@ -403,12 +543,13 @@ function archBars(b, row, w, d, material, shift, n = 8) {
 export function canopyFrame(b, material, thick = 0) {
   const list = canopyRows(0);
   const w = 0.05 + thick;
-  archBars(b, list[0], 0.09 + thick, w, material, HINGE, 6);
-  archBars(b, list[list.length - 1], 0.06 + thick, w, material, HINGE, 6);
+  arch(b, list[0], 0.09 + thick, w, material, HINGE);
+  arch(b, list[list.length - 1], 0.06 + thick, w, material, HINGE);
   for (const side of [-1, 1]) {
     for (let i = 0; i + 1 < list.length; i += 1) {
       const [a, c] = [list[i], list[i + 1]];
-      b.bar([side * a.half - HINGE[0], SILL + 0.02 - HINGE[1], a.z], [side * c.half - HINGE[0], SILL + 0.02 - HINGE[1], c.z], 0.05 + thick, 0.05 + thick, material, 0.05);
+      const ends = [a, c].map((row) => [side * row.half - HINGE[0], SILL + 0.02 - HINGE[1], row.z]);
+      b.put(unitBar(0.05 + thick, 0.05 + thick, 0.005), material, barMatrix(...ends, 0.05));   // hardly eased: it hides the hull's seal
     }
   }
 }
@@ -417,7 +558,7 @@ export function canopyFrame(b, material, thick = 0) {
 // two edges down to the foot, and the foot.
 export function screenFrame(b, material, thick = 0) {
   const list = screenRows(0);
-  archBars(b, list[0], 0.07 + thick, 0.06 + thick, material, [0, 0, 0], 6);
+  arch(b, list[0], 0.07 + thick, 0.06 + thick, material, [0, 0, 0]);
   for (const side of [-1, 1]) {
     for (let i = 0; i + 1 < list.length; i += 1) {
       const [a, c] = [list[i], list[i + 1]];
