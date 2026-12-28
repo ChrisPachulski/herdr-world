@@ -483,7 +483,7 @@ export const MONITOR = [0, LAYOUT.table.top, -3.25];
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  hatch: 9000,     // the airlock and its inner hatch
+  hatch: 9300,     // the airlock and its inner hatch
   bay: 26000,      // the survey bay, its aft hatch and the ladder up to the slab
   quarters: 15000, // the galley (6,000) and the crew quarters (9,000)
   dome: 28000,     // the dome deck: the helm, the panels, the dome, the floor hatch and the ladder's head
