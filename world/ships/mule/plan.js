@@ -289,7 +289,7 @@ export const WELL = {
   id: 'well',
   name: 'Hatch landing',
   zone: 'cab',
-  budget: 25000,
+  budget: 29000,
   lights: 1,
   spawn: { at: [0, FLOOR.cab, 8.75], facing: Math.PI },
   shapes: [
@@ -536,10 +536,10 @@ export const HULL_BUDGET = { hull: 5600, cargo: 4600, stair: 1800 };
 // Each part of the inside and the most triangles it may add, all zones together; and the most any
 // zone with the zones through its doorways may hold.
 export const BUDGET = {
-  stair: 25000,                                     // stair.js: the landing, the shaft's room side, the cubbies
+  stair: 25500,                                     // stair.js: the landing, the shaft's room side, the cubbies
   cab: 36000,                                       // cab.js: the flight deck
-  crew: 69500,                                      // crew.js: the crew room (28,000) and the lower bay (41,500)
+  crew: 71000,                                      // crew.js: the crew room (25,800), the lower bay (39,900) and the bulkhead on the landing (4,800)
   hold: 110000,                                      // hold.js: the spine passage (58,400), P1 (26,200), the engine bay (26,700)
   entry: 2500,                                      // what is built round the hull outside while boarding
-  seen: 182000,
+  seen: 187000,
 };
