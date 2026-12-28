@@ -555,7 +555,7 @@ export const AREAS = {
       id: 'cabin',
       name: 'The passenger cabin',
       zone: 'cabin',
-      budget: 24500,
+      budget: 70000,
       lights: 2,
       spawn: { at: [C.x, MAIN, D.z], facing: PI },
       shapes: [
@@ -655,7 +655,7 @@ export function seesInto(there, here, feet) {
 export const BUDGET = {
   ramp: 24000,     // the stair inside, the bay and the ladder
   cockpit: 63500,  // the flight deck and the aft station
-  cabin: 24500,
+  cabin: 70000,
   middeck: 29700,
   entry: 3000,     // what is hung round the hull outside while boarding
   seen: 137000,
