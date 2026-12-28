@@ -293,7 +293,7 @@ test("the Mule's flight deck keeps to its draw calls, triangles and lights, and 
   });
   assert.ok(meshes <= 190, `cab zone: ${meshes} draw calls of 190 (the stair's 88 are in it)`);
   assert.ok(lights <= 3, `cab zone: ${lights} lights`);
-  assert.ok(scene.userData.spent.cab <= 26000, `cab part: ${scene.userData.spent.cab} of 26000`);
+  assert.ok(scene.userData.spent.cab <= 36000, `cab part: ${scene.userData.spent.cab} of 36000`);
   for (const id of ['mule-seat', 'mule-seat-copilot', 'mule-throttle', 'mule-dock']) assert.ok(mule.interior.controls.some((c) => c.id === id), id);
 });
 

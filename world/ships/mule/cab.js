@@ -30,7 +30,7 @@
 // taking up; in the burn everything loose judders with the shake.
 import { THREE, std, box, cyl, ball, sign, glow, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
 import { CABIN, DOORS, CAB, FLOOR, CEILING, SEATS, HELM, STATUS, SHAFT, GLAZING, PODS, onFace, onChin } from './plan.js';
-import { roundedBox, wear } from '../../../storyboard/shipkit.js';
+import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { PAL, FACE, mats, lit, hash, tube, stencil, gauge, toggles, bake } from './kit.js';
 import { throttle } from './flight.js';
 
@@ -172,6 +172,50 @@ function pane(parent, corners) {
   s.add(corners, ROOM);
   const mesh = s.mesh(parent, new THREE.MeshBasicMaterial({ color: '#000000', side: THREE.DoubleSide }));
   mesh.userData.outside = 'window';
+  return mesh;
+}
+
+// A padded blanket on the side wall at `side`, between z0 and z1 and up from y0 to y1: rolled in to the
+// wall all round, so it ends in a soft edge against the frames, with a stud at each corner and
+// halfway up. Its picture runs on across it, a tile every 0.25 m.
+const ROLL = [[0, 0], [0.003, 0.011], [0.012, 0.02], [0.028, 0.0255], [0.05, 0.027]];   // in from the edge, out from the wall
+function blanket(parent, material, stud, side, z0, z1, y0, y1) {
+  const line = (a, b) => [...ROLL.map(([d, out]) => [a + d, out]), ...ROLL.map(([d, out]) => [b - d, out]).reverse()];
+  const [across, up] = [line(z0, z1), line(y0, y1)];
+  const thick = ROLL.at(-1)[1];
+  const at = ([z, a], [y, b]) => [side * (HALF - 0.001 - (a * b) / thick), y, z];
+  const s = sheet();
+  for (let i = 1; i < across.length; i += 1) {
+    for (let j = 1; j < up.length; j += 1) s.add([at(across[i - 1], up[j - 1]), at(across[i], up[j - 1]), at(across[i], up[j]), at(across[i - 1], up[j])], [-side * 50, up[j][0], across[i][0]], (v) => [v.z / 0.25, v.y / 0.25]);
+  }
+  const mesh = s.mesh(parent, material);
+  smoothed(mesh.geometry, 1.2);
+  for (const z of [z0 + 0.032, z1 - 0.032]) for (const y of [y0 + 0.024, (y0 + y1) / 2, y1 - 0.024]) rivet(parent, [side * (HALF - 0.027), y, z], 0.0075, stud, [-side, 0, 0]);
+  return mesh;
+}
+
+// Pictures of one material joined into one mesh in `parent`.
+function joined(parent, meshes) {
+  const shape = new THREE.BufferGeometry();
+  for (const name of Object.keys(meshes[0].geometry.attributes)) {
+    const size = meshes[0].geometry.attributes[name].itemSize;
+    shape.setAttribute(name, new THREE.Float32BufferAttribute(meshes.flatMap((mesh) => [...mesh.geometry.attributes[name].array]), size));
+  }
+  for (const mesh of meshes) {
+    mesh.removeFromParent();
+    mesh.geometry.dispose();
+  }
+  const mesh = new THREE.Mesh(shape, meshes[0].material);
+  parent.add(mesh);
+  return mesh;
+}
+
+// A turned ring or lens on the panel's face: `rings` are [radius, out], out toward the seats.
+function turnedOn(parent, [x, y, z], rings, sides, material) {
+  const mesh = new THREE.Mesh(new THREE.LatheGeometry(rings.map(([r, out]) => new THREE.Vector2(r, out)), sides), material);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
   return mesh;
 }
 
@@ -560,6 +604,19 @@ function clock(pen, cx, cy, r) {
   }
 }
 
+// The shade of a dial's rim on its face, which lies at the bottom of it: deepest under the upper edge,
+// where the light comes from.
+function sunk(pen, cx, cy, r) {
+  const shade = pen.createRadialGradient(cx, cy + r * 0.1, r * 0.55, cx, cy + r * 0.1, r * 0.98);
+  shade.addColorStop(0, 'rgba(0,0,0,0)');
+  shade.addColorStop(0.6, 'rgba(0,0,0,0.3)');
+  shade.addColorStop(1, 'rgba(0,0,0,0.85)');
+  pen.fillStyle = shade;
+  pen.beginPath();
+  pen.arc(cx, cy, r, 0, Math.PI * 2);
+  pen.fill();
+}
+
 // One dial drawn at pixels (cx, cy), radius r pixels, from the state.
 function dial(pen, d, cx, cy, r, s) {
   if (d.kind === 'att') return attitude(pen, cx, cy, r, s);
@@ -676,7 +733,10 @@ function drawPanel(pen, w, h, s) {
   breakers(pen, P(0.9), P(0.77), 8, 1, P(0.04));
   plateOn(pen, P(1.72), P(0.61), P(0.29), P(0.2), '#14161A', k);
   ['MAX LOAD 40 T', 'POD LIMIT 7 T', 'HOOK LIMIT 12 T', 'NO LIFT WITH', 'STAIR DOWN'].forEach((line, i) => words(pen, line, P(1.865), P(0.64 + i * 0.035), P(0.019), P(0.26), i < 3 ? '#E8E6DC' : '#E05A48', 'center', 600));
-  for (const d of DIALS) dial(pen, d, P(d.px), P(d.py), P(d.r), s);
+  for (const d of DIALS) {
+    dial(pen, d, P(d.px), P(d.py), P(d.r), s);
+    sunk(pen, P(d.px), P(d.py), P(d.r));
+  }
 }
 
 // What the panel shows, from what the ship is doing, rounded so it is drawn again only when a
@@ -911,6 +971,12 @@ function drawChart(pen, w, h) {
 // Seats, columns and pedals
 ///////////////
 
+// The dark frames, shells and housings take more of the light the cream walls throw back than their
+// first finish gave them, and mirror it a little: from behind no lamp faces them.
+function relit(part, fill) {
+  if (/^enamel\|0\.(6\|0\.2|7\|0\.1|75\|0)\|/.test(part.userData.baked ?? '')) wear(part.material, { ...part.material.userData.wearWith, fill, mirror: 0.45 });
+}
+
 // A crew seat on floor rails, facing forward: the carriage, its column, the pan with a front roll
 // and side bolsters, the back with its lumbar pad and bolsters, the headrest on two posts, the
 // four-point harness laid over it to its buckle, the armrests on their posts, the height lever.
@@ -942,6 +1008,21 @@ function chair(parent, m, k, at, name) {
   for (const sx of [-0.08, 0.08]) cyl(back, 0.01, 0.01, 0.1, m.chrome, sx, 0.79, -0.01, 6, false);
   soft(back, 0.3, 0.17, 0.09, k.cloth, 0, 0.9, 0.0, 0.035);
   soft(back, 0.32, 0.19, 0.05, m.trim, 0, 0.9, -0.05, 0.024);
+  // Behind, as the aisles see it: a padded cloth panel let into the shell, the crew's map pouch under
+  // its flap, a steel tube either side to pull past by, and the headrest's shell screwed on.
+  soft(back, 0.35, 0.36, 0.024, k.seam, 0, 0.5, -0.078, 0.011);
+  for (const y of [0.44, 0.56]) box(back, 0.35, 0.004, 0.0245, m.trim, 0, y, -0.0785, false);
+  soft(back, 0.33, 0.2, 0.034, k.cloth, 0, 0.18, -0.083, 0.015);
+  soft(back, 0.34, 0.075, 0.014, k.seam, 0, 0.265, -0.099, 0.006);
+  for (const sx of [-0.09, 0.09]) {
+    bar(back, [sx, 0.3, -0.107], [sx, 0.17, -0.102], 0.022, 0.004, k.strap, [0, 0, -1]);
+    box(back, 0.032, 0.024, 0.006, m.chrome, sx, 0.215, -0.106, false);
+  }
+  for (const sx of [-0.208, 0.208]) {
+    tube(back, [sx, 0.1, -0.092], [sx, 0.68, -0.092], 0.0085, m.steel, 10);
+    for (const y of [0.1, 0.68]) soft(back, 0.024, 0.03, 0.026, m.steel, sx, y, -0.084, 0.008);
+  }
+  for (const sx of [-0.12, 0.12]) for (const y of [0.85, 0.95]) rivet(back, [sx, y, -0.0755], 0.008, m.steel, [0, 0, -1]);
   // The harness: the shoulder straps over the top of the back down to the buckle, the lap belts
   // from the pan's sides, the crotch strap, the buckle.
   for (const sx of [-1, 1]) {
@@ -961,7 +1042,10 @@ function chair(parent, m, k, at, name) {
   bake(back);
   bake(g);
   // A finer, softer weave than the bags' and blankets' of the other rooms.
-  for (const part of [...back.children, ...g.children]) if (part.userData.baked?.startsWith('cloth')) wear(part.material, { ...WORN, set: 'canvas', setScale: 0.14, setStrength: [0.8, 0.9, 0.8] });
+  for (const part of [...back.children, ...g.children]) {
+    if (part.userData.baked?.startsWith('cloth')) wear(part.material, { ...WORN, fill: 4, set: 'canvas', setScale: 0.14, setStrength: [0.8, 0.9, 0.8] });
+    relit(part, 9);
+  }
   return g;
 }
 
@@ -1027,6 +1111,8 @@ export function build({ zones }) {
     smoke: std('#3A2A20', { rough: 0.3, opacity: 0.72, side: THREE.DoubleSide }),
     tread: treadPlate(),
     quilt: quilting(),
+    // The dials' glass: nothing of its own but what it mirrors, added over the face behind it.
+    glass: wear(new THREE.MeshStandardMaterial({ color: '#5E5E5E', roughness: 0.07, metalness: 1, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), { ...WORN, grime: 0.1, relief: 0, spread: 0.05, fill: 0, mirror: 2 }),
   };
   const cab = new THREE.Group();
   zone.add(cab);
@@ -1081,19 +1167,13 @@ export function build({ zones }) {
   }
   roof.mesh(fixed, m.wall);
 
-  // The quilted blankets between the frames, on the side walls aft of the side windows.
-  const quilt = sheet();
-  const stitch = (v) => [v.z / 0.25, v.y / 0.25];
+  // The quilted blankets between the frames, their rolled edges tucked in against them, on the side walls aft of the side windows.
+  const quilt = [];
   for (const s of [-1, 1]) {
-    const x = s * (HALF - 0.025);
-    for (let i = 0; i < 3; i += 1) {
-      const z0 = AFT + 0.07 + i * 0.5;
-      const z1 = Math.min(windowAft - 0.04, z0 + 0.44);
-      quilt.add([[x, DECK + 0.12, z0], [x, DECK + 0.12, z1], [x, ROOF - 0.08, z1], [x, ROOF - 0.08, z0]], ROOM, stitch);
-    }
-    quilt.add([[x, DECK + 0.12, windowAft + 0.04], [x, DECK + 0.12, LEDGE.z0 - 0.04], [x, WIN.y0 - 0.06, LEDGE.z0 - 0.04], [x, WIN.y0 - 0.06, windowAft + 0.04]], ROOM, stitch);
+    for (let i = 0; i < 3; i += 1) quilt.push(blanket(fixed, k.quilt, m.steel, s, FRAMES[i] + 0.017, i === 2 ? windowAft - 0.022 : FRAMES[i + 1] - 0.017, DECK + 0.1, ROOF - 0.03));
+    quilt.push(blanket(fixed, k.quilt, m.steel, s, windowAft + 0.017, FRAMES[4] - 0.017, DECK + 0.1, WIN.y0 - 0.03));
   }
-  quilt.mesh(fixed, k.quilt);
+  joined(fixed, quilt);
 
   // The frames every half metre: up each wall (round the side windows) and across the roof
   // (round the shaft's lid, the overhead and the eyebrows).
@@ -1232,11 +1312,25 @@ export function build({ zones }) {
   status.name = 'mule-status';
   for (const [w, h, dx, dy] of [[0.52, 0.02, 0, 0.135], [0.52, 0.02, 0, -0.135], [0.02, 0.29, 0.25, 0], [0.02, 0.29, -0.25, 0]]) box(fixed, w, h, 0.02, k.black, STATUS[0] + dx, STATUS[1] + dy, PANEL - 0.012, false);
   // The modelled bezels round every dial, the knobs, the switches and the lamps.
+  // Each dial lies at the foot of its bezel's chamfer, under a domed glass.
+  const glasses = [];
   for (const d of DIALS) {
     const at = toPanel(d.px, d.py, 0.008);
-    ring(fixed, at, d.r + 0.003, k.black, [0, 0, -1], d.r > 0.05 ? 0.009 : 0.007);
+    const foot = toPanel(d.px, d.py, 0.0032);
+    const { r } = d;
+    const sides = r > 0.05 ? 26 : 20;
+    turnedOn(fixed, foot, [[r + 0.014, 0], [r + 0.0125, 0.0085], [r + 0.005, 0.0135], [r * 0.95, 0.0115], [r * 0.86, 0]], sides, k.black);
+    glasses.push(turnedOn(cab, foot, [[r * 0.94, 0.0095], [r * 0.6, 0.0142], [0.0001, 0.016]], sides, k.glass));
     for (const a of [0.8, 2.4, 3.9, 5.5]) rivet(fixed, [at[0] + Math.cos(a) * (d.r + 0.016), at[1] + Math.sin(a) * (d.r + 0.016), at[2] - 0.001], 0.005, k.rivet, [0, 0, -1]);
   }
+  for (const glass of glasses) {
+    // Shaded as if it stood out three times as far, so a lamp's glint crosses it.
+    const { normal } = glass.geometry.attributes;
+    for (let i = 0; i < normal.count; i += 1) normal.setXYZ(i, ...V([normal.getX(i) * 3, normal.getY(i), normal.getZ(i) * 3]).normalize().toArray());
+    glass.updateMatrix();
+    glass.geometry = glass.geometry.toNonIndexed().applyMatrix4(glass.matrix);
+  }
+  joined(cab, glasses);
   for (const side of [1, -1]) {
     const at = (px) => (side > 0 ? px : PANEL_W - px);
     for (const px of [0.48, 0.78]) knob(fixed, toPanel(at(px), 0.38, 0.004), 0.013, k.black, [0, 0, -1], m.lamp);
@@ -1319,6 +1413,17 @@ export function build({ zones }) {
   // the red button.
   box(fixed, OVER.half * 2, ROOF - OVER.low, OVER_L, m.console, 0, (ROOF + OVER.low) / 2, (OVER.z0 + OVER.z1) / 2, false);
   for (const s of [-1, 1]) box(fixed, OVER.wing - OVER.half, ROOF - OVER.low, OVER.wingZ - OVER.z0, m.console, (s * (OVER.half + OVER.wing)) / 2, (ROOF + OVER.low) / 2, (OVER.z0 + OVER.wingZ) / 2, false);
+  // Its sides and its back: a cover plate on each, screwed on, with the slots its radios are cooled by.
+  const midY = (ROOF + OVER.low) / 2;
+  for (const s of [-1, 1]) {
+    const x = s * (OVER.wing + 0.002);
+    const z = (OVER.z0 + OVER.wingZ) / 2;
+    soft(fixed, 0.012, 0.13, 0.33, k.paint, x, midY, z, 0.005);
+    for (let i = 0; i < 4; i += 1) box(fixed, 0.004, 0.011, 0.15, k.black, x + s * 0.0055, midY - 0.036 + i * 0.024, z + 0.055, false);
+    for (const dy of [-0.05, 0.05]) for (const dz of [-0.15, 0.15]) rivet(fixed, [x + s * 0.0062, midY + dy, z + dz], 0.007, k.rivet, [s, 0, 0]);
+    soft(fixed, 0.5, 0.13, 0.012, k.paint, s * 0.3, midY, OVER.z0 - 0.002, 0.005);
+    for (const dx of [-0.23, 0.23]) for (const dy of [-0.05, 0.05]) rivet(fixed, [s * 0.3 + dx, midY + dy, OVER.z0 - 0.0082], 0.007, k.rivet, [0, 0, -1]);
+  }
   const overTex = canvasTex(Math.round(OVER_W * OVER_PPM), Math.round(OVER_L * OVER_PPM), drawOverhead);
   const overSheet = sheet();
   const ox = (x) => (OVER.wing - x) / OVER_W;
@@ -1524,6 +1629,7 @@ export function build({ zones }) {
 
   bake(fixed);
   // The cream walls and roof as smooth sprayed panels, not the coarser enamel of the small fittings.
+  for (const part of fixed.children) relit(part, 9);
   for (const part of fixed.children) if (part.userData.baked?.startsWith('enamel|0.8|0|')) wear(part.material, { ...WORN, set: 'plastic', setScale: 0.6, setStrength: [1.5, 0.9, 1.5], chips: 0.004, mirror: 0.2 });
 
   // The lights: the dome, warm, and the instrument glow low over the panel.
