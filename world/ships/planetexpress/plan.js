@@ -243,7 +243,7 @@ export const BRIDGE = {
   id: 'bridge',
   name: 'Bridge',
   zone: 'bridge',
-  budget: 68100,
+  budget: 72000,
   lights: 2,
   spawn: { at: [0, 0, 7.3], facing: Math.PI },
   shapes: [
@@ -549,12 +549,12 @@ export const OWN = {
 export const BUDGET = {
   stair: 2500,                                      // stair.js: the hold's forward bulkhead, the doors and their button
   helm: 2000,                                       // helm.js: what moves, lights or answers a hand at the helm; bridge.js builds the chair, column and yoke round it
-  bridge: 66600,                                    // bridge.js: the rest of the bridge
+  bridge: 70500,                                    // bridge.js: the rest of the bridge
   hold: 63000,                                      // hold.js: the cargo hold, the companionway and the hatch room
   corridor: 51000,                                  // corridor.js: the hall, the passage and the engine room
   lounge: 97000,                                    // lounge.js: the game room, the galley, the crew quarters and the supply closet
   entry: 1500,                                      // what is built round the hull outside while boarding
-  seen: 174000,
+  seen: 177000,
 };
 
 export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };
