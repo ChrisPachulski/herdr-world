@@ -336,15 +336,22 @@ export function batch() {
   return { add, put, bar, tube, done };
 }
 
-const ALONG = new THREE.Vector3(0, 0, 1);
-// The matrix that stretches a unit-long shape along z into one from a to b.
+const UP = new THREE.Vector3(0, 1, 0);
+const ACROSS = new THREE.Vector3(1, 0, 0);
+const AHEAD = new THREE.Vector3(0, 0, 1);
+// The matrix that stretches a unit-long shape along z into one from a to b, square to its run
+// however that slopes: its width stays level and its height leans only with the run. A shape that
+// runs straight up or down has its width along x.
 export function barMatrix(a, b, grow = 0) {
   const from = new THREE.Vector3(...a);
   const way = new THREE.Vector3(...b).sub(from);
   const length = Math.max(1e-4, way.length() + grow);
   const at = from.clone().addScaledVector(way, 0.5);
-  const turn = new THREE.Quaternion().setFromUnitVectors(ALONG, way.lengthSq() > 0 ? way.normalize() : ALONG);
-  return new THREE.Matrix4().compose(at, turn, new THREE.Vector3(1, 1, length));
+  const along = way.lengthSq() > 0 ? way.normalize() : AHEAD;
+  const width = new THREE.Vector3().crossVectors(UP, along);
+  if (width.lengthSq() < 1e-8) width.copy(ACROSS);
+  const height = new THREE.Vector3().crossVectors(along, width.normalize());
+  return new THREE.Matrix4().makeBasis(width, height, along.clone().multiplyScalar(length)).setPosition(at);
 }
 
 // A bar of w by h running from a to b, its long edges rounded, as its own mesh.
