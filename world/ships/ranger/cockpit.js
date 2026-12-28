@@ -249,8 +249,42 @@ function cellAt(i) {
   return [MATRIX.x + (1 - col) * MATRIX.col, MATRIX.top - row * MATRIX.row];
 }
 
-// The matrix lit: every cell for the lamp test, or only the live ones.
-function drawCells(all) {
+// A lit legend as a lens with its lamp behind it: light spilt on the panel round it, a moulded face
+// brightest over the lamp, ribs that spread the light, a dark edge and a gleam along the top.
+function litLens(pen, x, y, w, h, tone) {
+  const spill = pen.createRadialGradient(x, y, h * 0.3, x, y, w * 0.8);
+  spill.addColorStop(0, `${tone}70`);
+  spill.addColorStop(1, `${tone}00`);
+  pen.fillStyle = spill;
+  pen.fillRect(x - w * 0.8, y - w * 0.8, w * 1.6, w * 1.6);
+  pen.save();
+  pen.translate(x, y);
+  pen.beginPath();
+  roundOutline(pen, w, h, h * 0.2);
+  pen.clip();
+  pen.fillStyle = tone;
+  pen.fillRect(-w / 2, -h / 2, w, h);
+  const lamp = pen.createRadialGradient(0, 0, h * 0.1, 0, 0, w * 0.6);
+  lamp.addColorStop(0, 'rgba(255, 255, 255, 0.5)');
+  lamp.addColorStop(0.45, 'rgba(255, 255, 255, 0)');
+  lamp.addColorStop(0.5, 'rgba(24, 14, 4, 0)');
+  lamp.addColorStop(1, 'rgba(24, 14, 4, 0.72)');
+  pen.fillStyle = lamp;
+  pen.fillRect(-w / 2, -h / 2, w, h);
+  pen.fillStyle = 'rgba(24, 14, 4, 0.1)';
+  for (let at = -w / 2; at < w / 2; at += h * 0.12) pen.fillRect(at, -h / 2, h * 0.05, h);
+  pen.fillStyle = 'rgba(255, 255, 255, 0.45)';
+  pen.fillRect(-w * 0.42, -h * 0.43, w * 0.84, h * 0.06);
+  pen.beginPath();
+  roundOutline(pen, w, h, h * 0.2);
+  pen.strokeStyle = 'rgba(24, 14, 4, 0.7)';
+  pen.lineWidth = h * 0.12;
+  pen.stroke();
+  pen.restore();
+}
+
+// The matrix lit: every cell for the lamp test, or only the live ones; or, unlit, its legends.
+function drawCells(all, unlit = false) {
   const box = { x: MATRIX.x, v: MATRIX.top - 2 * MATRIX.row, w: 3 * MATRIX.col + 0.004, h: 5 * MATRIX.row + 0.004 };
   return {
     box,
@@ -259,14 +293,11 @@ function drawCells(all) {
       const M = (m) => (m * cw) / box.w;
       CELLS.forEach((words, i) => {
         const tone = LIVE[i] ?? (all ? (i < 3 ? LAMP.red : LAMP.amber) : null);
-        if (!tone) return;
+        if (!tone && !unlit) return;
         const [x, v] = cellAt(i);
         const [cx, cy] = [cw / 2 - M(x - box.x), ch / 2 - M(v - box.v)];
-        const [w, h] = [M(MATRIX.cell[0]), M(MATRIX.cell[1])];
-        pen.fillStyle = tone;
-        pen.fillRect(cx - w / 2, cy - h / 2, w, h);
-        lens(pen, cx - w / 2, cy - h / 2, w, h);
-        stencil(pen, words, cx, cy, M(0.0125), '#1A1408');
+        if (!unlit) litLens(pen, cx, cy, M(MATRIX.cell[0] - 0.008), M(MATRIX.cell[1] - 0.008), tone);
+        stencil(pen, words, cx, cy, M(0.0135), unlit ? '#6F6A5B' : '#1A1408');
       });
     },
   };
@@ -1092,8 +1123,9 @@ export function idle(t, own, drive = {}) {
 
   // The lights: the dome lamp dims with the bus down; the window lamp is harder in flight, warm
   // and cold with the burn, and tinted by the system's sun in orbit.
-  const { dome, glow, domeSpec, windowSpec } = own.lights;
+  const { dome, glow, consoles, domeSpec, windowSpec } = own.lights;
   dome.intensity = domeSpec.power * (power.down ? 0.45 : 0.45 + 0.55 * warm);
+  consoles.intensity = CONSOLES.power * (power.down ? 0.45 : 0.45 + 0.55 * warm);
   const flying = phase === 'docked' ? 0 : phase === 'lift' || phase === 'land' ? flight : 1;
   glow.intensity = windowSpec.rest + (windowSpec.flying - windowSpec.rest) * flying;
   glow.color.set(windowSpec.color);
@@ -1109,6 +1141,10 @@ const COCKPIT_AFT = LAYOUT.joins.cockpit;
 const DECK = LAYOUT.deck;
 const PILOT_PANEL = { z: 3.34, y: 1.50, w: 0.88, h: 0.32 };
 const STERN_DOME = { color: '#FFF0D7', at: [0, 2.42, 1.27], power: 3.1, reach: 3.9 };
+// The low lamp between the seats, on the consoles, the wells under them and the lining by the front
+// windows. Three lamps here and no more: with the cabin's three and the stern's four that is all a
+// room lights at once (POOL in world/cabin.js), and an eleventh would put out one in the airlock.
+const CONSOLES = { color: '#E6E6DE', at: [0, 1.5, 1.98], power: 2, reach: 4.4, decay: 0.9 };
 const STERN_WINDOW = { color: '#D7E8FF', at: [0, 2.38, 3.45], rest: 1.9, flying: 4.1, reach: 3.8 };
 
 function flightDeckMaterials() {
@@ -1140,7 +1176,11 @@ function flightDeckMaterials() {
   m.pack = worn(finish('#6C2B20', 0.87), 'canvas', 0.14, [1, 2.4, 1], { grime: 0.35 });
   m.packEdge = worn(finish('#5C251C', 0.82), 'canvas', 0.14, [1, 2.4, 1], { grime: 0.35 });
   m.tape = worn(finish('#A2947F', 0.9), 'canvas', 0.08, [1, 2, 1]);
-  m.tube = basic('#FFF0D5', { fog: false });
+  m.tube = basic('#FFFFFF', { fog: false });
+  m.tube.map = canvasTex(64, 256, drawTube);
+  m.tray = printed(0.072, 0.7, 700, { face: (pen, w, h) => { pen.fillStyle = '#8F897C'; pen.fillRect(0, 0, w, h); }, lamps: drawTray }, { glow: 0.8 });
+  m.lid = printed(LIDS.w * 2, LIDS.h * 2, 880, { face: drawLids(false), raised: drawLids(true) }, { glow: 0 });
+  m.smoke = worn(finish('#1D1B18', 0.55), 'plastic', 0.3, [0.5, 0.4, 0.4], { grime: 0.1 });
   m.amber = basic('#FFC977', { fog: false });
   // Lit caps are lenses: coloured plastic with the lamp behind it.
   const cap = (color, glow, ei) => worn(std(color, { rough: 0.35, flat: false, emissive: glow, ei }), 'plastic', 0.3, [0.5, 1, 1], { grime: 0.1, mirror: 0.3 });
@@ -1245,7 +1285,13 @@ function deckLiner(zone, still, m) {
     quad(sets, 'wall', m.wall, reflect(side, [shoulder[0][1], sideAft, sideMid, shoulder[1][1]]), sideNormal, sideUv);
     const surround = [shoulder[1][1], sideMid, sideFore, shoulder[3][1]];
     fitPane(zone, still, sets, m, prefix + 'shoulder', reflect(side, surround), sideNormal, sideUv, 'wall');
-    quad(sets, 'wall', m.wall, reflect(side, [sideAft, [1.54, DECK, COCKPIT_AFT], [1.56, DECK, 4.08], sideFore]), [-side, 0, 0], sideUv);
+    // The lower wall bends where the shoulder over it does, and runs on to the front lining, so the
+    // two quilts meet along one seam with nothing dark showing between.
+    const footMid = [1.55, DECK, 1.9];
+    const footFore = [1.56, DECK, 4.08];
+    quad(sets, 'wall', m.wall, reflect(side, [sideAft, [1.54, DECK, COCKPIT_AFT], footMid, sideMid]), [-side, 0, 0], sideUv);
+    quad(sets, 'wall', m.wall, reflect(side, [sideMid, footMid, footFore, sideFore]), [-side, 0, 0], sideUv);
+    tri(sets, 'wall', m.wall, ...reflect(side, [sideFore, footFore, [1.56, 1.40, 4.08]]), [-side, 0, 0], sideUv);
     const low = [[0, 2.0, 3.94], [1.27, 2.02, 3.94], [1.56, 1.40, 4.08], [0, 1.40, 4.08]];
     fitPane(zone, still, sets, m, prefix + 'front-low', reflect(side, low), fore, capUv, 'wall');
     quad(sets, 'wall', m.wall, reflect(side, [low[3], low[2], [1.56, DECK, 4.08], [0, DECK, 4.08]]), fore, capUv);
@@ -1254,9 +1300,10 @@ function deckLiner(zone, still, m) {
     for (const [z, y] of [[0.67, 2.66], [1.90, 2.72], [2.92, 2.63]]) {
       const a = [side * 0.25, y - 0.02, z];
       const b = [side * 0.99, y - 0.072, z - 0.04];
-      tubeLamp(still, m, a, b);
+      tubeLamp(still, m, a, b, [0, -1, 0]);
     }
-    tubeLamp(still, m, [side * 1.48, 2.08, 1.99], [side * 1.48, 2.05, 2.46]);
+    // The wall's own lamp, its tray flat on the quilt.
+    tubeLamp(still, m, [side * 1.424, 2.056, 1.99], [side * 1.424, 2.026, 2.46], [-side * 0.86, -0.51, 0]);
     bar(still, [side * 1.50, 1.54, COCKPIT_AFT], [side * 1.51, 1.54, 3.87], 0.043, m.edge);
     bar(still, [side * 1.51, DECK + 0.025, COCKPIT_AFT], [side * 1.53, DECK + 0.025, 4.06], 0.052, m.trim);
   }
@@ -1272,20 +1319,58 @@ function deckLiner(zone, still, m) {
     }
   }
   for (const side of [-1, 1]) {
-    for (const z of [0.73, 1.31, 1.89, 2.47, 3.05, 3.62]) {
-      deckWell(still, m, side, z);
-    }
+    [0.73, 1.31, 1.89, 2.47, 3.05, 3.62].forEach((z, i) => deckWell(still, m, side, z, (i + (side > 0 ? 0 : 2)) % 4));
   }
 }
 
-function tubeLamp(parent, m, a, b) {
+// A strip lamp from `a` to `b` that shines toward `out`: a pale tray, the tube before it in two
+// clips, a metal ferrule at each end and the moulded holders it hangs by.
+function tubeLamp(parent, m, a, b, out) {
   const from = new THREE.Vector3(...a);
   const to = new THREE.Vector3(...b);
-  const at = from.clone().lerp(to, 0.5);
-  const direction = to.clone().sub(from);
-  const tube = cyl(parent, 0.018, 0.018, direction.length(), m.tube, ...at, 10, false);
-  tube.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
-  for (const end of [a, b]) moulded(parent, 0.055, 0.051, 0.062, 0.018, m.edge, ...end);
+  const long = from.distanceTo(to);
+  const along = to.clone().sub(from).normalize();
+  const front = new THREE.Vector3(...out);
+  front.addScaledVector(along, -front.dot(along)).normalize();
+  const lamp = new THREE.Group();
+  lamp.position.copy(from).lerp(to, 0.5);
+  lamp.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(along.clone().cross(front), along, front));
+  parent.add(lamp);
+  cyl(lamp, 0.016, 0.016, long, m.tube, 0, 0, 0, 16, false);
+  fixed(lamp, 0.086, long - 0.03, 0.014, 0.006, m.edge, 0, 0, -0.033);
+  face(lamp, 0.072, long - 0.06, m.tray, 0, 0, -0.0255);
+  for (const side of [-1, 1]) {
+    fixed(lamp, 0.013, long - 0.03, 0.026, 0.005, m.edge, side * 0.0405, 0, -0.022);
+    cyl(lamp, 0.0185, 0.0185, 0.022, m.frame, 0, side * (long / 2 - 0.036), 0, 16, false);
+    cyl(lamp, 0.0178, 0.0178, 0.007, m.edge, 0, side * long * 0.24, 0, 16, false);
+    box(lamp, 0.012, 0.007, 0.022, m.edge, 0, side * long * 0.24, -0.018, false);
+    moulded(lamp, 0.062, 0.05, 0.06, 0.018, m.edge, 0, side * long / 2, -0.008);
+  }
+}
+
+// The tube's glow: whitest where it faces out, warmer round its sides and toward its ends, where
+// the glass has darkened.
+function drawTube(pen, w, h) {
+  const round = pen.createLinearGradient(0, 0, w, 0);
+  for (const [at, tone] of [[0, '#FFF9EE'], [0.14, '#FFF0D5'], [0.25, '#EBCB9C'], [0.5, '#E3BE8B'], [0.75, '#EBCB9C'], [0.86, '#FFF0D5'], [1, '#FFF9EE']]) round.addColorStop(at, tone);
+  pen.fillStyle = round;
+  pen.fillRect(0, 0, w, h);
+  const ends = pen.createLinearGradient(0, 0, 0, h);
+  for (const [at, tone] of [[0, 'rgba(60, 38, 20, 0.85)'], [0.07, 'rgba(150, 100, 56, 0.4)'], [0.18, 'rgba(190, 140, 90, 0)'], [0.82, 'rgba(190, 140, 90, 0)'], [0.93, 'rgba(150, 100, 56, 0.4)'], [1, 'rgba(60, 38, 20, 0.85)']]) ends.addColorStop(at, tone);
+  pen.fillStyle = ends;
+  pen.fillRect(0, 0, w, h);
+}
+
+// What the tube throws on its tray: strongest behind it, gone at the ends.
+function drawTray(pen, w, h) {
+  const across = pen.createLinearGradient(0, 0, w, 0);
+  for (const [at, tone] of [[0, '#3A2F20'], [0.3, '#A98B62'], [0.5, '#E2C08D'], [0.7, '#A98B62'], [1, '#3A2F20']]) across.addColorStop(at, tone);
+  pen.fillStyle = across;
+  pen.fillRect(0, 0, w, h);
+  const ends = pen.createLinearGradient(0, 0, 0, h);
+  for (const [at, dark] of [[0, 0.95], [0.22, 0], [0.78, 0], [1, 0.95]]) ends.addColorStop(at, `rgba(0, 0, 0, ${dark})`);
+  pen.fillStyle = ends;
+  pen.fillRect(0, 0, w, h);
 }
 
 function roundOutline(path, wide, high, radius, offset = 0) {
@@ -1303,7 +1388,37 @@ function roundOutline(path, wide, high, radius, offset = 0) {
   return path;
 }
 
-function deckWell(parent, m, side, z) {
+// The lids down in the deck wells, four to a sheet: a slotted panel with its name, a quarter-turn
+// screw at each corner and a hollow for the pull. `raised` draws them as height.
+const LIDS = { w: 0.576, h: 0.382, names: ['ECS LOOP', 'BUS TIE A', 'AVIONICS', 'O2 FEED'] };
+function drawLids(raised) {
+  return (pen, cw, ch) => {
+    const [w, h] = [cw / 2, ch / 2];
+    LIDS.names.forEach((name, i) => {
+      const [x, y] = [(i % 2) * w, Math.floor(i / 2) * h];
+      const block = (l, t, wide, high, tone, r = 0) => {
+        pen.fillStyle = tone;
+        pen.save();
+        pen.translate(x + (l + wide / 2) * w, y + (t + high / 2) * h);
+        pen.beginPath();
+        roundOutline(pen, wide * w, high * h, Math.max(1, r * h));
+        pen.fill();
+        pen.restore();
+      };
+      pen.fillStyle = raised ? '#808080' : '#33393B';
+      pen.fillRect(x, y, w, h);
+      block(0.055, 0.08, 0.89, 0.84, raised ? '#B4B4B4' : '#41484A', 0.12);
+      for (const top of [0.17, 0.62]) {
+        for (let k = 0; k < 15; k += 1) block(0.13 + k * 0.051, top, 0.024, 0.21, raised ? '#101010' : '#101314', 0.028);
+      }
+      block(0.38, 0.425, 0.24, 0.15, raised ? '#202020' : '#15191A', 0.05);
+      block(0.11, 0.45, 0.22, 0.1, raised ? '#D0D0D0' : '#A9A698', 0.01);
+      if (!raised) stencil(pen, name, x + w * 0.22, y + h * 0.502, h * 0.062, '#24282B', 'center', w * 0.19);
+    });
+  };
+}
+
+function deckWell(parent, m, side, z, name) {
   const offset = -side * 0.132;
   const plate = roundOutline(new THREE.Shape(), 1.15, 0.573, 0.012);
   plate.holes.push(roundOutline(new THREE.Path(), 0.634, 0.441, 0.073, offset));
@@ -1320,7 +1435,20 @@ function deckWell(parent, m, side, z) {
   reveal.position.set(side * 0.8, DECK - 0.026, z);
   reveal.rotation.x = -Math.PI / 2;
   parent.add(reveal);
-  box(parent, 0.613, 0.02, 0.433, m.trim, side * 0.8, DECK - 0.044, z, false);
+  const lid = new THREE.Group();
+  lid.position.set(side * 0.8, DECK - 0.021, z);
+  lid.rotation.set(-Math.PI / 2, 0, Math.PI);
+  parent.add(lid);
+  const sheet = new THREE.ShapeGeometry(roundOutline(new THREE.Shape(), LIDS.w, LIDS.h, 0.07), 5);
+  const { position, uv } = sheet.attributes;
+  for (let i = 0; i < uv.count; i += 1) {
+    uv.setXY(i, (position.getX(i) / LIDS.w + 0.5 + (name % 2)) / 2, (position.getY(i) / LIDS.h + 1.5 - Math.floor(name / 2)) / 2);
+  }
+  shell(lid, sheet, m.lid, 0, 0, 0);
+  fixed(lid, 0.112, 0.016, 0.012, 0.005, m.frame, 0, 0, 0.004);
+  for (const x of [-0.233, 0.233]) {
+    for (const y of [-0.13, 0.13]) cyl(lid, 0.011, 0.012, 0.006, m.frame, x, y, 0.002, 12, false).rotation.x = Math.PI / 2;
+  }
   for (const x of [0.46, 1.14, 1.32, 1.40]) box(parent, 0.009, 0.009, 0.5, m.reveal, side * x, DECK - 0.006, z, false);
 }
 
@@ -1597,13 +1725,22 @@ function centerStack(still, zone, m, shared) {
   const cameraPanel = { x: 0.121, v: -0.196, w: 0.219, h: 0.137 };
   const { camera, standby } = buildHullCamera(panel, live, cameraPanel, m.edge);
   const warning = new THREE.Group();
-  warning.position.set(0.118, -0.241, 0.017);
-  warning.scale.setScalar(0.65);
+  // Its cells stand clear of the hull camera's bezel beside them.
+  const cells = { x: 0.1276, v: -0.241, sx: 0.585, sy: 0.65 };
+  warning.position.set(cells.x, cells.v, 0.0185);
+  warning.scale.set(cells.sx, cells.sy, 1);
   live.add(warning);
   fixed(panel, 0.209, 0.218, 0.024, 0.009, m.trim, 0.081, -0.241, -0.001, 2);
+  // A moulded cap to every cell, its legend dark on it until the lamp behind is lit.
+  CELLS.forEach((words, i) => {
+    const [x, v] = cellAt(i);
+    fixed(panel, MATRIX.cell[0] * cells.sx, MATRIX.cell[1] * cells.sy, 0.013, 0.004, m.smoke, cells.x - x * cells.sx, cells.v + (v - MATRIX.top + 2 * MATRIX.row) * cells.sy, 0.0135);
+  });
+  const legends = drawCells(true, true);
+  face(panel, legends.box.w * cells.sx, legends.box.h * cells.sy, painted(legends.box.w, legends.box.h, 1400, legends.draw, { transparent: true }), cells.x - legends.box.x * cells.sx, cells.v, 0.0206);
   const warnings = (all) => {
     const { box: bounds, draw } = drawCells(all);
-    return face(warning, bounds.w, bounds.h, painted(bounds.w, bounds.h, 800, draw, { transparent: true }), ...on(bounds.x, 0, 0.004));
+    return face(warning, bounds.w, bounds.h, painted(bounds.w, bounds.h, 1600, draw, { transparent: true }), ...on(bounds.x, 0, 0.004));
   };
   const matrix = { all: warnings(true), live: warnings(false) };
   matrix.all.visible = false;
@@ -1779,10 +1916,10 @@ function flightDeckLights(zone) {
   dome.position.set(...STERN_DOME.at);
   const glow = new THREE.PointLight(STERN_WINDOW.color, STERN_WINDOW.rest, STERN_WINDOW.reach, 2);
   glow.position.set(...STERN_WINDOW.at);
-  const fill = new THREE.PointLight('#D5E1F1', 0.48, 3.2, 2);
-  fill.position.set(0.03, 1.39, 0.47);
-  zone.add(dome, glow, fill);
-  return { dome, glow, domeSpec: STERN_DOME, windowSpec: STERN_WINDOW };
+  const consoles = new THREE.PointLight(CONSOLES.color, CONSOLES.power, CONSOLES.reach, CONSOLES.decay);
+  consoles.position.set(...CONSOLES.at);
+  zone.add(dome, glow, consoles);
+  return { dome, glow, consoles, domeSpec: STERN_DOME, windowSpec: STERN_WINDOW };
 }
 
 export function build({ zones }) {
