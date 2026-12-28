@@ -102,7 +102,7 @@ const areas = {
     },
   },
   cockpit: {
-    id: 'cockpit', name: 'Cockpit', zone: 'cockpit', budget: 27000, lights: 3, headroom: 2.15,
+    id: 'cockpit', name: 'Cockpit', zone: 'cockpit', budget: 79000, lights: 3, headroom: 2.15,
     spawn: foot(0, 1),
     shapes: [rectangle(1.48, joins.cockpit - 0.01, 3.9)],
     blocks: [
@@ -164,5 +164,5 @@ export const LAYOUT = {
     at: [3.85, 2.65, -2.0], look: [1.3, 1.9, 27], fov: 55,
     orbit: { at: [3.85, 2.65, -2.0], look: [5.8, -28, 27], fov: 60 },
   },
-  budget: { airlock: 18900, cabin: 19500, cockpit: 27000, entry: 2500, seen: 58000 },
+  budget: { airlock: 18900, cabin: 19500, cockpit: 79000, entry: 2500, seen: 110000 },
 };
