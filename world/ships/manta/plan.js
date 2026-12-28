@@ -539,7 +539,7 @@ export const AREAS = {
     id: 'airlock',
     name: 'Airlock',
     zone: 'airlock',
-    budget: 5000,
+    budget: 5200,
     lights: 1,
     spawn: { at: [0, DECK, -1.35], facing: 0 },
     // It runs through both hatches' frames to meet the floors either side.
