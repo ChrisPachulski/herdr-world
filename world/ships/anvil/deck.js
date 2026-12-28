@@ -858,8 +858,9 @@ function frames(bins, S) {
         stud(bins.bolt, add(seat, mul(n, DEEP - 0.001)), add(seat, mul(n, DEEP + 0.006)), 0.0085, 8);
       }
       // The rubber the pane is bedded in, sloping from the frame down onto the glass: wide at the side
-      // windows, where the cut edge of the hull would show past the frame.
-      const lip = pane.facet === 'side' || pane.facet === 'lower' ? 0.045 : 0.015;
+      // windows, where the cut edge of the hull would show past the frame, and narrow at the quarter
+      // panes, whose edge lies close by the pilot's line to the horizon.
+      const lip = { side: 0.045, lower: 0.045, upper: 0.01 }[pane.facet] ?? 0.015;
       const corner = (at, wide, d) => {
         const [e, f] = [1, 3].map((step) => unit(sub(points[(at + step) % 4], points[at])));
         return add(points[at], add(mul(add(e, f), wide / Math.hypot(...cross(e, f))), mul(n, d)));
