@@ -231,15 +231,17 @@ function stuffed([w, h, d], full, cube) {
   return { at, out: out.map((c) => c / size) };
 }
 
-const STATIONS = [-1, -0.89, -0.7, -0.38, 0, 0.38, 0.7, 0.89, 1];
+// Close together at the edges, where a bag turns, and wide apart over its flats.
+const STATIONS = [-1, -0.95, -0.885, -0.8, -0.65, 0, 0.65, 0.8, 0.885, 0.95, 1];
 
 // A stuffed bag, and the webbing that lies on it: `straps` are [axis, place on that axis, width,
-// material, the cube's points along the strap].
-function pack(parent, size, full, material, at, straps = []) {
+// material, the cube's points along the strap]; `hidden` is a side no eye reaches, [axis, -1 or 1].
+function pack(parent, size, full, material, at, straps = [], hidden = []) {
   const points = [];
   const normals = [];
   for (let axis = 0; axis < 3; axis += 1) {
     for (const side of [-1, 1]) {
+      if (axis === hidden[0] && side === hidden[1]) continue;
       const corner = (u, v) => {
         const cube = [0, 0, 0];
         cube[axis] = side;
@@ -422,6 +424,9 @@ function cabinLiner(group, m) {
   const [width] = LAYOUT.doorways.dockCabin.span;
   const paddedDoor = roundedJamb(group, width, height, 0.094, 0.037, m.padded);
   paddedDoor.position.set(0, DECK, REAR + 0.096);
+  // Quilted to the same measure as the walls.
+  const sewn = paddedDoor.geometry.attributes.uv;
+  for (let i = 0; i < sewn.count; i += 1) sewn.setXY(i, sewn.getX(i) / TILE, sewn.getY(i) / TILE);
   const side = [[HALF, DECK], [HALF, DECK + 0.62], [HALF, DECK + 1.77], [1.52, ROOF]];
   for (const s of SIDES) {
     const section = side.map(([x, y]) => [s * x, y]);
@@ -444,6 +449,28 @@ function cabinLiner(group, m) {
     quilted(group, HALF - 1.10, CREW.headroom, 0.10, m.padded, s * (HALF + 1.10) / 2, DECK + CREW.headroom / 2, REAR + 0.05);
     box(group, 0.69, CREW.headroom, 0.073, m.edge, s * 1.58, DECK + CREW.headroom / 2, FRONT - 0.045, false);
     softBlock(group, 0.08, 2.05, 0.09, 0.022, m.trim, s * 1.22, DECK + 1.025, FRONT - 0.075);
+    // The corner over the frame, down the slope of the cockpit's lining.
+    const corner = new THREE.Shape([[1.07, ROOF], [1.245, ROOF], [1.245, 2.425]].map(([x, y]) => new THREE.Vector2(s * x, y)));
+    put(group, new THREE.ExtrudeGeometry(corner, { depth: 0.0215, bevelEnabled: false }), m.edge, 0, 0, FRONT - 0.03);
+    // Moulded panels on the frame's side toward the cockpit and either side of the aft door, a
+    // screw at each corner, with a grab rail on the first.
+    const facing = (x, wide, from, to, z) => {
+      softBlock(group, wide, to - from - 0.014, 0.028, 0.012, m.roof, s * x, DECK + (from + to) / 2, z);
+      for (const dx of [-1, 1]) {
+        for (const y of [from + 0.04, to - 0.04]) {
+          cyl(group, 0.009, 0.009, 0.004, m.trim, s * x + dx * (wide / 2 - 0.03), DECK + y, z + 0.0155, 8, false).rotation.x = Math.PI / 2;
+        }
+      }
+    };
+    for (const [from, to] of [[0.05, 0.62], [0.62, 1.35], [1.35, 2.06]]) {
+      facing(1.402, 0.275, from, to, FRONT - 0.004);
+      facing(0.96, 0.262, from, to, REAR + 0.1);
+    }
+    tube(group, [s * 1.36, DECK + 0.78, FRONT + 0.05], [s * 1.36, DECK + 1.2, FRONT + 0.05], 0.013, m.steel);
+    for (const dy of [0.78, 1.2]) {
+      tube(group, [s * 1.36, DECK + dy, FRONT], [s * 1.36, DECK + dy, FRONT + 0.05], 0.013, m.steel);
+      ball(group, 0.013, m.steel, s * 1.36, DECK + dy, FRONT + 0.05, 10, 6, false);
+    }
     for (const dy of [0.26, 0.32, 1.39, 1.48]) {
       softBlock(group, 0.039, 0.023, FRONT - REAR - 0.16, 0.008, m.tread, s * (HALF - 0.019), DECK + dy, (REAR + FRONT) / 2);
     }
@@ -512,7 +539,7 @@ function crewFurnishings(group, m) {
     softBlock(group, 0.024, 0.075, 0.78, 0.01, m.tread, s * 1.754, DECK + 0.99, caseZ, 2);
     const overCase = [...STATIONS.map((t) => [-s, t, 0]), ...STATIONS.slice(1).map((t) => [s * t, 1, 0])];
     pack(group, [0.16, 0.28, 0.57], 8, m.canvas, [s * 1.86, DECK + 1.13, caseZ],
-      [-0.18, 0.18].map((dz) => [2, dz, 0.038, m.webbing, overCase]));
+      [-0.18, 0.18].map((dz) => [2, dz, 0.038, m.webbing, overCase]), [0, s]);
 
     // Racked soft packs beside the cockpit. Straps cross the faces and return
     // over the edges to the rack fasteners.
@@ -527,7 +554,7 @@ function crewFurnishings(group, m) {
       pack(group, [0.53, 0.46, 0.43], 8, material, [rackX, DECK + dy, -0.04], [
         ...[-0.164, 0.164].map((dx) => [0, dx, 0.04, m.webbing, overPack]),
         [1, -0.10, 0.027, m.seam, STATIONS.map((t) => [t, 0, -1])],
-      ]);
+      ], [2, 1]);
       for (const dx of [-0.164, 0.164]) {
         const bx = rackX + dx;
         box(group, 0.053, 0.047, 0.022, m.trim, bx, DECK + dy + 0.055, -0.269, false);
