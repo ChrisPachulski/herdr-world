@@ -258,7 +258,7 @@ function stuffed(w, h, deep, { across = 6, up = 5, gather = () => 1, press = () 
   const place = (u, v, tuck) => {
     const bulge = 0.32 + 0.68 * swell(u) * swell(v);
     const ruffle = crease * Math.sin(u * 7.3 + v * 2.1 + seed) * Math.cos(v * 5.7 + u * 1.7 + seed * 2);
-    const k = (tuck ? 0.9 : 1) * (1 - 0.07 * (u * v) ** 4);
+    const k = (tuck ? 0.9 : 1) * (1 - 0.1 * (u * v) ** 4);
     return [(w / 2) * u * k * gather(v), (h / 2) * v * k, tuck ? 0 : (deep * bulge + ruffle) * press(u, v)];
   };
   const rows = [[vs[0], true], ...vs.map((v) => [v, false]), [vs.at(-1), true]];
@@ -354,7 +354,7 @@ const MADE = {
   under: { set: 'plastic', setScale: 0.6, setStrength: [0.8, 1.4, 1], fill: 4, tint: '#FFE3B8' },    // beside the strip lamp, over the pale worktop
   brushed: { set: 'metal', setScale: 0.35, setStrength: [1.5, 2, 1.4], mirror: 0.5 },                // bare steel
   glazed: { set: 'plastic', setScale: 0.6, setStrength: [0.4, 0.6, 1], mirror: 0.7 },                // the mirrors, the warmer's glass
-  cloth: { set: 'canvas', setScale: 0.2, setStrength: [0.8, 1.8, 0.8], fill: 1.6 },                  // bags, bedding, webbing
+  cloth: { set: 'canvas', setScale: 0.2, setStrength: [0.8, 1.3, 0.8], fill: 1.6 },                  // bags, bedding, webbing
   print: { set: 'plastic', setScale: 0.5, setStrength: [0.8, 1.6, 1.2], mirror: 0.1, fill: 3 },      // printed plates and cards
 };
 const worn = (material, as) => wear(material, { ...KEPT, ...MADE[as] });
@@ -876,8 +876,8 @@ function drawSwitch(pen, w, h) {
 function flankWindow(zone, fixed, mats, x, s, [z, y], name) {
   const ry = s * PI / 2;
   const wallward = s > 0 ? '+x' : '-x';
-  onto(fixed, rim(PORTS.w, PORTS.h, PORTS.corner, 0.06, 0.05, 5), mats.frame, wallward, x, z, y);
-  const pane = new THREE.Mesh(new THREE.ShapeGeometry(rounded(PORTS.w, PORTS.h, PORTS.corner), 4), mats.glass);
+  onto(fixed, rim(PORTS.w, PORTS.h, PORTS.corner, 0.06, 0.05, 11), mats.frame, wallward, x, z, y);
+  const pane = new THREE.Mesh(new THREE.ShapeGeometry(rounded(PORTS.w, PORTS.h, PORTS.corner), 11), mats.glass);
   pane.position.set(x - s * 0.012, y, z);
   pane.rotation.y = ry;
   pane.name = name;
@@ -907,9 +907,9 @@ const pull = (fixed, material, facing, at, a, b, wide = 0.14, deep = 0.022) => o
 
 // A mug standing at (x, y, z), its handle toward `turn`; `full` of something dark.
 function mug(fixed, material, mats, x, y, z, turn, full) {
-  turned(fixed, material, [[0.033, 0], [0.038, 0.09], [0.036, 0.094], ...(full ? [[0.0335, 0.09], [0.0325, 0.076]] : [])], 12, x, y, z);
-  if (full) turned(fixed, mats.dark, [[0.033, 0.078], [0, 0.078]], 12, x, y, z);
-  const handle = put(fixed, new THREE.TorusGeometry(0.023, 0.0048, 4, 5, PI), material, x + Math.cos(turn) * 0.034, y + 0.047, z - Math.sin(turn) * 0.034);
+  turned(fixed, material, [[0.033, 0], [0.038, 0.09], [0.036, 0.094], ...(full ? [[0.0335, 0.09], [0.0325, 0.076]] : [])], 18, x, y, z);
+  if (full) turned(fixed, mats.dark, [[0.033, 0.078], [0, 0.078]], 18, x, y, z);
+  const handle = put(fixed, new THREE.TorusGeometry(0.023, 0.0048, 5, 9, PI), material, x + Math.cos(turn) * 0.034, y + 0.047, z - Math.sin(turn) * 0.034);
   handle.rotation.set(0, turn, -PI / 2, 'YXZ');
 }
 
@@ -924,10 +924,10 @@ function grabRail(fixed, mats, from, to, out) {
 
 // A fire extinguisher in its wall bracket, its foot at [x, y, z].
 function extinguisher(fixed, own, [x, y, z]) {
-  turned(fixed, own.extinguisher, [[0.045, 0], [0.055, 0.012], [0.055, 0.325], [0.024, 0.378], [0.02, 0.41]], 14, x, y, z);
+  turned(fixed, own.extinguisher, [[0.045, 0], [0.055, 0.012], [0.055, 0.325], [0.046, 0.355], [0.026, 0.375], [0.02, 0.41]], 18, x, y, z);
   slab(fixed, own.webbing, [x - 0.025, x + 0.025], [y + 0.4, y + 0.46], [z - 0.02, z + 0.02], { open: '-y' });
   rail(fixed, [[x + 0.02, y + 0.43, z], [x + 0.06, y + 0.3, z], [x + 0.06, y + 0.12, z]], 0.008, own.webbing);
-  for (const h of [0.1, 0.28]) turned(fixed, own.webbing, [[0.0575, -0.01], [0.0575, 0.01]], 14, x, y + h, z);
+  for (const h of [0.1, 0.28]) turned(fixed, own.webbing, [[0.0575, -0.01], [0.0575, 0.01]], 18, x, y + h, z);
 }
 
 ///////////////
@@ -998,8 +998,8 @@ function galley(zone, mats, own) {
   for (const [y0, y1] of [[F + 0.12, F + 0.36], [F + 0.38, F + 0.6], [F + 0.62, top - 0.05]]) door(cx0 + 1.8, cx1, y0, y1);
   const warmer = [cx0 + 0.6, cx0 + 1.2];
   front(fixed, mats.panelDark, '-z', edge + 0.02, [warmer[0] + 0.004, warmer[1] - 0.004], [F + 0.12, top - 0.05], 0.024);
-  onto(fixed, rim(0.45, 0.29, 0.03, 0.014, 0.008), own.steel, '-z', edge - 0.004, (warmer[0] + warmer[1]) / 2, F + 0.45);
-  front(fixed, own.glassDark, '-z', edge - 0.004, [warmer[0] + 0.075, warmer[1] - 0.075], [F + 0.305, F + 0.595], 0.004, { r: 0.03 });
+  onto(fixed, rim(0.45, 0.29, 0.03, 0.014, 0.008, 5), own.steel, '-z', edge - 0.004, (warmer[0] + warmer[1]) / 2, F + 0.45);
+  front(fixed, own.glassDark, '-z', edge - 0.004, [warmer[0] + 0.075, warmer[1] - 0.075], [F + 0.305, F + 0.595], 0.004, { r: 0.03, fine: 5 });
   pull(fixed, own.steel, '-z', edge - 0.004, (warmer[0] + warmer[1]) / 2, F + 0.638, 0.36, 0.028);
   sign(zone, 0.16, 0.045, drawWarmer, { x: warmer[0] + 0.19, y: top - 0.1, z: edge - 0.006, ry: PI, ppm: 900, fog: false });
   for (const dx of [0.36, 0.46]) {
@@ -1008,12 +1008,14 @@ function galley(zone, mats, own) {
   }
   // The sink let into the worktop and its tap, and what stands on the counter: a board with a
   // meal pouch on it, two mugs.
-  onto(fixed, loft(0.4, 0.32, 0.055, 2, [[0.018, 0, 1, 0], [0.015, 0.006, 0, 1], [0.002, 0.006, 0, 1], [-0.004, -0.006, -1, 0], [-0.014, -0.12, -0.9, 0.4], [-0.045, -0.14, 0, 1]]), own.basin, '+y', top, sink.x, sink.z);
+  onto(fixed, loft(0.4, 0.32, 0.055, 6, [[0.018, 0, 1, 0], [0.015, 0.006, 0, 1], [0.002, 0.006, 0, 1], [-0.004, -0.006, -1, 0], [-0.012, -0.112, -0.95, 0.3], [-0.022, -0.131, -0.7, 0.7], [-0.045, -0.14, 0, 1]]), own.basin, '+y', top, sink.x, sink.z);
   turned(fixed, mats.dark, [[0.026, 0], [0.02, 0.004], [0, 0.002]], 12, sink.x, top - 0.14, sink.z);
-  rail(fixed, [[sink.x, top, zf - 0.07], [sink.x, top + 0.3, zf - 0.07], [sink.x, top + 0.3, zf - 0.21], [sink.x, top + 0.24, zf - 0.24]], 0.012, own.steel);
+  turned(fixed, own.steel, [[0.024, 0], [0.022, 0.006], [0.013, 0.012]], 16, sink.x, top, zf - 0.07);
+  const neck = Array.from({ length: 10 }, (_, k) => [sink.x, top + 0.225 + 0.075 * Math.sin((k / 9) * PI * 1.06), zf - 0.145 + 0.075 * Math.cos((k / 9) * PI * 1.06)]);
+  rail(fixed, [[sink.x, top, zf - 0.07], ...neck], 0.012, own.steel);
   slab(fixed, own.steel, [sink.x + 0.01, sink.x + 0.09], [top + 0.16, top + 0.175], [zf - 0.065, zf - 0.085], { ease: 0.005, open: '-x' });
-  slab(fixed, mats.wood, [cx0 + 0.75, cx0 + 1.07], [top, top + 0.016], [-2.75, -3.0], { ease: 0.006, open: '-y' });
-  soft(fixed, own.steel, '+y', top + 0.016, cx0 + 0.88, -2.86, 0.13, 0.17, 0.026, { across: 4, up: 4, crease: 0.002 });
+  onto(fixed, moulding(0.32, 0.25, 0.016, { r: 0.028, fine: 4, ease: 0.006 }), mats.wood, '+y', top, cx0 + 0.91, -2.875);
+  soft(fixed, own.steel, '+y', top + 0.016, cx0 + 0.88, -2.86, 0.13, 0.17, 0.026, { across: 8, up: 9, crease: 0.002 });
   for (const [x, z, turn] of [[cx1 - 0.22, -2.8, 0.4], [cx1 - 0.12, -2.9, -0.9]]) mug(fixed, own.white, mats, x, top, z, turn, true);
 
   // The cupboards over the counter, labelled, their underside lit by the warm strip lamp along
@@ -1040,15 +1042,15 @@ function galley(zone, mats, own) {
   // ceiling and its plate.
   const tank = { x: -2.78, z: zf - 0.17, y: [2.95, 3.55], r: 0.14 };
   const tall = tank.y[1] - tank.y[0];
-  turned(fixed, own.steel, [[0, -0.045], [0.095, -0.034], [tank.r, 0.012], [tank.r, tall - 0.012], [0.12, tall + 0.022], [0.07, tall + 0.044], [0, tall + 0.05]], 20, tank.x, tank.y[0], tank.z);
+  turned(fixed, own.steel, [[0, -0.045], [0.06, -0.041], [0.105, -0.026], [0.131, -0.003], [tank.r, 0.03], [tank.r, tall - 0.03], [0.131, tall + 0.006], [0.105, tall + 0.03], [0.06, tall + 0.046], [0, tall + 0.05]], 28, tank.x, tank.y[0], tank.z);
   for (const y of [tank.y[0] + 0.06, tank.y[1] - 0.04]) {
-    turned(fixed, mats.dark, [[tank.r + 0.007, -0.015], [tank.r + 0.007, 0.015]], 20, tank.x, y, tank.z);
+    turned(fixed, mats.dark, [[tank.r + 0.007, -0.015], [tank.r + 0.007, 0.015]], 28, tank.x, y, tank.z);
     slab(fixed, mats.dark, [tank.x - 0.03, tank.x + 0.03], [y - 0.015, y + 0.015], [zf, tank.z], { ease: 0, open: '-z+z' });
   }
   rail(fixed, [[tank.x, tank.y[0] - 0.04, tank.z - 0.06], [tank.x, tank.y[0] - 0.08, tank.z - 0.12], [tank.x, top + 0.1, tank.z - 0.12]], 0.011, own.steel);
   slab(fixed, mats.dark, [tank.x - 0.035, tank.x + 0.035], [tank.y[0] - 0.08, tank.y[0] - 0.05], [tank.z - 0.12, tank.z - 0.16], { open: '+z' });
-  onto(fixed, rim(0.082, 0.082, 0.041, 0.01, 0.018, 3), mats.dark, '-z', tank.z - tank.r + 0.006, tank.x, 3.27);
-  printed(sign(zone, 0.09, 0.09, drawGauge, { x: tank.x, y: 3.27, z: tank.z - tank.r - 0.002, ry: PI, ppm: 900, fog: false }), { geometry: new THREE.CircleGeometry(0.043, 16), as: 'print', strength: 0 });
+  onto(fixed, rim(0.082, 0.082, 0.041, 0.01, 0.018, 6), mats.dark, '-z', tank.z - tank.r + 0.006, tank.x, 3.27);
+  printed(sign(zone, 0.09, 0.09, drawGauge, { x: tank.x, y: 3.27, z: tank.z - tank.r - 0.002, ry: PI, ppm: 900, fog: false }), { geometry: new THREE.CircleGeometry(0.043, 28), as: 'print', strength: 0 });
   own.heaterLamp = box(zone, 0.03, 0.03, 0.012, own.heaterOn, tank.x, 3.15, tank.z - tank.r - 0.004, false);
   const wrap = tank.r + 0.002;  // the plate is bent round the tank
   printed(plate(zone, 'HOT WATER', 0.15, 0.05, { ground: '#F2C230', x: tank.x, y: 3.41, z: tank.z - wrap, ry: PI }), { geometry: new THREE.CylinderGeometry(wrap, wrap, 0.05, 8, 1, true, -0.075 / wrap, 0.15 / wrap).translate(0, 0, -wrap) });
@@ -1057,14 +1059,14 @@ function galley(zone, mats, own) {
   // The fold-down stool at STOOL: a floor plate, a pedestal with a foot ring, the hinge head, the
   // padded seat folded down and its yellow release tab.
   const [sx, sz] = LAYOUT.stool;
-  turned(fixed, mats.dark, [[0.18, 0], [0.172, 0.014], [0.035, 0.022]], 22, sx, F, sz);
+  turned(fixed, mats.dark, [[0.18, 0], [0.172, 0.014], [0.035, 0.022]], 32, sx, F, sz);
   turned(fixed, own.steel, [[0.034, 0.02], [0.034, 0.57]], 16, sx, F, sz);
-  const ring = put(fixed, new THREE.TorusGeometry(0.15, 0.011, 5, 22), own.steel, sx, F + 0.24, sz);
+  const ring = put(fixed, new THREE.TorusGeometry(0.15, 0.011, 6, 32), own.steel, sx, F + 0.24, sz);
   ring.rotation.x = PI / 2;
   for (const a of [0, 2.1, 4.2]) rail(fixed, [[sx, F + 0.24, sz], [sx + Math.cos(a) * 0.15, F + 0.24, sz + Math.sin(a) * 0.15]], 0.007, own.steel);
   slab(fixed, mats.dark, [sx - 0.07, sx + 0.07], [F + 0.55, F + 0.6], [sz - 0.05, sz + 0.05], { open: '+y' });
-  turned(fixed, mats.dark, [[0.186, 0.6], [0.2, 0.62]], 22, sx, F, sz);
-  turned(fixed, mats.seat, [[0.194, 0.618], [0.205, 0.638], [0.196, 0.663], [0.165, 0.678], [0, 0.684]], 22, sx, F, sz);
+  turned(fixed, mats.dark, [[0.186, 0.6], [0.2, 0.62]], 32, sx, F, sz);
+  turned(fixed, mats.seat, [[0.194, 0.618], [0.205, 0.638], [0.196, 0.663], [0.165, 0.678], [0, 0.684]], 32, sx, F, sz);
   slab(fixed, mats.handle, [sx - 0.02, sx + 0.02], [F + 0.565, F + 0.585], [sz + 0.05, sz + 0.11], { ease: 0.006 });
   hitBox(zone, 'trident-stool', 0.5, 0.8, 0.5, sx, F + 0.4, sz);
 
@@ -1177,10 +1179,10 @@ function quarters(zone, mats, own) {
   // Hung by its collar: narrow at the shoulders, its folds falling open toward the hem.
   const falls = (v) => (v > 0.3 ? 1 - 0.42 * ((v - 0.3) / 0.7) ** 1.6 : 1);
   soft(fixed, own.jacket, '+z', la + 0.02, coat.x, coat.y - 0.36, 0.38, 0.62, 0.1, { across: 10, up: 7, gather: falls, crease: 0.007, seed: 3 });
-  soft(fixed, own.jacket, '+z', la + 0.06, coat.x, coat.y - 0.07, 0.19, 0.075, 0.062, { across: 4, up: 3 });
+  soft(fixed, own.jacket, '+z', la + 0.06, coat.x, coat.y - 0.07, 0.19, 0.075, 0.062, { across: 7, up: 5 });
   slab(fixed, own.cloth, [coat.x - 0.004, coat.x + 0.004], [coat.y - 0.57, coat.y - 0.12], [coat.z + 0.03, coat.z + 0.053], { ease: 0, open: '-z-y+y' });
   for (const s of [-1, 1]) {
-    const sleeve = soft(fixed, own.jacket, '+z', la + 0.025, coat.x + s * 0.2, coat.y - 0.36, 0.1, 0.52, 0.09, { across: 4, up: 5, crease: 0.004, seed: 5 + s });
+    const sleeve = soft(fixed, own.jacket, '+z', la + 0.025, coat.x + s * 0.2, coat.y - 0.36, 0.1, 0.52, 0.09, { across: 6, up: 8, crease: 0.004, seed: 5 + s });
     sleeve.rotation.z = s * 0.12;
   }
   grabRail(fixed, mats, [0.06, F + 1.0, la + 0.07], [lx1 - 0.1, F + 1.0, la + 0.07], [0, 0, 0.07]);
@@ -1231,26 +1233,26 @@ function quarters(zone, mats, own) {
       front(fixed, own.trim, '+z', bz[1] + 0.003, span(X(a), X(c)), [F + 0.08, F + 0.36], 0.016);
       pull(fixed, own.webbing, '+z', bz[1] + 0.019, X((a + c) / 2), F + 0.315, 0.12, 0.014);
     }
-    put(fixed, roundedBox(2.14, 0.13, Math.abs(bz[1] - ba) - 0.02, 0.035, 1), own.mattress, X(1.9), F + 0.485, (ba + bz[1]) / 2);
+    put(fixed, roundedBox(2.14, 0.13, Math.abs(bz[1] - ba) - 0.02, 0.04, 2), own.mattress, X(1.9), F + 0.485, (ba + bz[1]) / 2);
     put(fixed, roundedBox(2.08, 0.16, 0.04, 0.019, 1), own.mattress, X(1.9), F + 0.58, bz[1] + 0.015);
     // The bag lies lofted, drawn down under its two straps; its top is turned back at the open mouth.
     const held = [1.25, 2.05].map((a) => (X(a) - X(1.675)) / 0.775);
     const lies = [...held, ...[-1, -0.93, -0.78, -0.3, -0.1, 0.1, 0.3, 0.78, 0.93, 1], ...held.flatMap((u) => [u - 0.1, u + 0.1])].sort((p, q) => p - q);
     const pressed = (u) => 1 - 0.26 * Math.max(...held.map((at) => Math.exp(-(((u - at) / 0.075) ** 2))));
-    soft(fixed, own.bag, '+y', F + 0.545, X(1.675), -10.24, 1.55, 0.44, 0.155, { across: lies, up: 5, press: pressed, crease: 0.006, seed: i + 1 });
-    const flap = soft(fixed, own.lining, '+y', F + 0.655, X(2.25), -10.25, 0.32, 0.4, 0.05, { across: 4, up: 4, crease: 0.005, seed: i + 7 });
-    flap.rotateY(s * -0.12);
+    soft(fixed, own.bag, '+y', F + 0.545, X(1.675), -10.24, 1.55, 0.44, 0.155, { across: lies, up: 7, press: pressed, crease: 0.006, seed: i + 1 });
+    // The lining turned back over it: as full as the bag itself and a little prouder, so it lies on it.
+    soft(fixed, own.lining, '+y', F + 0.545, X(2.26), -10.24, 0.3, 0.456, 0.168, { across: 8, up: 9, crease: 0.003, seed: i + 7 });
     // Lived in: two pouches clipped to the aft wall over the bunk, and a jacket hung by its collar on a strap.
-    soft(fixed, own.webbing, '+z', ba, X(2.25), F + 0.98, 0.22, 0.17, 0.095, { across: 4, up: 3 });
-    soft(fixed, own.linen, '+z', ba, X(1.98), F + 1.0, 0.18, 0.14, 0.08, { across: 4, up: 3 });
-    const jacket = soft(fixed, own.overall, '+z', ba, X(0.98), F + 1.05, 0.42, 0.5, 0.09, { across: 8, up: 5, gather: falls, crease: 0.007, seed: i + 11 });
+    soft(fixed, own.webbing, '+z', ba, X(2.25), F + 0.98, 0.22, 0.17, 0.095, { across: 7, up: 6 });
+    soft(fixed, own.linen, '+z', ba, X(1.98), F + 1.0, 0.18, 0.14, 0.08, { across: 7, up: 6 });
+    const jacket = soft(fixed, own.overall, '+z', ba, X(0.98), F + 1.05, 0.42, 0.5, 0.09, { across: 10, up: 7, gather: falls, crease: 0.007, seed: i + 11 });
     jacket.rotation.z = s * 0.05;
     slab(fixed, own.webbing, span(X(0.96), X(1.0)), [F + 1.26, F + 1.42], [ba, ba + 0.012], { ease: 0, open: '-z' });
     for (const a of [1.25, 2.05]) {
       strap(fixed, own.webbing, [[X(a), F + 0.5, -10.49], [X(a), F + 0.61, -10.458], [X(a), F + 0.655, -10.39], [X(a), F + 0.667, -10.24], [X(a), F + 0.655, -10.09], [X(a), F + 0.61, -10.022], [X(a), F + 0.5, -9.985]], 0.045, 0.006, 'x', 12);
       slab(fixed, own.steel, span(X(a - 0.032), X(a + 0.032)), [F + 0.664, F + 0.678], [-10.27, -10.21], { open: '-y' });
     }
-    soft(fixed, own.linen, '+y', F + 0.545, X(2.8), -10.24, 0.3, 0.43, 0.13, { across: 6, up: 5, crease: 0.005, seed: i + 2 });
+    soft(fixed, own.linen, '+y', F + 0.545, X(2.8), -10.24, 0.3, 0.43, 0.13, { across: 9, up: 9, crease: 0.005, seed: i + 2 });
     hitBox(zone, `trident-bunk-${sideName(b)}`, 1.2, 0.6, 0.6, X(2.2), K.top, (K.z[0] + K.z[1]) / 2);
 
     // The aft wall over the bunk (frame 40): the laptop open on its bracket, the blue stowage bag
@@ -1269,20 +1271,20 @@ function quarters(zone, mats, own) {
     slab(lid, own.laptop, [-0.17, 0.17], [0, 0.23], [-0.005, 0.005], { ease: 0.004 });
     const lines = s > 0 ? ['SWATH 14/22', 'DEPTH 412 M', 'GAIN 0.8'] : ['FUEL 82 PCT', 'ORBIT 3 OF 5', 'NEXT BURN T-41'];
     sign(lid, 0.31, 0.2, laptopScreen(i + 2, s > 0 ? 'SURVEY LINES' : 'FLIGHT PLAN', lines), { x: 0, y: 0.115, z: 0.0055, ppm: 900, fog: false });
-    soft(fixed, own.navy, '+z', wallZ, X(1.08), 3.8, 0.44, 0.26, 0.185, { across: 7, up: 5, crease: 0.006, seed: i + 4 });
+    soft(fixed, own.navy, '+z', wallZ, X(1.08), 3.8, 0.44, 0.26, 0.185, { across: 10, up: 8, crease: 0.006, seed: i + 4 });
     printed(sign(zone, 0.1, 0.05, (pen, w, h) => {
       pen.fillStyle = '#F2F2EC';
       pen.fillRect(0, 0, w, h);
       letter(pen, s > 0 ? 'SURV-2' : 'PLT-1', w * 0.08, h * 0.52, w * 0.84, h * 0.7);
-    }, { x: X(1.08), y: 3.745, z: wallZ + 0.179, ppm: 600, fog: false }), { deep: 0.003, strength: 0, as: 'cloth' });
-    soft(fixed, own.cloth, '+z', wallZ, X(2.0), 3.78, 0.42, 0.3, 0.18, { across: 7, up: 5, crease: 0.006, seed: i + 7 });
+    }, { x: X(1.08), y: 3.738, z: wallZ + 0.187, ppm: 600, fog: false }), { deep: 0.003, strength: 0, as: 'cloth' });
+    soft(fixed, own.cloth, '+z', wallZ, X(2.0), 3.78, 0.42, 0.3, 0.18, { across: 10, up: 8, crease: 0.006, seed: i + 7 });
     strap(fixed, own.webbing, [[X(0.84), 3.78, wallZ + 0.008], [X(0.9), 3.78, wallZ + 0.17], [X(1.15), 3.78, wallZ + 0.196], [X(1.56), 3.78, wallZ + 0.196], [X(2.0), 3.78, wallZ + 0.193], [X(2.22), 3.78, wallZ + 0.16], [X(2.3), 3.78, wallZ + 0.008]], 0.04, 0.006, 'y', 14);
     slab(fixed, own.steel, span(X(1.52), X(1.6)), [3.75, 3.81], [wallZ + 0.194, wallZ + 0.21], { open: '-z' });
     for (const a of [0.84, 2.3]) slab(fixed, own.steel, span(X(a - 0.02), X(a + 0.02)), [3.74, 3.82], [wallZ, wallZ + 0.014], { open: '-z' });
-    soft(fixed, own.pouch, '+z', wallZ, X(2.78), 3.62, 0.21, 0.13, 0.1, { across: 4, up: 4, seed: i + 9 });
+    soft(fixed, own.pouch, '+z', wallZ, X(2.78), 3.62, 0.21, 0.13, 0.1, { across: 7, up: 6, seed: i + 9 });
     for (const [a, c] of [[[1.95, 2.62], [2.9, 3.42]], [[1.95, 3.42], [2.9, 2.62]]]) {
       rail(fixed, [[X(a[0]), a[1], wallZ + 0.012], [X(c[0]), c[1], wallZ + 0.012]], 0.004, own.webbing);
-      for (const [u, v] of [a, c]) slab(fixed, own.steel, span(X(u - 0.015), X(u + 0.015)), [v - 0.015, v + 0.015], [wallZ, wallZ + 0.02], { ease: 0, open: '-z' });
+      for (const [u, v] of [a, c]) slab(fixed, own.steel, span(X(u - 0.015), X(u + 0.015)), [v - 0.015, v + 0.015], [wallZ, wallZ + 0.02], { ease: 0.007, open: '-z' });
     }
 
     // The inner wall over the bunk: cards taped to the quilting and the lamp's switch with its
@@ -1291,10 +1293,10 @@ function quarters(zone, mats, own) {
     printed(sign(zone, 0.42, 0.34, drawCards(i + 1), { x: inner, y: 3.35, z: -10.22, ry: toInner, ppm: 420, fog: false }), { strength: 0.5 });
     printed(sign(zone, 0.07, 0.1, drawSwitch, { x: inner, y: 2.86, z: -10.02, ry: toInner, ppm: 600, fog: false }), { deep: 0.01, strength: 1.8 });
     box(zone, 0.008, 0.012, 0.012, own.tell, inner + s * 0.008, 2.94, -10.02, false);
-    printed(sign(zone, 0.36, 0.42, drawNet(i + 3), { x: outer, y: 2.78, z: -9.42, ry: -toInner, ppm: 360, fog: false }), { as: 'cloth', rough: 0.85, strength: 1.2, geometry: stuffed(0.36, 0.42, 0.075, { across: 6, up: 6, crease: 0.005, seed: i }) });
+    printed(sign(zone, 0.36, 0.42, drawNet(i + 3), { x: outer, y: 2.78, z: -9.42, ry: -toInner, ppm: 360, fog: false }), { as: 'cloth', rough: 0.85, strength: 1.2, geometry: stuffed(0.36, 0.42, 0.075, { across: 9, up: 9, crease: 0.005, seed: i }) });
 
     // The forward wall: a tall garment bag on a strap, a mirror, a grab rail.
-    soft(fixed, own.cloth, '-z', bf, X(2.62), 3.0, 0.38, 1.3, 0.1, { across: 7, up: 7, gather: falls, crease: 0.007, seed: i + 11 });
+    soft(fixed, own.cloth, '-z', bf, X(2.62), 3.0, 0.38, 1.3, 0.1, { across: 8, up: 9, gather: falls, crease: 0.007, seed: i + 11 });
     strap(fixed, own.webbing, [[2.415, 0.004], [2.45, 0.075], [2.53, 0.104], [2.71, 0.104], [2.79, 0.075], [2.825, 0.004]].map(([x, off]) => [X(x), 3.2, bf - off]), 0.04, 0.005, 'y', 10, -1);
     rail(fixed, [[X(2.62), 3.62, bf - 0.045], [X(2.62), 3.72, bf - 0.01]], 0.006, own.steel);
     onto(fixed, rim(0.26, 0.34, 0.03, 0.016, 0.018), own.steel, '-z', bf, X(1.55), 3.4);
