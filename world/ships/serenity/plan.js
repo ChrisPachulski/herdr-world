@@ -329,7 +329,7 @@ export const AREAS = {
       id: 'bay',
       name: 'The cargo bay',
       zone: 'bay',
-      budget: 91000,
+      budget: 96100,
       lights: 4,
       spawn: { at: [0, BAY, -2.2], facing: 0 },
       shapes: [
@@ -395,7 +395,7 @@ export const AREAS = {
       id: 'hall',
       name: 'The foredeck hall',
       zone: 'hall',
-      budget: 17500,
+      budget: 19300,
       lights: 2,
       spawn: { at: [0, HALL, 4.5], facing: PI },
       shapes: [
@@ -413,7 +413,7 @@ export const AREAS = {
       id: 'bunk',
       name: "The captain's bunk",
       zone: 'bunk',
-      budget: 7600,
+      budget: 9500,
       lights: 1,
       spawn: { at: [-1.15, BUNK, 2.0], facing: PI / 2 },
       shapes: [{ ...box(LAYOUT.bunk.x[0] + 0.1, LAYOUT.bunk.x[1] - 0.2, LAYOUT.bunk.z[0] + 0.3, LAYOUT.bunk.z[1] - 0.15), y: BUNK }],
@@ -430,7 +430,7 @@ export const AREAS = {
       id: 'galley',
       name: 'The galley',
       zone: 'galley',
-      budget: 63000,
+      budget: 67500,
       lights: 2,
       spawn: { at: [1.1, GALLEY, -2.0], facing: 0 },
       shapes: [
@@ -461,7 +461,7 @@ export const AREAS = {
       id: 'afthall',
       name: 'The aft hall',
       zone: 'aft',
-      budget: 9000,
+      budget: 9900,
       lights: 0,
       spawn: { at: [0.1, UP, -11.0], facing: 0 },
       shapes: [
@@ -492,7 +492,7 @@ export const AREAS = {
       id: 'lower',
       name: 'The common area',
       zone: 'lower',
-      budget: 30000,
+      budget: 30700,
       lights: 1,
       spawn: { at: [0.6, BAY, -10.0], facing: 0 },
       shapes: [
@@ -554,7 +554,7 @@ export const AREAS = {
       id: 'engine',
       name: 'The engine room',
       zone: 'engine',
-      budget: 33000,
+      budget: 34100,
       lights: 2,
       spawn: { at: [0, UP, -15.4], facing: 0 },
       shapes: [
@@ -749,7 +749,7 @@ const crew = CREW_CABINS.map(({ id, name, hatch, x, z, y }) => {
     const center = LAYOUT.hatches[hatch].at[2];
     blocks.push(box(side * 1.41, side * 1.70, center - 0.47, center + 0.47));
   }
-  return room(id, name, 2700, 1, [side * 0.85, y, (z[0] + z[1]) / 2], -side * PI / 2, shapes, blocks);
+  return room(id, name, 3100, 1, [side * 0.85, y, (z[0] + z[1]) / 2], -side * PI / 2, shapes, blocks);
 });
 const { center: passageX, x: [passageLeft, passageRight], sill: upperSill, fore: passageFore, hall: behind,
   landing, foot: upperFoot, stairFoot, turn: upperTurn, turnFore, serviceWall, serviceChair } = AFT_PASSAGE;
@@ -761,12 +761,12 @@ const upperPassage = room('aft-upper', 'Aft passage from the galley', 9000, 1, [
   { ...box(passageLeft + 0.13, passageRight - 0.13, stairFoot + 0.001, upperFoot), y: UP },
   { ...box(passageLeft - 0.33, passageX - 0.52, turnFore, upperFoot), y: UP },
 ]);
-const aftRecess = room('aft-service', 'Aft side compartment', 1100, 0, [passageLeft - 0.48, GALLEY, -10.02], PI / 2, [
+const aftRecess = room('aft-service', 'Aft side compartment', 1200, 0, [passageLeft - 0.48, GALLEY, -10.02], PI / 2, [
   { ...box(passageLeft + 0.16, passageLeft - 0.36, -10.34, -9.71), y: GALLEY },
   { ...box(passageLeft - 0.36, serviceWall + 0.18, -10.65, -9.74), y: GALLEY },
 ], [rect(serviceChair, [0.30, 0.25])]);
 
-const dormExtension = room('dorm-extension', 'Passenger deck passage', 2900, 1, [0.25, BAY, -15.25], 0, [
+const dormExtension = room('dorm-extension', 'Passenger deck passage', 5500, 1, [0.25, BAY, -15.25], 0, [
   { ...box(-0.65, 1.35, -14.7, -21.38), y: BAY },
 ]);
 const passengerCabins = BERTH_ROWS.flatMap((z, row) => [1, -1].flatMap((side) => {
@@ -774,7 +774,7 @@ const passengerCabins = BERTH_ROWS.flatMap((z, row) => [1, -1].flatMap((side) =>
   const id = `passenger-${row + 1}-${side > 0 ? 'port' : 'starboard'}`;
   const edge = side > 0 ? 1.35 : -0.65;
   const bulkhead = edge + side * 1.95;
-  return [room(id, 'Passenger dorm', 1700, 0, [edge + side * 0.63, BAY, z], -side * PI / 2, [
+  return [room(id, 'Passenger dorm', 2000, 0, [edge + side * 0.63, BAY, z], -side * PI / 2, [
     { ...box(edge - side * 0.06, edge + side * 0.42, z - 0.42, z + 0.42), y: BAY },
     { ...box(edge + side * 0.36, bulkhead, z - 0.68, z + 0.68), y: BAY },
   ], [box(bulkhead, bulkhead - side * 0.72, z - 0.76, z + 0.76)])];
@@ -877,12 +877,12 @@ export function fittedPlan(name, fitted) {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  cargo: 114000,
-  galley: 97000,
-  infirmary: 112000,
+  cargo: 118700,
+  galley: 107300,
+  infirmary: 123900,
   bridge: 47500,
   entry: 3000,       // what is hung round the hull outside while boarding
-  seen: 191000,
+  seen: 203400,
 };
 
 // The aft monitor's camera, on a mast over the port shoulder looking back at the drive, in the hull:
