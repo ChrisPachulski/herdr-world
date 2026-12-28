@@ -364,7 +364,7 @@ export const PORCH = {
 export const BUDGET = {
   boarding: 35000,                                  // the tube: housing, arm, the ladder's head
   cockpit: 39000,                                   // the ball's shell: lining, window, seat, hatches, console, stalk, the gun game
-  fittings: 12000,                                  // on the lining: glyph panels, canisters, conduits, panes, gauges, lamps
+  fittings: 26000,                                  // on the lining: glyph panels, canisters, conduits, panes, gauges, lamps
   entry: 1500,                                      // what is built round the hull outside while boarding
   seen: 87000,
 };
