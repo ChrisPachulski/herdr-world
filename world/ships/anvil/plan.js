@@ -562,11 +562,12 @@ export const BUDGET = {
   seen: 247000,
 };
 
-// The hull's 12,000 triangles, by the file that builds them.
+// The coded hull's triangles, by the file that builds them. The drive and the stern share the
+// kit's boxes and rods with the rooms, and grew when those got rounded edges.
 export const HULL_BUDGET = {
   body: 6600,   // hull.js: body, nose, tail, beam, fins, doors, windows, lamps, markings
-  drive: 3600,  // drive.js: the engine pods, the landing gear, the wash
-  stern: 1600,  // ramp.js: the ramp, the upper door, the stern's lining and lamps
+  drive: 4900,  // drive.js: the engine pods, the landing gear, the wash
+  stern: 3100,  // ramp.js: the ramp, the upper door, the stern's lining and lamps
 };
 
 ///////////////
