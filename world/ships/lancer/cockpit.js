@@ -41,9 +41,9 @@ export const DOORWAYS = [];
 const TAU = Math.PI * 2;
 const ONE = new THREE.Vector3(1, 1, 1);
 const SHELL = { r: 3.2, detail: 2 };               // the window round the eye: 320 triangles
-// The cockpit's second lamp, a cool fill low over the panel and the consoles that the warm lamp
-// over the shoulder leaves in shade, and its air: one hemisphere light, the hangar's tone.
-const FILL = { at: [0, 3.18, 2.62], color: '#D6E2EE', power: 0.85, reach: 1.7, decay: 1.8 };
+// The cockpit's second lamp, a cool fill high over the hood's lip that lights the hood, the panel and
+// the consoles where the warm lamp over the seat reaches them least, and its air: one hemisphere light, the hangar's tone.
+const FILL = { at: [0, 3.30, 2.70], color: '#D6E2EE', power: 1.8, reach: 2.0, decay: 1.5 };
 const AIR = { sky: '#B8C4D2', ground: '#3E4652', power: 0.9 };
 const HIDDEN = new THREE.MeshBasicMaterial({ visible: false });
 
@@ -627,13 +627,14 @@ const KEPT = { ship: 'lancer', room: 'room', ahead: 0, scale: 1.2, grime: 0.3, c
 const ENAMEL = { set: 'plastic', setScale: 0.32, setStrength: [1.4, 3.2, 1.8] };
 const BRUSHED = { set: 'metal', setScale: 0.2, setStrength: [1.5, 1.8, 1.4], mirror: 0.8 };
 const GRAIN = {
-  wall: { ...ENAMEL, fill: 1.9 },
+  wall: { ...ENAMEL, fill: 2.6 },
   rib: { ...ENAMEL, chips: 0.006, mirror: 0.25 },
-  console: { ...ENAMEL, chips: 0.004, mirror: 0.2 },
+  console: { ...ENAMEL, chips: 0.004, mirror: 0.2, fill: 2.2 },
   panel: { ...ENAMEL, fill: 2.2 },
   floor: { set: 'plate', setScale: 0.4, setStrength: [1, 2, 1], grime: 0.45 },
   bezel: { ...ENAMEL, mirror: 0.3 },
-  glare: { set: 'canvas', setScale: 0.13, setStrength: [3.4, 7, 1], grime: 0.3, fill: 6 },
+  glare: { set: 'canvas', setScale: 0.13, setStrength: [3.4, 7, 1], grime: 0.3, fill: 7 },
+  deck: { set: 'canvas', setScale: 0.13, setStrength: [3.4, 7, 1], grime: 0.3, fill: 15 },   // the hood's cloth past the arch, out of the lamps' reach
   key: { ...ENAMEL, fill: 2.2 },
   grip: { ...ENAMEL, setScale: 0.12, mirror: 0.35, grime: 0.15 },
   leather: { set: 'leather', setScale: 0.3, setStrength: [1, 5, 2], mirror: 0.2 },
@@ -666,6 +667,7 @@ function colours() {
     floor: std(TONE.floor, { rough: 0.92, flat: false }),
     bezel: std(TONE.bezel, { rough: 0.5, metal: 0.25, flat: false }),
     glare: std(TONE.glare, { rough: 0.95, metal: 0.05, flat: false }),
+    deck: std(TONE.glare, { rough: 0.95, metal: 0.05, flat: false }),
     grip: std(TONE.grip, { rough: 0.32, metal: 0.15, flat: false }),
     leather: std(TONE.leather, { rough: 0.88, flat: false }),
     chrome: std('#B9C0C6', { rough: 0.25, metal: 0.85, flat: false }),
@@ -736,13 +738,13 @@ function capFace(words, ink) {
   return (pen, w, h) => {
     pen.fillStyle = CAP;
     pen.fillRect(0, 0, w, h);
-    if (words) return legend(pen, words, w / 2, h * 0.54, h * 0.62, w * 0.92, ink);
+    if (words) return legend(pen, words, w / 2, h * 0.54, h * 0.86, w * 0.98, ink);
     pen.fillStyle = ink;
     pen.fillRect(w * 0.14, h * 0.36, w * 0.72, h * 0.26);
     return undefined;
   };
 }
-const capTop = (A, words, ink) => A.plate(KEY - 0.0044, KEY - 0.0044, capFace(words, ink), 2200);
+const capTop = (A, words, ink) => A.plate(KEY - 0.0018, KEY - 0.0018, capFace(words, ink), 2200);
 
 // A plate from the atlas put into the batch, w by h metres, placed by a matrix.
 function laid(b, A, w, h, draw, placed, ppm, rim) {
@@ -1135,7 +1137,7 @@ function mainPanel(b, R, A) {
     }, bppm, 0.004), A.material, onFace(screen.x, 0, BEZEL.deep + 0.0004, 0, Math.PI));
     keys.forEach(([x, y], i) => {
       b.put(new THREE.BoxGeometry(KEY, KEY, 0.007), R.key, onFace(x, y, BEZEL.deep + 0.0035));
-      b.put(capTop(A, screen.keys[i], '#7CFFA0'), A.material, onFace(x, y, BEZEL.deep + 0.0074, 0, Math.PI));
+      b.put(capTop(A, screen.keys[i], '#B0FFC4'), A.material, onFace(x, y, BEZEL.deep + 0.0074, 0, Math.PI));
     });
   }
   // The pedestal under the middle screen, between the knees down to the floor, its face of keys.
@@ -1191,7 +1193,7 @@ function glareShield(b, R, A) {
   const deck = new THREE.BufferGeometry();
   deck.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   deck.computeVertexNormals();
-  b.put(deck, R.glare, new THREE.Matrix4());
+  b.put(deck, R.deck, new THREE.Matrix4());
 }
 
 // The HUD on the glare shield: the projector's housing, the combiner's posts and top bar, the glass,
@@ -1483,7 +1485,7 @@ export function build({ zones }) {
   pick(zone, 'lancer-radar', 0.18, 0.18, 0.04, facePoint(0, DISPLAY.rise, 0.022).toArray(), PANEL.tilt);
   pick(zone, 'lancer-comm', 0.2, 0.06, 0.16, [-0.39, CONSOLE.top + 0.02, 2.6]);
 
-  // The lamps: a warm flood over the pilot's shoulder, a cool fill over the panel, and the air.
+  // The lamps: a warm flood under the canopy's crown, a cool fill over the panel, and the air.
   const light = new THREE.PointLight(LAMP.color, LAMP.power, LAMP.reach, LAMP.decay);
   light.position.set(...LAMP.at);
   zone.add(light);
