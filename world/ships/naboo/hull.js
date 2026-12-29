@@ -314,6 +314,8 @@ const BURN_REST = 0.3;                              // how bright the engines sh
 
 const BELLY_LAMPS = [[0.9, -0.45], [-0.9, -0.45], [1.27, -2.6], [-1.27, -2.6], [1.52, -4.64], [-1.52, -4.64]];  // the six white belly lamps the model sets in the skin (x, z)
 
+// The skin is not plated (hullglb.js, "Plating"): sheets put joints and rivets on what is one seamless
+// mirror, and the fill of light they take lies over its reflections as a flat grey.
 // A broad neutral reflection keeps the chrome's curvature legible under a dark sky.
 function addChromeFill(chrome) {
   chrome.onBeforeCompile = (shader) => {
@@ -338,15 +340,6 @@ function addChromeFill(chrome) {
   };
 }
 
-// The chrome skin as sheets (hullglb.js, "Plating"): the ship is one polished mirror with no panel
-// lines, so its sheets are very large, their joints hardly there, and what tells them apart is a
-// slight give in the reflection. The shoes of the gear stay plain.
-const PLATED = {
-  finish: 'polished', color: HULL.chrome, map: WHITE, nodes: ['body', 'ramp_closed'], sheet: 3.4, shade: true,
-  rough: 0.17, mirror: 1.15, tint: 1.05, bumps: 0.3, below: 0.9, lift: 1,
-  photo: { setStrength: [0.12, 0, 0.3], grime: 0, spread: 0.02, relief: 0 },
-};
-
 export function build(g) {
   const chrome = mirror(HULL.chrome, 0.095, 1, { shine: 1.08 });
   addChromeFill(chrome);
@@ -364,17 +357,14 @@ export function build(g) {
     edge: mirror('#626970', 0.34, 0.55, { shine: 0.77 }),
   };
   for (const material of Object.values(mats)) if (material.isMeshStandardMaterial) kept(material);
-  const made = hull(g, BYTES, { ...mats, chrome: { plain: chrome, plated: PLATED } });
+  const made = hull(g, BYTES, mats);
   const body = made.nodes.body;
   let skin = null;
   body.traverse((child) => {
-    if (child.isMesh && child.userData.surface.paint === 'chrome') skin ??= child;
+    if (child.isMesh && child.material === chrome) skin ??= child;
   });
-  // The plated chrome is as much metal from sheet to sheet, a little short of all metal so that it
-  // stays silver where it has only black space to mirror, and catches its surroundings as the plain does.
-  if (skin.material.userData.plated) Object.assign(skin.material, { metalnessMap: null, metalness: 0.94 });
-  const mirrors = [...new Set([skin.material, chrome]), mats.satin, mats.fitting, mats.seam, mats.glass, mats.port, mats.edge, mats.recess, mats.throat];
-  skin.onBeforeRender = liveSurroundings(g, mirrors, skin.material, [0, 2.65, -0.5]);
+  const mirrors = [chrome, mats.satin, mats.fitting, mats.seam, mats.glass, mats.port, mats.edge, mats.recess, mats.throat];
+  skin.onBeforeRender = liveSurroundings(g, mirrors, chrome, [0, 2.65, -0.5]);
 
   const burns = drives(body, g);
   for (const [x, z] of BELLY_LAMPS) glow(body, '#E2E7FF', 0.31, x, under(x, z) - 0.044, z, 0.34);
