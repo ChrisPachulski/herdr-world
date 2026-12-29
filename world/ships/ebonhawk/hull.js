@@ -6,7 +6,7 @@
 // plan.js, ramp.js and flight.js: the ramp is the model's own node on its hinge, the landing legs
 // fold, and the engine fire, landing lamps and landing jets are made here round the model's bores.
 import { THREE, std, basic, glow, canvasTex } from '../../../storyboard/rig.js';
-import { read, hull as model, legs as fold } from '../hullglb.js';
+import { read, hull as model, legs as fold, copied } from '../hullglb.js';
 import { FORM, SEAT } from './plan.js';
 import { HULL, PLATE_METRES, hash } from './kit.js';
 import { ramp } from './ramp.js';
@@ -100,6 +100,8 @@ function plating(base, seed, service = false) {
   };
 }
 
+const RINGS = [0, 1.6, 3.0, 4.55, 5.7, 6.65, 8.17, 9.17, 10.25];  // the half-disc's ring seams, metres from its middle
+
 // The stern arc is painted under the seams so its plates retain their joints.
 function topside(pen, w, h) {
   const at = (x, z) => [planU(x) * w, (1 - planV(z)) * h];
@@ -131,21 +133,20 @@ function topside(pen, w, h) {
   pen.fillStyle = RUST;
   pen.fill();
 
-  const rings = [0, 1.6, 3.0, 4.55, 5.7, 6.65, 8.17, 9.17, 10.25];
   pen.lineWidth = 1.6;
   pen.strokeStyle = 'rgba(34,33,31,0.52)';
-  for (let row = 0; row < rings.length - 1; row += 1) {
+  for (let row = 0; row < RINGS.length - 1; row += 1) {
     const n = 7 + row * 3;
     for (let col = 0; col < n; col += 1) {
       const a = P / 2 + P * col / n;
       const b = a + P / n;
-      sector(rings[row], rings[row + 1], a, b);
+      sector(RINGS[row], RINGS[row + 1], a, b);
       const k = hash(row * 67 + col * 13);
       pen.fillStyle = k < 0.55 ? `rgba(40,36,31,${0.03 + 0.18 * k})` : 'rgba(234,226,208,0.08)';
       pen.fill();
       pen.stroke();
       if ((row + col * 7) % 6 !== 0) continue;
-      const [x, y] = polar((rings[row] + rings[row + 1]) / 2, (a + b) / 2);
+      const [x, y] = polar((RINGS[row] + RINGS[row + 1]) / 2, (a + b) / 2);
       plate(pen, x - 16, y - 9, 27 + 18 * k, 19, row + col);
     }
   }
@@ -157,6 +158,34 @@ function topside(pen, w, h) {
     }
   }
   weather(pen, w, h, 3400, 4, 683);
+}
+
+// The same plates as sheets of metal for hullglb.js's plating, from above in [x, z]: the rings of
+// the stern half-disc cut into their sectors, and the rows ahead of it.
+function topSheets() {
+  const [cx, cz] = disc.at;
+  const [sheets, lines] = [[], []];
+  const polar = (r, b) => [cx + r * Math.sin(b), cz + r * Math.cos(b)];
+  const arc = (r, a, b, steps) => Array.from({ length: steps + 1 }, (_, k) => polar(r, a + (b - a) * k / steps));
+  RINGS.slice(0, -1).forEach((r0, row) => {
+    const [r1, n] = [RINGS[row + 1], 7 + row * 3];
+    for (let col = 0; col < n; col += 1) {
+      const [a, b] = [P / 2 + P * col / n, P / 2 + P * (col + 1) / n];
+      sheets.push({ k: row * 31 + col * 3 + 1, points: [...arc(r1, a, b, 6), ...arc(r0, b, a, 6)] });
+      lines.push([polar(r0, a), polar(r1, a)]);
+    }
+    lines.push(arc(r1, P / 2, 1.5 * P, 80));
+  });
+  for (let row = 0; row < 4; row += 1) {
+    const z = cz + (row + 1) * 1.2;
+    for (let col = 0; col < 9; col += 1) {
+      const x = -6.7 + 1.48 * col - 0.45 * (row % 2);
+      const points = [[x, z], [x + 1.48, z], [x + 1.48, z - 1.2], [x, z - 1.2]];
+      sheets.push({ k: 400 + row * 37 + col * 3, points });
+      lines.push([...points, points[0]]);
+    }
+  }
+  return { a: PLAN_X, b: PLAN_Z, sheets, lines };
 }
 
 function underside(pen, w, h) {
@@ -449,9 +478,32 @@ function landingLamps(g) {
   return { lamps, emitters };
 }
 
+// Her skin as worn plate (hullglb.js, "Plating"): each paint's metal, a shade up from the plain one.
+// The top keeps its drawn stripes and arc, laid in the sheets they are painted on; the belly its picture.
+const METAL = { pale: '#C8C3B6', rust: '#975A3F', brown: '#754A3A', collar: '#6E7971', service: '#7D8681', tone_pale: '#9A9790', tone_rust: '#A98370' };
+const TONES = { tone_brown: '#7F5A47', tone_service: '#89918C' };  // tones only retone() gives out
+function plated(paint) {
+  const worn = (plain, more) => ({ plain, plated: { finish: 'weathered', sheet: 1.1, ...more } });
+  const made = { ...paint };
+  for (const [name, color] of Object.entries(METAL)) made[name] = worn(paint[name], { color });
+  made.top = worn(paint.top, { layout: topSheets(), picture: { size: [1536, 1152], draw: topside } });
+  made.belly = worn(paint.belly, { map: paint.belly.map });
+  return made;
+}
+
 export function build(g, m) {
-  const paint = paints();
-  const made = model(g, BYTES, paint);
+  const paint = { ...paints() };
+  const made = model(g, BYTES, plated(paint));
+  // From here on a paint is what it is drawn as.
+  made.root.traverse(({ isMesh, material, userData }) => {
+    if (isMesh && material.userData.plated) paint[userData.surface.paint] = material;
+  });
+  if (paint.tone_pale.userData.plated) {
+    for (const [name, color] of Object.entries(TONES)) {
+      paint[name] = copied(paint.tone_pale);
+      paint[name].color.set(color).multiplyScalar(paint.tone_pale.userData.plated.look.tint);
+    }
+  }
   remap(made, paint);
   retone(made, paint);
   // The landing legs fold into the belly as the ship lifts; each one's group hangs straight in g,
