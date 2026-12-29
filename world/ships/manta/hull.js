@@ -16,8 +16,8 @@
 //
 // Everything is in the hull's coordinates (plan.js).
 import { THREE, std, basic, glow, canvasTex } from '../../../storyboard/rig.js';
-import { read, hull } from '../hullglb.js';
-import { wear, relief } from '../../../storyboard/shipkit.js';
+import { read, hull, gathered } from '../hullglb.js';
+import { wear } from '../../../storyboard/shipkit.js';
 import { doorFace } from './gear.js';
 import { NOSE, TAIL, TIP, TIP_LE, TIP_TE, CANOPY, ENGINES, INTAKES, LAMPS, RAMP, HOLD, COCKPIT, DECK, WELL, STEP_Y, SEAT_PAN, le, te, chord, yle, skinTop, skinBottom, canopyHalf, rampTurn } from './plan.js';
 import { PAL, COCKPIT as DESK, HOLD as CARGO, STENCIL, houseMark, hash, bin, quad, cube, block, rod, bar, mesh, unit } from './kit.js';
@@ -284,15 +284,20 @@ function underLines(line) {
   }
 }
 
-// The skin's sheets of metal, between the drawn lines of the back or the belly: each from x0 out to
-// x1 and from `fore` back to `aft` (z at an x), with `k` its own number. `cuts` are the cross seams
-// of the columns down the middle, `bays` the ribs outside them, `edge` how deep the leading edge's
-// skin is. The long bays between two ribs are laid in shorter sheets, their joints staggered from
-// bay to bay (`joint`: a line of its own at its aft end). Both sides of the ship are laid alike.
+// The skin's sheets of metal for hullglb.js's plating, between the drawn lines of the back or the
+// belly. `cuts` are the cross seams of the columns down the middle, `bays` the ribs outside them,
+// `edge` how deep the leading edge's skin is. The long bays between two ribs are laid in shorter
+// sheets, their joints staggered from bay to bay (`joints`: lines of their own, not drawn on the
+// plain skin). Both sides of the ship are laid alike.
 function sheetsOf({ middle, cuts, joined, bays, edge }) {
-  return [-1, 1].flatMap((side) => {
-    const list = [];
-    const sheet = (x0, x1, fore, aft, joint = false) => list.push({ side, x0, x1, fore, aft, joint, k: 1000 * (side + 2) + list.length });
+  const [sheets, joints] = [[], []];
+  for (const side of [-1, 1]) {
+    let k = 0;
+    const sheet = (x0, x1, fore, aft, joint = false) => {
+      const xs = [0, 0.25, 0.5, 0.75, 1].map((t) => mix(x0, x1, t));
+      sheets.push({ k: (k += 1), points: [...xs.map((x) => [side * x, fore(x)]), ...xs.reverse().map((x) => [side * x, aft(x)])] });
+      if (joint) joints.push([[side * x0, aft(x0)], [side * x1, aft(x1)]]);
+    };
     middle.slice(0, -1).forEach((x0, i) => {
       for (let n = 0; n < cuts.length - 1; n += 1) sheet(x0, middle[i + 1], (x) => Math.min(le(x), cuts[n]), (x) => Math.min(le(x), cuts[n + 1]), joined && n < cuts.length - 2);
     });
@@ -305,52 +310,18 @@ function sheetsOf({ middle, cuts, joined, bays, edge }) {
       for (let n = 0; n < count; n += 1) sheet(x0, x1, (x) => mix(fore(x), aft(x), at(n)), (x) => mix(fore(x), aft(x), at(n + 1)), n < count - 1);
       if (x0 >= 3.9) sheet(x0, x1, aft, te);
     });
-    return list;
-  });
-}
-function eachSheet(pen, c, sheets, fill) {
-  for (const s of sheets) {
-    const xs = [0, 0.25, 0.5, 0.75, 1].map((t) => mix(s.x0, s.x1, t));
-    trace(pen, c, [...xs.map((x) => [s.side * x, s.fore(x)]), ...xs.reverse().map((x) => [s.side * x, s.aft(x)])]);
-    fill(s);
-    pen.fill();
   }
+  return { sheets, joints };
 }
-const joints = (sheets, line) => sheets.filter((s) => s.joint).forEach(({ side, x0, x1, aft }) => line([[side * x0, aft(x0)], [side * x1, aft(x1)]]));
-// Each sheet a shade lighter or darker than the next.
-function toned(pen, c, sheets, depth) {
-  eachSheet(pen, c, sheets, ({ k }) => {
-    const tone = hash(k * 3 + 5) - 0.5;
-    pen.globalAlpha = Math.abs(tone) * depth;
-    pen.fillStyle = tone < 0 ? '#0B0F13' : '#AAB8C2';
-  });
-}
-// Draws a panel line in the pen's own ink; on `metal`, as a dark joint between rubbed edges.
-const liner = (pen, c, metal, [edge, rub, core] = [null, 0.6, 1.7]) => (points, close = false) => {
-  trace(pen, c, points, close);
-  if (!metal) {
-    pen.stroke();
-    return;
-  }
-  const [alpha, wide, color] = [pen.globalAlpha, pen.lineWidth, pen.strokeStyle];
-  for (const [a, k, ink] of [[rub, 2.4, edge ?? color], [core, 0.9, '#10151A']]) {
-    pen.globalAlpha = Math.min(1, alpha * a);
-    pen.lineWidth = wide * k;
-    pen.strokeStyle = ink;
-    pen.stroke();
-  }
-  Object.assign(pen, { globalAlpha: alpha, lineWidth: wide, strokeStyle: color });
-};
 
-const SHEETS = sheetsOf({ middle: [0, 0.62, 1.25], cuts: [NOSE, 6.6, 5.9, ...FRAMES, TAIL], joined: false, bays: [1.25, ...RIBS, TIP], edge: 0.85 });
-const UNDER_SHEETS = sheetsOf({ middle: [0, 1.25], cuts: [NOSE, 6.5, 4.4, 2.5, 0.6, -1.3, -3.2, -5.1, TAIL], joined: true, bays: [...UNDER_RIBS, TIP], edge: 0.7 });
-
-// The back as it is painted. On `metal`, the skin for a page that lays photographed metal on it, its
-// sheets are each a shade of their own and its lines dark joints with rubbed edges, where the plain
-// one has pale lines alone.
-function paintBack(pen, w, h, metal = false) {
+// The back as it is painted. `laid` is given where it is plated (hullglb.js, "Plating"): then its
+// sheets are laid under the plates and its lines cut as dark joints, where the plain skin has pale lines.
+function paintBack(pen, w, h, laid = null) {
   const c = chart(w, false);
-  const line = liner(pen, c, metal);
+  const line = (points, close = false) => {
+    trace(pen, c, points, close);
+    pen.stroke();
+  };
   pen.fillStyle = PAL.hull;
   pen.fillRect(0, 0, w, h);
   // Sun-faded slate along the leading edge, softer further back.
@@ -370,18 +341,12 @@ function paintBack(pen, w, h, metal = false) {
   pen.filter = `blur(${Math.round(c.m * 0.22)}px)`;
   for (const side of [-1, 1]) {
     trace(pen, c, [[1.9, 3.4], [2.7, 4.3], [3.6, 3.9], [5.2, 2.2], [5.7, 1.1], [4.4, 0.9], [3.1, 1.7], [2.1, 2.5]].map(([x, z]) => [side * x, z]));
-    pen.globalAlpha = metal ? 0.62 : 0.42;                              // the metal's sheets and shine take some of it away
+    pen.globalAlpha = laid ? 0.62 : 0.42;                               // the metal's sheets and shine take some of it away
     pen.fillStyle = PAL.patch;
     pen.fill();
   }
   pen.restore();
-  if (metal) {
-    toned(pen, c, SHEETS, 0.3);
-    pen.globalAlpha = 0.35;
-    pen.strokeStyle = PAL.line;
-    pen.lineWidth = 1.1;
-    joints(SHEETS, line);
-  }
+  laid?.sheets();
   // Plates.
   for (const [list, color, alpha] of [[DARK_PLATES, PAL.plate, 0.85], [PALE_PLATES, PAL.faded, 0.5]]) {
     for (const r of list) {
@@ -398,7 +363,8 @@ function paintBack(pen, w, h, metal = false) {
   pen.globalAlpha = 0.5;
   pen.strokeStyle = PAL.line;
   pen.lineWidth = 1.3;
-  panelLines(line);
+  if (laid) laid.joints();
+  else panelLines(line);
   // Rivet rows along the spars.
   pen.globalAlpha = 0.3;
   pen.fillStyle = PAL.line;
@@ -424,8 +390,8 @@ function paintBack(pen, w, h, metal = false) {
   // A fine mint line along the canopy's sill.
   pen.globalAlpha = 0.9;
   pen.strokeStyle = PAL.accent;
-  pen.lineWidth = metal ? c.m * 0.029 : Math.max(2, c.m * 0.022);
-  if (metal) pen.filter = 'blur(0.6px)';            // three pixels wide and soft at the edge, it climbs the hump's side without steps
+  pen.lineWidth = laid ? c.m * 0.029 : Math.max(2, c.m * 0.022);
+  if (laid) pen.filter = 'blur(0.6px)';             // three pixels wide and soft at the edge, it climbs the hump's side without steps
   for (const side of [-1, 1]) {
     const line = [...Array(21).keys()].map((i) => {
       const z = mix(CANOPY.hinge[2] + 0.04, CANOPY.fore - 0.02, i / 20);
@@ -434,12 +400,12 @@ function paintBack(pen, w, h, metal = false) {
     trace(pen, c, line, false);
     pen.stroke();
   }
-  if (metal) pen.filter = 'none';
+  if (laid) pen.filter = 'none';
   // The nose, seen close from the seat: panel seams across it, the avionics hatch, the name.
   pen.globalAlpha = 0.7;
   pen.strokeStyle = PAL.line;
   pen.lineWidth = Math.max(1.5, c.m * 0.012);
-  noseLines(line);
+  if (!laid) noseLines(line);
   words(pen, c, 'MANTA', 0, 7.0, 0.34, PAL.stencil, 0.85);   // big enough to read from above and from the walkway
   words(pen, c, 'AVIONICS', 0, 5.7, 0.1, PAL.stencil, 0.7);
   // The flush antenna strip along the spine.
@@ -466,110 +432,15 @@ const UNDER_PLATES = [
   ...mirrored([[1.2, 1.9, 2.6, 0.4], [5.8, 6.4, 1.4, 0.4], [8.0, 8.8, -1.6, -2.6]]).map((r) => [r, '#C6CAC8']),
 ];
 
-// The shine and the relief of the back and the belly, from the same lines their pictures are drawn
-// from. The two sides of the ship are alike in both, so only half of either is drawn and the other
-// is its mirror (halved).
-const TOP = { under: false, sheets: SHEETS, plates: [...DARK_PLATES, ...PALE_PLATES], rivets: true, lines: (line) => { panelLines(line); noseLines(line); } };
-const UNDER = { under: true, sheets: UNDER_SHEETS, plates: UNDER_PLATES.map(([r]) => r), rivets: false, lines: underLines };
-function halved(texture) {
-  texture.colorSpace = THREE.NoColorSpace;
-  texture.wrapS = THREE.MirroredRepeatWrapping;
-  texture.repeat.set(2, 1);
-  return texture;
-}
-
-// How each sheet shines: green its roughness, blue how much a metal it is (three's roughnessMap
-// and metalnessMap), the joints dull with dirt, soot round the bays.
-const paintShine = ({ under, sheets, plates, lines }) => (pen, w, h) => {
-  const c = chart(w * 2, under);
-  pen.fillStyle = 'rgb(255, 120, 70)';
-  pen.fillRect(0, 0, w, h);
-  eachSheet(pen, c, sheets, ({ k }) => {
-    const [rough, metal] = [[SHEEN.rough, 7, 1], [SHEEN.metal, 5, 2]].map(([[low, high], a, b]) => Math.round(mix(low, high, hash((k % 1000) * a + b)) * 255));
-    pen.fillStyle = `rgb(255, ${rough}, ${metal})`;
-  });
-  pen.fillStyle = 'rgb(255, 150, 70)';
-  for (const r of plates) {
-    trace(pen, c, rect(r));
-    pen.fill();
-  }
+function paintBelly(pen, w, h, laid = null) {
+  const c = chart(w, true);
   const line = (points, close = false) => {
     trace(pen, c, points, close);
     pen.stroke();
   };
-  pen.strokeStyle = 'rgb(255, 215, 30)';
-  pen.lineWidth = Math.max(1, c.m * 0.03);
-  lines(line);
-  joints(sheets, line);
-  for (const side of [-1, 1]) {
-    for (const xe of PIPES) {
-      const [px, py] = c.at(side * xe, CUT + 0.15);
-      const dull = pen.createRadialGradient(px, py, 0, px, py, c.m * 1.1);
-      dull.addColorStop(0, 'rgba(255, 225, 20, 0.9)');
-      dull.addColorStop(1, 'rgba(255, 225, 20, 0)');
-      pen.fillStyle = dull;
-      pen.fillRect(px - c.m * 1.1, py - c.m * 1.1, c.m * 2.2, c.m * 2.2);
-    }
-  }
-};
-// The height, light raised and dark sunk: the plates standing a little proud, every drawn line a
-// joint, the rivet rows heads.
-const paintHeight = ({ under, sheets, plates, lines, rivets }) => (pen, w, h) => {
-  const c = chart(w * 2, under);
-  pen.fillStyle = '#808080';
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#9A9A9A';
-  for (const r of plates) {
-    trace(pen, c, rect(r));
-    pen.fill();
-  }
-  const line = (points, close = false) => {
-    trace(pen, c, points, close);
-    for (const [wide, ink] of [[0.046, '#6E6E6E'], [0.023, '#404040']]) {
-      pen.lineWidth = wide * c.m;
-      pen.strokeStyle = ink;
-      pen.stroke();
-    }
-  };
-  lines(line);
-  joints(sheets, line);
-  for (const r of plates) line(rect(r), true);
-  if (!rivets) return;
-  pen.fillStyle = '#B4B4B4';
-  for (const side of [-1, 1]) {
-    for (const back of [0.95, 3.2]) {
-      for (let x = 1.4; x < TIP - 0.2; x += 0.16) {
-        const [px, py] = c.at(side * x, le(x) - back);
-        pen.fillRect(px - 1, py - 1, 2, 2);
-      }
-    }
-  }
-};
-// The relief as a normal map: paintHeight's, and every sheet set a degree or so off true, so that a
-// light sliding over the hull breaks from one sheet to the next. Null where shipkit's relief gives none.
-function reliefOf(skin, [w, h]) {
-  const texture = relief(canvasTex(w, h, paintHeight(skin)).image, { strength: SHEEN.relief });
-  if (!texture) return null;
-  const pen = texture.image.getContext('2d');
-  for (const [way, by] of [[1, 'lighter'], [-1, 'difference']]) {         // added where it leans one way, taken off where the other
-    pen.globalCompositeOperation = by;
-    eachSheet(pen, chart(w * 2, skin.under), skin.sheets, ({ k }) => { pen.fillStyle = `rgb(${[3, 4].map((n) => Math.max(0, Math.round((hash((k % 1000) * n + n) - 0.5) * 2 * SHEEN.lean) * way)).join()}, 0)`; });
-  }
-  return halved(texture);
-}
-
-function paintBelly(pen, w, h, metal = false) {
-  const c = chart(w, true);
-  const line = liner(pen, c, metal, ['#A9AFAD', 0.5, 1.25]);
   pen.fillStyle = PAL.under;
   pen.fillRect(0, 0, w, h);
-  if (metal) {
-    toned(pen, c, UNDER_SHEETS, 0.24);
-    pen.globalAlpha = 0.45;
-    pen.strokeStyle = PAL.lineUnder;
-    pen.lineWidth = 0.8;
-    joints(UNDER_SHEETS, line);
-  }
+  laid?.sheets();
   for (const [r, color] of UNDER_PLATES) {
     trace(pen, c, rect(r));
     pen.globalAlpha = 0.8;
@@ -583,7 +454,8 @@ function paintBelly(pen, w, h, metal = false) {
   pen.globalAlpha = 0.65;
   pen.strokeStyle = PAL.lineUnder;
   pen.lineWidth = 1;
-  underLines(line);
+  if (laid) laid.joints();
+  else underLines(line);
   // The gear's doors, shut, as they lie flush once the legs are folded away: the long nose door on
   // the centreline edged red at its front, and a door each side over the mains.
   pen.globalAlpha = 0.9;
@@ -617,7 +489,7 @@ function paintBelly(pen, w, h, metal = false) {
     soot(pen, c, side * 1.05, TAIL + 0.35, 0.5, 0.35, 1.8);
   }
   // The registration under the port wing.
-  words(pen, c, 'MT-18', 5.9, -0.9, 1.05, metal ? '#0C1012' : PAL.ink, metal ? 1 : 0.82);
+  words(pen, c, 'MT-18', 5.9, -0.9, 1.05, laid ? '#0C1012' : PAL.ink, laid ? 1 : 0.82);
   pen.globalAlpha = 1;
 }
 
@@ -1052,13 +924,9 @@ function drawn(draw, size, o = {}) {
 ///////////////
 
 export function build(g, m) {
-  const metal = wearable();
   const paint = {
-    back: metal ? enamel() : drawn(paintBack, [2048, 1536]),
-    belly: metal ? enamel() : drawn(paintBelly, [1024, 768], { rough: 0.7, metal: 0.1, glow: 0.2 }),
     stencils: drawn(paintStencils, SHEET, { rough: 0.7, decal: true }),
     tubes: drawn(paintTubes, [512, 256], { rough: 0.45, metal: 0.6 }),
-    tail: metal ? enamel() : drawn(paintTail, [512, 576], { rough: 0.8, metal: 0.05, glow: 0.38 }),
     tread: drawn(paintTread, [128, 256], { rough: 0.8, metal: 0.25 }),
   };
   const lamp = (color, bright = 1) => {
@@ -1072,14 +940,14 @@ export function build(g, m) {
   // drawn back and belly, tail, tread and tubes of the code-built hull laid on its skin, the
   // ship's own slate, plates and trim, and the kit's colours for the rest.
   const made = hull(g, BYTES, {
-    back: paint.back,
-    belly: paint.belly,
-    tail: paint.tail,
+    back: { plain: () => drawn((pen, w, h) => paintBack(pen, w, h), [2048, 1536]), plated: PLATED.back },
+    belly: { plain: () => drawn((pen, w, h) => paintBelly(pen, w, h), [1024, 768], { rough: 0.7, metal: 0.1, glow: 0.2 }), plated: PLATED.belly },
+    tail: { plain: () => drawn(paintTail, [512, 576], { rough: 0.8, metal: 0.05, glow: 0.38 }), plated: PLATED.tail },
     tread: paint.tread,
     pipe: paint.tubes,
     door: doorFace(),
-    hull: metal ? enamel() : platingOf(PAL.hull, 11),
-    plate: metal ? enamel() : platingOf(PAL.plate, 37),
+    hull: rims(PAL.hull, 11),
+    plate: rims(PAL.plate, 37),
     dark: m.dark,
     accent: m.accent,
     seam: { color: seam(PAL.hull), rough: 0.7 },
@@ -1101,8 +969,7 @@ export function build(g, m) {
     lamp_starboard: lamp(LAMPS.starboard.color, 1.7),
     lamp_white: lamp(LAMPS.tail.color),
   });
-  if (metal) Object.assign(paint, skinned(made));
-  charted(made, paint);
+  charted(made);
   glazed(made);
   framed(made);
   litTips(made);
@@ -1177,12 +1044,12 @@ export function build(g, m) {
 // The model's uvs are in metres; the drawn paints want their own charts. The back and belly by
 // where each point falls on the planform, as the code-built skin had them; the beaver tail and the
 // ramp's tread across the leaf and up it from the hinge; the jet pipes' tubes round each pipe.
-function charted(made, paint) {
+function charted(made) {
   made.root.updateMatrixWorld(true);
   const into = new THREE.Matrix4().copy(made.root.matrixWorld).invert();
   const p = new THREE.Vector3();
-  const each = (material, fn) => made.root.traverse((child) => {
-    if (!child.isMesh || child.material !== material) return;
+  const each = (name, fn) => made.root.traverse((child) => {
+    if (child.userData.surface?.paint !== name) return;
     const position = child.geometry.attributes.position;
     const uv = child.geometry.attributes.uv;
     const local = new THREE.Matrix4().multiplyMatrices(into, child.matrixWorld);
@@ -1194,12 +1061,12 @@ function charted(made, paint) {
     uv.needsUpdate = true;
   });
   const v = (z) => (z - TAIL) / (NOSE - TAIL);
-  each(paint.back, (w) => [(TIP - w.x) / (2 * TIP), v(w.z)]);
-  each(paint.belly, (w) => [(w.x + TIP) / (2 * TIP), v(w.z)]);
+  each('back', (w) => [(TIP - w.x) / (2 * TIP), v(w.z)]);
+  each('belly', (w) => [(w.x + TIP) / (2 * TIP), v(w.z)]);
   const up = (q) => Math.max(0, q.y) / Math.cos(RAMP.shut) / RAMP.long;  // along the leaf from its hinge
-  each(paint.tail, (w, q, box) => [(box.max.x - q.x) / (box.max.x - box.min.x), up(q)]);
-  each(paint.tread, (w, q, box) => [(q.x - box.min.x) / (box.max.x - box.min.x), up(q)]);
-  each(paint.tubes, (w, q) => {
+  each('tail', (w, q, box) => [(box.max.x - q.x) / (box.max.x - box.min.x), up(q)]);
+  each('tread', (w, q, box) => [(q.x - box.min.x) / (box.max.x - box.min.x), up(q)]);
+  each('pipe', (w, q) => {
     const [x, y] = ENGINES.map(({ at }) => at).reduce((best, at) => (Math.hypot(at[0] - w.x, at[1] - w.y) < Math.hypot(best[0] - w.x, best[1] - w.y) ? at : best));
     return [Math.atan2(w.y - y, w.x - x) / TAU + 0.5, Math.min(1, Math.max(0, (w.z - (TAIL - 0.12)) / TUBE_HEAT))];
   });
@@ -1213,50 +1080,34 @@ function glazed(made) {
   });
 }
 
-// The skin as painted metal: the drawn back, belly and tail, and the drawn plating of the hull's
-// rims, walls and fairings beside them, kept as they are drawn, with weathered sheet metal
-// photographed over them (its streaks and stains run fore and aft, 3 m to a repeat, so they are
-// read from the deck), the hangar mirrored in the paint and no glow of their own. wear multiplies
-// what a material is already drawn with, so every marking stays. Where wear lays nothing (the
-// lowest graphics level, and node) the plain drawn skins are used instead.
-const SHEEN = { rough: [0.29, 0.56], metal: [0.15, 0.36], lean: 3, relief: 1.1 };
-const SHEET_METAL = { ship: 'hangar', ahead: 0, mirror: 0, dirt: '#15181D', bare: '#8A929C', spread: 0.08, fill: 0.6, set: 'panels', setScale: 3.2, setStrength: [0.2, 0, 0.2], scale: 0.5, grime: 0.25, chips: 0, relief: 0.15 };
-const FROM_BELOW = { ...SHEET_METAL, fill: 11, setStrength: [0.2, 0, 0.3] }; // what faces the deck takes the light the deck throws back
-const SKINS = ['back', 'belly', 'tail', 'hull', 'plate'];
-const wearable = () => !!wear(new THREE.MeshStandardMaterial(), SHEET_METAL).userData.wear;
-const enamel = () => ({ color: '#FFFFFF', rough: 0.43, metal: 0.24, mirror: 0.8, glow: 0, wear: 'none' });   // hullglb.js hands it the hangar to mirror
-
-// Dresses the model's skins, made from enamel(): gives back { back, belly, tail, hull, plate }. The
-// maps' sizes are what the whole skin costs to hold: about 40 MB with their smaller copies.
-function skinned(made) {
-  const plain = { hull: platingOf(PAL.hull, 11), plate: platingOf(PAL.plate, 37) };
-  const skins = {};
-  made.root.traverse((child) => {
-    const { paint: name, node } = child.userData.surface ?? {};
-    if (!SKINS.includes(name)) return;
-    if (plain[name] && node !== 'body') child.material = plain[name];   // the legs' and the ramp's own small pieces keep the plain paint
-    else skins[name] = child.material;
-  });
-  const { back, belly, tail } = skins;
-  back.map = canvasTex(2048, 1536, (pen, w, h) => paintBack(pen, w, h, true));
-  belly.map = canvasTex(1280, 960, (pen) => {
-    pen.scale(1.25, 1.25);
-    paintBelly(pen, 1024, 768, true);
-  });
-  tail.map = canvasTex(512, 576, paintTail);
-  for (const name of ['hull', 'plate']) skins[name].map = plain[name].map;
-  for (const [material, skin, size] of [[back, TOP, [768, 1152]], [belly, UNDER, [640, 960]]]) {
-    const shine = halved(canvasTex(512, 768, paintShine(skin)));
-    Object.assign(material, { roughnessMap: shine, metalnessMap: shine, roughness: 1, metalness: 1, normalMap: reliefOf(skin, size) });
-  }
-  for (const [name, material] of Object.entries(skins)) {
-    const below = name === 'belly' || name === 'tail';
-    material.vertexColors = false;                                      // the drawn skins carry their own shade
-    material.color.setScalar(below ? 1.35 : 0.85);                      // the slate a little deeper under what it mirrors, the pale underside kept the paler
-    wear(material, below ? FROM_BELOW : SHEET_METAL);
-  }
-  return skins;
-}
+// The plating's layouts (hullglb.js), from above in [x, z]: the back's sheets and the belly's,
+// between the lines their pictures draw.
+const outlines = (list) => list.map(rect);
+const planform = { a: [-TIP, TIP], b: [TAIL, NOSE], mirrored: true, dull: [-1, 1].flatMap((side) => PIPES.map((xe) => [side * xe, CUT + 0.15, 1.1])) };
+const ABOVE = {
+  ...planform,
+  ...sheetsOf({ middle: [0, 0.62, 1.25], cuts: [NOSE, 6.6, 5.9, ...FRAMES, TAIL], joined: false, bays: [1.25, ...RIBS, TIP], edge: 0.85 }),
+  lines: gathered(panelLines, noseLines),
+  raised: outlines([...DARK_PLATES, ...PALE_PLATES]),
+  rivets: [-1, 1].flatMap((side) => [0.95, 3.2].flatMap((back) => [...Array(Math.ceil((TIP - 1.6) / 0.16)).keys()].map((i) => [side * (1.4 + i * 0.16), le(1.4 + i * 0.16) - back]))),
+};
+const BELOW = {
+  ...planform,
+  ...sheetsOf({ middle: [0, 1.25], cuts: [NOSE, 6.5, 4.4, 2.5, 0.6, -1.3, -3.2, -5.1, TAIL], joined: true, bays: [...UNDER_RIBS, TIP], edge: 0.7 }),
+  lines: gathered(underLines),
+  raised: outlines(UNDER_PLATES.map(([r]) => r)),
+};
+const PALE = { tint: 1.35, tones: 0.24, lift: 0.55, photo: { setStrength: [0.08, 0, 0.2] } };  // the underside kept the paler, and less stained
+const PLATED = {
+  back: { layout: ABOVE, picture: { size: [2048, 1536], draw: paintBack, flip: true } },
+  belly: { ...PALE, layout: BELOW, picture: { size: [1024, 768], sharp: 1.25, draw: paintBelly } },
+  tail: { ...PALE, picture: { size: [512, 576], draw: paintTail }, layout: false, rough: 0.43, metal: 0.24 },
+};
+// The legs' and the ramp's own small pieces of the hull's plating keep the plain paint.
+const rims = (hex, seed) => {
+  const plain = platingOf(hex, seed);
+  return { plain, plated: { nodes: ['body'], map: plain.map, layout: false, shade: false, rough: 0.43, metal: 0.24 } };
+};
 
 // The canopy's frame and the collar round the windscreen's foot in dark enamel over steel: a
 // photographed scuffed steel laid on the paint in place of the drawn specks, worn through to the
