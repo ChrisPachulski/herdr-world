@@ -1,4 +1,4 @@
-// A brass cylinder key with a worn bow, its thin silver chain heaped beside it: the key of the ship
+// A brass cylinder key with a worn bow, its fine silver ball chain laid out beside it: the key of the ship
 // herself. Touched, it warms, light runs up through its teeth, it stands on its tip and casts about
 // like a water diviner, then lies level on the air and points to the console. Touched again it finds a
 // keyhole of light, goes in and turns, and a small blue door opens a crack on somewhere warm. A third
@@ -6,8 +6,9 @@
 import { THREE, mat, metals, lit, cut, shape, circle, put, group, shade, halo, motes, clockwork, sounds, canvasTex, dataTex, cloud, scratch, hash, mix, ease, bump, back, clamp, disc, ring, weld, TAU } from './craft.js';
 
 const MID = 0.028;                                  // from its tip to where it balances
-const LINKS = 72;
-const PITCH = 0.0043;                               // from one link's middle to the next
+const LINKS = 56;                                   // places the chain bends at
+const PITCH = 0.0043;                               // from one to the next
+const EACH = 2;                                     // beads to each
 const HOLE = [0, 0.062, -0.014];                    // the keyhole of light
 const FACING = 0.72;                                // how far its door is turned to the right
 const DOOR = { left: -0.048, right: 0.013, low: -0.056, high: 0.052 };
@@ -141,23 +142,23 @@ export default {
     const glint = halo(body, '#FFF0C8', 0.02, [-0.0085, 0.0525, 0.0016], 0);
     const glow = halo(key, '#FF9A3C', 0.075, [0, -0.012, 0], 0);
 
-    // The chain: links that hang, drag and heap, each a quarter turned from the last.
-    const chain = new THREE.InstancedMesh(new THREE.TorusGeometry(0.00135, 0.00036, 4, 8).scale(1.55, 1, 1), silver, LINKS);
+    // The chain: small beads set close, that hang, drag and heap.
+    const chain = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0009, 7, 5), mat('#B4B8B8', { rough: 0.24, metal: 0.95, shine: 0.75 }), LINKS * EACH);
     chain.frustumCulled = false;
     g.add(chain);
     const now = Array.from({ length: LINKS }, (_, k) => {
-      const a = (k / LINKS) * TAU;
-      const r = 0.017 + 0.007 * Math.sin(a * 2 + 0.6) + 0.004 * Math.sin(a * 5);
-      const far = Math.sin(a / 2) ** 0.5;
-      return V(0.012 + far * 0.024 + Math.cos(a * 2 + 2.4) * r * far, 0.001, -0.012 + far * 0.012 + Math.sin(a * 2 + 2.4) * r * 0.8 * far);
+      // Out from the bow and back again, two strands side by side in one easy bend.
+      const far = 1 - Math.abs((2 * k) / LINKS - 1);
+      const wide = 0.0062 * Math.sin(Math.PI * far ** 1.4) ** 0.5 * (k < LINKS / 2 ? 1 : -1);
+      return V(-0.003 + 0.108 * far, 0.001, -0.008 + 0.012 * Math.sin(far * 4) + wide);
     });
     const was = now.map((p) => p.clone());
     const high = new Float32Array(LINKS).fill(0.001);
-    const [hang, d, q, m4, one, along, spin] = [V(), V(), new THREE.Quaternion(), new THREE.Matrix4(), V(1, 1, 1), V(1, 0, 0), new THREE.Quaternion()];
+    const [hang, d, m4, spin] = [V(), V(), new THREE.Matrix4(), new THREE.Quaternion()];
     let awake = 1;
     const step = (h) => {
       for (let k = 0; k < LINKS; k += 1) {
-        // A link laid over another lies higher.
+        // A bead laid over another lies higher.
         let floor = 0.0009;
         for (let j = 0; j < k - 2; j += 1) if (Math.abs(now[j].x - now[k].x) < 0.0021 && Math.abs(now[j].z - now[k].z) < 0.0021) { floor = Math.min(0.0045, high[j] + 0.0011); break; }
         high[k] += (floor - high[k]) * 0.2;
@@ -201,10 +202,8 @@ export default {
     };
     const drawChain = () => {
       for (let k = 0; k < LINKS; k += 1) {
-        const [a, b] = [now[(k + LINKS - 1) % LINKS], now[(k + 1) % LINKS]];
-        d.copy(b).sub(a).normalize();
-        q.setFromUnitVectors(along, d).multiply(spin.setFromAxisAngle(along, k % 2 ? 0.95 : -0.6 + 0.2 * hash(k)));
-        chain.setMatrixAt(k, m4.compose(now[k], q, one));
+        const next = now[(k + 1) % LINKS];
+        for (let n = 0; n < EACH; n += 1) { d.lerpVectors(now[k], next, n / EACH); chain.setMatrixAt(k * EACH + n, m4.makeTranslation(d.x, d.y, d.z)); }
       }
       chain.instanceMatrix.needsUpdate = true;
     };

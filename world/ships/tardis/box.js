@@ -283,13 +283,68 @@ function capitals(pen, words, x, y, width, height, ink, font, track = '0px') {
   pen.restore();
 }
 
+// The sign writer's own capitals: one even stroke, a round O and C, and the rest as wide as the
+// prop's. Drawn as strokes rather than set in a font, so they are the same on every machine.
+// Measured in heights of a capital, 'w' a letter's width and 't' its stroke.
+const LETTERS = {
+  P: [0.63, (pen, w, t) => { const h = t / 2; const r = 0.285 - h; pen.moveTo(h, 1); pen.lineTo(h, h); pen.lineTo(w - h - r, h); pen.arc(w - h - r, h + r, r, -Math.PI / 2, Math.PI / 2); pen.lineTo(h, h + 2 * r); }],
+  O: [1, (pen, w, t) => pen.ellipse(w / 2, 0.5, (w - t) / 2, (1 - t) / 2, 0, 0, Math.PI * 2)],
+  L: [0.44, (pen, w, t) => { pen.moveTo(t / 2, 0); pen.lineTo(t / 2, 1 - t / 2); pen.lineTo(w, 1 - t / 2); }],
+  I: [0.17, (pen, w) => { pen.moveTo(w / 2, 0); pen.lineTo(w / 2, 1); }],
+  C: [0.88, (pen, w, t) => pen.ellipse(w * 0.55, 0.5, w * 0.55 - t / 2, (1 - t) / 2, 0, 0.76, Math.PI * 2 - 0.76)],
+  E: [0.58, (pen, w, t) => { const h = t / 2; pen.moveTo(w, h); pen.lineTo(h, h); pen.lineTo(h, 1 - h); pen.lineTo(w, 1 - h); pen.moveTo(h, 0.49); pen.lineTo(w * 0.93, 0.49); }],
+  U: [0.85, (pen, w, t) => { const h = t / 2; pen.moveTo(h, 0); pen.lineTo(h, 0.6); pen.ellipse(w / 2, 0.6, w / 2 - h, 0.4 - h, 0, Math.PI, 0, true); pen.lineTo(w - h, 0); }],
+  B: [0.68, (pen, w, t) => {
+    const h = t / 2;
+    pen.moveTo(h, 0);
+    pen.lineTo(h, 1);
+    for (const [top, foot, right] of [[h, 0.48, w * 0.93], [0.48, 1 - h, w]]) {
+      const r = (foot - top) / 2;
+      pen.moveTo(h, top);
+      pen.lineTo(right - h - r, top);
+      pen.arc(right - h - r, top + r, r, -Math.PI / 2, Math.PI / 2);
+      pen.lineTo(h, foot);
+    }
+  }],
+  X: [0.96, (pen, w, t) => { for (const [a, b] of [[t * 0.66, w - t * 0.66], [w - t * 0.66, t * 0.66]]) { pen.moveTo(a - (b - a) * 0.3, -0.3); pen.lineTo(b + (b - a) * 0.3, 1.3); } }],
+  A: [1, (pen, w, t) => { for (const s of [-1, 1]) { const [a, b] = [w / 2 + s * t * 0.16, w / 2 + s * (w / 2 - t * 0.6)]; pen.moveTo(a - (b - a) * 0.3, -0.3); pen.lineTo(b + (b - a) * 0.3, 1.3); } pen.moveTo(w * 0.22, 0.69); pen.lineTo(w * 0.78, 0.69); }],
+};
+// Letters whose sides lean or curve away from each other stand closer.
+const CLOSE = { PO: 0.03, OX: 0.02, CA: 0.02, AL: 0.05, BO: 0.08, OL: 0.09 };
+function spell(pen, words, x, y, width, height, ink, stroke) {
+  const gaps = [...words].map((c, i) => (i + 1 < words.length ? CLOSE[c + words[i + 1]] ?? 0.13 : 0));
+  // The letters and the spaces widen to fit; the stroke stays even.
+  const k = width / height / [...words].reduce((sum, c, i) => sum + LETTERS[c][0] + gaps[i], 0);
+  pen.save();
+  pen.translate(x - width / 2, y - height / 2);
+  pen.scale(height, height);
+  pen.strokeStyle = ink;
+  pen.lineWidth = stroke;
+  pen.lineCap = 'butt';
+  pen.lineJoin = 'miter';
+  [...words].forEach((c, i) => {
+    const [wide, draw] = LETTERS[c];
+    const w = c === 'I' ? stroke : wide * k;
+    const step = (wide + gaps[i]) * k;
+    pen.save();
+    pen.translate(c === 'I' ? (wide * k - stroke) / 2 : 0, 0);
+    pen.beginPath();
+    pen.rect(-0.01, 0, w + 0.02, 1);
+    pen.clip();
+    pen.beginPath();
+    draw(pen, w, stroke);
+    pen.stroke();
+    pen.restore();
+    pen.translate(step, 0);
+  });
+  pen.restore();
+}
+
 function signWords(pen, w, h, ink) {
-  const large = '500 100px "Helvetica Neue", Arial, sans-serif';
-  const small = 'bold 100px "Helvetica Neue", Arial, sans-serif';
-  capitals(pen, 'POLICE', w * 0.27, h * 0.5, w * 0.29, h * 0.58, ink, large, '1px');
-  capitals(pen, 'BOX', w * 0.785, h * 0.5, w * 0.181, h * 0.58, ink, large, '1px');
-  capitals(pen, 'PUBLIC', w * 0.55, h * 0.35, w * 0.185, h * 0.266, ink, small);
-  capitals(pen, 'CALL', w * 0.55, h * 0.65, w * 0.134, h * 0.266, ink, small);
+  spell(pen, 'POLICE', w * 0.272, h * 0.51, w * 0.284, h * 0.58, ink, 0.18);
+  spell(pen, 'BOX', w * 0.777, h * 0.51, w * 0.176, h * 0.58, ink, 0.18);
+  spell(pen, 'PUBLIC', w * 0.548, h * 0.36, w * 0.184, h * 0.266, ink, 0.225);
+  spell(pen, 'CALL', w * 0.548, h * 0.667, w * 0.133, h * 0.266, ink, 0.225);
 }
 
 export function drawSign(pen, w, h) {
@@ -298,16 +353,14 @@ export function drawSign(pen, w, h) {
   pen.save();
   // Paint rubbed off the inside lip in short, ragged streaks.
   for (const y of [0, h]) {
-    pen.fillStyle = '#748285';
+    pen.fillStyle = '#4A5C62';
     pen.fillRect(0, y - 2, w, 4);
     for (let i = 0; i < 450; i += 1) {
-      pen.fillStyle = hash(i + y) < 0.55 ? '#30454B' : '#CAD0C5';
+      pen.fillStyle = hash(i + y) < 0.55 ? '#30454B' : '#7F8E8C';
       pen.fillRect(w * hash(i + y + 800), y + 8 * hash(i + 1300) - 5, 1 + hash(i + 2000) * 18, 1 + hash(i) * 2);
     }
   }
-  pen.shadowBlur = h * 0.09;
-  pen.shadowColor = 'rgba(230,249,255,0.65)';
-  signWords(pen, w, h, '#FFFFFF');
+  signWords(pen, w, h, '#F3EACB');
   pen.restore();
 }
 
@@ -1016,14 +1069,25 @@ export function innerDoors(scene, mats) {
   frame.put(outer.black, new THREE.BoxGeometry(1.04, 0.36, 0.15), [0, 2.2, 0.6]);
   frame.put(within.post, new THREE.BoxGeometry(1.36, 0.05, 0.2), [0, 2.4, 0.6]);
   frame.put(within.post, new THREE.BoxGeometry(1.36, 0.068, 0.065), [0, 2.038, 0.5]);
-  const iron = look('#243751', 0.42, 0.37);
+  // Smooth blue-black paint on the surround and the posts beside it, its edges a little rubbed.
+  const iron = look('#141B29', 0.12, 0.48);
+  const rubbed = look('#4C5A78', 0.15, 0.5);
+  const domed = look('#5A6376', 0.15, 0.6);
+  const post = (0.88 * size + 0.08) / size;
+  const front = 0.57 - (face - reveal / 2 - inner.position.z) / size;   // the jambs' faces, from this one
   const cast = yard(inner, 'tardis-doors-surround', { keep: true });
   cast.metal(facing([0, 0, 0.57], [0, 0, -1]), (c) => {
     for (const sx of [-1, 1]) {
       const span = (a, b) => (sx < 0 ? [-b, -a] : [a, b]);
       c.plate(...span(0.682, 0.88), 0, 2.375, -0.05, 0, iron, 0.008, iron);
       c.plate(...span(0.835, 0.875), 0, 2.375, 0, 0.014, iron, 0.005, M.iron);
-      for (let k = 0; k < 6; k += 1) c.bolt(sx * 0.78, 0.22 + k * 0.38, 0, 0.012, M.iron);
+      const rivet = (x, y, z, r) => c.turned(sx * x, y, [[r, z, domed, 0.6], [r * 0.86, z + r * 0.36, domed, 0.9], [r * 0.45, z + r * 0.6, domed], [0, z + r * 0.68, domed]], 10);
+      for (let k = 0; k < 6; k += 1) rivet(0.765, 0.27 + k * 0.39, 0, 0.012);
+      // The post at the wall's edge: a plate up the jamb, a rubbed bead down its near side, and a row of rivets.
+      const [near, far] = [post - 0.07 / size, post + 0.07 / size];
+      c.plate(...span(near, far), room[1] / size - inner.position.y / size, 2.58, front - 0.02, front + 0.012, iron, 0.006, rubbed);
+      c.plate(...span(near, near + 0.03), room[1] / size - inner.position.y / size, 2.58, front + 0.012, front + 0.022, iron, 0.005, rubbed);
+      for (let k = 0; k < 6; k += 1) rivet(far - 0.045, 0.27 + k * 0.39, front + 0.012, 0.015);
     }
     c.plate(-0.88, 0.88, 2.381, 2.58, -0.05, 0, iron, 0.008, iron);
     c.plate(-0.86, 0.86, 2.535, 2.57, 0, 0.014, iron, 0.005, M.iron);

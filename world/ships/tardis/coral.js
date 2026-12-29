@@ -1,10 +1,11 @@
-// The six console room struts. A broad fluted stem forks into unequal limbs, with the
-// two over the walkway passing one behind the other. The roots, the dark hollow and
-// the fingers sunk in the dome are part of the same cast. The room lights it in flight.
+// The six console room struts, in rough pitted plaster. A broad stem forks into unequal limbs,
+// which part and rejoin in a web, run on beneath the canopy and meet there in arches; the two over
+// the walkway pass one behind the other. The roots and the dark hollow are part of the same cast.
+// The room lights it in flight.
 import { THREE, basic } from '../../../storyboard/rig.js';
 import { PIT, STRUTS, WALL, CANOPY, BAY, domeY } from './plan.js';
 import { cast } from './areas/halls/shapes.js';
-import { gathering, frame, lean, walked } from './shell.js';
+import { CROWNED, gathering, frame, lean, walked } from './shell.js';
 import { dressed } from './shell-light.js';
 
 const TAU = Math.PI * 2;
@@ -20,43 +21,77 @@ const hash = (n) => {
 };
 const polar = (a, r, y) => [r * Math.sin(a), y, r * Math.cos(a)];
 
-// Keep the shell's live lighting uniforms, but give the struts their own colour and relief.
-// One turn around a limb is one tile. The shallow channels drift apart and back together
-// along it. Red carries the fine grain, green the light left in a channel.
+// Smooth noise over a lattice of 'nx' by 'ny' cells that repeats, for a tile 'w' by 'h'.
+const smooth = (t) => t * t * (3 - 2 * t);
+const step = (a, b, v) => smooth(Math.min(1, Math.max(0, (v - a) / (b - a))));
+function mottle(w, h, nx, ny, seed) {
+  const grid = Float32Array.from({ length: nx * ny }, (_, i) => hash(i + seed * 917));
+  return (x, y) => {
+    const [u, v] = [(((x / w) % 1) + 1) % 1 * nx, (((y / h) % 1) + 1) % 1 * ny];
+    const [i, j] = [Math.floor(u) % nx, Math.floor(v) % ny];
+    const [a, b] = [smooth(u - Math.floor(u)), smooth(v - Math.floor(v))];
+    const [i1, j1] = [(i + 1) % nx, (j + 1) % ny];
+    return (grid[j * nx + i] * (1 - a) + grid[j * nx + i1] * a) * (1 - b) + (grid[j1 * nx + i] * (1 - a) + grid[j1 * nx + i1] * a) * b;
+  };
+}
+
+// Keep the shell's live lighting uniforms, but give the struts their own colour and relief: plaster laid
+// on by hand, lumped and pitted, with a slit or two where it has split. One turn around a limb is one
+// tile. Red carries the grain, green the light left in a pit, blue the brown stain.
 let finish;
-function fluted() {
+function pitted() {
   if (finish) return finish;
   const shell = dressed().coral;
-  const w = 256, h = 512;
-  const wear = new Uint8Array(w * h * 4);
-  const slope = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y += 1) {
-    const v = TAU * y / h;
-    for (let x = 0; x < w; x += 1) {
-      const i = y * w + x;
-      const a = TAU * x / w;
-      const t = 3 * a + 0.36 * Math.sin(a + v) + 0.21 * Math.sin(2 * a - v) + 0.062 * Math.sin(7 * a + 3 * v);
-      const flow = 0.5 + 0.5 * Math.sin(2 * v + 3 * a + Math.cos(4 * v - a));
-      const deep = Math.exp((22 + 24 * flow) * (Math.cos(t) - 1));
-      const lip = Math.exp(20 * (Math.cos(t - 0.34) - 1));
-      const companion = t + 0.68 + 0.24 * Math.sin(v + a);
-      const fine = Math.exp(32 * (Math.cos(companion) - 1));
-      const fibre = Math.sin(12 * t + Math.sin(7 * a - v)) * Math.cos(5 * a + 3 * v);
-      const grain = hash(i) - 0.5;
-      const relief = 1.7 * Math.sin(t) * deep + 1.1 * Math.sin(companion) * fine;
-      // Rust collects along one bank of a flute and trails off into fine strands.
-      const stain = (0.3 + 0.7 * flow) * (0.5 + 0.5 * Math.cos(t + 0.43)) ** 6;
-      const burnish = (42 + 48 * flow) * lip;
-      wear.set([128 + 36 * grain + 14 * fibre + burnish, 255 - (85 + 105 * flow) * deep - 46 * fine, 48 * flow + (158 + 35 * fibre) * stain, 255], i * 4);
-      slope.set([128 - 128 * relief + 17 * grain + 5 * fibre, 128 + 17 * (hash(i + w * h) - 0.5), 255, 255], i * 4);
+  const w = 512, h = 1024;
+  const wear = new Uint8ClampedArray(w * h * 4);
+  const slope = new Uint8ClampedArray(w * h * 4);
+  const height = new Float32Array(w * h);
+  const pit = new Float32Array(w * h);
+  const [lump, trowel, grit, stain, fray] = [[7, 13], [26, 46], [92, 160], [6, 10], [31, 54]].map(([nx, ny], k) => mottle(w, h, nx, ny, k + 1));
+  for (let y = 0, i = 0; y < h; y += 1) for (let x = 0; x < w; x += 1, i += 1) {
+    height[i] = 4 * lump(x, y) + 2 * trowel(x + 6 * lump(y, x), y) + 1.8 * grit(x, y) + 0.6 * hash(i);
+  }
+  const sink = (x, y, deep) => {
+    const i = (((Math.round(y) % h) + h) % h) * w + (((Math.round(x) % w) + w) % w);
+    pit[i] = Math.max(pit[i], deep);
+  };
+  // The pits, most of them pinholes, in drifts.
+  for (let k = 0; k < 5000; k += 1) {
+    const [x, y] = [hash(k * 1.31 + 3) * w, hash(k * 2.17 + 9) * h];
+    if (stain(y / 2, x * 2) < 0.62 * hash(k * 3.3)) continue;
+    const r = 1.1 + 2.6 * hash(k * 4.7) ** 6;
+    const deep = 0.2 + 0.4 * hash(k * 5.9) ** 2;
+    for (let b = -Math.ceil(r); b <= r; b += 1) for (let a = -Math.ceil(r); a <= r; a += 1) {
+      const d = Math.hypot(a, b) / r;
+      if (d < 1) sink(x + a, y + b, deep * (1 - d ** 3));
     }
   }
+  // The slits, along the growth, each opening and closing again.
+  for (let k = 0; k < 3; k += 1) {
+    const [x, y, long] = [hash(k * 7.7 + 1) * w, hash(k * 3.9 + 2) * h, 130 + 90 * hash(k * 6.1)];
+    for (let j = 0; j < long; j += 0.5) {
+      const wide = 2.8 * Math.sin((j / long) * Math.PI) * (0.55 + 0.45 * Math.sin(j * 0.13 + k));
+      const at = x + 9 * Math.sin(j / 45 + k) + 1.5 * Math.sin(j / 7);
+      for (let a = -3; a <= 3; a += 0.5) if (Math.abs(a) < wide) sink(at + a, y + j, 0.72 - 0.4 * (a / wide) ** 2);
+    }
+  }
+  for (let i = 0; i < height.length; i += 1) height[i] -= 2.6 * pit[i];
+  for (let y = 0, i = 0; y < h; y += 1) for (let x = 0; x < w; x += 1, i += 1) {
+    const row = y * w;
+    const [l, r] = [height[row + ((x + w - 1) % w)], height[row + ((x + 1) % w)]];
+    const [u, d] = [height[((y + h - 1) % h) * w + x], height[((y + 1) % h) * w + x]];
+    const spread = stain(x, y) + 0.5 * (fray(x, y) - 0.5) + 0.2 * (grit(x, y) - 0.5);
+    const raised = (height[i] - 4.2) / 4;
+    wear.set([132 + 40 * raised + 30 * (hash(i + 7) - 0.5) + 26 * (grit(x, y) - 0.5), 250 - 190 * pit[i] - 26 * step(0.52, 0.2, trowel(x, y)), 130 * step(0.46, 0.86, spread), 255], i * 4);
+    slope.set([128 + 50 * (l - r), 128 + 50 * (u - d), 255, 255], i * 4);
+  }
   const tile = (data) => {
-    const map = new THREE.DataTexture(data, w, h);
+    const map = new THREE.DataTexture(new Uint8Array(data.buffer), w, h);
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.magFilter = THREE.LinearFilter;
     map.minFilter = THREE.LinearMipmapLinearFilter;
     map.generateMipmaps = true;
+    map.anisotropy = 4;
     map.needsUpdate = true;
     return { value: map };
   };
@@ -71,61 +106,65 @@ function fluted() {
   return finish;
 }
 
-const ochre = new THREE.Color('#8E785C');
-const honey = new THREE.Color('#A18360');
-const rust = new THREE.Color('#693D29');
-const moss = new THREE.Color('#7D9082');
-const clay = { ink: ochre.toArray(), metal: 0, gloss: 0.23, glass: 0 };
-// Broad streaks in the direction of growth, with an occasional patch of green on the ridges.
-function pigment(p, t, blush) {
-  // The two sides of a fork share the same stains, even where their grain parts.
-  const along = 9 * p.x + 5 * p.z + 1.3 * Math.sin(2.7 * p.y);
-  const across = 8 * p.z - 4 * p.x + Math.cos(4 * p.y);
-  const red = Math.sin(along) + 0.6 * Math.cos(across + 0.6 * along) + 0.3 * Math.cos(3 * t);
-  const green = Math.cos(1.7 * across) + 0.7 * Math.sin(8 * p.y + along) + 0.35 * Math.cos(2.8 * along + across);
-  const c = ochre.clone().lerp(honey, blush);
-  c.lerp(rust, 0.59 * Math.max(0, red - 0.49));
-  c.lerp(moss, 0.58 * Math.max(0, green - 0.98));
-  // Lighter at hand height, darkening under the canopy where the tips are backlit.
+const [ochre, gold, brown, moss] = ['#A58D70', '#BC975B', '#6F4A34', '#808972'].map((ink) => new THREE.Color(ink));
+const clay = { ink: ochre.toArray(), metal: 0, gloss: 0.16, glass: 0 };
+// Smooth noise in the room's own space, so the two sides of a join share the same stains.
+const cell = (i, j, k) => hash(i * 1.37 + j * 57.31 + k * 113.7);
+function cloud(x, y, z) {
+  const [i, j, k] = [x, y, z].map(Math.floor);
+  const [a, b, c] = [smooth(x - i), smooth(y - j), smooth(z - k)];
+  const edge = (m, n) => cell(i, m, n) * (1 - a) + cell(i + 1, m, n) * a;
+  return (edge(j, k) * (1 - b) + edge(j + 1, k) * b) * (1 - c) + (edge(j, k + 1) * (1 - b) + edge(j + 1, k + 1) * b) * c;
+}
+const drift = (p, every, off) => 0.66 * cloud(p.x * every + off, p.y * every * 0.5, p.z * every) + 0.34 * cloud(p.x * every * 2.7, p.y * every * 2.1 + off, p.z * every * 2.7);
+// Blotches of gold, brown and grey-green, a hand or two across, drawn out a little along the growth.
+function pigment(p, blush) {
+  const c = ochre.clone().lerp(gold, 0.2 * blush + 0.8 * step(0.38, 0.66, drift(p, 2.1, 11)));
+  c.lerp(brown, 0.8 * step(0.4, 0.7, drift(p, 2.3, 47)));
+  c.lerp(moss, 0.68 * step(0.51, 0.72, drift(p, 2.2, 83)));
+  // Lighter at hand height, darkening on the way up, and paler again close under the canopy's leaves.
   const rise = Math.max(0, Math.min(1, (p.y - 1.4) / (CANOPY.y - 1.4)));
-  c.multiplyScalar((1.26 - 0.63 * rise) * (1 + 0.1 * Math.sin(across + p.y) + 0.075 * Math.cos(2 * along - across)));
+  const pale = step(3.5, 2.3, Math.hypot(p.x, p.z)) * step(3.3, 3.8, p.y);
+  c.multiplyScalar((1.24 - 0.36 * rise + 0.75 * pale) * (0.88 + 0.24 * cloud(p.x * 6, p.y * 5, p.z * 6)));
   return { ...clay, ink: c.toArray() };
 }
 
 // Each limb's line as [r, y, sway] where sway is how far toward the neighbour, 1 being half way
-// to it: steep and twisting all the way up, leaning in only a little, parting from its pair, and
-// where it meets the dome running on up under it toward the canopy, half sunk in it, so it grows
-// into the ceiling rather than stopping short of it (19, 20, 44). FROM marks where it meets it.
-const LIMB = [
+// to it: steep and twisting all the way up, leaning in only a little, parting from its pair, then
+// running on beneath the canopy, clear of it, to the collar round the rotor (19, 20, 44).
+const STEM = [
   [4.05, SPLIT, 0], [4.09, 1.3, 0.09], [4.06, 2.0, 0.24], [3.95, 2.6, 0.37], [3.84, 3.1, 0.43],
-  [3.72, 3.5, 0.49], [3.57, 3.8, 0.54], [3.36, 4.25, 0.59], [3.07, 4.7, 0.65], [2.75, 5.0, 0.7],
+  [3.72, 3.5, 0.49], [3.57, 3.8, 0.54],
 ];
-const FROM = 7;
+const LIMB = [...STEM, [3.3, 4.6, 0.62], [2.9, 5, 0.71], [2.4, 5, 0.78], [1.85, 5, 0.83], [1.28, 5, 0.86]];
+// One that swings across under the canopy instead, and dies into its neighbour's limb there.
+const JOINS = [...STEM, [3.36, 4.6, 0.7], [3.1, 5, 0.95], [2.8, 5, 1.27]];
+const joins = (i, side) => side < 0 && i > 1;         // strut 1's neighbour stands upright, too far off to reach
 
 // The two limbs over the walkway, strut 0's toward strut 5 and 5's toward 0, lean on past half
-// way and cross in a big X over it, above head height, then run on into the dome (44, 19). They
+// way and cross in a big X over it, above head height, then run on under the canopy (44, 19). They
 // rise steeply at first, so they lean out over the walkway only above the eye of one walking it
 // at its edge (plan.js WIDE).
 // The nearer limb sweeps inward as it climbs, leaving space for the other behind it.
 const INNER = [
   [4.05, SPLIT, 0], [4.02, 1.3, 0.07], [3.87, 2, 0.19], [3.44, 2.6, 0.43], [3.13, 3.1, 0.62],
-  [3.01, 3.5, 0.74], [2.87, 3.82, 0.87], [2.72, 4.05, 1.01], [2.49, 4.22, 1.23], [2.22, 4.4, 1.48],
+  [3.01, 3.5, 0.74], [2.87, 3.82, 0.87], [2.72, 4.05, 1.01], [2.49, 4.22, 1.23], [2.22, 4.4, 1.48], [1.78, 5, 1.62], [1.28, 5, 1.7],
 ];
 const OUTER = [
   [4.05, SPLIT, 0], [4.14, 1.3, 0.07], [4.21, 2, 0.18], [4.22, 2.6, 0.52], [4.13, 3.1, 0.85],
-  [4.04, 3.5, 0.98], [3.86, 3.8, 1.03], [3.57, 4.0, 1.07], [3.18, 4.2, 1.13], [2.75, 4.42, 1.21],
+  [4.04, 3.5, 0.98], [3.86, 3.8, 1.03], [3.57, 4.0, 1.07], [3.18, 4.2, 1.13], [2.75, 4.42, 1.21], [2.2, 5, 1.27], [1.7, 5, 1.31], [1.28, 5, 1.34],
 ];
-// The upright limb beside the doors turns back over its foot before reaching the dome.
-const UPRIGHT = [0, 0.05, 0.04, -0.02, -0.1, -0.17, -0.21, -0.23, -0.22, -0.17];
+// The upright limb beside the doors turns back over its foot before reaching the canopy.
+const UPRIGHT = [0, 0.05, 0.04, -0.02, -0.1, -0.17, -0.21, -0.18, -0.08, 0.02, 0.07, 0.1];
 const crossing = (i, side) => (i === 0 && side < 0) || (i === STRUTS.length - 1 && side > 0);
 // The ceiling over a point: the dome's, or over the stair the bay's roof, which leans in from the
-// wall's top to the canopy's rim (room.js), so a limb in the bay runs on into the roof too.
+// wall's top to the canopy's rim (room.js), down to where the canopy's leaves begin.
 const LINTEL = CANOPY.r + 0.05;
 const inBay = (a) => {
   const w = Math.atan2(Math.sin(a), Math.cos(a));
   return w >= BAY.a0 && w <= BAY.a1;
 };
-const ceiling = (a, r) => (inBay(a) ? BAY.top + ((BAY.crown - BAY.top) * (WALL - r)) / (WALL - LINTEL) : domeY(r));
+const ceiling = (a, r) => (inBay(a) && r > CROWNED + 0.3 ? BAY.top + ((BAY.crown - BAY.top) * (WALL - r)) / (WALL - LINTEL) : domeY(r));
 const TRUNK = [[4.05, PIT - 0.08, 0], [4.04, -0.55, 0.012], [4.06, 0.1, -0.012], [4.05, 0.9, 0.006]];
 
 // The gap round to the next strut and the one before, in radians.
@@ -136,17 +175,19 @@ const gaps = (i) => {
   return [prev, next];
 };
 
+const along = (points) => new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
 // The six struts' lines, [x, y, z] points: the trunk, and limbs[0] toward the strut before and
-// limbs[1] toward the next. The tips disappear into the dome. room.js hangs its drapes from these.
+// limbs[1] toward the next. The tips disappear into the canopy's collar, or into a neighbour's limb.
+// room.js hangs its drapes from these.
 export function strutPaths() {
-  return STRUTS.map(({ a, r }, i) => {
+  const all = STRUTS.map(({ a, r }, i) => {
     const [prev, next] = gaps(i);
     // The trunk at the ladder leans toward the stair and bends back under the landing.
     const leanOut = i === BY_LADDER ? 0.17 : 0;
     const limb = (side) => {
       const half = (side < 0 ? prev : next) / 2;
       const arch = crossing(i, side);
-      const path = arch ? (side > 0 ? INNER : OUTER) : LIMB;
+      const path = arch ? (side > 0 ? INNER : OUTER) : (joins(i, side) ? JOINS : LIMB);
       return path.map(([lr, ly, ls], j, all) => {
         const bow = Math.sin((j / (all.length - 1)) * TAU);
         const s = arch ? ls : (i === 0 ? UPRIGHT[j] : ls + 0.1 * bow * Math.sin(i * 3.7 + side));
@@ -157,9 +198,8 @@ export function strutPaths() {
         const b = a + side * s * half + bend / r;
         const last = j === all.length - 1;
         const top = ceiling(b, rr);
-        // Bend progressively into the ceiling, then bury the tip.
-        const inset = j < FROM ? thick + 0.06 : (j === FROM ? 0.13 : 0.03);
-        const cap = last ? top + 0.06 : top - inset;
+        // Under the ceiling by its own thickness and a hand more, till the tip goes up into it.
+        const cap = last ? top + 0.01 : top - thick - 0.07;
         return polar(b, rr, Math.min(ly, cap));
       });
     };
@@ -173,14 +213,24 @@ export function strutPaths() {
       spur: null,
     };
   });
+  // Where two meet under the canopy the one ends in the very middle of the other.
+  all.forEach(({ limbs }, i) => {
+    if (!joins(i, -1)) return;
+    const end = limbs[0].at(-1);
+    limbs[0][limbs[0].length - 1] = along(all[i - 1].limbs[1]).getSpacedPoints(60)
+      .filter((p) => Math.hypot(p.x, p.z) < 3.1)
+      .reduce((best, p) => (Math.hypot(p.x - end[0], p.z - end[2]) < Math.hypot(best.x - end[0], best.z - end[2]) ? p : best)).toArray();
+  });
+  return all;
 }
 
 // A bough along a smooth curve through 'points': a flattened section, 'girth(u)' its half width and half
-// thickness, drawn in long tendons that wind 'twist' turns along it, thicker where
-// it roots by 'root'. 'hold' eases every point below HELD back inside 'hold.r' of the upright through 'hold.at',
+// thickness, lumped as if laid on by hand, its grain winding 'twist' turns along it, thicker where
+// it roots by 'root' and where it ends by 'end', and darker there unless it is a 'web' between limbs.
+// 'hold' eases every point below HELD back inside 'hold.r' of the upright through 'hold.at',
 // so a trunk never reaches past its strut's girth where the owner walks, and never shows where it was held.
-function bough(c, points, girth, { segs, sides, seed, twist, root = 0, hold = null, end = 0, bearing = 0, blush = 0 }) {
-  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+function bough(c, points, girth, { segs, sides, seed, twist, root = 0, hold = null, end = 0, bearing = 0, blush = 0, web = false }) {
+  const curve = along(points);
   const long = curve.getLength();
   const rows = [];
   const [at, way, side, up] = Array.from({ length: 4 }, () => new THREE.Vector3());
@@ -194,16 +244,17 @@ function bough(c, points, girth, { segs, sides, seed, twist, root = 0, hold = nu
     up.crossVectors(way, side);
     const d = u * long;
     const [w, h] = girth(u);
-    const swell = 1 + root * Math.exp(-d / 0.28) + end * Math.exp(-(long - d) / 0.25) + 0.035 * Math.sin(3 * d + seed);
+    const swell = 1 + root * Math.exp(-d / (web ? 0.2 : 0.28)) + end * Math.exp(-(long - d) / (web ? 0.2 : 0.25)) + 0.035 * Math.sin(3 * d + seed);
     const turn = seed + twist * TAU * u + 0.19 * Math.sin(1.8 * d + seed) + 0.035 * Math.sin(d * 5 + seed);
     const row = [];
     const spots = [];
     for (let j = 0; j <= sides; j += 1) {
       const a = (j / sides) * TAU;
       const t = a + turn;
-      const groove = (0.5 + 0.5 * Math.cos(3 * t)) ** 3;
-      const k = swell * (1.035 - 0.145 * groove + 0.045 * Math.sin(2 * t + d) + 0.018 * Math.sin(5 * t - 4 * d));
-      const p = at.clone().addScaledVector(side, Math.cos(a) * w * k).addScaledVector(up, Math.sin(a) * h * k);
+      const [x, z] = [Math.cos(a) * w * swell, Math.sin(a) * h * swell];
+      const p = at.clone().addScaledVector(side, x).addScaledVector(up, z);
+      const k = 0.08 * (cloud(p.x * 4.2, p.y * 3.2, p.z * 4.2) - 0.5) + 0.03 * (cloud(p.x * 11 + 5, p.y * 9, p.z * 11) - 0.5) + 0.05 * Math.sin(2 * t + d) + 0.028 * Math.cos(3 * t - d);
+      p.addScaledVector(side, x * k).addScaledVector(up, z * k);
       if (hold) {
         const [dx, dz] = [p.x - hold.at[0], p.z - hold.at[1]];
         const far = Math.hypot(dx, dz) || 1;
@@ -213,7 +264,7 @@ function bough(c, points, girth, { segs, sides, seed, twist, root = 0, hold = nu
         p.z = hold.at[1] + dz * (1 + (back - 1) * ease);
       }
       spots.push(p);
-      row.push({ open: 0.87 - 0.16 * groove + 0.045 * Math.sin(5 * t + 3 * d), uv: [t / TAU, d / 3 + seed], m: pigment(p, t, blush) });
+      row.push({ open: 0.84 + 0.7 * k, uv: [t / TAU, d / (web ? 1.4 : 3) + seed], m: pigment(p, blush) });
     }
     place.push(spots);
     rows.push(row);
@@ -224,8 +275,8 @@ function bough(c, points, girth, { segs, sides, seed, twist, root = 0, hold = nu
     const n = g.cross(l).normalize();
     // Darker where it stands on the floor, and where it goes into the ceiling.
     const d = (i / segs) * long;
-    const low = root ? 0.45 + 0.55 * Math.min(1, d / 0.4) : 1;
-    const high = end ? 0.6 + 0.4 * Math.min(1, (long - d) / 0.45) : 1;
+    const low = root && !web ? 0.45 + 0.55 * Math.min(1, d / 0.4) : 1;
+    const high = end && !web ? 0.8 + 0.2 * Math.min(1, (long - d) / 0.45) : 1;
     return c.vertex(place[i][j].toArray(), n.toArray(), uv, m, open * low * high);
   }));
   for (let i = 0; i < segs; i += 1) for (let j = 0; j < sides; j += 1) {
@@ -313,13 +364,36 @@ function meld(a, b, at, reach, fill) {
   });
 }
 
+// The branches that close a fork into a web, all of them over head height: one arching across from limb to
+// limb, one leaving the broader limb on the wall's side and growing back into it further up. Each is its
+// 'points', how 'wide', and which limb it 'ends' in at either end.
+function webbed(limbs, i) {
+  const lines = limbs.map((points) => along(points).getSpacedPoints(80));
+  const at = (side, y) => lines[side].find((p) => p.y >= y) ?? lines[side].at(-1);
+  const low = i % 2;
+  const [p, q] = [at(low, 2.45), at(1 - low, 3.2)];
+  const over = (u, up) => { const m = p.clone().lerp(q, u); m.y += up; return m.toArray(); };
+  const own = i === BY_LADDER ? 1 : i % 2;
+  const [from, to] = [at(own, 2.2), at(own, 3.55)];
+  const away = Math.sign(own - 0.5);
+  const beside = (u, out) => {
+    const m = from.clone().lerp(to, u);
+    const r = Math.hypot(m.x, m.z);
+    return polar(Math.atan2(m.x, m.z) + (away * out * 0.8) / r, r + out * 0.75, m.y);
+  };
+  return [
+    { points: [p.toArray(), over(0.3, 0.2), over(0.68, 0.24), q.toArray()], wide: 0.13, ends: [low, 1 - low] },
+    { points: [from.toArray(), beside(0.28, 0.42), beside(0.68, 0.5), to.toArray()], wide: 0.105, ends: [own, own] },
+  ];
+}
+
 // Build into the console room's zone.
 export function build({ zones }) {
   const room = zones.console;
   const all = gathering('coral');
   all.twice(() => grown(all));
   hollow(room, all, STRUTS[HOLLOW]);
-  const near = walked(all.done({ wall: room }, { coral: fluted() }));
+  const near = walked(all.done({ wall: room }, { coral: pitted() }));
   near(null);
   return { near };
 }
@@ -348,32 +422,29 @@ function grown(all) {
       const girth = (u) => {
         const v = main ? Math.max(0, (u - 0.3) / 0.7) : u;
         const foot = main ? Math.max(0, 1 - u / 0.36) : 0;
-        const taper = (1 - 0.49 * v ** 2) * (main ? 1 : 1 - 0.5 * Math.max(0, 1 - u / 0.15) ** 2);
+        const taper = (1 - 0.68 * v ** 1.8) * (main ? 1 : 1 - 0.5 * Math.max(0, 1 - u / 0.15) ** 2);
         // The inner arch spreads into a ribbon above head height.
         const flare = arch && side ? 0.195 * Math.exp(-(((v - 0.62) / 0.21) ** 2)) : 0;
         return [(width + 0.055 * foot + flare) * taper, (width * 0.65 + 0.1 * foot) * taper];
       };
       const castLimb = cast(99, false);
       bough(castLimb, limb, girth, {
-        segs: Math.round((main ? 86 : 60) * cut), sides: lean() ? 16 : 28, seed,
+        segs: Math.round((main ? 100 : 74) * cut), sides: lean() ? 16 : 28, seed,
         bearing: strut.a, twist: side ? 0.16 : -0.16, blush: i === BY_LADDER ? 1 : 0.14 * hash(i),
         root: main ? 0.35 : 0, end: 0.35, hold,
       });
       grownLimbs.push(castLimb.done(false));
-      // Where it goes into the ceiling it runs on over the plates in thin fingers, half sunk in them.
-      const end = limb.at(-2);
-      const r = Math.hypot(end[0], end[2]);
-      const b = Math.atan2(end[0], end[2]);
-      const on = (rr, bb, under) => polar(bb, rr, ceiling(bb, rr) - under);
-      for (let k = 0; k < 4; k += 1) {
-        const turn = (k - 1.5) * 0.085 + 0.04 * hash(seed + k);
-        const from = r - 0.02;
-        bough(c, [on(from, b + turn * 0.15, 0.03), on(from - 0.13, b + turn * 0.7, 0.012), on(from - 0.28, b + turn * 1.2, 0.004), on(from - 0.42 + 0.14 * hash(seed * 3 + k), b + turn * 1.7, -0.03)], (u) => [0.062 * (1 - 0.75 * u), 0.05 * (1 - 0.75 * u)], { segs: Math.round(14 * cut), sides: lean() ? 5 : 8, seed: seed + k, twist: 0.12 });
-      }
     });
     const [x, y, z] = trunk.at(-1);
     meld(...grownLimbs, [x, y + 0.45, z], 1.1, 0.2);
-    for (const g of [...grownLimbs, c.done(false)]) all.put(g, still, { kind: 'coral', seed: 0, toward: strut.a, within: 3.6 });
+    const webs = webbed(limbs, i).map(({ points, wide, ends }, k) => {
+      const w = cast(99, false);
+      bough(w, points, (u) => [wide * (1 - 0.16 * Math.sin(u * Math.PI)), wide * 0.78], { segs: Math.round(30 * cut), sides: lean() ? 8 : 16, seed: s + 4 + k, twist: 0.12, root: 0.85, end: 0.85, bearing: strut.a, web: true });
+      const web = w.done(false);
+      ends.forEach((side, e) => meld(web, grownLimbs[side], points.at(e ? -1 : 0), 0.62, 0.15));
+      return web;
+    });
+    for (const g of [...grownLimbs, ...webs, c.done(false)]) all.put(g, still, { kind: 'coral', seed: 0, toward: strut.a, within: 3.6 });
   });
 }
 
