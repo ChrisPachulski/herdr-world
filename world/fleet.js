@@ -430,6 +430,9 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
     const craft = spares.get(id)?.shift() ?? buildShip(id);   // a hull built ahead for it, if there is one
     anchor.add(craft);
     footOf(id, craft);
+    // One for a machine not answering is dark from the start, before a tow puts its lifters on
+    // it: they work for a dark ship too, and their own lights stay on.
+    darken(craft, !latest.machines.find((entry) => entry.id === machine)?.online);
     return { key: `${machine}:${id}`, machine, id, anchor, craft, state: 'queued', live: null };
   }
 

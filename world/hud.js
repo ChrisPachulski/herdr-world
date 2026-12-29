@@ -1385,13 +1385,14 @@ export function createHud({ token, canvas, stale }) {
     toast,
   });
 
-  // Change ship: the space berthed with the ship faced on the deck, when its machine is
-  // answering, or null. A ship shared by several spaces is changed for all of them at once.
+  // Change ship: the space berthed with the ship faced on the deck, or null. A dark ship, whose
+  // machine is not answering, is changed as a lit one is. A ship shared by several spaces is
+  // changed for all of them at once.
   function faceSwap() {
     if (!started || !live || openKey || away() || founder.isOpen() || !facingShip) return null;
     const space = fleet.spaces().find((item) => item.berth === facingShip.key);
     const home = state?.machines.find((machine) => machine.id === facingShip.machine);
-    if (!home?.online || !space?.workspaces.length) return null;
+    if (!home || !space?.workspaces.length) return null;
     return { machine: home.id, workspace: space.workspaces[0].id };
   }
   // Change ship aboard: the space berthed with the ship the owner is in, while it stands docked

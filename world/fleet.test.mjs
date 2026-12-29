@@ -201,3 +201,16 @@ test('a hull built ahead that the next state does not want is let go at the next
   assert.equal(fleet.berths().some((item) => item.id === 'wasp'), false);
   assert.equal(fleet.berths().length, MAIN.length - 1);
 });
+
+test('a space on a machine not answering that changes ship leaves the old one, and the new one stands there dark', () => {
+  const { fleet } = makeFleet();
+  const dark = (ships) => ({ machines: [{ ...machineOf('one', 'near-left', ships), online: false }, machineOf('two', 'hub', ['halo'])] });
+  fleet.update(dark(['tie', 'mule']));
+  const was = fleet.berths().find((item) => item.id === 'tie');
+  fleet.update(dark(['falcon', 'mule']));
+  const berths = fleet.berths();
+  assert.deepEqual(berths.filter((item) => item.machine === 'one').map((item) => item.id).sort(), ['falcon', 'mule']);
+  assert.equal(was.craft.parent?.parent ?? null, null, 'the old ship still stands in the hall');
+  assert.deepEqual(lights(berths.find((item) => item.id === 'falcon').craft), { sprites: 0, lights: 0, bright: 0 });
+  assert.ok(lights(berths.find((item) => item.id === 'halo').craft).bright > 0, 'the machine that answers stays lit');
+});
