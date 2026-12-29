@@ -1402,9 +1402,12 @@ export function build(g, m) {
   const flood = basic('#4A463C');
   const throat = basic('#121516', { fog: false });
   const glass = std('#1C2C34', { rough: 0.06, metal: 0.35, opacity: 0.42, flat: false });
+  // The fuselage, the beam, the tail and the pods in sheets of worn plate (hullglb.js, "Plating");
+  // the drawn skin goes on afterwards, on its own uv, with its panels, grime and scuffs.
+  const metal = (plain, color) => ({ plain, plated: { finish: 'weathered', color, sheet: 1, bumps: 1.7, lean: 5, map: false } });
   const model = hull(g, BYTES, {
-    hull: skinHull,
-    plate: skinPlate,
+    hull: metal(skinHull, '#9CA197'),
+    plate: metal(skinPlate, '#878C82'),
     seam: { color: '#535650', kind: 'paint', rough: 0.8 },
     seam_plate: { color: '#484B46', kind: 'paint', rough: 0.8 },
     tone: { color: '#7C8079', kind: 'paint', rough: 0.8 },
@@ -1446,11 +1449,20 @@ export function build(g, m) {
     other: m.hull,
   });
 
-  skinned(g, model, [skinHull, skinPlate]);
+  // What the skin's two paints are drawn as: plated, or the painted materials themselves.
+  const skins = { hull: skinHull, plate: skinPlate };
+  model.root.traverse(({ isMesh, material, userData }) => {
+    if (isMesh && material.userData.plated) {
+      material.map = skins[userData.surface.paint].map;
+      skins[userData.surface.paint] = material;
+    }
+  });
+  const skinnedIn = [skins.hull, skins.plate];
+  skinned(g, model, skinnedIn);
 
   // The model's skin, its glazing and the mock flight deck under the names today's hull gives them,
   // which the ship's tests and the page find them by.
-  const names = new Map([[skinHull, 'anvil-hull-hull'], [skinPlate, 'anvil-hull-plate'], [glass, 'anvil-hull-glass']]);
+  const names = new Map([[skins.hull, 'anvil-hull-hull'], [skins.plate, 'anvil-hull-plate'], [glass, 'anvil-hull-glass']]);
   model.root.traverse((child) => {
     if (child.isMesh && names.has(child.material)) child.name = names.get(child.material);
   });
@@ -1459,7 +1471,7 @@ export function build(g, m) {
   const decals = heap();
   livery(decals);
   doorEdging(decals);
-  drape(g, model, decals, [skinHull, skinPlate]);
+  drape(g, model, decals, skinnedIn);
   const liveryMat = new THREE.MeshStandardMaterial({ map: texture('livery', DECAL.w, DECAL.h, paintLivery), transparent: true, alphaTest: 0.04, depthWrite: false, roughness: 0.8, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   made(g, decals, liveryMat, 'anvil-hull-livery', false);
 

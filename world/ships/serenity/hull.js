@@ -513,7 +513,11 @@ function surfaces() {
 function paints(materials) {
   const by = Object.fromEntries(Object.entries(PAINTS).map(([name, [color, rough, metal, kind = 'paint']]) => [name, { color, rough, metal, kind }]));
   for (const [name, color] of Object.entries(LAMPS)) by[name] = basic(color, { fog: false });
-  return { ...by, hull: materials.hull, plate: materials.plate, rim: materials.rim, louver: materials.louvers, spill: materials.spill };
+  // Her skin is worn plate (hullglb.js, "Plating"), sheets a shade cleaner than the paint; build() lays
+  // the plating() picture on it as on the plain one, for its patches, runs of dirt and dust.
+  const worn = (plain, color, more) => ({ plain, plated: { finish: 'weathered', color, sheet: 1.2, bumps: 1.5, lean: 4, ...more } });
+  by.belly = worn(by.belly, '#7f7a72');
+  return { ...by, hull: worn(materials.hull, '#b0b3b4', { map: false }), plate: worn(materials.plate, '#9b9fa0', { map: false }), rim: materials.rim, louver: materials.louvers, spill: materials.spill };
 }
 
 // What each pod's drum carries in code, on its shell: the exhaust disc, the blue glow, the downwash
@@ -555,6 +559,10 @@ export function build(g, m) {
   const materials = surfaces();
   const made = hullOf(g, BYTES, paints(materials), { wear: 'worn' });
   const { nodes } = made;
+  made.root.traverse(({ isMesh, material, userData }) => {
+    const plain = isMesh && material.userData.plated && materials[userData.surface.paint];
+    if (plain) material.map = plain.map;
+  });
   legs(made, { gear_fl: null, gear_fr: null, gear_rl: null, gear_rr: null, skid: [0, 3.2, -9.0] });
   const engines = [pod(nodes.pod_l, 'serenity-pod-port', materials), pod(nodes.pod_r, 'serenity-pod-starboard', materials)];
   const pods = engines.map(({ turn }) => turn);

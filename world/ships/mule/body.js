@@ -27,6 +27,11 @@ function glowing(material) {
   return material;
 }
 
+// A paint laid in sheets of worn plate (hullglb.js, "Plating"), `color` the metal's own under it.
+const plated = (plain, color, more = {}) => ({ plain, plated: { finish: 'weathered', color, sheet: 1.1, ...more } });
+// A container's side: pressed steel under enamel. Its corrugations are the model's, so no sheets are laid across them.
+const pressed = (plain) => plated(plain, '#' + plain.color.getHexString(), { finish: 'painted', layout: false });
+
 // Every paint of the model, in the ship's palette (kit.js PAL, hullMats).
 function paints(m, hm, throats, p2lamp) {
   const untoned = (material) => {
@@ -35,15 +40,15 @@ function paints(m, hm, throats, p2lamp) {
   };
   const pods = {};
   for (const [key, color] of Object.entries(POD_PAINT)) {
-    pods['pod_' + key] = finish(color, 0.8, 0.1);
-    pods['pod_' + key + '_rib'] = finish(scaled(color, 0.6), 0.8, 0.1);
+    pods['pod_' + key] = pressed(finish(color, 0.8, 0.1));
+    pods['pod_' + key + '_rib'] = pressed(finish(scaled(color, 0.6), 0.8, 0.1));
   }
   return {
-    hull: m.hull,
-    plate: m.plate,
+    hull: plated(m.hull, '#CCC9BE'),
+    plate: plated(m.plate, '#A3A098'),
     dark: m.dark,
-    band: m.accent,
-    under: glowing(std(PAL.panel, { rough: 0.7, metal: 0.05, emissive: '#3A3226', ei: 0.9 })),
+    band: plated(m.accent, '#' + m.accent.color.getHexString(), { finish: 'painted' }),   // the same sheets as the hull it is painted on
+    under: plated(glowing(std(PAL.panel, { rough: 0.7, metal: 0.05, emissive: '#3A3226', ei: 0.9 })), PAL.panel),
     glare: hm.glare,
     steel: hm.steel,
     chrome: hm.chrome,
