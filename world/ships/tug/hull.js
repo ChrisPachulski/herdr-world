@@ -118,7 +118,7 @@ const flat = (color, rough = 0.7, metal = 0.1, side = THREE.FrontSide) => new TH
 
 // The hull's side plating, 21.6 m by 3 m, the stern at the left and the belly at the bottom: black
 // strakes and butts with rivet rows, a sheen along each strake, rust at the skirt and streaks.
-function sidePaint(pen, w, h) {
+export function sidePaint(pen, w, h) {
   const ppm = w / LONG;
   pen.fillStyle = '#2C3036';
   pen.fillRect(0, 0, w, h);
