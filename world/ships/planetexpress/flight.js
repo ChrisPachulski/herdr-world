@@ -43,7 +43,7 @@ function deflector(parent, metal) {
   const { at, wide, deep, tilt } = CRADLE.deflector;
   const slab = box(parent, wide, 0.2, deep, metal, ...at, false);
   slab.rotation.x = tilt;
-  box(parent, wide * 0.82, 0.33, deep * 0.68, metal, 0, 0.165, at[2], false);
+  box(parent, wide * 0.82, 0.33, deep * 0.68, metal, 0, 0.165, at[2] + 0.16, false);
   const grille = sign(parent, wide - 0.10, deep - 0.10, (pen, w, h) => {
     pen.fillStyle = '#667573';
     pen.fillRect(0, 0, w, h);
@@ -62,18 +62,27 @@ function groundRig(g) {
   const bearing = cel(LANDING.bearing, { floor: 0.3 });
   const tracks = [];
   const saddles = [];
+  const safety = cel('#C7A942', { floor: 0.4 });
   for (const x of CRADLE.tracks) {
     const start = onTrack(x, CRADLE.contact - LEAD * ANGLE);
     box(base, 0.48, 0.18, 1.8, bearing, x, 0.09, start[2] - 0.65, false);
     tracks.push(track(base, x, rail));
-    saddles.push(box(base, 0.46, 0.25, 0.62, rail, ...onTrack(x, CRADLE.contact), false));
+    // Both shoes follow the rail in the belly's own pitch frame. The broad top bears
+    // against the shell and the yellow witness stripe stays visible from the side.
+    const saddle = new THREE.Group();
+    saddle.name = 'pe-cradle-shoe';
+    base.add(saddle);
+    box(saddle, 0.5, 0.30, 0.76, bearing, x, 0, 0, false);
+    box(saddle, 0.66, 0.12, 0.95, rail, x, 0.18, 0, false);
+    box(saddle, 0.69, 0.065, 0.98, safety, x, 0.259, 0, false);
+    box(saddle, 0.78, 0.16, 1.02, bearing, x, 0.37, 0, false);
+    saddles.push(saddle);
   }
   deflector(base, bearing);
 
   const fixtures = batch();
   const red = lit('#D73F50');
   const deck = cel('#343336', { floor: 0.35 });
-  const safety = cel('#C7A942', { floor: 0.4 });
   for (const x of [-2.0, 2.0]) for (const z of [-8.6, -3.8]) {
     fixtures.add(new THREE.BoxGeometry(0.26, 0.10, 0.26), deck, x, 0.05, z);
     fixtures.add(new THREE.BoxGeometry(0.16, 0.08, 0.16), red, x, 0.13, z);
@@ -91,8 +100,8 @@ function cradleAt(rig, progress) {
   const sections = 2 * (LEAD + Math.round(STEPS * progress));
   const a = CRADLE.contact + CRADLE.pitch * progress;
   rig.tracks.forEach((trackMesh) => trackMesh.geometry.setDrawRange(0, sections * 24));
-  rig.saddles.forEach((saddle, i) => {
-    saddle.position.set(...onTrack(CRADLE.tracks[i], a));
+  rig.saddles.forEach((saddle) => {
+    saddle.position.set(...onTrack(0, a));
     saddle.rotation.x = -a;
   });
 }
@@ -103,9 +112,9 @@ function pitchAt(parts, pitch) {
 }
 
 function stow(parts, up) {
+  const fold = between(up, 0, 1);
   for (const [gear, mount] of parts.mounts) {
     const stair = gear === parts.stair;
-    const fold = between(up, 0, 1);
     gear.visible = fold < 0.97;
     gear.scale.setScalar(Math.max(0.001, 1 - fold));
     if (stair) gear.rotation.x = -0.52 * fold;
@@ -144,15 +153,15 @@ function hangar(parts, _power, { state, progress = 0 }) {
   let support = 0;
   let burn = { phase: 'docked' };
   if (state === 'winding') {
-    const fold = between(progress, 0.04, 0.42);
+    const fold = between(progress, 0.025, 0.32);
     stow(parts, fold);
     doors(0, parts);
-    support = between(progress, 0.44, 0.84);
+    support = between(progress, 0.33, 0.82);
     pitch = CRADLE.pitch * support;
     burn = { phase: 'lift', flight: between(progress, 0.67, 0.96) };
   } else if (state === 'lifting') {
     stow(parts, 1);
-    support = 1 - between(progress, 0.26, 0.88);
+    support = 1 - between(progress, 0, 0.6);
     pitch = CRADLE.pitch * (1 - between(progress, 0.22, 0.94));
     burn = { phase: 'lift', flight: 1 };
   } else if (state === 'landing') {

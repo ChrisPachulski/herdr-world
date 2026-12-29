@@ -88,6 +88,24 @@ test('every doorway on the main deck can be stridden through both ways, its door
   assert.deepEqual(missedJoins(joins), []);
 });
 
+test('the wider deck joins every pair of rooms at the new jambs in both directions', () => {
+  const deck = P.DECK.plan;
+  const joins = deck.doorways.filter((door) => door.at[1] === 0).map((door) => {
+    const [x, , z] = door.at;
+    const dx = -Math.sin(door.facing) * 0.5;
+    const dz = -Math.cos(door.facing) * 0.5;
+    return [door.id, deck, 0, [x + dx, z + dz], [x - dx, z - dz]];
+  });
+  assert.ok(joins.length >= 8, 'the main deck\'s doorways');
+  assert.deepEqual(missedJoins(joins), []);
+  assert.deepEqual(deck.areas.map((area) => area.id).sort(), plan.areas.map((area) => area.id).sort());
+  const { rooms } = P.DECK;
+  assert.ok(rooms.lounge.x1 - rooms.lounge.x0 >= 5);
+  assert.ok(rooms.passage.half * 2 >= 3.5);
+  const [left, right] = rooms.engine.drums;
+  assert.ok(right[0] - left[0] - 2 * rooms.engine.flange >= 1, 'at least a metre between the flanges');
+});
+
 test('walking out of the hold through the open stair doors crosses the doorway at any stride a frame takes', async () => {
   const { standAt, walkStep } = await import('../../floorplan.js');
   const [x, y, z] = plan.threshold.room;
@@ -159,6 +177,22 @@ test('the jump\'s glare shows only in the flash, and its star cloud only while t
   assert.ok(fields.visible, 'the fields persist during the burn');
   assert.ok(!shown(0.99).includes('cloud'), 'no cloud once it stops');
   assert.equal(fields.visible, false, 'the fields clear for arrival');
+  burn.dispose();
+});
+
+test('the arrival crescent covers the night side in a single pass after the streaks stop', () => {
+  const burn = create({ outbound: true });
+  const face = burn.scene.getObjectByName('pe-arrival-disc');
+  const streaks = burn.scene.getObjectByName('pe-burn-streaks');
+  burn.frame(0.43, null);
+  assert.ok(streaks.visible && !face.parent.visible);
+  burn.frame(0.94, null);
+  assert.ok(!streaks.visible && face.parent.visible);
+  assert.deepEqual(face.parent.children, [face]);
+  assert.equal(face.material.blending, THREE.NormalBlending);
+  assert.ok(face.material.map && face.scale.x > 0);
+  burn.frame(0.94, null, false);
+  assert.equal(face.parent.visible, false);
   burn.dispose();
 });
 
@@ -495,6 +529,85 @@ test('every door block of the plan is driven by a door the rooms build', () => {
   const [x, z] = P.DOOR_BLOCKS.bridge.at;
   assert.deepEqual([x, z], [P.LAYOUT.bridge.arch.x, P.LAYOUT.bridge.arch.z], 'the bridge\'s is in its arched door (21, 24)');
   assert.equal(room.bridge.door.block, P.DOOR_BLOCKS.bridge, 'and is the one the bridge door drives');
+});
+
+// Test the actual camera and drawn instruments together. A clear line over the
+// dash alone misses a plate hanging in front of the keys (25 port and starboard).
+test('both seated crew see through the glass and can read their own instruments', () => {
+  const scene = new THREE.Scene();
+  ship.interior.build(scene, {});
+  scene.updateMatrixWorld(true);
+  const bridge = scene.getObjectByName('zone:bridge');
+  const ray = new THREE.Raycaster();
+  for (const [side, part] of [['port', 'pe-radar-face'], ['stbd', 'pe-status']]) {
+    const { seat } = ship.interior.controls.find((c) => c.id === `bridge-seat-${side}`);
+    const from = new THREE.Vector3(...seat.eye);
+    const first = (to) => {
+      ray.set(from, to.sub(from).normalize());
+      return ray.intersectObject(bridge, true).find(({ object }) => object.isMesh && object.material.opacity > 0.05)?.object;
+    };
+    assert.equal(first(new THREE.Vector3(...seat.look))?.name, 'pe-window', side);
+    const display = scene.getObjectByName(part);
+    assert.equal(first(display.getWorldPosition(new THREE.Vector3()))?.name, part, side);
+  }
+});
+
+test('both six-slot furnaces respond together and the pilot and valve still work', () => {
+  const scene = new THREE.Scene();
+  const room = ship.interior.build(scene, {});
+  const { engine } = room.corridor;
+  const byDrum = P.LAYOUT.engine.drums.map(([x]) => {
+    const slots = [];
+    scene.getObjectByName('zone:engine').traverse((part) => {
+      if (part.material === engine.slotMat && Math.sign(part.position.x) === Math.sign(x)) slots.push(part);
+    });
+    return slots.length;
+  });
+  assert.deepEqual(byDrum, [6, 6]);
+  const turn = (id) => ship.interior.controls.find((c) => c.id === id).move(0.5, room);
+  turn('engine-valve');
+  turn('engine-pilot');
+  assert.ok(Math.abs(engine.valve.rotation.z) > 3);
+  assert.equal(room.corridor.boost, 1);
+  parts.corridor.idle(1, room.corridor, { zone: 'engine' });
+  assert.equal(engine.heats.length, 2);
+  assert.ok(engine.heats.every((heat) => heat.material.opacity > 0.3));
+});
+
+test('the game monitor follows the board through a deal, a final lap and a reset', () => {
+  const scene = new THREE.Scene();
+  const room = ship.interior.build(scene, {});
+  const control = ship.interior.controls.find((c) => c.id === 'lounge-tv');
+  const glass = scene.getObjectByName('pe-game-monitor');
+  const board = scene.getObjectByName('lounge-game-board');
+  const blue = glass.material;
+  assert.equal(blue.color.getHexString(), '193879');
+  for (const count of [1, 2, 3]) {
+    control.move(1, room, { count });
+    assert.equal(room.lounge.tv.channel, count % 3);
+    assert.equal(glass.material === (count === 3 ? blue : board.material), true);
+  }
+});
+
+test('the underside shows a green trapezoid with a continuous dark joint inside its rim (12)', async () => {
+  const { buildShip, setGear } = await import('../index.js');
+  const craft = buildShip('planetexpress');
+  setGear(craft, 1);
+  craft.updateMatrixWorld(true);
+  const body = craft.getObjectByName('pe-hull-body');
+  const ray = new THREE.Raycaster();
+  const below = (x, z) => {
+    ray.set(new THREE.Vector3(x, 0, z), new THREE.Vector3(0, 1, 0));
+    return ray.intersectObject(body, true)[0]?.object.userData.surface?.paint;
+  };
+  for (const z of [-1, 0, 1, 2, 3]) {
+    assert.equal(below(0, z), 'bay', `skin covers the panel at ${z}`);
+    for (const side of [-1, 1]) {
+      const edge = Array.from({ length: 41 }, (_, k) => below(side * (0.65 + k * 0.02), z));
+      assert.ok(edge.includes('dark'), `missing side seam at ${side}, ${z}`);
+      assert.ok(!edge.includes('cream'), 'the raised surround shows through');
+    }
+  }
 });
 
 // The two lower fins are fixed to the hull (05, 06, 12): landed, the ship stands on them and on the

@@ -4,7 +4,7 @@
 import { THREE, std, basic, glow, sign, canvasTex } from '../../../storyboard/rig.js';
 import { roundedBox, smoothed } from '../../../storyboard/shipkit.js';
 import { FACE, hash, lit, batch, cel, rivets, behind } from './kit.js';
-import { OWN, LAYOUT, REFIT, DOOR_BLOCKS, toRoom, toShip, within, onSkin } from './plan.js';
+import { OWN, LAYOUT, DOOR_BLOCKS, toRoom, toShip, within, onSkin } from './plan.js';
 import { flash, SECONDS } from './darkmatter.js';
 
 const TAU = Math.PI * 2;
@@ -50,12 +50,11 @@ const INSET = 0.12;
 const CAP = 2.5;
 const ROUND = 32;
 const RINGS = [AFT_FACE, -5.9, -6.5, -7.1, WORK_WALL];
-const [drumX, , drumZ] = REFIT.engine.housing;
-const DRUM = { x: drumX, z: drumZ, r: REFIT.engine.radius, low: 0.13, high: 1.91, top: 2.18, reach: 2.36 };
+const DRUM = { r: E.radius, low: 0.13, high: 1.83, top: 2.10, reach: 2.28 };
 const PILOT = { y: 0.50, r: 0.12 };
-const LADDER = { x: -0.57, z: WORK_WALL + 0.17, high: 1.96, width: 0.40, hatch: 0.30 };
-const PILLAR = { at: [-1.59, -6.93], r: 0.26 };
-const ENGINE_LAMP = { at: [0.80, 1.48, -6.40], color: '#FFB06C', power: 0.68, reach: 2.8 };
+const LADDER = { x: 0, z: WORK_WALL + 0.17, high: 1.96, width: 0.40, hatch: 0.30 };
+const PILLAR = { at: [-2.19, -6.09], r: 0.26 };
+const ENGINE_LAMP = { at: [0, 1.48, -5.95], color: '#FFB06C', power: 0.68, reach: 2.8 };
 
 ///////////////
 // The areas
@@ -74,12 +73,7 @@ export const AREAS = [
   PASSAGE,
   {
     ...ENGINE,
-    blocks: [
-      DOOR_BLOCKS.engine,
-      { at: [DRUM.x, DRUM.z], r: DRUM.r + 0.18 },
-      { at: [LADDER.x, LADDER.z], half: [0.33, 0.26] },
-      PILLAR,
-    ],
+    blocks: [...ENGINE.blocks, PILLAR],
     anchors: { ...ENGINE.anchors, pilot: { at: [0.15, 0, -5.74], facing: -0.75 } },
   },
 ];
@@ -684,7 +678,7 @@ function hall(zone) {
     hoop(kit, over, z, 0.24, 0.035, m.rib, mid);
     for (const y of [0.76, 1.28, 2.08]) {
       const edge = onCurve(y).at[0] + 0.04;
-      kit.add(new THREE.SphereGeometry(0.016, 10, 6), m.edge, edge, y, z + 0.065);
+      kit.add(new THREE.SphereGeometry(0.016, 6, 4), m.edge, edge, y, z + 0.065);
     }
   }
   for (const z of PORTS) {
@@ -1052,6 +1046,7 @@ function engineRoom(zone) {
     lever: steel('#A75F4F'),
     trim: cel('#777257', { floor: 0.35 }),
     ladder: steel('#77704B'),
+    slots: basic('#FF9A2E', { fog: false }),
     sleeve: cel('#827465', { floor: 0.38, side: THREE.BackSide }),
     sleeveFace: cel('#849084', { floor: 0.44 }),
     reflection: lit('#68848C'),
@@ -1088,12 +1083,16 @@ function engineRoom(zone) {
   const deck = new THREE.ShapeGeometry(new THREE.Shape([...edge, ...[...edge].reverse().map(([x, y]) => [-x, y])].map(([x, y]) => new THREE.Vector2(x, y))));
   kit.add(tiled(deck.rotateX(-Math.PI / 2), 0.8), m.deck);
 
-  const drum = housing(zone, kit, m);
+  m.stripes = cel('#FFFFFF', { floor: 0 });
+  m.stripes.map = canvasTex(512, 160, hazardBand);
+  m.stripes.emissive.setRGB(0.35, 0.35, 0.35);
+  m.stripes.emissiveMap = m.stripes.map;
+  const drums = E.drums.map((at) => housing(zone, kit, m, at));
   const fittings = walls(zone, kit, m);
 
   const light = addLight(zone, ENGINE_LAMP.color, ENGINE_LAMP.power, ENGINE_LAMP.reach, ENGINE_LAMP.at);
   kit.done(zone);
-  return { ...drum, ...fittings, light };
+  return { ...drums[1], ...fittings, light, heats: drums.map((drum) => drum.heat) };
 }
 
 function slotFace(r, tall) {
@@ -1104,43 +1103,41 @@ function slotFace(r, tall) {
   return new THREE.ShapeGeometry(outline, 10);
 }
 
-// The furnace housing on the after wall (34): a round drum on a riveted flange, a band round its
+// Each furnace on the after wall (34, 55): a round drum on a riveted flange, a band round its
 // head, a low cone over it with pipes up into the ceiling; on its face the hazard band, under it
 // the dark slot panel with its six glowing slots and two levers, two green gauges to one side, and
 // under the slots the pilot light (35).
-function housing(zone, kit, m) {
-  const { x, z, r } = DRUM;
-  const arc = 2.24;                                 // how far round from its front the drum shows, either side
-  const part = (rTop, rBottom, h, y, material) => kit.add(new THREE.CylinderGeometry(rTop, rBottom, h, 56, 1, true, -arc, 2 * arc), material, x, y, z);
-  part(r, r, DRUM.high - DRUM.low, (DRUM.low + DRUM.high) / 2, m.body);
+function housing(zone, kit, m, [x, z]) {
+  const { r } = DRUM;
+  kit.add(new THREE.CylinderGeometry(r, r, DRUM.high - DRUM.low, 32, 1, true), m.body, x, (DRUM.low + DRUM.high) / 2, z);
   // the flanges at its foot and round its head, and the cone with its lid, each turned in one piece
   const flange = (out, low, high, foot) => {
     const e = 0.016;
     const eased = [0, 1, 2, 3].map((k) => (k * Math.PI) / 6).map((a) => [e * (1 - Math.cos(a)), e * (1 - Math.sin(a))]);
     const under = foot ? [[r + out, low]] : [[r - 0.01, low], ...[...eased].reverse().map(([a, b]) => [r + out - a, low + b])];
-    kit.add(turned([...under, ...eased.map(([a, b]) => [r + out - a, high - b]), [r - 0.02, high]], 56, -arc, 2 * arc), m.band, x, 0, z);
+    kit.add(turned([...under, ...eased.map(([a, b]) => [r + out - a, high - b]), [r - 0.02, high]], 32), m.band, x, 0, z);
   };
   flange(0.06, 0, DRUM.low, true);
   flange(0.05, DRUM.high - 0.045, DRUM.high + 0.045, false);
   const { top } = DRUM;
-  kit.add(turned([[r, DRUM.high + 0.045], [0.462, top - 0.02], [0.44, top - 0.0105], [0.415, top - 0.004], [0.385, top], [0, top]], 56), m.body, x, 0, z);
+  kit.add(turned([[r, DRUM.high + 0.045], [0.332, top - 0.02], [0.32, top - 0.0105], [0.30, top - 0.004], [0.28, top], [0, top]], 32), m.body, x, 0, z);
   // the rivets round the base and the head
   for (let k = 0; k < 16; k += 1) {
-    const a = -arc + 0.1 + ((2 * arc - 0.2) * k) / 15;
-    for (const [y, rr] of [[DRUM.low * 0.5, r + 0.065], [DRUM.high, r + 0.055]]) kit.add(new THREE.SphereGeometry(0.017, 8, 4), m.dark, x + rr * Math.sin(a), y, z + rr * Math.cos(a));
+    const a = TAU * k / 16;
+    for (const [y, rr] of [[DRUM.low * 0.5, r + 0.065], [DRUM.high, r + 0.055]]) kit.add(new THREE.SphereGeometry(0.018, 5, 3), m.dark, x + rr * Math.sin(a), y, z + rr * Math.cos(a));
   }
   // the round riveted plate standing on the housing's head, over the hazard band (34)
   const lid = new THREE.Matrix4().makeRotationX(-0.24).setPosition(x - 0.08, DRUM.high + 0.09, z + r + 0.138);
-  kit.add(roundedBox(0.31, 0.18, 0.17, 0.035, 3), m.dark, x - 0.08, DRUM.high + 0.055, z + r + 0.058);
+  kit.add(roundedBox(0.31, 0.18, 0.17, 0.035, 1), m.dark, x - 0.08, DRUM.high + 0.055, z + r + 0.058);
   kit.put(new THREE.CylinderGeometry(0.23, 0.25, 0.045, 44).rotateX(Math.PI / 2), m.body, lid);
-  kit.put(new THREE.TorusGeometry(0.24, 0.015, 8, 36), m.band, ahead(lid, 0.03));
+  kit.put(new THREE.TorusGeometry(0.24, 0.015, 5, 24), m.band, ahead(lid, 0.03));
   for (let k = 0; k < 10; k += 1) {
     const a = (TAU * k) / 10;
-    kit.put(new THREE.SphereGeometry(0.014, 8, 4), m.dark, ahead(lid, 0.035).multiply(new THREE.Matrix4().makeTranslation(0.193 * Math.cos(a), 0.193 * Math.sin(a), 0)));
+    kit.put(new THREE.SphereGeometry(0.014, 5, 3), m.dark, ahead(lid, 0.035).multiply(new THREE.Matrix4().makeTranslation(0.193 * Math.cos(a), 0.193 * Math.sin(a), 0)));
   }
   // the pipes up out of the cone into the ceiling, and one bending off to starboard
   for (const dx of [-0.22, 0.22]) pipe(kit, [x + dx, DRUM.top - 0.02, z + 0.05], [x + dx, DRUM.reach + 0.2, z + 0.05], 0.09, m.pipe, 10);
-  hose(kit, [[x + 0.28, DRUM.top - 0.038, z + 0.29], [x + 0.39, DRUM.top - 0.01, z + 0.33], [x + 0.54, 2.28, z + 0.26]], 0.069, m.pipe, 18, 16);
+  hose(kit, [[x + 0.28, DRUM.top - 0.038, z + 0.29], [x + 0.39, DRUM.top - 0.01, z + 0.33], [x + 0.40, 2.28, z + 0.26]], 0.069, m.pipe, 8, 8);
 
   // On its face, things laid on the drum at an angle a round it from its front, a height and a
   // little proud of it.
@@ -1149,19 +1146,14 @@ function housing(zone, kit, m) {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rr, rr, y1 - y0, 40, 1, true, -a, 2 * a), material);
     mesh.position.set(x, (y0 + y1) / 2, z);
     zone.add(mesh);
-    return mesh;
   };
-  const stripes = cel('#FFFFFF', { floor: 0 });
-  stripes.map = canvasTex(512, 160, hazardBand);
-  stripes.emissive.setRGB(0.35, 0.35, 0.35);
-  stripes.emissiveMap = stripes.map;
-  band(0.42, 1.34, 1.64, r + 0.012, stripes);
+  band(0.59, 1.34, 1.64, r + 0.012, m.stripes);
   // the slot panel: a lighter frame round a dark recess, the slots, the levers
-  band(0.5, 0.8, 1.28, r + 0.006, m.band);
-  band(0.46, 0.84, 1.24, r + 0.012, m.recess);
-  const slotMat = basic('#FF9A2E', { fog: false });
+  band(0.55, 0.8, 1.28, r + 0.006, m.band);
+  band(0.51, 0.84, 1.24, r + 0.012, m.recess);
+  const slotMat = m.slots;
   const heat = glow(zone, '#F99039', 0.85, x, 1.04, z + r + 0.09, 0.20);
-  for (const [a, tall] of [[-0.33, 0.24], [-0.25, 0.3], [-0.17, 0.32], [0.17, 0.32], [0.25, 0.3], [0.33, 0.24]]) {
+  for (const [a, tall] of [[-0.39, 0.24], [-0.275, 0.3], [-0.16, 0.32], [0.16, 0.32], [0.275, 0.3], [0.39, 0.24]]) {
     const slot = new THREE.Mesh(slotFace(0.027, tall), slotMat);
     slot.position.set(...onDrum(a, 1.04, 0.026));
     slot.rotation.y = a;
@@ -1169,8 +1161,8 @@ function housing(zone, kit, m) {
   }
   for (const a of [-0.07, 0.07]) {
     const [lx, , lz] = onDrum(a, 0, 0.04);
-    kit.add(roundedBox(0.035, 0.3, 0.035, 0.015, 3), m.lever, lx, 1.0, lz, a);
-    kit.add(new THREE.SphereGeometry(0.035, 18, 12), m.lever, lx, 0.84, lz);
+    kit.add(roundedBox(0.035, 0.3, 0.035, 0.015, 1), m.lever, lx, 1.0, lz, a);
+    kit.add(new THREE.SphereGeometry(0.035, 10, 6), m.lever, lx, 0.84, lz);
     kit.add(roundedBox(0.05, 0.05, 0.05, 0.014), m.steel, ...onDrum(a, 1.15, 0.025), a);
   }
   // two gauges on stalks to starboard of the band
@@ -1181,6 +1173,8 @@ function housing(zone, kit, m) {
     kit.add(new THREE.BoxGeometry(0.008, 0.045, 0.004), m.dark, tip[0], tip[1] + 0.015, tip[2], a, 0, 0.5);
   }
 
+  if (x < 0) return { slotMat, heat };
+
   // The pilot light: its round dark plate, the chamber behind the glass, the flame, the bezel and
   // the glass's ring, the little elbow of gas pipe under it, and the curved sign over it (35).
   const pilot = new THREE.Group();
@@ -1189,8 +1183,8 @@ function housing(zone, kit, m) {
   zone.add(pilot);
   const plate = batch();
   plate.add(new THREE.CylinderGeometry(0.196, 0.2, 0.03, 44).rotateX(Math.PI / 2), cel('#2C3026', { floor: 0.25 }));
-  plate.add(new THREE.TorusGeometry(0.15, 0.02, 8, 36), cel('#6E7072', { floor: 0.3 }), 0, 0, 0.022);
-  plate.add(new THREE.TorusGeometry(PILOT.r + 0.006, 0.012, 8, 36), steel('#A0A5A4'), 0, 0, 0.03);
+  plate.add(new THREE.TorusGeometry(0.15, 0.02, 6, 28), cel('#6E7072', { floor: 0.3 }), 0, 0, 0.022);
+  plate.add(new THREE.TorusGeometry(PILOT.r + 0.006, 0.012, 6, 28), steel('#A0A5A4'), 0, 0, 0.03);
   plate.add(new THREE.TorusGeometry(0.035, 0.012, 10, 12, Math.PI / 2), m.steel, 0, -0.165, 0.03, 0, 0, Math.PI);
   plate.add(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 6), m.steel, -0.035, -0.2, 0.03);
   plate.add(new THREE.CylinderGeometry(0.008, 0.012, 0.03, 6), m.steel, 0, -PILOT.r * 0.7, 0.022);
@@ -1225,7 +1219,7 @@ function walls(zone, kit, m) {
   kit.add(new THREE.BoxGeometry(0.315, 0.035, 0.047), m.dark, LADDER.x, LADDER.high - 0.192, WORK_WALL - 0.089);
   kit.add(new THREE.TorusGeometry(LADDER.hatch, 0.023, 8, 44), m.steel, LADDER.x, LADDER.high, WORK_WALL + 0.018);
   for (const x of [LADDER.x - LADDER.width / 2, LADDER.x + LADDER.width / 2]) {
-    hose(kit, [[x, 0.045, LADDER.z], [x, 0.55, LADDER.z], [x, 1.72, LADDER.z], [x, 1.85, LADDER.z - 0.036], [x, 1.89, WORK_WALL - 0.04]], 0.025, m.ladder, 18, 12);
+    hose(kit, [[x, 0.045, LADDER.z], [x, 0.55, LADDER.z], [x, 1.72, LADDER.z], [x, 1.85, LADDER.z - 0.036], [x, 1.89, WORK_WALL - 0.04]], 0.025, m.ladder, 12, 8);
     kit.add(roundedBox(0.091, 0.039, 0.079, 0.015), m.steel, x, 0.02, LADDER.z);
   }
   for (let k = 0; k < 7; k += 1) {
@@ -1248,18 +1242,19 @@ function walls(zone, kit, m) {
     kit.put(new THREE.BoxGeometry(0.142, 0.013, 0.005).rotateZ(0.29), m.reflection, ahead(port, 0.024).multiply(new THREE.Matrix4().makeTranslation(dx, dy, 0)));
   }
 
-  // The switch bank, breaker, and valve share the same wall face and stay within reach of the aisle.
-  const z = WORK_WALL + 0.038;
-  kit.add(padded(0.57, 0.67, 0.07, 0.04, 0.02), m.body, -1.21, 1.02, z);
-  kit.add(padded(0.53, 0.62, 0.021, 0.03, 0.007), m.steel, -1.21, 1.02, z + 0.043);
-  sign(zone, 0.50, 0.60, switchPanel, { x: -1.21, y: 1.02, z: z + 0.057, ppm: 420 });
-  kit.add(padded(0.20, 0.25, 0.06, 0.03, 0.016), m.steel, -1.66, 1.25, z);
-  kit.add(padded(0.16, 0.21, 0.027, 0.02, 0.008), m.recess, -1.66, 1.25, z + 0.033);
-  for (const x of [-1.708, -1.66, -1.612]) kit.add(roundedBox(0.017, 0.10, 0.026, 0.008), m.lever, x, 1.29, z + 0.05, 0, 0.28);
-  pipe(kit, [-1.69, 0.82, z - 0.027], [-1.69, 0.82, z + 0.135], 0.032, m.pipe, 10);
+  // The left drum carries the switch bank, breaker and valve under its firing slots.
+  const [x, aft] = E.drums[0];
+  const z = aft + DRUM.r + 0.042;
+  kit.add(padded(0.57, 0.67, 0.07, 0.04, 0.02), m.body, x, 0.48, z);
+  kit.add(padded(0.53, 0.62, 0.021, 0.03, 0.007), m.steel, x, 0.48, z + 0.043);
+  sign(zone, 0.50, 0.60, switchPanel, { x, y: 0.48, z: z + 0.057, ppm: 420 });
+  kit.add(padded(0.20, 0.25, 0.06, 0.03, 0.016), m.steel, x + 0.43, 0.55, z);
+  kit.add(padded(0.16, 0.21, 0.027, 0.02, 0.008), m.recess, x + 0.43, 0.55, z + 0.033);
+  for (const key of [x + 0.38, x + 0.43, x + 0.48]) kit.add(roundedBox(0.017, 0.10, 0.026, 0.008), m.lever, key, 0.59, z + 0.05, 0, 0.28);
+  pipe(kit, [x + 0.43, 0.31, z - 0.235], [x + 0.43, 0.31, z + 0.135], 0.032, m.pipe, 10);
   const valve = new THREE.Group();
   valve.name = 'pe-engine-valve';
-  valve.position.set(-1.69, 0.82, z + 0.136);
+  valve.position.set(x + 0.43, 0.31, z + 0.136);
   zone.add(valve);
   const wheel = batch();
   wheel.add(new THREE.TorusGeometry(0.128, 0.018, 8, 36), m.ladder);
@@ -1275,12 +1270,12 @@ function walls(zone, kit, m) {
   kit.add(new THREE.BoxGeometry(0.29, 0.03, 0.31), m.steel, px, 0.015, pz);
   for (const y of [0.34, 0.95, 1.61]) kit.add(new THREE.BoxGeometry(0.15, 0.043, 0.20), m.pillar, px, y, pz);
 
-  const reel = [-0.96, 1.48, z + 0.091];
+  const reel = [-0.48, 1.48, WORK_WALL + 0.16];
   kit.add(new THREE.CylinderGeometry(0.129, 0.129, 0.14, 36).rotateX(Math.PI / 2), m.dark, ...reel);
-  for (const offset of [-0.054, 0, 0.052]) kit.add(new THREE.TorusGeometry(0.127, 0.011, 6, 28), m.pipe, reel[0], reel[1], reel[2] + offset);
+  for (const offset of [-0.054, 0, 0.052]) kit.add(new THREE.TorusGeometry(0.127, 0.011, 4, 16), m.pipe, reel[0], reel[1], reel[2] + offset);
   kit.add(new THREE.CylinderGeometry(0.065, 0.068, 0.025, 28).rotateX(Math.PI / 2), m.steel, reel[0], reel[1], reel[2] + 0.084);
   kit.bar([reel[0], reel[1], reel[2] + 0.10], [reel[0] + 0.14, reel[1] + 0.17, reel[2] + 0.12], 0.022, 0.022, m.lever);
-  hose(kit, [[-0.96, 1.36, z + 0.10], [-1.0, 1.29, z + 0.14], [-1.06, 1.25, z + 0.16]], 0.015, m.pipe);
+  hose(kit, [[-0.48, 1.36, reel[2]], [-0.52, 1.22, reel[2]], [-0.57, 1.2, WORK_WALL]], 0.015, m.pipe, 7, 6);
   for (const y of [1.69, 1.83]) run(kit, [[-2.31, y, -5.53], [-2.17, y, -6.89], [-2.04, y, WORK_WALL + 0.04]], 0.033, m.pipe);
   return { valve };
 }
@@ -1391,8 +1386,9 @@ export function idle(t, own, drive = {}) {
   const level = phase === 'docked' || phase === 'orbit' ? 0 : phase === 'lift' || phase === 'land' ? flight : 1;
   const flicker = 0.06 * Math.sin(t * 9.1) + 0.04 * Math.sin(t * 23.7);
   const e = own.engine;
-  e.heat.material.opacity = 0.18 + 0.24 * level + 0.20 * own.turn + 0.3 * bright;
-  e.slotMat.color.copy(COLD).lerp(HOT, Math.min(1, Math.max(0, 0.55 + 0.45 * level + 0.5 * own.turn + flicker))).lerp(WHITE, bright);
+  const charge = THREE.MathUtils.clamp(0.55 + 0.45 * level + 0.5 * own.turn + flicker, 0, 1);
+  for (const heat of e.heats) heat.material.opacity = 0.18 + 0.24 * level + 0.20 * own.turn + 0.3 * bright;
+  e.slotMat.color.copy(COLD).lerp(HOT, charge).lerp(WHITE, bright);
 
   // The pilot light never goes out: it flickers, stands taller in flight and when turned up, and
   // whitens in the flash.

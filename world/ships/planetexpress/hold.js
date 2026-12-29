@@ -47,7 +47,7 @@ const SKIN = 0.06;               // how far inside the hull the hold's lining st
 const BAND = 0.3;                // the purple band along the foot of the walls (37)
 // The companionway opening starts above its fourth tread. Leaving a strip of deck forward
 // of it gives a second way round the separate round well to the hall.
-const PIT = { half: WELL.half[0], aft: COMPANION.head, fore: COMPANION.foot - 5.2 * COMPANION.run };
+const PIT = { half: COMPANION.half + 0.051, aft: COMPANION.head, fore: COMPANION.foot - 5.2 * COMPANION.run };
 const STAIR_HOLE = { ...WELL, at: [0, (PIT.aft + PIT.fore) / 2], half: [PIT.half, (PIT.fore - PIT.aft) / 2] };
 // The ribs along the hold, and how deep each knee stands off the lining at a share up the wall.
 const RIBS = [0.9, 2.5, 4.1, 5.7];
@@ -786,21 +786,26 @@ function companionway(kit, m) {
   // The stringers: closed planks either side that the treads' ends run into, from the floor up, then a
   // strip along the treads to the deck.
   const below = (z) => stepAt(z) - 0.45;
-  const plateAt = half + 0.026;
-  const stringer = [[foot + 0.06, H], [foot + 0.06, H + 0.24], [head - 0.02, 0.02], [head - 0.02, -0.35], [AFT, below(AFT) - 0.05], [AFT, H]];
+  const plateAt = PIT.half - 0.026;
+  const stringer = [[foot + 0.06, H], [foot + 0.06, H + 0.24], [head - 0.02, 0.02],
+    [head - 0.02, -0.35], [AFT, below(AFT) - 0.05], [AFT, H]];
   for (const side of [-1, 1]) kit.add(slab(stringer.map(([z, y]) => [-z, y]), 0.04, 0.012), m.stringer, side * plateAt, 0, 0, Math.PI / 2);
-  // The handrail: three posts and the rail over them, each side.
+  // Each post sits on a tread centre, the same distance below the sloping rail.
   for (const side of [-1, 1]) {
-    const x = side * (half + 0.01);
-    const posts = [1.05, -0.8, head + 0.25];
-    for (const z of posts) kit.add(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6), m.rail, x, stepAt(z) + 0.45, z);
-    rail(kit, [x, stepAt(posts[0]) + 0.92, posts[0] + 0.15], [x, stepAt(posts[2]) + 0.92, posts[2]], 0.045, 0.045, m.rail, 0.04);
+    const x = side * plateAt;
+    const posts = [1, Math.ceil(risers / 2), risers - 1].map((k) => {
+      const z = foot - (k + 0.5) * run;
+      const y = H + k * rise;
+      kit.add(new THREE.CylinderGeometry(0.02, 0.02, 0.925, 8), m.rail, x, y + 0.46, z);
+      return [x, y + 0.92, z];
+    });
+    rail(kit, posts[0], posts.at(-1), 0.045, 0.045, m.rail, 0.08);
   }
-  // The stairwell's walls, from under the treads up to the main deck, aft of the bulkhead; and the
-  // deck's edge round the rest of the well, from the deck's underside to the floor over it.
+  // The deck edge and the dropped part behind the bulkhead share one continuous lining.
   for (const side of [-1, 1]) {
-    sideWall(kit, m.well, side, PIT.half, [[AFT, below(AFT) - 0.05], [AFT, 0], [head, 0], [head, below(head)]]);
-    sideWall(kit, m.well, side, PIT.half, [[AFT, TOP - 0.01], [PIT.fore, TOP - 0.01], [PIT.fore, 0], [AFT, 0]]);
+    sideWall(kit, m.well, side, PIT.half, [
+      [AFT, below(AFT) - 0.05], [AFT, TOP], [PIT.fore, TOP], [PIT.fore, 0], [head, 0], [head, below(head)],
+    ]);
   }
   kit.add(new THREE.PlaneGeometry(2 * PIT.half, -TOP), m.well, 0, TOP / 2, PIT.fore, Math.PI);
   kit.add(new THREE.PlaneGeometry(2 * PIT.half, -below(head)), m.well, 0, below(head) / 2, head - 0.02);
@@ -1013,6 +1018,7 @@ function parcel(zone) {
   }
   // The universe: a disc of stars in two arms wound round its middle, placed by hash.
   const universe = new THREE.Group();
+  universe.name = 'pe-parcel-universe';
   universe.position.set(0, h * 0.5, 0);
   universe.visible = false;
   group.add(universe);
@@ -1297,7 +1303,7 @@ function foreDoor(zone, hall, m) {
   jambs.done(zone);
   keyPlate(hall, m, 0.2, 0.28, x + wide / 2 + 0.3, WALL.fore[1], 0);
   keyPlate(zone, m, 0.16, 0.22, x + wide / 2 + 0.25, WALL.fore[0] - 0.015, Math.PI);
-  return { at: [x, 0, R.z1], block: DOOR_BLOCKS.hatch, leaf, home: x, travel: FORE_DOOR.travel, ajar: 0 };
+  return { at: [x, 0, R.z1], block: DOOR_BLOCKS.hatch, leaf, home: x, wide, lap: 0.0275, travel: FORE_DOOR.travel, ajar: 0 };
 }
 
 // A door's keypad on a wall at z: a rounded plate with the drawing (doorPad) on it and its two keys and
@@ -1360,7 +1366,7 @@ function aftDoor(zone, passage, kit, m) {
   const wall = batch();
   endWall(wall, m.lockWall, WALL.aft[1], -1, doorWall(-half, half, -halfWide, halfWide, tall, () => ROOF, 1, corner));
   wall.done(passage);
-  return { at: [x, 0, R.z0], block: DOOR_BLOCKS.passage, leaf, home: x, travel: AFT_DOOR.travel, ajar: 0 };
+  return { at: [x, 0, R.z0], block: DOOR_BLOCKS.passage, leaf, home: x, wide, lap: 0.04, travel: AFT_DOOR.travel, ajar: 0 };
 }
 
 // What hangs on the hatch room's walls (18): two round vents high beside the aft door, the hoses
@@ -1562,8 +1568,7 @@ export const controls = [
 ///////////////
 
 // A door slides open while the owner comes up to it facing it on its floor, or stands in its
-// doorway while it is open, and shuts otherwise; its block stops the feet until it is more than
-// half open (bridge.js).
+// doorway while it is open, and shuts otherwise. The block stays in place until the leaf clears the opening.
 function slide(door, feet, dt) {
   let want = 0;
   if (feet && Math.abs(feet.y - door.at[1]) < 1.4) {
@@ -1575,8 +1580,8 @@ function slide(door, feet, dt) {
     want = (within && door.ajar > 0) || (far < 2.2 && toward > 0.3) ? 1 : 0;
   }
   door.ajar = Math.max(0, Math.min(1, door.ajar + Math.sign(want - door.ajar) * (dt / OPEN)));
-  door.block.low = door.ajar > 0.6 ? Infinity : -Infinity;
   const k = door.ajar * door.ajar * (3 - 2 * door.ajar);
+  door.block.low = k * door.travel >= door.wide + door.lap ? Infinity : -Infinity;
   door.leaf.position.x = door.home + k * door.travel;
 }
 

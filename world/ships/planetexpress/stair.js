@@ -21,7 +21,7 @@ import { THREE, basic, place, glow, canvasTex } from '../../../storyboard/rig.js
 import { roundedBox, smoothed } from '../../../storyboard/shipkit.js';
 import { between } from '../stock.js';
 import { PAL, SOURCE, lit, cel, rivets } from './kit.js';
-import { GROW, HOLD_Y, LAYOUT, DOOR, LOW, SHAFT, MAIN, within } from './plan.js';
+import { BOARDING, STAIR, GROW, HOLD_Y, LAYOUT, DOOR, LOW, SHAFT, MAIN, within } from './plan.js';
 
 export const AREAS = [];
 export const DOORWAYS = [];
@@ -31,7 +31,7 @@ const HALF = DOOR.half * GROW;                           // the doorway's half w
 const HIGH = DOOR.high * GROW;                           // and its height
 const TOP = LAYOUT.holdCeiling;                          // the underside of the main deck
 const SKIN = 0.06;                                       // how far inside the hull the hold's lining stands
-const SLIDE = { travel: HALF + 0.04, open: [0, 0.55] };  // how far each leaf slides, and over what share of ajar
+const SLIDE = { travel: HALF + 0.04, open: BOARDING.slide };
 const LAMP = [HALF + 0.32, HOLD_Y + 2.05, FORE - 0.02];
 const BAND = 0.3;                                        // the purple band along the foot of the hold's walls (37)
 const SHUT = new THREE.Color(PAL.red);
@@ -158,6 +158,7 @@ function leaves(zone) {
   const pull = cel(TONE.pull);
   return [-1, 1].map((side) => {
     const leaf = new THREE.Group();
+    leaf.name = 'pe-stair-door';
     leaf.position.set(side * (HALF / 2), HOLD_Y, FORE - 0.04);
     zone.add(leaf);
     part(leaf, moulded(card(HALF - 0.006, HIGH - 0.01), 0.05, 0.02), green, 0, HIGH / 2, 0);
@@ -248,7 +249,7 @@ export function doors(ajar, own) {
 const opened = (parts) => {
   const leaf = parts?.door?.[0];
   if (!leaf) return 0;
-  return Math.min(1, Math.max(0, (Math.abs(leaf.position.x) - DOOR.half / 2) / 0.58));
+  return Math.min(1, Math.max(0, (Math.abs(leaf.position.x) - DOOR.half / 2) / BOARDING.travel));
 };
 
 // The hold's warm light spilling out of the doorway and down the stair as the doors slide apart,
@@ -267,11 +268,11 @@ export function cockpit(g, m, parts = {}) {
   spill.map = pool;
   spill.opacity = 0;
   // A sheet laid along the stair's nosings, from the sill down four steps.
-  const run = 1.12;
-  const drop = (run / 0.28) * (LOW / 11);
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.9, Math.hypot(run, drop)), spill);
+  const run = BOARDING.litSteps * STAIR.tread;
+  const drop = BOARDING.litSteps * STAIR.rise;
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2 * STAIR.half - 0.08, Math.hypot(run, drop)), spill);
   sheet.rotation.set(-Math.PI / 2 + Math.atan2(drop, run), 0, 0);
-  sheet.position.set(0, LOW - drop / 2 + 0.02, DOOR.z + run / 2);
+  sheet.position.set(0, LOW - drop / 2 + 0.012, DOOR.z + run / 2);
   g.add(sheet);
   const haze = glow(g, '#FFE6C0', 1.6, 0, LOW + 1.0, DOOR.z + 0.15, 0);
   const lamp = new THREE.Mesh(roundedBox(0.16, 0.03, 0.08, 0.012), basic(PAL.red, { fog: false }));
