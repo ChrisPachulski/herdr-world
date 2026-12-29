@@ -1743,12 +1743,19 @@ function relaid(mesh, name, toHull, [W, H]) {
 
 const SEAM_ON_WHITE = '#' + new THREE.Color('#E9E8E2').multiplyScalar(0.6).getHexString();  // a hairline in the white paint
 
+// The skins in sheets (hullglb.js, "Plating") under their own pictures: clean enamel on the white
+// crew section, nose and fins, bare metal on the tank, worn plate on the thrust section. At the
+// lowest graphics level the pictures alone are drawn. Those pictures are 36 MB, more than the 20 a
+// ship's plating may draw, but they are the plain skins' own: the plating adds none to them.
+const sheets = (plain, finish, more) => ({ plain, plated: { finish, sheet: 0.8, map: false, ...more } });
+
 // How each of the model's material names is painted: today's pictured skins, the kit's hull
 // materials, the lamps' own lenses; `extra` holds the engine end's (engine.js paints).
 function paintsOf(m, sk, hm, lens, extra = {}) {
   const shade = (hex) => '#' + new THREE.Color(hex).multiplyScalar(0.6).getHexString();
   return {
-    crew: sk.crew, nose: sk.nose, tank: sk.tank, thrust: sk.thrust, fin: sk.fin, foil: sk.foil,
+    crew: sheets(sk.crew, 'painted', { bumps: 1.3 }), nose: sheets(sk.nose, 'painted', { bumps: 1.3 }), tank: sheets(sk.tank, 'polished', { metal: 0.6, mirror: 0.95 }),
+    thrust: sheets(sk.thrust, 'weathered', { tint: 1.1, shade: false, photo: { setStrength: [0.1, 0, 0.2], grime: 0.1 } }), fin: sheets(sk.fin, 'painted'), foil: sk.foil,
     radiator: sk.radiator, glass: sk.glass, bell: sk.bell,
     white: m.hull ?? hm.white, plate: m.plate ?? hm.plate, dark: m.dark ?? hm.dark, accent: m.accent ?? hm.accent,
     metal: hm.metal, band: hm.band, soot: hm.soot, copper: hm.copper, pad: hm.pad, piston: hm.metal,
@@ -1774,8 +1781,10 @@ export function build(g, m, view, extra = {}) {
   const skinned = [];
   made.root.traverse((child) => {
     if (!child.isMesh) return;
-    const name = Object.keys(SKIN_OF).find((k) => child.material === SKIN_OF[k](sk));
-    if (name) skinned.push([child, name]);
+    const name = child.userData.surface?.paint;
+    if (!SKINNED.has(name)) return;
+    if (child.material.userData.plated) child.material.map = sk[name].map;
+    skinned.push([child, name]);
   });
   // The fins' hairlines in the fin's own picture a shade darker, laid as the fin is: dark over the
   // soot of the lower fin, not one pale grey glowing across it. The crew's keep their paint.
@@ -1877,7 +1886,6 @@ export function build(g, m, view, extra = {}) {
 
   return { root: g, legs, radiators, lens, halos, beam, open: 0, last: null, pivot: EYE[1], nodes: node };
 }
-const SKIN_OF = { crew: (sk) => sk.crew, nose: (sk) => sk.nose, tank: (sk) => sk.tank, thrust: (sk) => sk.thrust, fin: (sk) => sk.fin, foil: (sk) => sk.foil, radiator: (sk) => sk.radiator };
 
 // The legs taking the weight, the hull's small wobble in the air (about the pilot's height, so the
 // windows hold still round the eye), the radiators opening in orbit, and the lights: bright while
