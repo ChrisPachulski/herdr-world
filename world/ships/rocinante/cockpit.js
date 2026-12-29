@@ -42,7 +42,7 @@ const ROOM_LAMPS = [
   { at: [0, 1.95, 0.95], color: '#48B4E0', power: 1.7, reach: 5 },
   ...both(1.0, 1.9, 4.3, { color: '#3CA9DE', power: 1.0, reach: 4 }),
   ...both(0.87, 1.4, 2.13, { color: '#3CA9DE', power: 1.1, reach: 4 }),
-  ...both(2.05, 1.3, 2.7, { color: '#FF1A48', power: 1.0, reach: 3 }),
+  ...both(1.72, 1.1, 3.3, { color: '#FF1A48', power: 1.3, reach: 2.8 }),
 ];
 const WHITE = 1;                                    // the first of them, the white glass overhead, which stays white at battle stations
 // The fittings that turn red at battle stations; the white glass stays as it is.
@@ -54,11 +54,11 @@ const BATTLE = /^lamp_(blue|ice|green)/;
 
 // Where each display's pictures are on its glass, as fractions across it from the left and up it,
 // and the hull camera in each: with no name, the forward telescope's.
-const third = (i) => [0.05 + i * 0.301, 0.05 + i * 0.301 + 0.298];
+const THIRDS = [[0.048, 0.349], [0.349, 0.648], [0.648, 0.952]];
 const PICTURES = {
-  screen_1: { up: [0.455, 0.89], views: [['port', third(0)], ['nadir', third(1)], ['starboard', third(2)]] },
-  screen_4: { up: [0.455, 0.89], views: [[null, [0.05, 0.649]]] },
-  screen_5: { up: [0.05, 0.684], views: [['landing', [0.05, 0.5]], ['port', [0.503, 0.952]]] },
+  screen_1: { up: [0.46, 0.89], views: [['port', THIRDS[0]], ['nadir', THIRDS[1]], ['starboard', THIRDS[2]]] },
+  screen_4: { up: [0.46, 0.89], views: [[null, [0.048, 0.648]]] },
+  screen_5: { up: [0.036, 0.685], views: [['landing', [0.048, 0.5]], ['port', [0.5, 0.952]]] },
 };
 
 // The bracket the ship puts on the planet in orbit, over the telescope's picture.
@@ -301,7 +301,7 @@ export function idle(t, own, drive = {}) {
     box.visible = !(drive.seated && own.sat === key);
   }
   lit(own, cast, (i) => i < WHITE);
-  own.glass.material.color.copy(own.glass.rest).multiplyScalar(cast.battle ? 0.65 : 1);
+  own.glass.material.color.copy(own.glass.rest).multiplyScalar(cast.battle ? 0.42 : 1);
   if (phase === 'jump' || phase === 'lift') own.pivot.rotation.x = -0.5 + 0.9 * Math.max(now.push, phase === 'lift' ? 0.4 : 0);
   const g = gravities(cast);
   const juice = now.push > 0.2 && Math.floor(t * 4) % 2 === 0;
