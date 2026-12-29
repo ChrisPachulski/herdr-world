@@ -16,7 +16,7 @@
 import { THREE, std, basic, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
 import { palette, roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { RINGS } from './hull.js';
-import { GROW, ORIGIN, LAYOUT, wall, octagon } from './plan.js';
+import { GROW, LAYOUT, wall, octagon, roomHeight } from './plan.js';
 
 const TAU = Math.PI * 2;
 export const FACE = '"Avenir Next Condensed", "Arial Narrow", sans-serif';
@@ -718,7 +718,7 @@ export function merge(zone, statics) {
 export const ringAt = (y, inset = 0.12) => octagon(wall(y, inset));
 
 // The heights between y0 and y1 at which the lining bends, with both ends.
-const bends = (y0, y1) => [y0, ...RINGS.map(([y]) => (y - ORIGIN[1]) * GROW).filter((y) => y > y0 + 0.02 && y < y1 - 0.02), y1];
+const bends = (y0, y1) => [y0, ...RINGS.map(([y]) => roomHeight(y)).filter((y) => y > y0 + 0.02 && y < y1 - 0.02), y1];
 
 // A point of the lining's wall k (numbered round the octagon from its dorsal-starboard corner: 1
 // the starboard flank, 3 the keel face, 5 the port flank, 7 the dorsal face), `t` of the way along
@@ -995,7 +995,7 @@ export function liftShaft(bins, parent, mats, y, high, name) {
 
 // Slide a pair of lift leaves `open` (0 shut, 1 apart).
 export function part(leaves, open) {
-  for (const leaf of leaves ?? []) leaf.position.x = leaf.userData.rest + leaf.userData.side * 0.44 * open;
+  for (const leaf of leaves ?? []) leaf.position.x = leaf.userData.rest + leaf.userData.side * (leaf.userData.travel ?? 0.44) * open;
 }
 
 ///////////////

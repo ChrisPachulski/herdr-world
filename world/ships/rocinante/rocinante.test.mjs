@@ -24,7 +24,7 @@ const { kit } = await import('../../../storyboard/shipkit.js');
 const { standAt, walkStep, within, doorwayOf, hullMap } = await import('../../floorplan.js');
 const { missedJoins } = await import('../testkit.mjs');
 const { default: rocinante } = await import('../rocinante.js');
-const { DECKS, ORDER, LAYOUT, SCREEN } = await import('./plan.js');
+const { DECKS, ORDER, LAYOUT, OPS, inOps, SCREEN } = await import('./plan.js');
 const { create: flightScene, stage } = await import('./burn.js');
 const { doors: roomDoors } = await import('./hatch.js');
 const { GANTRY } = await import('./hull.js');
@@ -43,6 +43,13 @@ test("Rocinante's airlock joins the doorway, the chamber and the locker room, an
   ];
   for (const area of plan.areas.filter((a) => ORDER.includes(a.zone))) {
     const [x, y, z] = area.spawn.at;
+    if (area.id === 'ops') {
+      // Laid out as its model has it: its own ladder up ahead, the lift behind door 36-A round the well.
+      const [up, lift, beside] = [OPS.climb.up.from, OPS.lift.at, inOps([1, 0, 0])[0]];
+      joins.push(['ops to its ladder', plan, y, [x, z], [up[0], up[2]]], ['ops to beside its well', plan, y, [x, z], [beside, z]],
+        ['along the well', plan, y, [beside, z], [beside, lift[2]]], ['round it to the lift', plan, y, [beside, lift[2]], [lift[0], lift[2]]]);
+      continue;
+    }
     joins.push([`${area.id} to its ladder`, plan, y, [x, z], [L.x, L.head]]);
     if (area.id !== 'cockpit') joins.push([`${area.id} to its lift`, plan, y, [x, z], [F.door, F.landing]]);
   }
@@ -416,6 +423,34 @@ test("Rocinante's autodoc runs its head along the bed to the far end and back to
   assert.ok(Math.abs(head.position.x - rest) < 1e-9);
 });
 
+test("Rocinante's ops is its Blender model: four couches to sit in, each over its own node, its lamps lit, and its doors on their own leaves", () => {
+  const scene = new THREE.Scene();
+  const room = rocinante.interior.build(scene, {});
+  scene.updateMatrixWorld(true);
+  const zone = scene.getObjectByName('zone:ops');
+  for (const { control, node } of OPS.couches) {
+    const { seat, part } = controls.find((c) => c.id === control);
+    const box = new THREE.Box3().setFromObject(zone.getObjectByName(node)).expandByScalar(0.1);
+    assert.ok(box.containsPoint(new THREE.Vector3(...seat.eye)), `${control}'s eye is in ${node}`);
+    assert.ok(box.intersectsBox(new THREE.Box3().setFromObject(zone.getObjectByName(part))), `${part} is on ${node}`);
+    assert.ok(standAt(plan, seat.stand[0], seat.stand[2], seat.stand[1]), `${control} stands the owner up on the floor`);
+  }
+  zone.traverse((mesh) => {
+    if (mesh.isMesh && /^lamp/.test(mesh.material.name)) assert.ok(mesh.material.isMeshBasicMaterial, `${mesh.material.name} glows`);
+  });
+  const press = (id, p, on) => controls.find((c) => c.id === id).move(p, room, { on, count: 1 });
+  const [left, right] = ['door_entry_l', 'door_entry_r'].map((name) => zone.getObjectByName(name));
+  press('ops-lift', 0.5, true);
+  assert.ok(left.position.x > 0.7 && right.position.x < -0.7, 'door 36-A parts for the lift');
+  press('ops-lift', 1, true);
+  assert.ok(Math.abs(left.position.x) + Math.abs(right.position.x) < 1e-9, 'and shuts behind it');
+  const stores = zone.getObjectByName('door_far');
+  press('ops-stores', 1, true);
+  assert.ok(Math.abs(stores.position.x) > 0.6);
+  press('ops-stores', 1, false);
+  assert.ok(Math.abs(stores.position.x) < 1e-9);
+});
+
 ///////////////
 // The floors and walls as drawn
 ///////////////
@@ -492,6 +527,18 @@ function drawn(root) {
       return best === Infinity ? null : y + 0.5 - best;
     },
   };
+}
+
+// The floor under a foot set down at (x, z), for a deck of modelled grating, whose bars leave holes
+// narrower than a foot: the drawn floor nearest `y` of those under a foot's sole.
+function underfoot(faces, x, y, z) {
+  let best = null;
+  for (const [dx, dz] of [[0, 0], ...[0.03, 0.06, 0.1].flatMap((r) => Array.from({ length: 8 }, (_, k) => [r * Math.cos(k * Math.PI / 4), r * Math.sin(k * Math.PI / 4)]))]) {
+    const floor = faces.floor(x + dx, y, z + dz);
+    if (floor !== null && (best === null || Math.abs(floor - y) < Math.abs(best - y))) best = floor;
+    if (best !== null && Math.abs(best - y) <= 0.02) break;
+  }
+  return best;
 }
 
 // Walk from `start` in sixteen headings until stopped or `steps` strides on, by the engine's own
@@ -610,7 +657,7 @@ for (const { area, lo, hi, name } of cabinParts) {
     for (const shape of area.shapes) {
       for (const [i, j] of shapeCells(shape, reached, lo, hi)) {
         const [x, z, y] = [i * step, j * step, shape.y];
-        const floor = faces.floor(x, y, z);
+        const floor = area.id === 'ops' ? underfoot(faces, x, y, z) : faces.floor(x, y, z);
         if (floor === null || Math.abs(floor - y) > 0.05) bad.push(`${area.id} ${[x, y, z].map((v) => v.toFixed(2))}: the drawn floor is ${floor === null ? 'missing' : `${(floor - y).toFixed(3)} m off`}`);
         if (i % 5 === 0 && j % 5 === 0) probeWalks([x, y, z], { faces, standing: (sx, sz, from) => standAt(plan, sx, sz, from, true), eyeAt, bound: plan, steps: 60, bad, where: area.id });
       }

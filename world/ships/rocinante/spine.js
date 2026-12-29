@@ -1,5 +1,5 @@
-// The keel spine and the decks' structure: what every deck of the Rocinante has, built once for all
-// six so the decks read as one ship. On each, the hull's lining clad in padded blue-grey panels in
+// The keel spine and the decks' structure: what every deck of the Rocinante has but ops, which is
+// modelled whole (ops.js), built once for all so the decks read as one ship. On each, the hull's lining clad in padded blue-grey panels in
 // their frames, with an upright at every corner and half way along each long wall, rails at the
 // floor, the waist and under the ceiling, conduits on brackets round the upper wall, handholds and
 // stencils; the deck plate and its grating; the coffered ceiling with handholds on its beams and
@@ -7,7 +7,7 @@
 // every deck, its rim striped and railed; the crew lift's shaft beside it with its sliding doors
 // (the airlock deck to ops); the deck's stencilled placard; and its lamps, each in its fitting on
 // the ceiling, with the deck's own cast: white over the airlock, warm in the galley, bright and cold
-// in the medical bay, dim blue in ops with the consoles' warm spill. The ladders and the lift are
+// in the medical bay. The ladders and the lift are
 // worked from here, and here the lights go to the amber cast as the drive spools and to red battle
 // stations through each burn.
 //
@@ -23,7 +23,7 @@
 import { THREE, sign } from '../../../storyboard/rig.js';
 import { roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { surfaces, lamps, bin, mesh, meshes, cube, pipe, onWall, shell, deckPlate, plate, coffers, dress, grating, ladderRun, wellRim, liftShaft, part, hitBox, placard, ringAt, LAMPS } from './kit.js';
-import { DECKS, ORDER, NAMES, HEADROOM, CEILING, LAYOUT, FLIGHT_WELL, LADDER, LIFT, wall, clipFrom } from './plan.js';
+import { DECKS, ORDER, NAMES, HEADROOM, CEILING, LAYOUT, FLIGHT_WELL, LADDER, LIFT, OPS, wall, clipFrom } from './plan.js';
 import { SECONDS as BURN, shine, stage } from './burn.js';
 
 export const AREAS = [];
@@ -35,6 +35,7 @@ const FLIGHT_OPENING = { kind: 'rect', at: [0, (FLIGHT_WELL.z[0] + FLIGHT_WELL.z
 const LIFTED = ORDER.filter((deck) => deck !== 'cockpit');  // the decks the lift stops at
 const NUMBER = { airlock: 1, galley: 2, cabins: 3, medbay: 4, ops: 5, cockpit: 6 };
 const UNDER = { airlock: 'AIRLOCK  ·  SUIT LOCKERS', galley: 'GALLEY  ·  STORES', cabins: 'CREW QUARTERS', medbay: 'MEDICAL', ops: 'OPERATIONS', cockpit: 'FLIGHT DECK' };
+const BUILT = ORDER.filter((deck) => deck !== 'ops');      // the decks this file builds
 const top = (deck) => (deck === 'cockpit' ? CEILING.cockpit : DECKS[deck] + HEADROOM);
 
 // Each deck's lining: the walls left bare of conduits and handholds where a deck's own fittings
@@ -46,14 +47,12 @@ const DRESS = {
   galley: { clear: [[5, 0, 1], [7, 0.3, 1]], stencils: [[0, 6, 0.5, 2.35, 0.7], [5, 2, 0.5, 2.3, 0.62], [7, 3, 0.75, 2.45, 0.5]] },
   cabins: { clear: [[7, 0, 1], [0, 0, 1], [6, 0, 1]], stencils: [[11, 4, 0.5, 2.3, 0.62], [6, 3, 0.8, 2.45, 0.5]] },
   medbay: { clear: [[7, 0, 1], [1, 0.2, 0.8]], stencils: [[2, 6, 0.5, 2.35, 0.62], [5, 4, 0.5, 2.3, 0.62], [3, 3, 0.75, 2.45, 0.6]] },
-  ops: { clear: [[7, 0, 1], [5, 0.15, 0.85], [1, 0.25, 0.85]], stencils: [[0, 0, 0.5, 2.35, 0.62], [3, 6, 0.5, 2.35, 0.62], [10, 3, 0.8, 2.45, 0.6]] },
   cockpit: { skip: [7], clear: [[5, 0, 1], [0, 0, 1], [6, 0, 1]], stencils: [[1, 2, 0.5, 2.35, 0.5], [10, 4, 0.5, 2.3, 0.6]] },
 };
 
 // How far each deck's placard hangs from its height on the wall, so it is read whole: under the
 // conduits where they run past it, over the medical bay's cabinets.
 const HUNG = { galley: -0.14, cabins: -0.14, medbay: 0.3 };
-const FLUSH = ['ops'];  // held to the lining, behind the station's own plate
 
 // A moulded part with rounded edges, put in a heap: a box `w` by `h` by `d` about [x, y, z].
 function moulded(into, w, h, d, x, y, z, radius, steps = 1) {
@@ -100,7 +99,7 @@ function dressRim(bins, y, { x: [x0, x1], z: [z0, z1] }, under) {
 
 // The lift's shaft with its front corners rounded, a call button in its bezel, and on each leaf a
 // rubber seal down its closing edge and a pull let into it.
-function dressLift(bins, y, leaves, mats, plain) {
+function dressLift(bins, y, leaves, mats) {
   const [x0, x1] = F.x;
   const front = F.z[1];
   for (const x of [x0 + 0.015, x1 - 0.015]) moulded(bins.bulkhead, 0.1, HEADROOM, 0.1, x, y + HEADROOM / 2, front - 0.015, 0.034, 2);
@@ -108,7 +107,6 @@ function dressLift(bins, y, leaves, mats, plain) {
   moulded(bins.dark, 0.05, 0.05, 0.016, F.door + 0.66, y + 1.285, front + 0.058, 0.007);
   moulded(bins.cyan, 0.034, 0.034, 0.016, F.door + 0.66, y + 1.285, front + 0.063, 0.007);
   moulded(bins.dark, 0.05, 0.05, 0.016, F.door + 0.66, y + 1.215, front + 0.058, 0.007);
-  if (plain) return;  // ops paints its own leaves
   for (const leaf of leaves) {
     const { side } = leaf.userData;
     const fittings = bin();
@@ -123,7 +121,7 @@ function dressLift(bins, y, leaves, mats, plain) {
 function deckSign(bins, zone, deck, y) {
   const at = y + 2.3 + (HUNG[deck] ?? 0);
   const z = deck === 'cockpit' ? -1.2 : -0.2;
-  const x = FLUSH.includes(deck) ? wall(at).hw - 0.015 : Math.min(wall(at - 0.2).hw, wall(at + 0.2).hw) - 0.1;
+  const x = Math.min(wall(at - 0.2).hw, wall(at + 0.2).hw) - 0.1;
   moulded(bins.rib, 0.036, 0.44, 1.28, x, at, z, 0.015, 2);
   for (const dz of [-0.45, 0.45]) cube(bins.rib, 0.1, 0.1, 0.05, x + 0.05, at, z + dz);
   const face = sign(zone, 1.2, 0.36, (pen, w, h) => placard(pen, w, h, `DECK ${NUMBER[deck]}`, UNDER[deck]), { x: x - 0.0195, y: at, z, ry: -Math.PI / 2, ppm: 440, fog: false });
@@ -137,15 +135,16 @@ const CAST = {
   galley: { color: '#FFE7C8', power: 7.0 },
   cabins: { color: '#F4EEE2', power: 5.6 },
   medbay: { color: '#EEF6FF', power: 9.0 },
-  ops: { color: '#7FA2D8', power: 4.2 },
   cockpit: { color: '#9CB6E2', power: 4.4 },
 };
-const SPILL = { color: '#FFB46A', power: 2.6 };    // the warm spill off ops' consoles and the cockpit's dash
+const SPILL = { color: '#FFB46A', power: 2.6 };    // the warm spill off the cockpit's dash
 const STRIP = new THREE.Color(LAMPS.strip);
 const AMBER = new THREE.Color(LAMPS.amber);
 const RED = new THREE.Color(LAMPS.battle);
 const BATTLE = 0.6;                                 // a lamp's power at battle stations, of its power at rest
 const FILL = { sky: '#BBCFDB', ground: '#30363C', power: 0.49 };
+// The fill on the decks modelled in Blender, which are lit by their own fittings as the show's are.
+const DIM = { ops: { sky: '#5A9CBC', power: 0.28 } };
 
 export function build({ scene, zones }) {
   const mats = surfaces();
@@ -158,7 +157,7 @@ export function build({ scene, zones }) {
   wear(caution, { ...worn, grime: 0.5, chips: 0.012, mirror: 0.1 });
   const lights = {};
   const lifts = {};
-  for (const deck of ORDER) {
+  for (const deck of BUILT) {
     const zone = zones[deck];
     const y = DECKS[deck];
     const ceiling = top(deck);
@@ -178,8 +177,7 @@ export function build({ scene, zones }) {
     // only aft of the chamber's bulkhead, the chamber having its own. Its beams, and a lamp let in
     // between them over each of the deck's lights.
     const roof = deck === 'airlock' ? clipFrom(ringAt(ceiling - 0.05), LAYOUT.inner.x) : ringAt(ceiling - 0.05);
-    const roofWell = deck === 'ops' ? { x: [-1.16, 1.16], z: [FLIGHT_WELL.z[0], 0.19] } : W;
-    const { x: [left, right], z: [back, front] } = roofWell;
+    const { x: [left, right], z: [back, front] } = W;
     const holes = deck === 'cockpit' ? [] : [[[left, back], [right, back], [right, front], [left, front]]];
     plate(bins.ceiling, roof, ceiling, -1, holes);
     const gaps = [[left - 0.12, right + 0.12, back - 0.4, front + 0.1]];
@@ -188,30 +186,34 @@ export function build({ scene, zones }) {
     coffers(bins, ceiling, { gaps });
 
     // The ladder: rungs up the keel face of the well to the deck above, and the hatch's rim here.
-    if (deck !== 'cockpit' && deck !== 'ops') ladderRun(bins, y, y + 3.5);
+    // The medical bay's runs on up ops' deep well, and its ceiling has the rim ops' floor would.
+    if (deck !== 'cockpit') ladderRun(bins, y, deck === 'medbay' ? DECKS.ops - 0.25 : y + 3.5);
+    if (deck === 'medbay') {
+      for (const x of W.x) cube(bins.steel, 0.036, 0.03, W.z[1] - W.z[0] + 0.036, x, ceiling, (W.z[0] + W.z[1]) / 2);
+      for (const z of W.z) cube(bins.steel, W.x[1] - W.x[0], 0.03, 0.036, (W.x[0] + W.x[1]) / 2, ceiling, z);
+    }
     if (deck !== 'airlock') {
       const well = deck === 'cockpit' ? FLIGHT_WELL : W;
-      wellRim(bins, y, { rails: !['ops', 'cockpit'].includes(deck), well });
+      wellRim(bins, y, { rails: deck !== 'cockpit', well });
       dressRim(bins, y, well, deck !== 'cockpit');
     }
 
     // The lift's shaft and doors.
     if (LIFTED.includes(deck)) {
       lifts[deck] = liftShaft(bins, zone, { ...mats, bulkhead: enamel }, y, HEADROOM, `roci-lift-${deck}`);
-      dressLift(bins, y, lifts[deck], mats, deck === 'ops');
+      dressLift(bins, y, lifts[deck], mats);
     }
 
     // The deck's placard, high on the starboard wall.
     deckSign(bins, zone, deck, y);
 
     // The ladder's two handles to point at: the rungs going up, the hatch going down.
-    const upLadder = deck === 'ops' ? FLIGHT_WELL.ladder : L;
-    if (deck !== 'cockpit') hitBox(zone, `roci-ladder-up-${deck}`, 0.9, 2.4, 0.5, upLadder.x, y + 1.4, upLadder.rungs + 0.2);
+    if (deck !== 'cockpit') hitBox(zone, `roci-ladder-up-${deck}`, 0.9, 2.4, 0.5, L.x, y + 1.4, L.rungs + 0.2);
     const downWell = deck === 'cockpit' ? FLIGHT_WELL : W;
     if (deck !== 'airlock') hitBox(zone, `roci-ladder-down-${deck}`, 1.0, 0.7, 0.88, deck === 'cockpit' ? 0 : L.x, y + 0.35, (downWell.z[0] + downWell.z[1]) / 2);
 
     // The deck's lamps, each a light panel let into the ceiling (the airlock chamber's into its own,
-    // higher ceiling), with the light under it; and the warm spill off ops' consoles and the
+    // higher ceiling), with the light under it; and the warm spill off the
     // cockpit's dash, low down.
     const cast = CAST[deck];
     lights[deck] = LAYOUT.lamps[deck].map(([lx, lz, low]) => {
@@ -221,7 +223,7 @@ export function build({ scene, zones }) {
       light.position.set(lx, spill ? y + low : roofY - 0.3, lz);
       light.userData = { rest: new THREE.Color(spill ? SPILL.color : cast.color), power: spill ? SPILL.power : cast.power, spill };
       zone.add(light);
-      if (!spill && deck !== 'ops') {
+      if (!spill) {
         cube(bins.dark, 0.62, 0.05, 0.62, lx, roofY - 0.025, lz);
         moulded(bins.strip, 0.52, 0.03, 0.52, lx, roofY - 0.056, lz, 0.012);
         // Its bezel, and two louvres across the glass.
@@ -257,7 +259,8 @@ export function build({ scene, zones }) {
 const lifted = (p) => (p < 0.3 ? p / 0.3 : p > 0.7 ? (1 - p) / 0.3 : 1);
 
 export const controls = [
-  ...ORDER.slice(0, -1).map((deck, i) => ({
+  // Up from ops is by its companion ladder and gantry (ops.js), down from the cockpit the same way.
+  ...ORDER.slice(0, ORDER.indexOf('ops')).map((deck, i) => ({
     id: `${deck}-up`,
     part: `roci-ladder-up-${deck}`,
     kind: 'ladder',
@@ -271,7 +274,7 @@ export const controls = [
     kind: 'ladder',
     act: 'go',
     label: `Ladder: climb down to ${NAMES[ORDER[i]]}`,
-    to: LADDER(DECKS[ORDER[i]], DECKS[deck]).down,
+    to: deck === 'cockpit' ? OPS.climb.gantry : LADDER(DECKS[ORDER[i]], DECKS[deck]).down,
   })),
   ...LIFTED.map((deck) => ({
     id: `${deck}-lift`,
@@ -320,5 +323,7 @@ export function idle(t, own, drive = {}) {
   strip.copy(battle ? RED : STRIP).lerp(AMBER, amber);
   if (wash) strip.lerp(wash.color, wash.amount);
   lamps().strip.color.copy(strip);
-  if (own.fill) own.fill.color.copy(battle ? RED : tint.set(FILL.sky)).lerp(AMBER, amber);
+  if (own.fill) own.fill.intensity += ((DIM[drive.zone] ?? FILL).power - own.fill.intensity) * Math.min(1, Math.max(0, t - own.now) * 6);
+  own.now = t;
+  if (own.fill) own.fill.color.copy(battle ? RED : tint.set((DIM[drive.zone] ?? FILL).sky)).lerp(AMBER, amber);
 }

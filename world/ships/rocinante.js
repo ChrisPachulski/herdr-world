@@ -24,6 +24,7 @@ import * as helm from './rocinante/helm.js';
 import * as lower from './rocinante/lower.js';
 import * as mid from './rocinante/mid.js';
 import * as cockpit from './rocinante/cockpit.js';
+import * as ops from './rocinante/ops.js';
 import * as service from './rocinante/service.js';
 import * as airlock from './rocinante/airlock.js';
 
@@ -35,6 +36,7 @@ const inside = rooms([
   ['helm', helm],
   ['lower', lower],
   ['mid', mid],
+  ['ops', ops],
   ['cockpit', cockpit],
   ['service', service],
 ].map(([name, piece]) => [name, { ...piece, AREAS: AREAS[name], DOORWAYS: DOORWAYS[name] }]),
@@ -61,7 +63,7 @@ function sortieBurn(parts, strength) {
 
 function exteriorFittings(parts, inner) {
   cargoHatch(parts, inner?.service?.cargo.progress ?? 0);
-  const pdc = inner?.cockpit?.pdc;
+  const pdc = inner?.ops?.pdc;
   torpedoAt(parts, pdc?.running ? Math.max(0, (pdc.p - 0.15) / 0.36) : 0);
 }
 

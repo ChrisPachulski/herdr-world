@@ -21,7 +21,7 @@
 import { THREE, basic, sign, text } from '../../../storyboard/rig.js';
 import { roundedBox } from '../../../storyboard/shipkit.js';
 import { surfaces, lamps, bin, block, cube, rod, mesh, meshes, unit, hitBox, crashCouch, buckle, screenFrame, bars, stencil, FACE, SCREEN as INK, LAMPS } from './kit.js';
-import { DECKS, CEILING, ORIGIN, GROW, LAYOUT, HELM, PANES, wall } from './plan.js';
+import { DECKS, CEILING, LAYOUT, HELM, PANES, roomHeight, wall } from './plan.js';
 import { RINGS } from './hull.js';
 import { SECONDS as BURN, stage } from './burn.js';
 
@@ -63,7 +63,7 @@ const CAPTIONS = SCREENS.map(([x0, x1], i) => (i === 0 ? 'FWD CAM 1' : i === SCR
 const BRACKET = { at: [0.5, 0.3], size: 0.22 };
 
 // The heights at which the face bends, from the floor to the ceiling.
-const BENDS = [FLOOR, ...RINGS.map(([y]) => (y - ORIGIN[1]) * GROW).filter((y) => y > FLOOR + 0.02 && y < TOP - 0.02), TOP];
+const BENDS = [FLOOR, ...RINGS.map(([y]) => roomHeight(y)).filter((y) => y > FLOOR + 0.02 && y < TOP - 0.02), TOP];
 
 ///////////////
 // Display faces
