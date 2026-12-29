@@ -314,6 +314,10 @@ function sheetsOf({ middle, cuts, joined, bays, edge }) {
   return { sheets, joints };
 }
 
+// The wings' markings, [x, z] and how large: the registration on both, the house mark on the starboard.
+const NUMBERS = [{ at: [5.9, -0.9], tall: 1.05 }, { at: [-5.9, -2.75], tall: 0.85 }];
+const MARK = { at: [-5.9, -0.6], wide: 1.5 };
+
 // The back as it is painted. `laid` is given where it is plated (hullglb.js, "Plating"): then its
 // sheets are laid under the plates and its lines cut as dark joints, where the plain skin has pale lines.
 function paintBack(pen, w, h, laid = null) {
@@ -413,10 +417,9 @@ function paintBack(pen, w, h, laid = null) {
   pen.fillStyle = '#1B2126';
   pen.fill();
   // The registration on both wings, the house mark ahead of it on the starboard, all a little worn.
-  words(pen, c, 'MT-18', 5.9, -0.9, 1.05, PAL.stencil, 0.86);
-  words(pen, c, 'MT-18', -5.9, -2.75, 0.85, PAL.stencil, 0.86);
-  const [hx, hy] = c.at(-5.9, -0.6);
-  const size = 1.5 * c.m;
+  for (const { at, tall } of NUMBERS) words(pen, c, 'MT-18', ...at, tall, PAL.stencil, 0.86);
+  const [hx, hy] = c.at(...MARK.at);
+  const size = MARK.wide * c.m;
   pen.save();
   pen.globalAlpha = 0.9;
   pen.translate(hx - size / 2, hy - size / 2);
@@ -503,7 +506,11 @@ const CELLS = {
   danger: [0, 160, 384, 96],
   ports: [384, 160, 128, 64],
   ramp: [512, 256, 256, 96],
+  number: [0, 272, 512, 240],
+  mark: [768, 256, 256, 256],
 };
+const GROUND = '#0F1417';                           // the dark paint behind the plated wings' markings
+const NUMBER = 150;                                 // the letters' height in the number's cell, in pixels
 const cellUV = (name) => {
   const [x, y, w, h] = CELLS[name];
   return [x / SHEET[0], 1 - (y + h) / SHEET[1], (x + w) / SHEET[0], 1 - y / SHEET[1]];
@@ -524,6 +531,23 @@ function paintStencils(pen, w, h) {
     pen.closePath();
     pen.fill();
   };
+  // The registration and the house mark on grounds of dark paint, for the plated wings.
+  {
+    const [x, y, cw, ch] = CELLS.number;
+    const [pw, ph] = [NUMBER * 2.5, NUMBER * 1.3];
+    pen.fillStyle = GROUND;
+    pen.fillRect(x + (cw - pw) / 2, y + (ch - ph) / 2, pw, ph);
+    label('MT-18', x + cw / 2, y + ch / 2, NUMBER, PAL.stencil);
+    const [mx, my, mw, mh] = CELLS.mark;
+    pen.fillStyle = GROUND;
+    pen.beginPath();
+    pen.arc(mx + mw / 2, my + mh / 2, mw * 0.48, 0, TAU);
+    pen.fill();
+    pen.save();
+    pen.translate(mx, my);
+    houseMark(pen, mw, mh);
+    pen.restore();
+  }
   // NO STEP in a thin box.
   {
     const [x, y, cw, ch] = CELLS.nostep;
@@ -1024,6 +1048,13 @@ export function build(g, m) {
     onto(marks, side * 3.3, -1.25, 0.4, 0.2, fore, cellUV('jack'), { under: true });
   }
   onto(marks, ...FUEL, 0.6, 0.6, fore, cellUV('hatch'), { nv: 2 });
+  // The sun's glare on the plated wings is as pale as the markings painted in their skin, so there
+  // the same markings are laid over them in matt paint, on a dark ground.
+  if (made.plated) {
+    const [, , cw, ch] = CELLS.number;
+    for (const { at, tall } of NUMBERS) onto(marks, ...at, tall * cw / NUMBER, tall * ch / NUMBER, fore, cellUV('number'), { nu: 8, nv: 4, lift: 0.012 });
+    onto(marks, ...MARK.at, MARK.wide, MARK.wide, fore, cellUV('mark'), { nu: 4, nv: 4, lift: 0.012 });
+  }
   onto(marks, 0, 4.55, 0.4, 0.2, fore, cellUV('jack'), { under: true });
   mesh(g, marks, paint.stencils, 'stencils');
 
