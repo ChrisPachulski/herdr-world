@@ -61,12 +61,69 @@ function collectorLamp() {
   return new THREE.MeshLambertMaterial({ color: '#5E8FB4', emissive: '#84C4F0', emissiveIntensity: 0.027 });
 }
 
-// Each material name in hull.glb, painted in the ship's own colours (measures.py PAINTS).
+// The skin's sheets for hullglb.js's plating, seen from above: the saucer's in rings about its axis,
+// each bay between the model's own seams under it (skin() in saucer.py) laid in smaller sheets,
+// staggered from ring to ring; behind the saucer, rows along the nacelles and the lower hull. Both
+// sides are laid alike.
+const HULL_GREY = '#BCC4C8';
+const BAYS = [                                      // [radius in, radius out, rings of sheets, the seams' bearings from the bow]
+  [0, 1.6, 2, [0, 0.79, 1.57, 2.36, Math.PI]],
+  [1.6, 2.93, 2, [0, 0.81, 1.51, 2.40, Math.PI]],
+  [2.93, 4.12, 2, [0, 0.31, 0.82, 1.33, 1.81, 2.36, 2.87, Math.PI]],
+  [4.12, 4.95, 1, [0, 0.39, 0.75, 1.11, 1.45, 1.83, 2.22, 2.54, 2.94, Math.PI]],
+  [4.95, RIM, 1, [0, 0.39, 0.75, 1.11, 1.45, 1.83, 2.22, 2.54, 2.94, Math.PI]],
+];
+const COLUMNS = [0, 0.5, 1.6, 2.55, 3.45, 4.3];     // |x| of the rows behind the saucer: the lower hull, the pylons, the nacelles
+const ROWS = [2.05, -12.3, 1.25];                   // from and to along z, and a sheet's length
+function hullSheets() {
+  const [sheets, joints] = [[], []];
+  for (const side of FLANKS) {
+    let k = 0;
+    const polar = (r, a) => [side * r * Math.sin(a), CORE + r * Math.cos(a)];
+    const arc = (r, a0, a1) => Array.from({ length: 7 }, (_, i) => polar(r, a0 + ((a1 - a0) * i) / 6));
+    for (const [from, to, rings, seams] of BAYS) {
+      for (let n = 0; n < rings; n += 1) {
+        const [r0, r1] = [from + ((to - from) * n) / rings, from + ((to - from) * (n + 1)) / rings];
+        for (let i = 1; i < seams.length; i += 1) {
+          const split = seams[i - 1] + (seams[i] - seams[i - 1]) * (n % 2 ? 0.38 : 0.6);
+          for (const [a0, a1] of [[seams[i - 1], split], [split, seams[i]]]) {
+            sheets.push({ k: (k += 1), points: [...arc(r0, a0, a1), ...arc(r1, a0, a1).reverse()] });
+            joints.push([polar(r0, a1), polar(r1, a1)]);
+          }
+        }
+        if (n) joints.push(Array.from({ length: 49 }, (_, i) => polar(r0, (Math.PI * i) / 48)));
+      }
+    }
+    const [fore, aft, long] = ROWS;
+    COLUMNS.slice(1).forEach((x1, c) => {
+      const x0 = COLUMNS[c];
+      if (c) joints.push([[side * x0, fore], [side * x0, aft]]);
+      for (let z = fore + (c % 2 ? 0 : long / 2); z > aft; z -= long) {
+        const [z1, z0] = [Math.min(fore, z), Math.max(aft, z - long)];
+        sheets.push({ k: (k += 1), points: [[side * x0, z1], [side * x1, z1], [side * x1, z0], [side * x0, z0]] });
+        joints.push([[side * x0, z0], [side * x1, z0]]);
+      }
+    });
+  }
+  return { a: [-5.9, 5.9], b: [-12.3, 13.9], mirrored: true, sheets, joints };
+}
+
+// Each material name in hull.glb, painted in the ship's own colours (measures.py PAINTS). The skin is
+// plated (hullglb.js, "Plating") in fine pale sheets, their joints faint: the film's hull is close
+// panelling told apart by its sheen.
 function paints(m, collector) {
   const lamp = (color) => ({ kind: 'lamp', color });
+  const alloy = { finish: 'painted', rough: 0.46, metal: 0.42, mirror: 0.8 };
   return {
-    hull: { color: '#BCC4C8', rough: 0.44, metal: 0.38, glow: 0.025 },  // pale grey alloy; the sun grades across it and the shade stays shade
-    plate2: { color: '#A2AAAE', rough: 0.50, metal: 0.34, glow: 0.025 },  // the plate pattern, a step darker than the hull
+    hull: {
+      plain: { color: HULL_GREY, rough: 0.44, metal: 0.38, glow: 0.025 },  // pale grey alloy; the sun grades across it and the shade stays shade
+      plated: {
+        ...alloy, tones: 0.34, lean: 3, shade: true, nodes: ['body', 'bay_closed'], ink: { rub: 0.12, core: 0.42 },
+        layout: hullSheets(),
+        picture: { size: [1024, 2274], draw(pen, w, h) { pen.fillStyle = HULL_GREY; pen.fillRect(0, 0, w, h); } },
+      },
+    },
+    plate2: { plain: { color: '#A2AAAE', rough: 0.50, metal: 0.34, glow: 0.025 }, plated: { ...alloy, layout: false } },  // the plate pattern, a step darker than the hull
     seam: { color: '#717578', rough: 0.6, metal: 0.1 },
     band: { color: '#33404A', rough: 0.5, metal: 0.2 },
     trim: { color: '#54646D', rough: 0.42, metal: 0.21 },
