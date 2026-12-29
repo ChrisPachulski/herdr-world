@@ -1764,6 +1764,14 @@ function metric(material, w, h) {
   return made;
 }
 
+// The skins in sheets of enamelled metal (hullglb.js, "Plating"), the machinery of the hub in dark
+// worn ones. The modules stand at every angle round the wheel, so onWheel() lays their sheets along
+// each module, not the ship's axes; at the lowest graphics level the plain paint is drawn.
+const SPAN = 6;                                     // sheets to one tile of the default layout (hullglb.js)
+const SHEET = 0.8;                                  // metres of a usual sheet: five or so along a module
+const enamel = (plain, more) => ({ plain, plated: { finish: 'painted', sheet: SHEET, tint: 0.86, ...more } });
+const worked = (plain, more) => ({ plain, plated: { finish: 'weathered', sheet: SHEET, ...more } });
+
 // Each paint of the model and the ship's material for it (measures.py PAINTS).
 function paintsOf(M, m) {
   // The modules' skin: the warm plates picture and frame 11's fine ribbing, with no windows, bands or
@@ -1780,8 +1788,8 @@ function paintsOf(M, m) {
   const charcoal = M.charcoal.clone();
   charcoal.color.set('#6A747B');
   return {
-    skin: ribbed(),
-    skin2: ribbed(),
+    skin: enamel(ribbed()),
+    skin2: enamel(ribbed()),
     seam: { color: SEAM, rough: 0.7 },
     strip: { color: STRIP, rough: 0.6, metal: 0.1 },
     pane: { color: PANE, rough: 0.58, metal: 0.08 },
@@ -1789,18 +1797,18 @@ function paintsOf(M, m) {
     lit_window: { color: '#A7C5D7', kind: 'lamp', bright: 0.62 },
     glass_module: M.moduleGlass,
     flag: M.flag,
-    white: M.white,
-    grey: M.grey,
+    white: enamel(M.white),
+    grey: enamel(M.grey),
     dark: M.dark,
-    charcoal,
+    charcoal: worked(charcoal),
     seam_dark: { color: '#3A4147', rough: 0.75 },
     scales: M.scales,
     pod: M.pod,
-    chine: M.chineEdge,
+    chine: worked(M.chineEdge),
     ribbed: M.darkRibbed,
     fitting: M.fittings,
     ranger_body: M.rangerBody,
-    ranger_top: metric(M.rangerTop, CRAFT_SHEET.length, CRAFT_SHEET.y),
+    ranger_top: enamel(metric(M.rangerTop, CRAFT_SHEET.length, CRAFT_SHEET.y), { map: false }),
     stern: M.stern,
     collar: M.collar,
     gasket: M.gasket,
@@ -1821,6 +1829,48 @@ function paintsOf(M, m) {
 
 // Today's names for the model's paints, so each mesh is called as the code-built one was.
 const HEAPS = { skin: 'striped', skin2: 'plain', chine: 'chineEdge', ribbed: 'darkRibbed', fitting: 'fittings', ranger_body: 'rangerBody', ranger_top: 'rangerTop', glass_ranger: 'rangerGlass', lit_glass: 'litGlass', glass_module: 'moduleGlass', ranger_nozzle: 'rangerNozzle', lamp_red: 'lamp' };
+
+// The wheel's plated surfaces, their sheets laid along the module they are on: out from the hub, along
+// the ring and fore and aft, each face from the side it looks to. Done once for each piece of the
+// model, which every hull read from it shares; no triangle moves.
+const ON_WHEEL = new WeakMap();
+const WHEEL = new Set(['ring', 'walked', 'helm_rim', 'drifting', 'joints_gap']);
+function onWheel(source, toShip) {
+  if (ON_WHEEL.has(source)) return ON_WHEEL.get(source);
+  const geometry = source.index ? source.toNonIndexed() : source.clone();
+  const { position, uv1 } = geometry.attributes;
+  const [a, b, c, n] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  const step = TAU / 12;
+  for (let i = 0; i < position.count; i += 3) {
+    const points = [a, b, c].map((p, k) => p.fromBufferAttribute(position, i + k).applyMatrix4(toShip));
+    const turn = -step * Math.round(Math.atan2(a.x + b.x + c.x - 3 * HUB[0], 3 * HUB[1] - a.y - b.y - c.y) / step);
+    for (const p of points) p.set(p.x - HUB[0], p.y - HUB[1], p.z).applyAxisAngle(AFT_AXIS, turn);  // the module turned to the bottom of the wheel: x along the ring, y out
+    n.subVectors(b, a).cross(FACE.subVectors(c, a));
+    const [x, y, z] = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)];
+    points.forEach((p, k) => {
+      const [u, v] = z >= x && z >= y ? [p.y, p.x] : x >= y ? [p.y, p.z] : [p.x, p.z];
+      uv1.setXY(i + k, u / (SHEET * SPAN), v / (SHEET * SPAN));
+    });
+  }
+  ON_WHEEL.set(source, geometry);
+  return geometry;
+}
+const AFT_AXIS = new THREE.Vector3(0, 0, 1);
+const FACE = new THREE.Vector3();
+
+// What the plating leaves out: the modules keep frame 11's fine ribbing, the craft its drawn skin.
+function sheeted(made, paints) {
+  made.root.updateWorldMatrix(true, true);
+  const back = made.root.matrixWorld.clone().invert();
+  made.root.traverse((child) => {
+    if (!child.isMesh || !child.material.userData.plated) return;
+    const { material, userData: { surface } } = child;
+    const { plain } = paints[surface.paint];
+    if (surface.paint === 'skin' || surface.paint === 'skin2') Object.assign(material, { normalMap: plain.normalMap, normalScale: plain.normalScale });
+    if (surface.paint === 'ranger_top') material.map = plain.map;
+    if (WHEEL.has(surface.node)) child.geometry = onWheel(child.geometry, back.clone().multiply(child.matrixWorld));
+  });
+}
 
 // The flag's patch: its UVs stretched to the whole picture.
 function flagged(made) {
@@ -1880,7 +1930,9 @@ function fitted(made) {
 
 export function build(g, m) {
   const M = materials();
-  const made = model(g, BYTES, paintsOf(M, m));
+  const paints = paintsOf(M, m);
+  const made = model(g, BYTES, paints);
+  sheeted(made, paints);
   const { nodes } = made;
   const spin = nodes.wheel;
   const body = new THREE.Group();                   // the ship's own coordinates, turning with the wheel
