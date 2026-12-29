@@ -6,8 +6,8 @@
 // airlock cycles, its doors part, and they walk through the chamber into the locker room; from there
 // the ladder in the keel spine climbs through a hatch in every deck (the galley, the crew deck, the
 // medical bay, ops) to the cockpit in the nose, and the crew lift beside it runs from the airlock
-// deck to ops. The Tachi has no windows: Alex's crash couch faces the wall of displays in the
-// sloping dorsal face, which carry the hull cameras' picture of what lies outside. This file
+// deck to ops. The Tachi has no windows: Alex's crash couch faces the wall of displays at the
+// head of the cockpit, which carry the hull cameras' pictures of what lies outside. This file
 // puts together the hull and the inside from the files in rocinante/ beside it, each of which
 // builds one part; plan.js there is the floor plan every part is placed by and how the rooms, built
 // at GROW times the hull, line up with it. She is flown from inside: the owner stays aboard, and the
@@ -20,7 +20,6 @@ import { create as burnFlight, SECONDS as BURN_SECONDS, stage } from './rocinant
 import { vent } from './rocinante/drive.js';
 import * as spine from './rocinante/spine.js';
 import * as hatch from './rocinante/hatch.js';
-import * as helm from './rocinante/helm.js';
 import * as lower from './rocinante/lower.js';
 import * as mid from './rocinante/mid.js';
 import * as cockpit from './rocinante/cockpit.js';
@@ -33,7 +32,6 @@ import * as airlock from './rocinante/airlock.js';
 const inside = rooms([
   ['spine', spine],
   ['hatch', hatch],
-  ['helm', helm],
   ['lower', lower],
   ['mid', mid],
   ['ops', ops],

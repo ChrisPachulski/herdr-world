@@ -3,8 +3,9 @@
 // the name the model gives it. Its materials are drawn by theirs:
 //   lamp*      a light source, in its own colour, lit by nothing and shaded by nothing
 //   screen*    a display's glass and what is drawn on it, lit from behind the same way
-//   *_map*     a baked picture and its relief (blender/<deck>-*.jpg), a metre of surface to a metre,
-//              under the material's own colour
+//   *_map*     a baked picture and its relief under the material's own colour: the ones the .glb
+//              carries, or for one that carries none (ops) blender/<deck>-*.jpg, a metre of surface
+//              to a metre
 //   the rest   the material's own colour, in one of the finishes below
 // All but the lamps and screens carry the shade Blender baked onto their corners. The lamps that
 // light the room are the deck's own (roomLamps), placed where the model has its fittings.
@@ -18,8 +19,8 @@ const ONDISK = new URL(import.meta.url).protocol === 'file:';  // under node the
 // How each surface takes the light: [roughness, metalness].
 const FINISH = { metal: [0.38, 0.55], enamel: [0.42, 0.1], dull: [0.72, 0.05] };
 const FINISHES = {
-  metal: ['steel', 'chrome', 'trim', 'grate'],
-  enamel: ['shellBlack', 'doorEntry', 'doorFar', 'red', 'case'],
+  metal: ['steel', 'chrome', 'trim', 'grate', 'alloy', 'silver'],
+  enamel: ['shellBlack', 'doorEntry', 'doorFar', 'red', 'case', 'pearl', 'porcelain', 'armor', 'glass'],
 };
 const finishOf = (name) => Object.keys(FINISHES).find((finish) => FINISHES[finish].includes(name)) ?? 'dull';
 
@@ -37,24 +38,62 @@ function picture(name, tile, srgb) {
   return pictures.get(name);
 }
 
+// The pictures a .glb carries inside it: `(texture, srgb)` gives a glTF texture's as one of three's,
+// read from the file the first time it is asked for.
+const carriers = new WeakMap();
+function carried(bytes) {
+  if (ONDISK) return () => null;
+  if (!carriers.has(bytes)) {
+    const long = new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true);  // the JSON's length, after the file's header; the pictures' chunk follows it
+    const { textures, images, bufferViews } = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + long)));
+    const made = new Map();
+    carriers.set(bytes, ({ index }, srgb) => {
+      const { source } = textures[index];
+      if (!made.has(source)) {
+        const { bufferView, mimeType } = images[source];
+        const { byteOffset = 0, byteLength } = bufferViews[bufferView];
+        const from = 28 + long + byteOffset;
+        const url = URL.createObjectURL(new Blob([bytes.subarray(from, from + byteLength)], { type: mimeType }));
+        const map = new THREE.TextureLoader().load(url, () => URL.revokeObjectURL(url));
+        map.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        map.wrapS = map.wrapT = THREE.RepeatWrapping;
+        map.anisotropy = 8;
+        made.set(source, map);
+      }
+      return made.get(source);
+    });
+  }
+  return carriers.get(bytes);
+}
+
 // The three material for a glTF one. `maps` says which pictures a mapped material is laid with, by
 // the start of its name: { panel_map: ['ops-panel', 1.0], ... }, the file's name and metres a tile.
-function painted({ name = '', pbrMetallicRoughness: pbr = {} }, maps, gain) {
-  const color = new THREE.Color().fromArray(pbr.baseColorFactor ?? [1, 1, 1]);
+function painted(gltf, maps, gain, tints, inside) {
+  const { name = '', pbrMetallicRoughness: pbr = {}, normalTexture, emissiveTexture, emissiveFactor = [1, 1, 1], extensions, alphaMode } = gltf;
+  const [r, g, b, opacity] = pbr.baseColorFactor ?? [1, 1, 1, 1];
+  const color = pbr.baseColorFactor ? new THREE.Color(r, g, b) : new THREE.Color(tints[name] ?? '#FFFFFF');
+  const clear = alphaMode === 'BLEND';
   let made;
   if (/^(lamp|screen)/.test(name)) {
-    made = basic('#FFFFFF', { fog: false, side: THREE.DoubleSide });
+    made = basic('#FFFFFF', { fog: false, side: THREE.DoubleSide, additive: clear });
+    if (emissiveTexture) {
+      made.map = inside(emissiveTexture, true);
+      color.setRGB(...emissiveFactor).multiplyScalar(extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1);
+    }
     made.color.copy(color).multiplyScalar(gain[name] ?? 1);
   } else {
     const [roughness, metalness] = FINISH[finishOf(name)];
-    made = new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true, side: THREE.DoubleSide });
+    made = new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true, side: THREE.DoubleSide, transparent: clear, opacity: clear ? opacity : 1, depthWrite: !clear });
     const laid = Object.keys(maps).find((start) => name.startsWith(start));
     if (laid) {
       const [file, tile] = maps[laid];
       made.map = picture(`${file}-color`, tile, true);
       made.normalMap = picture(`${file}-normal`, tile, false);
-      made.userData.laid = true;
+    } else if (pbr.baseColorTexture) {
+      made.map = inside(pbr.baseColorTexture, true);
+      if (normalTexture) made.normalMap = inside(normalTexture, false);
     }
+    made.userData.laid = !!laid || !!pbr.baseColorTexture;
   }
   made.name = name;
   return made;
@@ -74,7 +113,7 @@ function join(node) {
   const heaps = new Map();
   for (const mesh of [...node.children]) {
     const { material: m, geometry: g } = mesh;
-    if (!mesh.isMesh || !m.isMeshStandardMaterial || m.userData.laid || !g.attributes.color) continue;
+    if (!mesh.isMesh || !m.isMeshStandardMaterial || m.userData.laid || m.transparent || !g.attributes.color) continue;
     const finish = finishOf(m.name);
     if (!heaps.has(finish)) heaps.set(finish, []);
     heaps.get(finish).push(mesh);
@@ -108,16 +147,19 @@ function join(node) {
   }
 }
 
-// The model `bytes` in `parent`, its origin at `at` in the room. Gives { root, nodes, materials }:
+// The model `bytes` in `parent`, its origin at `at` in the room and turned by `turn`. Gives { root, nodes, materials }:
 // the nodes by their names and the lamps' and screens' materials by theirs. `gain` makes a lamp
-// brighter or dimmer than its own colour, by name; `without(material, corners)` leaves out the
+// brighter or dimmer than its own colour, by name; `tints` colours a pictured surface the file gives
+// no colour of its own; `without(material, corners)` leaves out the
 // triangles it says yes to, each corner [x, y, z] in the model.
-export function deckModel(parent, bytes, { at, maps = {}, gain = {}, without = null }) {
+export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {}, without = null }) {
   const root = new THREE.Group();
   root.position.set(...at);
+  root.rotation.y = turn;
+  const inside = carried(bytes);
   const materials = {};
   root.add(...parse(bytes, (gltf) => {
-    const made = painted(gltf, maps, gain);
+    const made = painted(gltf, maps, gain, tints, inside);
     materials[made.name] = made;
     return made;
   }));
@@ -150,10 +192,25 @@ export function roomLamps(zone, origin, list) {
   return list.map(({ at, color, power, reach }) => {
     const light = new THREE.PointLight(color, power, reach, 1.6);
     light.position.set(...at.map((v, d) => v + origin[d]));
-    light.userData = { rest: new THREE.Color(color), power, spill: false };
+    light.userData = { rest: new THREE.Color(color), power };
     zone.add(light);
     return light;
   });
+}
+
+// What lies through an opening of the model: four dark walls `half` either side of `at` [x, z] from
+// height `y0` at its mouth to `y1`, and the end closed, seen from inside only.
+const PIT = new THREE.MeshStandardMaterial({ color: '#0B1116', roughness: 0.8, metalness: 0.1, side: THREE.DoubleSide });
+export function shaft(parent, { at: [x, z], half: [w, l] }, y0, y1) {
+  const made = new THREE.Mesh(new THREE.BoxGeometry(w * 2, Math.abs(y1 - y0), l * 2), PIT);
+  // The box's faces come in the order +x, -x, +y, -y, +z, -z, six corners each: the mouth's is left out.
+  const mouth = (y1 < y0 ? 2 : 3) * 6;
+  made.geometry.setIndex([...made.geometry.index.array].filter((_, i) => i < mouth || i >= mouth + 6));
+  made.geometry.clearGroups();
+  made.position.set(x, (y0 + y1) / 2, z);
+  made.name = 'roci-shaft';
+  parent.add(made);
+  return made;
 }
 
 // The soft light a lit strip throws on the deck beside it: a level pane from x0, by the strip, to x1,
@@ -203,7 +260,21 @@ export function glassOf(node) {
     const [low, high] = [0, 1].map((k) => mix(columns[i][k], columns[i + 1][k], along - i));
     return mix(low, high, v);
   };
-  return { mesh, point, side, columns: columns.length - 1 };
+  return { point, out: [-side, 0, 0], columns: columns.length - 1 };
+}
+
+// The glass of a flat display, whichever way it faces: its corners told apart by the picture laid on
+// them (parse gives v from the foot up), and `point(u, v)` as above.
+export function flatGlass(node, material) {
+  const mesh = [node, ...node.children].find((made) => made.material?.name === material);
+  const { position, uv } = mesh.geometry.attributes;
+  const places = Array.from({ length: position.count }, (_, i) => ({ p: [position.getX(i), position.getY(i), position.getZ(i)], u: uv.getX(i), v: uv.getY(i) }));
+  const corner = (su, sv) => places.reduce((best, at) => (su * at.u + sv * at.v > su * best.u + sv * best.v ? at : best)).p;
+  const [low, lowRight, high, highRight] = [corner(-1, -1), corner(1, -1), corner(-1, 1), corner(1, 1)];
+  const mix = (a, b, k) => a.map((v, d) => v + (b[d] - v) * k);
+  const point = (u, v) => mix(mix(low, lowRight, u), mix(high, highRight, u), v);
+  const [across, up] = [lowRight, high].map((to) => new THREE.Vector3(...to).sub(new THREE.Vector3(...low)));
+  return { point, out: across.cross(up).normalize().toArray(), columns: 1 };
 }
 
 // A piece of that glass from u0 to u1 across and v0 to v1 up, `off` metres in front of it, its uv
@@ -213,8 +284,8 @@ export function pane(parent, glass, material, { u0 = 0, u1 = 1, v0 = 0, v1 = 1, 
   const [position, uv, index] = [[], [], []];
   for (let i = 0; i <= steps; i += 1) {
     for (const k of [0, 1]) {
-      const [x, y, z] = glass.point(u0 + ((u1 - u0) * i) / steps, v0 + (v1 - v0) * k);
-      position.push(x - glass.side * off, y, z);
+      const at = glass.point(u0 + ((u1 - u0) * i) / steps, v0 + (v1 - v0) * k);
+      position.push(...at.map((v, d) => v + glass.out[d] * off));
       uv.push(i / steps, k);
     }
     if (i < steps) index.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);

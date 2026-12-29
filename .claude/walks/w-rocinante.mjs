@@ -20,7 +20,7 @@ const rig = process.env.ROCI_RIG || path.resolve(LANE, '..', 'rig');
 const rigModule = (file) => import(pathToFileURL(path.join(rig, file)).href);
 const { reacher } = await rigModule('reach.mjs');
 const { rep, walkTo, route, until, key, legs, fps, board, face } = await rigModule('common.mjs');
-const { PORCH, REBUILD_LAYOUT, inOps } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
+const { PORCH, REBUILD_LAYOUT, COCKPIT, inOps } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
 const { GANTRY, SILL } = await import(path.join(LANE, 'world/ships/rocinante/hull.js'));
 const STAIR_SHOP = REBUILD_LAYOUT.shop.stairs;
 const SHOP_X = (STAIR_SHOP.x[0] + STAIR_SHOP.x[1]) / 2;
@@ -452,7 +452,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await climb('through to the cockpit', 'gantry-up', 'cockpit');
 
   // The cockpit: the co-pilot's couch, the touch screen, the comms, then the helm and the flight.
-  await to('to the co-pilot\'s couch', [-0.1, -0.62], 'cockpit');
+  await to('between the couches to the co-pilot\'s', [COCKPIT.second.stand[0], COCKPIT.second.stand[2]], 'cockpit');
   await sit('strapped into the co-pilot\'s couch', 'cockpit-copilot', 'roci-couch-copilot');
   await stand('stood up from the co-pilot\'s couch');
   await work('cockpit-touch', 'roci-touch-toggle');
@@ -497,7 +497,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await stand('stood up from the helm');
 
   // Back down: the ladder to ops, the lift to the airlock deck, out the way in.
-  await to('to the ladder down', [-0.1, -0.6], 'cockpit');
+  await to('round to the hatch down', [COCKPIT.stand.at[0], COCKPIT.stand.at[2]], 'cockpit');
   await climb('down to the gantry', 'cockpit-down', 'ops');
   await to('along the gantry to the ladder', deck(0, 7.1), 'ops');
   await climb('climb down to ops', 'gantry-down', 'ops');

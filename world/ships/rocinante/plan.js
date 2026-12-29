@@ -20,11 +20,12 @@
 // lockers), the galley, the crew deck, the medical bay, ops, and the cockpit in the nose. The
 // machine shop, engineering and the reactor lie under the airlock deck.
 //
-// The inside follows the show and may be bigger than the hull. Ops is modelled in Blender at the
-// size its frames give it (OPS): 11 m long, 8.7 m wide and 5 m to the roof over its gantry, so it
-// stands out past the hull's lining, and the cockpit over it is RISE higher than the hull has it.
+// The inside follows the show and may be bigger than the hull. Ops and the cockpit are modelled in
+// Blender at the size their frames give them (OPS, COCKPIT): ops is 11 m long, 8.7 m wide and 5 m to
+// the roof over its gantry, so it stands out past the hull's lining, and the cockpit is over that
+// roof, higher than the hull has it.
 import { hullMap } from '../../floorplan.js';
-import { SILL, DOOR, GANTRY, approachY, SEAT, WINDOWS, section, onSlope } from './hull.js';
+import { SILL, DOOR, GANTRY, approachY, section } from './hull.js';
 import { landedSite } from './approach.js';
 
 export const GROW = 1.5;                            // room metres to one hull metre
@@ -41,11 +42,11 @@ export const DECKS = {
   engineering: -6.8, shop: -3.9, mezzanine: -2.15,
   airlock: 0, galley: 3.5, cabins: 7.0, medbay: 10.5, ops: 14.72, gantry: 17.67, cockpit: 20.5,
 };
-export const RISE = DECKS.cockpit - 17.5;           // how far the cockpit is lifted off its place in the hull, to clear ops' roof
 export const ORDER = ['airlock', 'galley', 'cabins', 'medbay', 'ops', 'cockpit'];
+export const MODELLED = ['ops', 'cockpit'];         // the decks that are a Blender model whole
 export const NAMES = { airlock: 'the airlock deck', galley: 'the galley', cabins: 'the crew deck', medbay: 'the medical bay', ops: 'ops', cockpit: 'the cockpit' };
-export const HEADROOM = 3.0;                        // floor to ceiling on every deck but ops, whose model has its own roof; the deck slab under the next is 0.5
-export const CEILING = { cockpit: 21.0 + RISE, airlockChamber: 3.25 };  // the flight deck's flat ceiling, and the airlock chamber's, raised over its doorway
+export const HEADROOM = 3.0;                        // floor to ceiling on the decks built here; a deck modelled in Blender has its own roof
+export const CEILING = { airlockChamber: 3.25 };    // the airlock chamber's ceiling, raised over its doorway
 export const EYE = 1.7;                             // the owner's eye over the floor
 export const CLIMB = 0.45;                          // the highest step the feet take
 export const OFF = 0.28;                            // how far a floor stops short of a wall across it, so the eye keeps clear of it
@@ -75,24 +76,18 @@ export const toRoom = MAP.toRoom;
 export const toShip = MAP.toShip;
 export const SILL_OVERLAP = 0.42;                   // one 50 ms stride at the porch's scaled pace
 
-// Room heights and the hull's: from the cockpit's floor up the room is RISE over the hull.
-const LIFTED = DECKS.cockpit - 0.3;
-export const roomHeight = (y) => {
-  const at = (y - ORIGIN[1]) * GROW;
-  return at + RISE >= LIFTED ? at + RISE : at;
-};
-const inCockpit = ([x, y, z]) => [x, y + RISE, z];   // a point of the hull's nose, carried into the room, where the cockpit has it
+// The room height of a height in the hull.
+export const roomHeight = (y) => (y - ORIGIN[1]) * GROW;
 
 // The inside of the hull at room height y, `inset` hull metres in from its skin, in room metres:
 // its half beam, its dorsal and ventral faces and its chamfer.
 export function wall(y, inset = 0.12) {
-  const s = section(toShip([0, y >= LIFTED ? y - RISE : y, 0])[1]);
+  const s = section(toShip([0, y, 0])[1]);
   return { hw: (s.hw - inset) * GROW, zf: (s.zf - inset) * GROW, zb: (s.zb + inset) * GROW, c: s.c * GROW };
 }
 
 // How far a floor at height y may reach: the nearer of the wall just over the floor and the wall
-// at the eye, so where the hull leans in over a deck (the shoulder, the cockpit's slope) the eye is
-// kept off it too.
+// at the eye, so where the hull leans in over a deck (the shoulder) the eye is kept off it too.
 export function reach(y) {
   const [a, b] = [wall(y + 0.3), wall(y + EYE + 0.1)];
   return { hw: Math.min(a.hw, b.hw), zf: Math.min(a.zf, b.zf), zb: Math.max(a.zb, b.zb), c: Math.max(a.c, b.c) };
@@ -167,39 +162,55 @@ export const LAYOUT = {
   medBed: { at: [-2.6, 0.0], half: [0.4, 1.0] },             // the second bed along the port wall
   medRecliners: { x: [-1.74, -0.90, -0.06], z: 1.69 },
   cabinets: { x: [2.75, 3.25], z: [-0.8, 1.6] },             // drawers and the drug dispensers, starboard
-  // helm.js and cockpit.js: the cockpit.
-  pilot: { at: [0, 0.15], half: [0.42, 0.7], recline: 0.61 },  // Alex's crash couch, leaning back 35 degrees
-  dash: { x: [-1.35, 1.35], z: [1.05, 2.6] },                // the dash under the display wall: a centre console and a pod either side
-  copilot: { at: [1.27, -1.54], plinth: 0.24, turn: -0.22 },  // the co-pilot's couch, outboard of the primary sightline
-  lamps: {},                                                 // each deck's lamps, [x, z] under the ceiling, or [x, z, height] for a warm spill low down
+  lamps: {},                                                 // each deck's lamps, [x, z] under the ceiling
   gratings: {},                                              // each deck's grating, [x0, x1, z0, z1]
 };
 
 // Each deck's lamps, let into the ceiling between its beams over where its crew are: the airlock's
 // first over the chamber; the galley's over the counter, the table and the hall; the crew deck's
 // over the hall and in two cabins; the medical bay's over the autodoc, the second bed and the
-// cabinets; the cockpit's over and behind the couches, with the dash's. Ops has its own (ops.js).
+// cabinets. The modelled decks have their own.
 LAYOUT.lamps = {
   airlock: [[-3.1, 0], [0.4, 1.3], [2.4, -0.2], [-0.9, -0.3]],
   galley: [[-2.0, 0.4], [-0.3, 1.3], [1.6, 0.9], [0.9, -0.6]],
   cabins: [[0.9, -0.45], [-1.6, -0.45], [-1.65, 1.45], [1.65, 1.45]],
   medbay: [[-0.4, 1.3], [-2.0, 0.0], [2.0, 0.4], [0.5, -0.5]],
-  cockpit: [[0, -0.9], [-1.5, 0.2], [1.6, -0.5], [0, 1.3, 0.95]],
 };
 // A grating apron at the head of every ladder, and through the airlock chamber.
-for (const deck of ORDER.filter((name) => name !== 'ops')) LAYOUT.gratings[deck] = deck === 'airlock' ? [[-3.75, -2.45, -0.55, 0.55]] : [[-0.62, 0.42, -0.79, -0.25]];
+for (const deck of ORDER.filter((name) => !MODELLED.includes(name))) LAYOUT.gratings[deck] = deck === 'airlock' ? [[-3.75, -2.45, -0.55, 0.55]] : [[-0.62, 0.42, -0.79, -0.25]];
 
 ///////////////
 // Seats
 ///////////////
 
 // Where each seat puts the owner's eye in the room, what it looks at, and where it stands them up.
-export const FLIGHT_WELL = { x: [-0.625, 0.625], z: [-1.88, -0.63], ladder: { x: 0, rungs: -1.81, foot: -1.43, head: -0.55 } };
-export const HELM = { eye: inCockpit(toRoom(SEAT.eye)), look: inCockpit(toRoom(SEAT.look)), stand: [0, DECKS.cockpit, FLIGHT_WELL.ladder.head] };
-export const COPILOT = { eye: [1.24, DECKS.cockpit + 1.77, -1.92], look: [0.4, DECKS.cockpit + 2.7, 18.0], stand: HELM.stand };
 export const TABLE = { eye: [-0.3, DECKS.galley + 1.15, 0.75], look: [-0.3, DECKS.galley + 0.9, 10] };
 export const BUNK = { eye: [-2.45, DECKS.cabins + 0.9, 1.6], look: [2.0, DECKS.cabins + 1.6, 1.6] };
 export const MEDBED = { eye: [-0.9, DECKS.medbay + 1.35, 1.8], look: [3, DECKS.medbay + 2.7, 1.8] };
+
+///////////////
+// The cockpit
+///////////////
+
+// Points of a deck modelled in Blender, given in the model's own metres, carried into the room:
+// `at` is where the model's origin is there, and the model is turned as it was modelled.
+const placedAt = (at) => ([x, y, z]) => [round(x + at[0]), round(y + at[1]), round(z + at[2])];
+
+// The cockpit as blender/cockpit.py models it, its origin on the floor at the keel edge of the
+// hatch it is climbed into by and its length along +z, to the wall of displays. The pilot's left is
+// +x. Each couch: its node, its control, the eye in it, what it looks at and where it stands the
+// owner up.
+const COCKPIT_AT = [0, DECKS.cockpit, -1.75];
+export const inCockpit = placedAt(COCKPIT_AT);
+export const COCKPIT = {
+  at: COCKPIT_AT,
+  well: { at: [0, 0.5], half: [0.5, 0.5] },
+  overhead: { at: [1.513, 0.724], half: [0.327, 0.416] },     // the hatch in the ceiling the ladder behind the second couch climbs to
+  pilot: { node: 'couch_pilot', eye: inCockpit([0, 1.27, 2.74]), look: inCockpit([0, 1.56, 6]), stand: inCockpit([-0.8, 0, 3]) },
+  second: { node: 'couch_second', eye: inCockpit([1.48, 1.27, 2.65]), look: inCockpit([0.5, 1.45, 4.4]), stand: inCockpit([0.6, 0, 2.7]) },
+  stand: { at: inCockpit([0, 0, 1.45]), facing: PI },
+};
+export const HELM = COCKPIT.pilot;
 
 ///////////////
 // Ops
@@ -210,7 +221,7 @@ export const MEDBED = { eye: [-0.9, DECKS.medbay + 1.35, 1.8], look: [3, DECKS.m
 // the medical bay's ladder well, its floor high enough that the wells' sides end on that deck's
 // ceiling. Everything below is given in the model's own metres, and `inOps` carries it into the room.
 const OPS_AT = [-0.1, DECKS.ops, -3.93];
-export const inOps = ([x, y, z]) => [round(x + OPS_AT[0]), round(y + OPS_AT[1]), round(z + OPS_AT[2])];
+export const inOps = placedAt(OPS_AT);
 const GANTRY_Y = DECKS.gantry - DECKS.ops;
 
 // A crash couch: the model's node, its side of the aisle (-1 port) and its place along it, its
@@ -235,7 +246,7 @@ export const OPS = {
   climb: {
     up: { at: inOps([0, GANTRY_Y, 7.2]), from: inOps([0, 0, 4.3]), facing: PI, turn: true, pitch: 0, seconds: 2.4, how: 'climb' },
     down: { at: inOps([0, 0, 4.3]), from: inOps([0, GANTRY_Y, 7.0]), facing: PI, turn: true, pitch: 0, seconds: 2.4, how: 'climb' },
-    cockpit: { at: [FLIGHT_WELL.ladder.x, DECKS.cockpit, FLIGHT_WELL.ladder.head], facing: PI, seconds: 1.4, how: 'dip' },
+    cockpit: { ...COCKPIT.stand, seconds: 1.4, how: 'dip' },
     gantry: { at: inOps([0, GANTRY_Y, 9.0]), facing: 0, seconds: 1.4, how: 'dip' },
     aft: { at: [LAYOUT.ladder.x, DECKS.medbay, LAYOUT.ladder.head], facing: PI, seconds: 1.4, how: 'dip' },
   },
@@ -285,21 +296,33 @@ function pierced(x0, x1, z0, z1, [ex, ez], g = 0.06) {
 // airlock, the well's guard rails either side of it and the ladder's rails behind it. Each block
 // reaches far enough past what it stands for that the eye stays clear of it.
 const WELL = rect(LAYOUT.well.x[0], LAYOUT.well.x[1], LAYOUT.well.z[0], LAYOUT.well.z[1]);
-const FLIGHT_OPENING = rect(...FLIGHT_WELL.x, ...FLIGHT_WELL.z);
 const SHAFT = rect(F.x[0] - 0.33, F.x[1] + 0.25, F.z[0] - 0.5, F.z[1] + 0.3);
 const RUNGS = rect(LAYOUT.well.x[0] - 0.25, LAYOUT.well.x[1] + 0.25, -3.0, L.rungs + 0.23);
 const GUARD = rect(LAYOUT.well.x[0] - 0.25, LAYOUT.well.x[1] + 0.25, -3.0, LAYOUT.well.z[1] + 0.03);
 
 // A deck's floor across the hull, the well cut from it unless it is the ladder's foot.
 const deckFloor = (deck, holes = []) => ({ kind: 'poly', points: deckOutline(DECKS[deck]), y: DECKS[deck],
-  holes: deck === 'airlock' ? holes : [deck === 'cockpit' ? FLIGHT_OPENING : WELL, ...holes] });
+  holes: deck === 'airlock' ? holes : [WELL, ...holes] });
 
 const C = LAYOUT.chamber;
 const T = LAYOUT.table;
 const A = LAYOUT.autodoc;
-const P = LAYOUT.pilot;
-const CO = LAYOUT.copilot;
 const { holden: HO, kamal: KA, burton: BU, head: HD } = LAYOUT;
+
+// A shape in a modelled deck's own metres, carried into the room, its origin there `at`.
+const rectIn = (at) => (x0, x1, z0, z1) => rect(x0 + at[0], x1 + at[0], z0 + at[2], z1 + at[2]);
+const polyIn = (at) => (points) => ({ kind: 'poly', points: points.map(([x, z]) => [round(x + at[0]), round(z + at[2])]) });
+// The floor under an eye sat where the feet cannot walk.
+const under = ([x, , z], y) => ({ ...rect(x - 0.06, x + 0.06, z - 0.06, z + 0.06), y });
+
+// The cockpit's floor: from the hatch through the ring frames, by the gap between the couches to
+// the displays, along under them and back down the port side.
+const COCKPIT_FLOORS = [
+  { ...polyIn(COCKPIT_AT)([[0.32, 1.08], [0.32, 1.28], [0.5, 1.32], [0.5, 1.75], [0.42, 1.85], [0.42, 2.08], [0.605, 2.15], [0.605, 2.9], [0.92, 3.0], [0.92, 4.0], [1.6, 4.0], [1.6, 4.14],
+    [-1.62, 4.14], [-1.62, 1.15], [-1.42, 1.15], [-1.42, 2.3], [-1.15, 2.35], [-0.85, 2.5], [-0.65, 2.6], [-0.65, 3.95], [-0.45, 4.0], [0.5, 4.0], [0.56, 3.0], [0.5, 2.9], [0.5, 2.25], [0.3, 2.12],
+    [-0.42, 2.08], [-0.42, 1.85], [-0.5, 1.75], [-0.5, 1.32], [-0.32, 1.28], [-0.32, 1.08]]), y: DECKS.cockpit },
+  ...[COCKPIT.pilot, COCKPIT.second].map(({ eye }) => under(eye, DECKS.cockpit)),
+];
 
 // Ops' floors: the grated aisle with its two wells and the open floor panel cut out of it, wide
 // between the stations and narrower where the walls lean in at either end; the side deck by the
@@ -307,8 +330,8 @@ const { holden: HO, kamal: KA, burton: BU, head: HD } = LAYOUT;
 // bulkhead behind its two seats. `opsRect` takes the model's metres; a block `onDeck` or `onGantry`
 // stops only the feet on that floor. Each block reaches far enough past what it stands for that the
 // eye stays clear of it.
-const opsRect = (x0, x1, z0, z1) => rect(x0 + OPS_AT[0], x1 + OPS_AT[0], z0 + OPS_AT[2], z1 + OPS_AT[2]);
-const opsPoly = (points) => ({ kind: 'poly', points: points.map(([x, z]) => [round(x + OPS_AT[0]), round(z + OPS_AT[2])]) });
+const opsRect = rectIn(OPS_AT);
+const opsPoly = polyIn(OPS_AT);
 const onDeck = (block) => ({ ...block, high: DECKS.ops + 1 });
 const onGantry = (block) => ({ ...block, low: DECKS.ops + 1 });
 const wellOf = ({ at: [x, z], half: [w, l] }) => opsRect(x - w, x + w, z - l, z + l);
@@ -477,23 +500,14 @@ export const AREAS = {
       id: 'cockpit',
       name: 'The cockpit',
       zone: 'cockpit',
-      budget: 54000,
-      lights: 4,
-      spawn: { at: HELM.stand, facing: PI },
-      // The deck, and the top of the co-pilot's plinth, a step too high to climb, that the co-pilot's
-      // couch stands on.
-      shapes: [deckFloor('cockpit'), { ...rect(CO.at[0] - 0.45, CO.at[0] + 0.45, CO.at[1] - 0.55, CO.at[1] + 0.55), y: DECKS.cockpit + CO.plinth }],
-      blocks: [
-        rect(-0.87, 0.87, -2.30, -0.59),
-        ...pierced(P.at[0] - P.half[0] - 0.43, P.at[0] + P.half[0] + 0.43, -0.45, 1.05, [HELM.eye[0], HELM.eye[2]]),  // Alex's couch and its two sticks, round where it is sat in
-        ...[1, -1].map((side) => rect(side * 0.14, side * 0.38, -0.7, -0.4)),                                         // the couch back's two sides, leaning back over the deck behind it
-        rect(-1.3, 1.3, 0.45, 1.05),                                                                                  // the wing displays on their arms either side of the couch
-        rect(LAYOUT.dash.x[0] - 0.55, LAYOUT.dash.x[1] + 0.55, LAYOUT.dash.z[0] - 0.1, 3.2),                          // the dash and its kick plate
-        ...pierced(CO.at[0] - 0.75, 3.0, -3.0, CO.at[1] + 0.68, [COPILOT.eye[0], COPILOT.eye[2]]),                    // the co-pilot's couch on its plinth and its arm screens, out to the hull behind it
-      ],
+      budget: 50000,
+      lights: 10,
+      spawn: COCKPIT.stand,
+      shapes: COCKPIT_FLOORS,
+      blocks: [],
       anchors: {
-        helm: { at: HELM.stand, facing: PI },
-        hatch: { at: [L.x, DECKS.cockpit, -0.6], facing: 0 },
+        helm: { at: COCKPIT.pilot.stand, facing: -PI / 2 },
+        hatch: { at: COCKPIT.stand.at, facing: 0 },
       },
     },
   ],
@@ -514,10 +528,7 @@ export const DOORWAYS = {
   },
   mid: [hatchway('airlock', 'galley'), hatchway('galley', 'cabins'), hatchway('cabins', 'medbay')],
   ops: [hatchway('medbay', 'ops')],
-  cockpit: [
-    // Down the cockpit's hatch lies ops' roof; from under it nothing of the cockpit shows.
-    { id: 'well-cockpit', between: ['ops', 'cockpit'], at: [0, DECKS.cockpit - 0.5, -1.23], span: [1.25, 1.4], facing: PI, seen: (from) => from === 'cockpit' },
-  ],
+  cockpit: [],
 };
 
 ///////////////
@@ -598,23 +609,6 @@ export const SCREEN = {
 export const MONITOR = OPS.plot;
 
 ///////////////
-// The cockpit windows, in the room
-///////////////
-
-// The windows as the hull has them (hull.js WINDOWS), carried into the room: `at(x, y, out)` is the
-// room point at room x and room height y on the slope, `out` room metres beyond the hull's skin
-// (less than 0 inside it). Each pane is [x from, x to, y from, y to] in the room.
-const roomY = (y) => (y - ORIGIN[1]) * GROW + RISE;
-const roomPane = ([x0, x1, y0, y1]) => [x0 * GROW, x1 * GROW, roomY(y0), roomY(y1)];
-export const PANES = {
-  main: roomPane(WINDOWS.main),
-  sides: WINDOWS.sides.map(roomPane),
-  slit: roomPane(WINDOWS.slit),
-  bar: WINDOWS.bar.map(roomY),
-  at: (x, y, out = 0) => inCockpit(toRoom(onSlope(x / GROW, ORIGIN[1] + (y - RISE) / GROW, out / GROW))),
-};
-
-///////////////
 // Budgets
 ///////////////
 
@@ -623,11 +617,10 @@ export const PANES = {
 export const BUDGET = {
   spine: 63000,    // every deck's shell but ops' and its dressing, floor, coffered ceiling, ladder, lift and lamps
   hatch: 6900,     // the airlock chamber and its doors
-  helm: 12500,     // the cockpit's display wall, the dash and Alex's couch
   lower: 30600,    // the locker room
   mid: 95000,      // the galley, the crew deck and the medical bay
   ops: 40000,      // ops: its Blender model is 34,709 of them
-  cockpit: 54000,  // the rest of the cockpit
+  cockpit: 50000,  // the cockpit: its Blender model is 30,956 of them, and 45,000 at the most
   service: 97000, // the crate store, cargo chamber, shop and engineering
   entry: 1500,       // what is hung round the hull outside while boarding
   seen: 186000,
@@ -658,7 +651,6 @@ export const REBUILD_LAYOUT = {
   cargo: { entry: cargoEntry, lid: { at: [0.85, DECKS.galley + 1.8, 3.15], width: 2.05, reach: 1.7 } },
   shop: { decks: serviceDecks, stairs: shopStair, landing, hatch: serviceHatch, bench: [0.63, serviceDecks.shop + 0.94, 1.43] },
   engineering: { reactor, ladder: [reactorHatch.at[0], serviceDecks.engineering, -1.72], hatch: reactorHatch },
-  cockpit: { ladder: [0, DECKS.cockpit, -1.17], pilot: HELM, secondary: COPILOT, bank: [2.72, 1.48], touch: [0.56, 0.36] },
   galley: { table: { at: [-1.05, 1.32], size: [2.2, 0.85], top: 0.77 }, counter: LAYOUT.counter, cargoEntry },
   cabins: { corridor: { z: [-1.10, 0.25], x: [-2.35, 2.45] }, ends: [-2.35, 2.45], bunk: LAYOUT.bunk },
   medbay: { entry: medEntry, chairs: medChairs },

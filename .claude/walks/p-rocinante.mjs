@@ -24,7 +24,7 @@ const lane = process.env.LANE || path.resolve(import.meta.dirname, '../..');
 const rig = process.env.ROCI_RIG || path.resolve(lane, '..', 'rig');
 const rigModule = (file) => import(pathToFileURL(path.join(rig, file)).href);
 const { until, key, board, closePanel } = await rigModule('common.mjs');
-const { DECKS, HELM, inOps } = await import(path.join(lane, 'world/ships/rocinante/plan.js'));
+const { DECKS, HELM, inOps, inCockpit } = await import(path.join(lane, 'world/ships/rocinante/plan.js'));
 
 // The walk's own page-only berth, which makes room in a full bay.
 const { docked } = await import('./w-rocinante.mjs');
@@ -114,14 +114,24 @@ export default async ({ page, wait, press, stand, evalIn }) => {
     };
     window.__shot = null;
     const cam = world.camera;
+    const nearAt = cam.near;
     const apply = () => {
       const want = window.__shot;
-      if (!want) return;
+      if (!want) {
+        if (cam.near !== nearAt) {
+          cam.near = nearAt;
+          cam.updateProjectionMatrix();
+        }
+        return;
+      }
       cam.position.set(...want.at);
       cam.up.set(0, 1, 0);
       cam.lookAt(cam.position.clone().set(...want.look));
-      if (want.fov && cam.fov !== want.fov) {
-        cam.fov = want.fov;
+      if (want.roll) cam.rotateZ((want.roll * Math.PI) / 180);
+      const near = want.near ?? nearAt;
+      if ((want.fov && cam.fov !== want.fov) || cam.near !== near) {
+        cam.fov = want.fov ?? cam.fov;
+        cam.near = near;
         cam.updateProjectionMatrix();
       }
       cam.updateMatrixWorld();
@@ -180,10 +190,10 @@ export default async ({ page, wait, press, stand, evalIn }) => {
     const drive = window.herdrWorld.voyage.drive();
     Object.defineProperty(drive, 'cloister', { get: () => false, set: () => {}, configurable: true });
   });
-  const inRoom = async (nn, { feet, at, look, fov = 60 }) => {
+  const inRoom = async (nn, { feet, at, look, fov = 60, roll = 0, near }) => {
     if (!want(nn)) return;
     if (feet) await stand(feet, null);
-    await aim({ at, look, fov });
+    await aim({ at, look, fov, roll, near });
     if (process.env.LAMPS) console.log('lamps', nn, JSON.stringify(await evalIn(() => ({ zone: window.herdrWorld.voyage.report().zone, pool: window.herdrWorld.voyage.scene()?.children.filter((o) => o.isPointLight || o.isHemisphereLight).map((o) => +o.intensity.toFixed(2)) }))));
     await snap(nn);
     await free();
@@ -294,7 +304,7 @@ export default async ({ page, wait, press, stand, evalIn }) => {
     }
   }
 
-  const G = D.galley, C = D.cabins, M = D.medbay, K = D.cockpit;
+  const G = D.galley, C = D.cabins, M = D.medbay;
   await inRoom('35', { feet: 'galley', at: [0.34, G + 1.22, 0.36], look: [-2.78, G + 1.26, 0.33], fov: 64 });
   await inRoom('36', { feet: 'galley', at: [-1.31, G + 1.47, 0.54], look: [-3.66, G + 1.44, 0.33], fov: 59 });
   await inRoom('37', { feet: 'galley', at: [-1.52, G + 1.43, 0.93], look: [-0.96, G + 1.45, 2.65], fov: 46 });
@@ -311,9 +321,26 @@ export default async ({ page, wait, press, stand, evalIn }) => {
     ['27', [1.10, 1.40, 6.89], [-0.71, -0.02, 0.70], 43.9],
     ['28', [-0.78, 1.19, 5.29], [0.31, -0.19, -0.93], 40.8],
   ]) await inRoom(nn, { feet: 'ops', at: inOps(eye), look: inOps(eye.map((v, i) => v + dir[i] * 5)), fov });
-  await inRoom('31', { feet: 'cockpit', at: [-0.12, K + 1.59, 1.41], look: [0.03, K + 1.34, -0.48], fov: 72 });
-  await inRoom('34', { feet: 'cockpit', at: [1.36, K + 1.88, -0.46], look: [0.20, K + 1.59, 0.76], fov: 73 });
-  await inRoom('33', { feet: 'cockpit', at: HELM.eye, look: HELM.look, fov: 66 });
+  // The cockpit, the same way (blender/cockpit.py): the panes of glass before the pilot are up in 34.
+  const deckShot = (nn, feet, into, eye, look, fov, roll = 0, near = undefined) => inRoom(nn, { feet, at: into(eye), look: into(look), fov, roll, near });
+  if (want('31')) {                                        // the projection before the pilot is up while he is in his couch
+    await stand('cockpit', null);
+    await press('cockpit-pilot');
+    await page.waitForFunction(() => window.herdrWorld.voyage.report().cabin.sitting === 'cockpit-pilot');
+  }
+  await deckShot('31', null, inCockpit, [0, 1.49, 4.7], [0, 1.4279, 3.7019], 22.1, 0, 0.59);
+  if (want('31')) {
+    await closePanel(page);
+    await key(page, 'Escape');
+    await wait(600);
+  }
+  await deckShot('33', 'cockpit', inCockpit, [0.646, 1.288, 1.33], [0.4308, 1.307, 2.3064], 19.13, 0.17);
+  if (want('34')) {
+    await stand('cockpit', null);
+    await press('cockpit-touch');
+    await deckShot('34', 'cockpit', inCockpit, [1.21, 1.28, 2.15], [0.3596, 1.2509, 2.6753], 25.06, 2.33, 0.63);
+    await press('cockpit-touch');
+  }
   await inRoom('10', { feet: 'ops', at: inOps([2.55, 1.40, 7.12]), look: inOps([3.45, 1.36, 7.13]), fov: 41 });
 
   // The launch and cargo shots use the actual controls, mirrored onto the orbit hull.
@@ -350,7 +377,7 @@ export default async ({ page, wait, press, stand, evalIn }) => {
       await phase('jump');
       await wait(1600);
       await key(page, 'Escape');
-      await inRoom('32', { feet: 'cockpit', at: [-1.51, K + 1.62, 0.73], look: [-0.08, K + 1.49, -0.98], fov: 68 });
+      await deckShot('32', 'cockpit', inCockpit, [1.118, 1.421, 4.43], [1.4043, 1.4081, 3.472], 18.89, 5.3, 0.85);
       await inRoom('29', { feet: 'ops', at: inOps([0.99, 0.67, 3.04]), look: inOps([0.30, 1.27, 7.95]), fov: 32.5 });
       await inRoom('30', { feet: 'ops', at: inOps([-1.40, 1.26, 6.69]), look: inOps([2.47, 1.22, 9.85]), fov: 38.3 });
     }

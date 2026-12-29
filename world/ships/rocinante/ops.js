@@ -16,8 +16,8 @@ import { THREE, basic, sign, std, text } from '../../../storyboard/rig.js';
 import { AREAS as ALL, DOORWAYS as WAYS, OPS, inOps } from './plan.js';
 import { surfaces, lamps, bin, quad, pipe, mesh, meshes, hitBox, hash, screenFrame, SCREEN as INK, LAMPS } from './kit.js';
 import { read, deckModel, roomLamps, spill, spillLight, glassOf, pane, livePane, blank } from './model.js';
-import { frame, holder, redraw, ink, rings, readout, fittedText, cameraFace } from './cockpit.js';
-import { SECONDS as BURN, stage } from './burn.js';
+import { frame, holder, redraw, ink, rings, readout, fittedText, hullCameras } from './faces.js';
+import { glowing, castOf, lit } from './cast.js';
 
 export const AREAS = ALL.ops;
 export const DOORWAYS = WAYS.ops;
@@ -28,7 +28,6 @@ const MAPS = { panel_map: ['ops-panel', 1.0], plate_map: ['ops-plate', 0.32] }; 
 const PI = Math.PI;
 const TAU = PI * 2;
 const PLOT_SIZE = [0.84, 0.46];                     // the table's screen, as the model has it
-const RED = new THREE.Color('#F0163C');              // battle light as ops has it (frames 29, 30): crimson, the frosted panels still white in it
 const GREEN = new THREE.Color(LAMPS.green);
 const AMBER = new THREE.Color(LAMPS.amber);
 const clamp = (v) => Math.min(1, Math.max(0, v));
@@ -296,7 +295,7 @@ export function build({ zones, parts }) {
     model, couches: {}, sat: null, satAt: -Infinity, now: 0, burnAt: null, navLit: 0,
     pdc: { p: 1, count: 0, flight: false, running: false },
     lights: roomLamps(zone, OPS.at, ROOM_LAMPS),
-    glows: Object.values(materials).filter(({ name }) => BATTLE.test(name)).map((material) => ({ material, rest: material.color.clone() })),
+    glows: glowing(materials, BATTLE),
   };
   // The strips' light on the grating inside them and on the side decks.
   const beside = spillLight('#1CB0DC', 0.4);
@@ -326,7 +325,7 @@ export function build({ zones, parts }) {
   blank(nodes.screen_a4);
   own.nav = livePane(model.root, helm, navNarrow(0), { u1: 0.42, off: 0.010 });
   const [from, wide] = [0.43, 0.57];
-  const cams = livePane(model.root, helm, cameraFace('overview'), { u0: from, off: 0.014, transparent: true, ppm: 640 });
+  const cams = livePane(model.root, helm, hullCameras, { u0: from, off: 0.014, transparent: true, ppm: 640 });
   cams.name = 'roci-ops-hullcam';
   for (const [view, left, high, w, h] of [['landing', 0.049, 0.177, 0.75, 0.48], ['port', 0.056, 0.73, 0.27, 0.18], ['nadir', 0.354, 0.73, 0.27, 0.18], ['starboard', 0.652, 0.73, 0.27, 0.18]]) {
     const picture = pane(model.root, helm, basic('#101C29', { fog: false }), { u0: from + wide * left, u1: from + wide * (left + w), v0: 1 - high - h, v1: 1 - high, off: 0.011 });
@@ -442,32 +441,16 @@ export const controls = [
 export function idle(t, own, drive = {}) {
   if (!own?.couches) return;
   own.now = t;
-  const phase = drive.phase ?? 'docked';
-  if (phase === 'jump' && own.burnAt === null) own.burnAt = t;
-  if (phase !== 'jump') own.burnAt = null;
-  const p = own.burnAt === null ? 0 : clamp((t - own.burnAt) / BURN);
-  const now = phase === 'jump' ? stage(p) : { push: 0, kick: 0 };
+  const cast = castOf(t, own, drive);
+  const { phase, shudder } = cast;
   if (own.sat && !drive.seated && t - own.satAt > 0.8) own.sat = null;
-  const shudder = (0.012 * now.kick + 0.004 * now.push) * Math.sin(t * 41);
   for (const [key, { couch, box, pivot: [x, y] }] of Object.entries(own.couches)) {
     const [c, s] = [Math.cos(shudder), Math.sin(shudder)];
     couch.rotation.z = shudder;
     couch.position.set(x - (x * c - y * s), y - (x * s + y * c), 0);
     box.visible = !(drive.seated && own.sat === key);
   }
-  const battle = phase === 'jump' && (p >= 0.08 || (drive.shake ?? 0) > 0.55);
-  const amber = phase === 'lift' || phase === 'land' ? 0.6 * clamp(drive.flight ?? 0) : 0;
-  for (const { material, rest } of own.glows) {
-    material.color.copy(rest).lerp(AMBER, amber);
-    if (battle) material.color.copy(RED).multiplyScalar(Math.max(rest.r, rest.g, rest.b));
-  }
-  if (battle) {
-    own.lights.forEach((light, i) => {
-      const { rest, power } = light.userData;
-      light.color.copy(i < FROSTED ? rest : RED);
-      light.intensity = power * (i < FROSTED ? 0.7 : 0.55);
-    });
-  }
+  lit(own, cast, (i) => i < FROSTED);
   own.sweep.position.x = (PLOT_SIZE[0] / 2 - 0.03) * (1 - 2 * ((t / 3.5) % 1));
   own.berth.visible = phase === 'docked';
   own.projection.visible = phase !== 'lift' && phase !== 'land';

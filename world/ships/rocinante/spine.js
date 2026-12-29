@@ -1,5 +1,5 @@
-// The keel spine and the decks' structure: what every deck of the Rocinante has but ops, which is
-// modelled whole (ops.js), built once for all so the decks read as one ship. On each, the hull's lining clad in padded blue-grey panels in
+// The keel spine and the decks' structure: what every deck of the Rocinante has but ops and the
+// cockpit, which are modelled whole (ops.js, cockpit.js), built once for all so the decks read as one ship. On each, the hull's lining clad in padded blue-grey panels in
 // their frames, with an upright at every corner and half way along each long wall, rails at the
 // floor, the waist and under the ceiling, conduits on brackets round the upper wall, handholds and
 // stencils; the deck plate and its grating; the coffered ceiling with handholds on its beams and
@@ -11,9 +11,8 @@
 // worked from here, and here the lights go to the amber cast as the drive spools and to red battle
 // stations through each burn.
 //
-// What a deck holds besides (the lockers, the galley, the cabins, the autodoc, ops, the dash) is
-// built by that deck's own file; the airlock chamber is hatch.js's, and the cockpit's display wall
-// and Alex's couch are helm.js's.
+// What a deck holds besides (the lockers, the galley, the cabins, the autodoc) is built by that
+// deck's own file; the airlock chamber is hatch.js's.
 //
 // What this file gives, as every part of the inside does (stock.js, rooms):
 //   AREAS and DOORWAYS     none: each deck's area is its own file's
@@ -23,7 +22,7 @@
 import { THREE, sign } from '../../../storyboard/rig.js';
 import { roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { surfaces, lamps, bin, mesh, meshes, cube, pipe, onWall, shell, deckPlate, plate, coffers, dress, grating, ladderRun, wellRim, liftShaft, part, hitBox, placard, ringAt, LAMPS } from './kit.js';
-import { DECKS, ORDER, NAMES, HEADROOM, CEILING, LAYOUT, FLIGHT_WELL, LADDER, LIFT, OPS, wall, clipFrom } from './plan.js';
+import { DECKS, ORDER, NAMES, HEADROOM, CEILING, LAYOUT, MODELLED, LADDER, LIFT, OPS, wall, clipFrom } from './plan.js';
 import { SECONDS as BURN, shine, stage } from './burn.js';
 
 export const AREAS = [];
@@ -31,12 +30,11 @@ export const DOORWAYS = [];
 
 const { well: W, ladder: L, lift: F } = LAYOUT;
 const WELL = { kind: 'rect', at: [(W.x[0] + W.x[1]) / 2, (W.z[0] + W.z[1]) / 2], half: [(W.x[1] - W.x[0]) / 2, (W.z[1] - W.z[0]) / 2] };
-const FLIGHT_OPENING = { kind: 'rect', at: [0, (FLIGHT_WELL.z[0] + FLIGHT_WELL.z[1]) / 2], half: [0.625, 0.625] };
 const LIFTED = ORDER.filter((deck) => deck !== 'cockpit');  // the decks the lift stops at
-const NUMBER = { airlock: 1, galley: 2, cabins: 3, medbay: 4, ops: 5, cockpit: 6 };
-const UNDER = { airlock: 'AIRLOCK  ·  SUIT LOCKERS', galley: 'GALLEY  ·  STORES', cabins: 'CREW QUARTERS', medbay: 'MEDICAL', ops: 'OPERATIONS', cockpit: 'FLIGHT DECK' };
-const BUILT = ORDER.filter((deck) => deck !== 'ops');      // the decks this file builds
-const top = (deck) => (deck === 'cockpit' ? CEILING.cockpit : DECKS[deck] + HEADROOM);
+const NUMBER = { airlock: 1, galley: 2, cabins: 3, medbay: 4 };
+const UNDER = { airlock: 'AIRLOCK  ·  SUIT LOCKERS', galley: 'GALLEY  ·  STORES', cabins: 'CREW QUARTERS', medbay: 'MEDICAL' };
+const BUILT = ORDER.filter((deck) => !MODELLED.includes(deck));  // the decks this file builds
+const top = (deck) => DECKS[deck] + HEADROOM;
 
 // Each deck's lining: the walls left bare of conduits and handholds where a deck's own fittings
 // stand against them ([wall, from, to] along it), and its stencils ([sheet, wall, along, height,
@@ -47,7 +45,6 @@ const DRESS = {
   galley: { clear: [[5, 0, 1], [7, 0.3, 1]], stencils: [[0, 6, 0.5, 2.35, 0.7], [5, 2, 0.5, 2.3, 0.62], [7, 3, 0.75, 2.45, 0.5]] },
   cabins: { clear: [[7, 0, 1], [0, 0, 1], [6, 0, 1]], stencils: [[11, 4, 0.5, 2.3, 0.62], [6, 3, 0.8, 2.45, 0.5]] },
   medbay: { clear: [[7, 0, 1], [1, 0.2, 0.8]], stencils: [[2, 6, 0.5, 2.35, 0.62], [5, 4, 0.5, 2.3, 0.62], [3, 3, 0.75, 2.45, 0.6]] },
-  cockpit: { skip: [7], clear: [[5, 0, 1], [0, 0, 1], [6, 0, 1]], stencils: [[1, 2, 0.5, 2.35, 0.5], [10, 4, 0.5, 2.3, 0.6]] },
 };
 
 // How far each deck's placard hangs from its height on the wall, so it is read whole: under the
@@ -120,7 +117,7 @@ function dressLift(bins, y, leaves, mats) {
 // lettering faintly lit from behind.
 function deckSign(bins, zone, deck, y) {
   const at = y + 2.3 + (HUNG[deck] ?? 0);
-  const z = deck === 'cockpit' ? -1.2 : -0.2;
+  const z = -0.2;
   const x = Math.min(wall(at - 0.2).hw, wall(at + 0.2).hw) - 0.1;
   moulded(bins.rib, 0.036, 0.44, 1.28, x, at, z, 0.015, 2);
   for (const dz of [-0.45, 0.45]) cube(bins.rib, 0.1, 0.1, 0.05, x + 0.05, at, z + dz);
@@ -135,16 +132,14 @@ const CAST = {
   galley: { color: '#FFE7C8', power: 7.0 },
   cabins: { color: '#F4EEE2', power: 5.6 },
   medbay: { color: '#EEF6FF', power: 9.0 },
-  cockpit: { color: '#9CB6E2', power: 4.4 },
 };
-const SPILL = { color: '#FFB46A', power: 2.6 };    // the warm spill off the cockpit's dash
 const STRIP = new THREE.Color(LAMPS.strip);
 const AMBER = new THREE.Color(LAMPS.amber);
 const RED = new THREE.Color(LAMPS.battle);
 const BATTLE = 0.6;                                 // a lamp's power at battle stations, of its power at rest
 const FILL = { sky: '#BBCFDB', ground: '#30363C', power: 0.49 };
 // The fill on the decks modelled in Blender, which are lit by their own fittings as the show's are.
-const DIM = { ops: { sky: '#5A9CBC', power: 0.28 } };
+const DIM = { ops: { sky: '#5A9CBC', power: 0.28 }, cockpit: { sky: '#5A9CBC', power: 0.18 } };
 
 export function build({ scene, zones }) {
   const mats = surfaces();
@@ -165,12 +160,11 @@ export function build({ scene, zones }) {
     const look = DRESS[deck];
 
     // The lining and its dressing, and the deck plate with its grating at the ladder's head. The
-    // airlock deck leaves its port wall to the chamber, the cockpit its dorsal face to the display
-    // wall.
+    // airlock deck leaves its port wall to the chamber.
     shell(bins.lining, y, ceiling, { skip: look.skip ?? [], base: y });
     dress(bins, y, ceiling, look);
     elbows(bins, ceiling, look);
-    deckPlate(bins.plating, y, deck === 'airlock' ? [] : [deck === 'cockpit' ? FLIGHT_OPENING : WELL]);
+    deckPlate(bins.plating, y, deck === 'airlock' ? [] : [WELL]);
     for (const rect of LAYOUT.gratings[deck] ?? []) grating(bins, y, rect);
 
     // The ceiling, with the well cut through it where the ladder goes on up; over the airlock deck,
@@ -178,24 +172,22 @@ export function build({ scene, zones }) {
     // between them over each of the deck's lights.
     const roof = deck === 'airlock' ? clipFrom(ringAt(ceiling - 0.05), LAYOUT.inner.x) : ringAt(ceiling - 0.05);
     const { x: [left, right], z: [back, front] } = W;
-    const holes = deck === 'cockpit' ? [] : [[[left, back], [right, back], [right, front], [left, front]]];
+    const holes = [[[left, back], [right, back], [right, front], [left, front]]];
     plate(bins.ceiling, roof, ceiling, -1, holes);
     const gaps = [[left - 0.12, right + 0.12, back - 0.4, front + 0.1]];
     if (deck === 'airlock') gaps.push([-6, LAYOUT.inner.x + 0.1, -4, 4]);
-    if (deck === 'cockpit') gaps.push([-6, 6, 1.2, 6]);
     coffers(bins, ceiling, { gaps });
 
     // The ladder: rungs up the keel face of the well to the deck above, and the hatch's rim here.
     // The medical bay's runs on up ops' deep well, and its ceiling has the rim ops' floor would.
-    if (deck !== 'cockpit') ladderRun(bins, y, deck === 'medbay' ? DECKS.ops - 0.25 : y + 3.5);
+    ladderRun(bins, y, deck === 'medbay' ? DECKS.ops - 0.25 : y + 3.5);
     if (deck === 'medbay') {
       for (const x of W.x) cube(bins.steel, 0.036, 0.03, W.z[1] - W.z[0] + 0.036, x, ceiling, (W.z[0] + W.z[1]) / 2);
       for (const z of W.z) cube(bins.steel, W.x[1] - W.x[0], 0.03, 0.036, (W.x[0] + W.x[1]) / 2, ceiling, z);
     }
     if (deck !== 'airlock') {
-      const well = deck === 'cockpit' ? FLIGHT_WELL : W;
-      wellRim(bins, y, { rails: deck !== 'cockpit', well });
-      dressRim(bins, y, well, deck !== 'cockpit');
+      wellRim(bins, y, { rails: true, well: W });
+      dressRim(bins, y, W, true);
     }
 
     // The lift's shaft and doors.
@@ -208,31 +200,26 @@ export function build({ scene, zones }) {
     deckSign(bins, zone, deck, y);
 
     // The ladder's two handles to point at: the rungs going up, the hatch going down.
-    if (deck !== 'cockpit') hitBox(zone, `roci-ladder-up-${deck}`, 0.9, 2.4, 0.5, L.x, y + 1.4, L.rungs + 0.2);
-    const downWell = deck === 'cockpit' ? FLIGHT_WELL : W;
-    if (deck !== 'airlock') hitBox(zone, `roci-ladder-down-${deck}`, 1.0, 0.7, 0.88, deck === 'cockpit' ? 0 : L.x, y + 0.35, (downWell.z[0] + downWell.z[1]) / 2);
+    hitBox(zone, `roci-ladder-up-${deck}`, 0.9, 2.4, 0.5, L.x, y + 1.4, L.rungs + 0.2);
+    if (deck !== 'airlock') hitBox(zone, `roci-ladder-down-${deck}`, 1.0, 0.7, 0.88, L.x, y + 0.35, (W.z[0] + W.z[1]) / 2);
 
     // The deck's lamps, each a light panel let into the ceiling (the airlock chamber's into its own,
-    // higher ceiling), with the light under it; and the warm spill off the
-    // cockpit's dash, low down.
+    // higher ceiling), with the light under it.
     const cast = CAST[deck];
-    lights[deck] = LAYOUT.lamps[deck].map(([lx, lz, low]) => {
-      const spill = low !== undefined;
+    lights[deck] = LAYOUT.lamps[deck].map(([lx, lz]) => {
       const roofY = deck === 'airlock' && lx < LAYOUT.inner.x ? CEILING.airlockChamber : ceiling;
-      const light = new THREE.PointLight(spill ? SPILL.color : cast.color, spill ? SPILL.power : cast.power, spill ? 5 : 9, 1.2);
-      light.position.set(lx, spill ? y + low : roofY - 0.3, lz);
-      light.userData = { rest: new THREE.Color(spill ? SPILL.color : cast.color), power: spill ? SPILL.power : cast.power, spill };
+      const light = new THREE.PointLight(cast.color, cast.power, 9, 1.2);
+      light.position.set(lx, roofY - 0.3, lz);
+      light.userData = { rest: new THREE.Color(cast.color), power: cast.power };
       zone.add(light);
-      if (!spill) {
-        cube(bins.dark, 0.62, 0.05, 0.62, lx, roofY - 0.025, lz);
-        moulded(bins.strip, 0.52, 0.03, 0.52, lx, roofY - 0.056, lz, 0.012);
-        // Its bezel, and two louvres across the glass.
-        for (const s of [-0.28, 0.28]) {
-          cube(bins.rib, 0.06, 0.04, 0.62, lx + s, roofY - 0.066, lz);
-          cube(bins.rib, 0.5, 0.04, 0.06, lx, roofY - 0.066, lz + s);
-        }
-        for (const s of [-0.085, 0.085]) cube(bins.rib, 0.5, 0.02, 0.014, lx, roofY - 0.076, lz + s);
+      cube(bins.dark, 0.62, 0.05, 0.62, lx, roofY - 0.025, lz);
+      moulded(bins.strip, 0.52, 0.03, 0.52, lx, roofY - 0.056, lz, 0.012);
+      // Its bezel, and two louvres across the glass.
+      for (const s of [-0.28, 0.28]) {
+        cube(bins.rib, 0.06, 0.04, 0.62, lx + s, roofY - 0.066, lz);
+        cube(bins.rib, 0.5, 0.04, 0.06, lx, roofY - 0.066, lz + s);
       }
+      for (const s of [-0.085, 0.085]) cube(bins.rib, 0.5, 0.02, 0.014, lx, roofY - 0.076, lz + s);
       return light;
     });
     if (deck === 'airlock') {
@@ -313,11 +300,11 @@ export function idle(t, own, drive = {}) {
   }
   for (const set of Object.values(own.lights)) {
     for (const light of set) {
-      const { rest, power, spill } = light.userData;
-      tint.copy(battle && !spill ? RED : rest).lerp(AMBER, spill ? 0 : amber);
+      const { rest, power } = light.userData;
+      tint.copy(battle ? RED : rest).lerp(AMBER, amber);
       if (wash) tint.lerp(wash.color, wash.amount);
       light.color.copy(tint);
-      light.intensity = power * (battle && !spill ? BATTLE : 1) + 2.5 * kick;
+      light.intensity = power * (battle ? BATTLE : 1) + 2.5 * kick;
     }
   }
   strip.copy(battle ? RED : STRIP).lerp(AMBER, amber);
