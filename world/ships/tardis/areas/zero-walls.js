@@ -5,6 +5,7 @@
 // All of it is lit by one drawing of the light on the wall, unrolled (drawWallLight): each piece reads the
 // light where it stands and is shaded by how it turns to it (onWall).
 import { THREE, canvasTex } from '../../../../storyboard/rig.js';
+import { tiles } from '../coral-skin.js';
 import { LOW } from './glowing.js';
 import { gallifreyan } from '../kit.js';
 import { LEVEL, ZERO } from '../plan.js';
@@ -571,21 +572,14 @@ function growths(pile, m, vault) {
   });
 }
 
-// The coral's skin: the pictures its castings in the corridors wear (halls/), here on a standard material.
+// The coral's skin, the ship's one (coral-skin.js), here on a standard material.
 export function coralled(material) {
-  const read = new URL(import.meta.url).protocol !== 'file:';
-  const come = { value: 0 };
-  const open = (name, done) => {
-    if (!read) return null;
-    const t = new THREE.TextureLoader().load(new URL('./halls/' + name + '.jpg', import.meta.url).href, done);
-    t.colorSpace = THREE.NoColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 8;
-    return t;
-  };
-  const marks = { value: open('coral-wear', () => { come.value = 1; }) };
-  if (!marks.value) return;
-  if (!LOW) { material.normalMap = open('coral-slope'); material.normalScale.set(2.1, 2.1); }
+  // Made, not read (coral-skin.js): the same pits, slits and stains as the struts round the console.
+  if (new URL(import.meta.url).protocol === 'file:') return;
+  const skin = tiles();
+  const come = { value: 1 };
+  const marks = { value: skin.wear.value };
+  if (!LOW) { material.normalMap = skin.slope.value; material.normalScale.set(2.1, 2.1); }
   const was = material.onBeforeCompile;
   const key = material.customProgramCacheKey;
   material.onBeforeCompile = (shader, renderer) => {

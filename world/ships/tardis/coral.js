@@ -7,6 +7,7 @@ import { PIT, STRUTS, WALL, CANOPY, BAY, domeY } from './plan.js';
 import { cast } from './areas/halls/shapes.js';
 import { CROWNED, gathering, frame, lean, walked } from './shell.js';
 import { dressed } from './shell-light.js';
+import { hash, step, cloud, tiles, blotch } from './coral-skin.js';
 
 const TAU = Math.PI * 2;
 const SPLIT = 0.62;                                 // where a limb starts, inside its trunk
@@ -15,113 +16,29 @@ const BY_LADDER = 4;                                // the paler stem that bends
 const HOLLOW = 3;                                   // the strut whose foot has the dark hollow
 const WELL_AT = 4.2;                                // the bearing the hollow looks toward: the stairs' mouth, where the owner comes up
 
-const hash = (n) => {
-  const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
-  return s - Math.floor(s);
-};
 const polar = (a, r, y) => [r * Math.sin(a), y, r * Math.cos(a)];
 
-// Smooth noise over a lattice of 'nx' by 'ny' cells that repeats, for a tile 'w' by 'h'.
-const smooth = (t) => t * t * (3 - 2 * t);
-const step = (a, b, v) => smooth(Math.min(1, Math.max(0, (v - a) / (b - a))));
-function mottle(w, h, nx, ny, seed) {
-  const grid = Float32Array.from({ length: nx * ny }, (_, i) => hash(i + seed * 917));
-  return (x, y) => {
-    const [u, v] = [(((x / w) % 1) + 1) % 1 * nx, (((y / h) % 1) + 1) % 1 * ny];
-    const [i, j] = [Math.floor(u) % nx, Math.floor(v) % ny];
-    const [a, b] = [smooth(u - Math.floor(u)), smooth(v - Math.floor(v))];
-    const [i1, j1] = [(i + 1) % nx, (j + 1) % ny];
-    return (grid[j * nx + i] * (1 - a) + grid[j * nx + i1] * a) * (1 - b) + (grid[j1 * nx + i] * (1 - a) + grid[j1 * nx + i1] * a) * b;
-  };
-}
-
-// Keep the shell's live lighting uniforms, but give the struts their own colour and relief: plaster laid
-// on by hand, lumped and pitted, with a slit or two where it has split. One turn around a limb is one
-// tile. Red carries the grain, green the light left in a pit, blue the brown stain.
+// Keep the shell's live lighting uniforms, but give the struts the coral's own colour and relief (coral-skin.js).
 let finish;
 function pitted() {
   if (finish) return finish;
   const shell = dressed().coral;
-  const w = 512, h = 1024;
-  const wear = new Uint8ClampedArray(w * h * 4);
-  const slope = new Uint8ClampedArray(w * h * 4);
-  const height = new Float32Array(w * h);
-  const pit = new Float32Array(w * h);
-  const [lump, trowel, grit, stain, fray] = [[7, 13], [26, 46], [92, 160], [6, 10], [31, 54]].map(([nx, ny], k) => mottle(w, h, nx, ny, k + 1));
-  for (let y = 0, i = 0; y < h; y += 1) for (let x = 0; x < w; x += 1, i += 1) {
-    height[i] = 4 * lump(x, y) + 2 * trowel(x + 6 * lump(y, x), y) + 1.8 * grit(x, y) + 0.6 * hash(i);
-  }
-  const sink = (x, y, deep) => {
-    const i = (((Math.round(y) % h) + h) % h) * w + (((Math.round(x) % w) + w) % w);
-    pit[i] = Math.max(pit[i], deep);
-  };
-  // The pits, most of them pinholes, in drifts.
-  for (let k = 0; k < 5000; k += 1) {
-    const [x, y] = [hash(k * 1.31 + 3) * w, hash(k * 2.17 + 9) * h];
-    if (stain(y / 2, x * 2) < 0.62 * hash(k * 3.3)) continue;
-    const r = 1.1 + 2.6 * hash(k * 4.7) ** 6;
-    const deep = 0.2 + 0.4 * hash(k * 5.9) ** 2;
-    for (let b = -Math.ceil(r); b <= r; b += 1) for (let a = -Math.ceil(r); a <= r; a += 1) {
-      const d = Math.hypot(a, b) / r;
-      if (d < 1) sink(x + a, y + b, deep * (1 - d ** 3));
-    }
-  }
-  // The slits, along the growth, each opening and closing again.
-  for (let k = 0; k < 3; k += 1) {
-    const [x, y, long] = [hash(k * 7.7 + 1) * w, hash(k * 3.9 + 2) * h, 130 + 90 * hash(k * 6.1)];
-    for (let j = 0; j < long; j += 0.5) {
-      const wide = 2.8 * Math.sin((j / long) * Math.PI) * (0.55 + 0.45 * Math.sin(j * 0.13 + k));
-      const at = x + 9 * Math.sin(j / 45 + k) + 1.5 * Math.sin(j / 7);
-      for (let a = -3; a <= 3; a += 0.5) if (Math.abs(a) < wide) sink(at + a, y + j, 0.72 - 0.4 * (a / wide) ** 2);
-    }
-  }
-  for (let i = 0; i < height.length; i += 1) height[i] -= 2.6 * pit[i];
-  for (let y = 0, i = 0; y < h; y += 1) for (let x = 0; x < w; x += 1, i += 1) {
-    const row = y * w;
-    const [l, r] = [height[row + ((x + w - 1) % w)], height[row + ((x + 1) % w)]];
-    const [u, d] = [height[((y + h - 1) % h) * w + x], height[((y + 1) % h) * w + x]];
-    const spread = stain(x, y) + 0.5 * (fray(x, y) - 0.5) + 0.2 * (grit(x, y) - 0.5);
-    const raised = (height[i] - 4.2) / 4;
-    wear.set([132 + 40 * raised + 30 * (hash(i + 7) - 0.5) + 26 * (grit(x, y) - 0.5), 250 - 190 * pit[i] - 26 * step(0.52, 0.2, trowel(x, y)), 130 * step(0.46, 0.86, spread), 255], i * 4);
-    slope.set([128 + 50 * (l - r), 128 + 50 * (u - d), 255, 255], i * 4);
-  }
-  const tile = (data) => {
-    const map = new THREE.DataTexture(new Uint8Array(data.buffer), w, h);
-    map.wrapS = map.wrapT = THREE.RepeatWrapping;
-    map.magFilter = THREE.LinearFilter;
-    map.minFilter = THREE.LinearMipmapLinearFilter;
-    map.generateMipmaps = true;
-    map.anisotropy = 4;
-    map.needsUpdate = true;
-    return { value: map };
-  };
+  const skin = tiles();
   finish = new THREE.ShaderMaterial({
     name: 'tardis-struts', defines: shell.defines,
     vertexShader: shell.vertexShader, fragmentShader: shell.fragmentShader,
     uniforms: {
-      ...shell.uniforms, per: { value: 1 }, wear: tile(wear), slope: tile(slope),
+      ...shell.uniforms, per: { value: 1 }, wear: skin.wear, slope: skin.slope,
       worn: { value: 1 }, leant: { value: 1 },
     },
   });
   return finish;
 }
 
-const [ochre, gold, brown, moss] = ['#A58D70', '#BC975B', '#6F4A34', '#808972'].map((ink) => new THREE.Color(ink));
-const clay = { ink: ochre.toArray(), metal: 0, gloss: 0.16, glass: 0 };
-// Smooth noise in the room's own space, so the two sides of a join share the same stains.
-const cell = (i, j, k) => hash(i * 1.37 + j * 57.31 + k * 113.7);
-function cloud(x, y, z) {
-  const [i, j, k] = [x, y, z].map(Math.floor);
-  const [a, b, c] = [smooth(x - i), smooth(y - j), smooth(z - k)];
-  const edge = (m, n) => cell(i, m, n) * (1 - a) + cell(i + 1, m, n) * a;
-  return (edge(j, k) * (1 - b) + edge(j + 1, k) * b) * (1 - c) + (edge(j, k + 1) * (1 - b) + edge(j + 1, k + 1) * b) * c;
-}
-const drift = (p, every, off) => 0.66 * cloud(p.x * every + off, p.y * every * 0.5, p.z * every) + 0.34 * cloud(p.x * every * 2.7, p.y * every * 2.1 + off, p.z * every * 2.7);
-// Blotches of gold, brown and grey-green, a hand or two across, drawn out a little along the growth.
+const clay = { ink: [0, 0, 0], metal: 0, gloss: 0.16, glass: 0 };
+// The skin's blotches, in the room's own space, so the two sides of a join share the same stains.
 function pigment(p, blush) {
-  const c = ochre.clone().lerp(gold, 0.2 * blush + 0.8 * step(0.38, 0.66, drift(p, 2.1, 11)));
-  c.lerp(brown, 0.8 * step(0.4, 0.7, drift(p, 2.3, 47)));
-  c.lerp(moss, 0.68 * step(0.51, 0.72, drift(p, 2.2, 83)));
+  const c = blotch(p, blush);
   // Lighter at hand height, darkening on the way up, and paler again close under the canopy's leaves.
   const rise = Math.max(0, Math.min(1, (p.y - 1.4) / (CANOPY.y - 1.4)));
   const pale = step(3.5, 2.3, Math.hypot(p.x, p.z)) * step(3.3, 3.8, p.y);
