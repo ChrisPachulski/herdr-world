@@ -111,11 +111,16 @@ def stud(at, out, r=0.006, h=0.005, sides=6):
 
 
 # The frame's sections (a across, h along the glass's normal from its top face; the glass is h -0.012 to 0).
-def cap(w, t=0.03):
-    """A frame bar's outer section w wide standing t proud, its top edges rounded off (6 mm)."""
+TURN = 50                                           # degrees: frame faces meeting at less than this shade as one, so light rolls round the edges
+
+
+def cap(w, t=0.03, r=0.014):
+    """A frame bar's outer section w wide standing t proud, its top edges rolled over to r in two
+    faces that turn 30 degrees each."""
     a = w / 2
-    return [(-a, -0.006), (a, -0.006), (a, t - 0.009), (a - 0.0025, t - 0.0035), (a - 0.006, t), (-a + 0.006, t),
-            (-a + 0.0025, t - 0.0035), (-a, t - 0.009)]
+    k = 0.366 * r
+    return [(-a, -0.006), (a, -0.006), (a, t - r), (a - k, t - k), (a - r, t), (-a + r, t),
+            (-a + k, t - k), (-a, t - r)]
 
 
 def rib(w):
@@ -124,10 +129,10 @@ def rib(w):
     return [(-a, -0.04), (a, -0.04), (a, -0.006), (-a, -0.006)]
 
 
-CAP, RIB = cap(0.056), rib(0.056)                   # the aft bow and the spine
-SPINE = cap(0.056, 0.04)                            # the spine stands a little higher: the hump's top, as berthed
-HEAVY, HEAVY_RIB = cap(0.09, 0.034), rib(0.09)      # the windscreen's bow and the middle arch
-POST, POST_RIB = cap(0.07, 0.032), rib(0.07)        # the windscreen's posts
+CAP, RIB = cap(0.056), rib(0.056)                     # the aft bow and the spine
+SPINE = cap(0.056, 0.04, 0.016)                       # the spine stands a little higher: the hump's top, as berthed
+HEAVY, HEAVY_RIB = cap(0.09, 0.034, 0.02), rib(0.09)  # the windscreen's bow and the middle arch
+POST, POST_RIB = cap(0.07, 0.032, 0.018), rib(0.07)   # the windscreen's posts
 SILL = [(-0.03, -0.004), (0.002, -0.004), (0.004, 0.005), (0.044, 0.005), (0.046, -0.016), (0.056, -0.016),
         (0.057, 0.002), (0.036, 0.026), (0.028, 0.031), (-0.02, 0.031), (-0.027, 0.028), (-0.03, 0.022)]
 SILL_RIB = [(-0.026, -0.06), (-0.007, -0.06), (-0.007, -0.009), (-0.026, -0.009)]
@@ -184,7 +189,7 @@ def glass_sheet(nu=10):
 
 def bar(stand, xz, outer=None, inner=None):
     pts, ups = on_glass(xz)
-    stand.add('canopy', 'frame', sweep(pts, ups, outer or CAP))
+    stand.add('canopy', 'frame', sweep(pts, ups, outer or CAP), smooth=TURN)
     if inner:
         stand.add('canopy', 'frame_in', sweep(pts, ups, inner))
 
@@ -193,7 +198,7 @@ def canopy(stand):
     stand.add('canopy', 'canopy_glass', glass_sheet())
     pts, ups = on_glass(edge_path())
     centre = (0.0, 4.0, 4.2)
-    stand.add('canopy', 'frame', sweep(pts, ups, SILL, away=centre))
+    stand.add('canopy', 'frame', sweep(pts, ups, SILL, away=centre), smooth=TURN)
     stand.add('canopy', 'frame_in', sweep(pts, ups, SILL_RIB, away=centre))
     stand.add('canopy', 'accent', sweep(pts, ups, SILL_LINE, away=centre))
     bar(stand, across(Z0 + 0.03, 8), CAP, RIB)                                             # the aft bow
@@ -261,7 +266,7 @@ def collar(stand):
                 for x, z in path]
     pts = [skin(x, z) for x, z in path]
     ups = [normal(x, z) for x, z in path]
-    stand.add('body', 'frame', sweep(pts, ups, None, away=(0.0, 4.0, 5.6), profiles=profiles))
+    stand.add('body', 'frame', sweep(pts, ups, None, away=(0.0, 4.0, 5.6), profiles=profiles), smooth=TURN)
     for x, z in line((-M.CANOPY_FRONT * 0.9, Z1), (M.CANOPY_FRONT * 0.9, Z1), 6):          # a fastener row across the foot
         at, out = skin(x, z + 0.085), normal(x, z + 0.085)
         stand.add('body', 'chrome', stud(at + out * 0.007, out, r=0.007, h=0.004, sides=4))

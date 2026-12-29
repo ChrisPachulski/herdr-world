@@ -941,25 +941,38 @@ const hex = ([r, g, b]) => '#' + new THREE.Color(r, g, b).getHexString();
 const SEAM = [0.536, 0.541, 0.546];                             // measures.py PAINTS seam: the white at 0.6
 const ACCENT_SEAM = [0.179, 0.294, 0.6];                        // and accent_seam: the blue at 0.6
 
+// The skins in riveted sheets of clean enamel (hullglb.js, "Plating"), the prongs' wrapped round them
+// and the livery faces' under their own drawn canvases (pictured). At the lowest graphics level the
+// plain paint is drawn.
+const sheets = (plain, more) => ({ plain, plated: { finish: 'painted', sheet: 0.7, bumps: 1.2, ...more } });
+const faced = (material, name) => sheets(laid(material, name), { map: false });
+const ROUND = { from: 'round', about: FORK.prongs.map(([x, w]) => [x, FORK.y, w / 2]) };
+function pictured(made, paints) {
+  made.root.traverse((child) => {
+    const paint = paints[child.userData.surface?.paint];
+    if (paint?.plated?.map === false && child.material.userData.plated) child.material.map = paint.plain.map;
+  });
+}
+
 // How each of the model's material names is painted: the livery faces wear today's drawn canvases,
 // the rest the ship's own palette.
 function paintsOf(m, mats) {
   return {
-    flank_port: laid(mats.flank[1], 'flank_port'),
-    flank_stbd: laid(mats.flank[0], 'flank_stbd'),
-    front: laid(mats.front, 'front'),
-    aft: laid(mats.aft, 'aft'),
-    roof: laid(mats.roof, 'roof'),
-    belly: laid(mats.belly, 'belly'),
-    housing_port: laid(mats.housing[1], 'housing_port'),
-    housing_stbd: laid(mats.housing[0], 'housing_stbd'),
-    housing_front: laid(mats.housingFront, 'housing_front'),
-    housing_roof: laid(mats.housingRoof, 'housing_roof'),
-    housing_back: laid(mats.housingBack, 'housing_back'),
-    hull: tiled(mats.skin, 1.5),
+    flank_port: faced(mats.flank[1], 'flank_port'),
+    flank_stbd: faced(mats.flank[0], 'flank_stbd'),
+    front: faced(mats.front, 'front'),
+    aft: faced(mats.aft, 'aft'),
+    roof: faced(mats.roof, 'roof'),
+    belly: faced(mats.belly, 'belly'),
+    housing_port: faced(mats.housing[1], 'housing_port'),
+    housing_stbd: faced(mats.housing[0], 'housing_stbd'),
+    housing_front: faced(mats.housingFront, 'housing_front'),
+    housing_roof: faced(mats.housingRoof, 'housing_roof'),
+    housing_back: faced(mats.housingBack, 'housing_back'),
+    hull: sheets(tiled(mats.skin, 1.5), { color: HULL.white, ...ROUND }),
     plate: m.plate,
     dark: m.dark,
-    accent: m.accent,
+    accent: sheets(m.accent, ROUND),
     seam: { color: hex(SEAM), rough: 0.6 },
     accent_seam: { color: hex(ACCENT_SEAM), rough: 0.5 },
     under: { color: HULL.belly, rough: 0.6 },
@@ -1102,7 +1115,9 @@ function deckBehindGlass(g) {
 
 export function build(g, m) {
   const mats = materials(m);
-  const made = hull(g, BYTES, paintsOf(m, mats));
+  const paints = paintsOf(m, mats);
+  const made = hull(g, BYTES, paints);
+  pictured(made, paints);
   const { nodes } = made;
   const gearBy = legs(made, { gear_port: GEAR.main.well, gear_stbd: [-GEAR.main.well[0], GEAR.main.well[1], GEAR.main.well[2]], gear_nose: [0, 2.6, 4.0] });
   const { riser } = legs(made, { riser: [-2.92, BLOCK.belly, -10.05] });

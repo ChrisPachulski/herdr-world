@@ -7,9 +7,10 @@
 // the berthed ship from here and flight.js the one seen in flight.
 import { THREE } from '../../../storyboard/rig.js';
 import { read, hull as model, legs, grounded } from '../hullglb.js';
-import { LEGS } from './plan.js';
+import { LEGS, HULL, LEVEL, TANK } from './plan.js';
 import { PAL, grating, chequer, lit } from './kit.js';
 import * as hull from './hull.js';
+const { sidePaint } = hull;
 import * as engines from './engines.js';
 import * as grapple from './grapple.js';
 import * as boarding from './boarding.js';
@@ -29,24 +30,49 @@ function spanned(material, w, h) {
   return copy;
 }
 
+// The hull's side as sheets of metal (hullglb.js, "Plating"), seen from the side in [z, y]: the
+// strakes and butts of the picture painted on it (hull.js sidePaint), a row of rivets under each strake.
+const STRAKES = (() => {
+  const [sheets, lines, rivets] = [[], [], []];
+  const [rows, butt, tall] = [3, 1.8, (LEVEL.deck - LEVEL.belly) / 3];
+  for (let row = 0; row < rows; row += 1) {
+    const top = LEVEL.deck - row * tall;
+    const cuts = [HULL.stern];
+    for (let z = HULL.stern + (row % 2 ? butt / 2 : butt); z < HULL.bow - 0.01; z += butt) cuts.push(z);
+    cuts.push(HULL.bow);
+    for (let i = 0; i < cuts.length - 1; i += 1) {
+      sheets.push({ k: row * 29 + i + 1, points: [[cuts[i], top], [cuts[i + 1], top], [cuts[i + 1], top - tall], [cuts[i], top - tall]] });
+      if (i) lines.push([[cuts[i], top], [cuts[i], top - tall]]);
+    }
+    if (row) lines.push([[HULL.stern, top], [HULL.bow, top]]);
+    for (let z = HULL.stern + 0.12; z < HULL.bow; z += 0.15) rivets.push([z, top - 0.12]);
+  }
+  return { a: [HULL.stern, HULL.bow], b: [LEVEL.belly, LEVEL.deck], sheets, lines, rivets };
+})();
+
 // Each paint name of measures.py PAINTS as the ship's own material for it.
 function paints(m, mats, k) {
   const flat = (color, rough, metal) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+  // Worn plate on what is large: the cab and the deckhouse, the black sides, the deck, the belly; the
+  // tank is rolled sheet under clean enamel, its rings about its length.
+  const plated = (plain, more) => ({ plain, plated: { finish: 'weathered', ...more } });
+  const deck = spanned(mats.deck, 10, 21.6);
+  const belly = spanned(mats.belly, 10, 20);
   return {
-    hull: mats.wall,                                // riveted light grey panels on the hull's colour
+    hull: plated(mats.wall, { color: '#C6CDD6', sheet: 0.8 }),  // riveted light grey panels on the hull's colour
     seam: flat('#6C7076', 0.75, 0.1),
-    plate: m.plate,
+    plate: plated(m.plate, { color: '#98A0AB', sheet: 0.8 }),
     dark: m.dark,
     trim: mats.frame,
-    side: spanned(mats.side, 21.6, 3),              // the black riveted strakes, rust band and streaks
+    side: plated(spanned(mats.side, 21.6, 3), { layout: STRAKES, from: 'side', picture: { size: [1728, 240], draw: sidePaint }, tint: 1.4, tones: 0.7, bumps: 1.6 }),              // the black riveted strakes, rust band and streaks
     side_seam: flat('#1C1F23', 0.8, 0.1),
     rib: mats.rib,
-    deck: spanned(mats.deck, 10, 21.6),             // deck plates, walkway line, hatching, tie-down rings
-    belly: spanned(mats.belly, 10, 20),             // rust-red, self-lit
+    deck: plated(deck, { map: deck.map, layout: false }),             // deck plates, walkway line, hatching, tie-down rings
+    belly: plated(belly, { map: belly.map, layout: false }),  // rust-red, self-lit where it is plain
     rust: mats.rust,
     rubber: mats.rubber,
     yellow: mats.yellow,
-    accent: m.accent,
+    accent: plated(m.accent, { finish: 'painted', color: '#' + m.accent.color.getHexString(), sheet: 1.1, from: 'round', about: [[TANK.x, TANK.y, TANK.r]] }),
     accent_seam: flat('#995323', 0.7, 0.1),
     joint: flat('#3A4048', 0.6, 0.3),
     legpaint: mats.legPaint,
@@ -114,12 +140,14 @@ function carve(g, root, test, pick, uvOf) {
   }
   const subset = (list, uv) => {
     const out = new THREE.BufferGeometry();
-    for (const key of ['position', 'normal']) {
+    // What is left of a plated surface keeps its baked shade and its sheets' chart too.
+    for (const key of ['position', 'normal', ...(!uv && mesh.material.userData.plated ? ['color', 'uv1'] : [])]) {
       const from = geometry.attributes[key];
       if (!from) continue;
-      const to = new Float32Array(list.length * 9);
-      list.forEach((t, k) => { for (let j = 0; j < 9; j += 1) to[k * 9 + j] = from.array[t * 3 + j]; });
-      out.setAttribute(key, new THREE.BufferAttribute(to, 3));
+      const size = from.itemSize;
+      const to = new from.array.constructor(list.length * 3 * size);
+      list.forEach((t, k) => { for (let j = 0; j < 3 * size; j += 1) to[k * 3 * size + j] = from.array[t * size + j]; });
+      out.setAttribute(key, new THREE.BufferAttribute(to, size, from.normalized));
     }
     const coords = new Float32Array(list.length * 6);
     list.forEach((t, k) => {
@@ -191,6 +219,10 @@ export function build(g, m) {
   const by = paints(m, mats, { engines: parts.engines.mats ?? {}, grapple: parts.grapple.mats, boarding: parts.boarding.mats });
   const made = model(g, BYTES, by, { wear: 'clean' });  // the worked skins carry today's grime; 'worn' blotched the tank
   const nodes = made.nodes;
+  // The sides' picture is laid by their sheets' chart, bow to stern: the model's own uv there runs up the side.
+  made.root.traverse(({ isMesh, material, userData }) => {
+    if (isMesh && userData.surface.paint === 'side' && material.userData.plated) material.map.channel = 1;
+  });
 
   // The three bells wear today's heat tint, steel at the throat to soot at the lip, and their
   // insides the cooling-tube picture burn() lights; the lift ducts their rust-mottled, self-lit ring.

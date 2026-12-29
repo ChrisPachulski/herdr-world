@@ -33,10 +33,12 @@ const BYTES = await read(new URL('./kestrel/hull.glb', import.meta.url));
 // How each of the model's material names is drawn: the ship's own materials and today's colours
 // (kestrel/kit.js PAL); the heat shield in today's lit tile grid, the canopy see-through.
 function paints(m) {
+  // The painted skin is clean enamel on riveted sheets (hullglb.js, "Plating"); the legs stay plain.
+  const enamel = (plain, more = {}) => ({ plain, plated: { finish: 'painted', sheet: 0.7, metal: 0.2, bumps: 1.2, ...more } });
   return {
-    hull: m.hull,
-    plate: m.plate,
-    accent: m.accent,
+    hull: enamel(m.hull, { color: '#D9DBD9' }),    // a shade under the plain white, which hides its joints in the hall's light
+    plate: enamel(m.plate, { nodes: ['body'] }),
+    accent: enamel(m.accent),
     shield: tiling(1 / 0.6),
     grout: { color: PAL.tile, kind: 'dark' },
     seam: { color: '#2A2F35', kind: 'paint' },

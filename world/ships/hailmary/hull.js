@@ -500,15 +500,36 @@ function materials() {
   };
 }
 
+// The tanks' and the spine's skin in sheets of enamelled metal (hullglb.js, "Plating"), one wrap round
+// and a section high as their pictures are, and cut where plating() draws its seams: ten sheets round,
+// three up, riveted along both. rewrap() lays them round the barrels, which stand upright. At the
+// lowest graphics level the pictures alone are drawn.
+const COURSES = [0.015, 0.34, 0.65, 0.98].map((v) => (1 - v) * BARREL_TILE[1]);
+const STAVE = BARREL_TILE[0] / 10;
+const STAVES = {
+  a: [0, BARREL_TILE[0]],
+  b: [0, BARREL_TILE[1]],
+  wraps: true,
+  sheets: COURSES.slice(1).flatMap((low, j) => Array.from({ length: 10 }, (_, i) => ({
+    points: [[i * STAVE, low], [(i + 1) * STAVE, low], [(i + 1) * STAVE, COURSES[j]], [i * STAVE, COURSES[j]]], k: j * 17 + i * 5 + 2,
+  }))),
+  lines: [...COURSES.map((y) => [[0, y], [BARREL_TILE[0], y]]), ...Array.from({ length: 10 }, (_, i) => [[i * STAVE, 0], [i * STAVE, BARREL_TILE[1]]])],
+  rivets: [
+    ...Array.from({ length: 10 }, (_, i) => Array.from({ length: 28 }, (_, j) => [i * STAVE + 0.04, (j + 0.5) * BARREL_TILE[1] / 28])).flat(),
+    ...COURSES.flatMap((y) => Array.from({ length: 60 }, (_, i) => [(i + 0.5) * BARREL_TILE[0] / 60, y - 0.05])),
+  ],
+};
+const staved = (plain) => ({ plain, plated: { finish: 'painted', layout: STAVES, dense: 170, map: false } });
+
 // How each material name in hull.glb is painted: today's materials, by the names measures.py
 // gives the model's pieces. The lugs are the glowing clone burn() raises.
 function paints(M, lugs) {
   return {
-    hull: M.paint,
-    hull2: M.paintAlt,
-    grime: M.grime,
+    hull: staved(M.paint),
+    hull2: staved(M.paintAlt),
+    grime: staved(M.grime),
     module: M.module,
-    plate: M.plate,
+    plate: staved(M.plate),
     seam: { color: COLOURS.seam, rough: 0.66 },
     joint: M.joint,
     machine: M.machine,
@@ -609,20 +630,28 @@ function rewrap(source, spot, nose) {
     }
   }
   uv.needsUpdate = true;
+  const sheets = geometry.attributes.uv1;                                 // plated: its sheets lie where its picture does
+  if (sheets) for (let i = 0; i < uv.count; i += 1) sheets.setXY(i, uv.getX(i) / BARREL_TILE[0], (uv.getY(i) - SECTIONS[0]) / BARREL_TILE[1]);
   return geometry;
 }
 
-function wrapped(made, M) {
-  const wrap = new Set([M.paint, M.paintAlt, M.grime, M.plate, M.module, M.foil, M.belt, M.grille, M.nose]);
+const WRAPS = new Set(['hull', 'hull2', 'grime', 'plate', 'module', 'foil', 'belt', 'grille', 'nose']);
+function wrapped(made, skins) {
   const beetles = new Set(BEETLES.names.map((name) => made.nodes['beetle_' + name.toLowerCase()]));
   made.root.updateMatrixWorld(true);
   const back = new THREE.Matrix4().copy(made.root.matrixWorld).invert();
   const visit = (node) => {
     if (beetles.has(node)) return;
-    if (node.isMesh && wrap.has(node.material)) {
+    const paint = node.userData.surface?.paint;
+    if (node.isMesh && WRAPS.has(paint)) {
       const source = node.geometry;
-      if (!WRAPPED.has(source)) WRAPPED.set(source, rewrap(source, new THREE.Matrix4().multiplyMatrices(back, node.matrixWorld), node.material === M.nose));
+      if (!WRAPPED.has(source)) WRAPPED.set(source, rewrap(source, new THREE.Matrix4().multiplyMatrices(back, node.matrixWorld), paint === 'nose'));
       node.geometry = WRAPPED.get(source);
+      const { material } = node;
+      if (material.userData.plated) {
+        material.map = skins[paint].plain.map;
+        for (const map of [material.normalMap, material.roughnessMap]) map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      }
     }
     for (const child of node.children) visit(child);
   };
@@ -826,9 +855,10 @@ export function build(g) {
   lugs.emissiveIntensity = 0;
   lugs.map = M.dark.map;
   lugs.vertexColors = true;
-  const made = hull(g, BYTES, paints(M, lugs));
+  const skins = paints(M, lugs);
+  const made = hull(g, BYTES, skins);
   const { nodes } = made;
-  wrapped(made, M);
+  wrapped(made, skins);
   grounded(made, ['cradle', 'gantry']);
   const body = part(g, 'thrust-stack');
   const crew = part(g, 'crew-spine');

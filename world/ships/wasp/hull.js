@@ -31,10 +31,11 @@ const RAD = Math.PI / 180;
 // Each material name of the model (blender/measures.py PAINTS) as the page draws it.
 function paints(m) {
   const more = extra(m);
+  const riveted = (plain) => ({ plain, plated: { finish: 'painted', sheet: 0.6 } });   // clean enamel on small riveted sheets
   return {
-    hull: m.hull,
-    plate: m.plate,
-    accent: m.accent,
+    hull: riveted(m.hull),
+    plate: riveted(m.plate),
+    accent: riveted(m.accent),
     seam: { color: '#3A3D42', kind: 'dark' },
     dark: { color: '#2A2E34', kind: 'dark' },
     black: { color: '#16181B', kind: 'dark' },
