@@ -24,7 +24,7 @@ const { kit } = await import('../../../storyboard/shipkit.js');
 const { standAt, walkStep, within, doorwayOf, hullMap } = await import('../../floorplan.js');
 const { missedJoins } = await import('../testkit.mjs');
 const { default: rocinante } = await import('../rocinante.js');
-const { DECKS, ORDER, LAYOUT, OPS, inOps, SCREEN } = await import('./plan.js');
+const { DECKS, ORDER, LAYOUT, MODELLED, OPS, inOps, SCREEN } = await import('./plan.js');
 const { create: flightScene, stage } = await import('./burn.js');
 const { doors: roomDoors } = await import('./hatch.js');
 const { GANTRY } = await import('./hull.js');
@@ -50,8 +50,9 @@ test("Rocinante's airlock joins the doorway, the chamber and the locker room, an
         ['along the well', plan, y, [beside, z], [beside, lift[2]]], ['round it to the lift', plan, y, [beside, lift[2]], [lift[0], lift[2]]]);
       continue;
     }
+    if (MODELLED.includes(area.zone)) continue;     // set down where its ladder and lift are
     joins.push([`${area.id} to its ladder`, plan, y, [x, z], [L.x, L.head]]);
-    if (area.id !== 'cockpit') joins.push([`${area.id} to its lift`, plan, y, [x, z], [F.door, F.landing]]);
+    joins.push([`${area.id} to its lift`, plan, y, [x, z], [F.door, F.landing]]);
   }
   joins.push(
     ['crate store to the suit deck', plan, 0, [2.43, 2.12], [2.43, 1.3]],
@@ -412,15 +413,18 @@ test("Rocinante's coffee machine pours into the cup and leaves it full, the stre
   assert.ok(coffee.surface.position.y > 0.07, 'the cup is full');
 });
 
-test("Rocinante's autodoc runs its head along the bed to the far end and back to rest", () => {
+test("Rocinante's autodoc shows its scan while one runs and what it found after, then goes back to rest", () => {
   const room = rocinante.interior.build(new THREE.Scene(), {});
   const run = controls.find((c) => c.id === 'medbay-autodoc');
-  const head = room.mid.autodoc.head;
-  const rest = head.position.x;
-  run.move(0.52, room, { on: true, count: 1 });
-  assert.ok(rest - head.position.x > 1.0, 'the head runs the length of the bed');
+  const { face } = room.medbay.scan;
+  assert.equal(face.visible, false);
+  run.move(0.5, room, { on: true, count: 1 });
+  assert.equal(face.visible, true);
   run.move(1, room, { on: true, count: 1 });
-  assert.ok(Math.abs(head.position.x - rest) < 1e-9);
+  rocinante.idle(5, rocinante.build(new THREE.Group(), kit(rocinante.accent, rocinante.paint)), {}, room);
+  assert.equal(face.visible, true);
+  rocinante.idle(13, rocinante.build(new THREE.Group(), kit(rocinante.accent, rocinante.paint)), {}, room);
+  assert.equal(face.visible, false);
 });
 
 test("Rocinante's ops is its Blender model: four couches to sit in, each over its own node, its lamps lit, and its doors on their own leaves", () => {

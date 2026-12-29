@@ -20,7 +20,7 @@ const rig = process.env.ROCI_RIG || path.resolve(LANE, '..', 'rig');
 const rigModule = (file) => import(pathToFileURL(path.join(rig, file)).href);
 const { reacher } = await rigModule('reach.mjs');
 const { rep, walkTo, route, until, key, legs, fps, board, face } = await rigModule('common.mjs');
-const { PORCH, REBUILD_LAYOUT, COCKPIT, inOps } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
+const { PORCH, REBUILD_LAYOUT, COCKPIT, inOps, inMedbay } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
 const { GANTRY, SILL } = await import(path.join(LANE, 'world/ships/rocinante/hull.js'));
 const STAIR_SHOP = REBUILD_LAYOUT.shop.stairs;
 const SHOP_X = (STAIR_SHOP.x[0] + STAIR_SHOP.x[1]) / 2;
@@ -407,13 +407,15 @@ export default async ({ page, wait, shot, press, point }) => {
   await stand('stood up from the bunk');
   await to('out of the cabin to the ladder', [-0.1, -0.5], 'cabins');
   await climb('climb up to the medical bay', 'cabins-up', 'medbay');
-  await to('to the autodoc', [-0.4, 0.5], 'medbay');
+  const bay = (x, z) => { const at = inMedbay([x, 0, z]); return [at[0], at[2]]; };   // the medical bay's own metres
+  await to('to the autodoc', bay(-1.2, 2.1), 'medbay');
   await work('medbay-autodoc', 'roci-autodoc-display', 4500);
-  await to('to the autodoc bed', [-0.4, 0.86], 'medbay');
-  await sit('lain back on the autodoc bed', 'medbay-bed', 'roci-autodoc-bed');
+  await to('before the middle chair', bay(-0.4, 3.6), 'medbay');
+  await sit('lain back in the autodoc chair', 'medbay-bed', 'roci-autodoc-bed');
   await shot('rocinante-10-autodoc-bed');
-  await stand('stood up from the bed');
-  await to('round the medical bay and back to the ladder', [-0.1, -0.5], 'medbay');
+  await stand('stood up from the chair');
+  await to('down the bay to its end', bay(-0.8, 6.3), 'medbay');
+  await to('back to the hatch and its ladder', bay(0, 0.8), 'medbay');
   await climb('climb up to ops', 'medbay-up', 'ops');
 
   // Ops (points in its model's own metres): the plot, each station and couch, door 36-D, then the

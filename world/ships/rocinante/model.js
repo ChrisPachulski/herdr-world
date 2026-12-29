@@ -6,6 +6,7 @@
 //   *_map*     a baked picture and its relief under the material's own colour: the ones the .glb
 //              carries, or for one that carries none (ops) blender/<deck>-*.jpg, a metre of surface
 //              to a metre
+//              (a plate underfoot shines as the file says)
 //   the rest   the material's own colour, in one of the finishes below
 // All but the lamps and screens carry the shade Blender baked onto their corners. The lamps that
 // light the room are the deck's own (roomLamps), placed where the model has its fittings.
@@ -82,7 +83,7 @@ function painted(gltf, maps, gain, tints, inside) {
     }
     made.color.copy(color).multiplyScalar(gain[name] ?? 1);
   } else {
-    const [roughness, metalness] = FINISH[finishOf(name)];
+    const [roughness, metalness] = pbr.baseColorTexture && name.startsWith('plate') ? [pbr.roughnessFactor ?? 1, pbr.metallicFactor ?? 1] : FINISH[finishOf(name)];
     made = new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true, side: THREE.DoubleSide, transparent: clear, opacity: clear ? opacity : 1, depthWrite: !clear });
     const laid = Object.keys(maps).find((start) => name.startsWith(start));
     if (laid) {
@@ -147,12 +148,11 @@ function join(node) {
   }
 }
 
-// The model `bytes` in `parent`, its origin at `at` in the room and turned by `turn`. Gives { root, nodes, materials }:
-// the nodes by their names and the lamps' and screens' materials by theirs. `gain` makes a lamp
-// brighter or dimmer than its own colour, by name; `tints` colours a pictured surface the file gives
-// no colour of its own; `without(material, corners)` leaves out the
-// triangles it says yes to, each corner [x, y, z] in the model.
-export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {}, without = null }) {
+// The model `bytes` in `parent`, its origin at `at` in the room and turned by `turn`. Gives
+// { root, nodes, materials }: the nodes by their names and the lamps' and screens' materials by
+// theirs. `gain` makes a lamp brighter or dimmer than its own colour, by name; `tints` colours a
+// pictured surface the file gives no colour of its own.
+export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {} }) {
   const root = new THREE.Group();
   root.position.set(...at);
   root.rotation.y = turn;
@@ -168,22 +168,10 @@ export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, t
     nodes[node.name] = node;
     // A node of several materials names its meshes after itself; only the node keeps the name.
     for (const child of node.children) child.name = `${node.name}-${child.material.name}`;
-    if (without) node.traverse((mesh) => mesh.isMesh && leaveOut(mesh, without));
     join(node);
   }
   parent.add(root);
   return { root, nodes, materials };
-}
-
-function leaveOut({ geometry, material }, without) {
-  const { position } = geometry.attributes;
-  const from = geometry.index ? [...geometry.index.array] : Array.from({ length: position.count }, (_, i) => i);
-  const kept = [];
-  for (let i = 0; i < from.length; i += 3) {
-    const three = from.slice(i, i + 3);
-    if (!without(material.name, three.map((k) => [position.getX(k), position.getY(k), position.getZ(k)]))) kept.push(...three);
-  }
-  if (kept.length < from.length) geometry.setIndex(kept);
 }
 
 // The lamps that light the deck, each { at: [x, y, z] in the model, color, power, reach }: point
@@ -209,6 +197,22 @@ export function shaft(parent, { at: [x, z], half: [w, l] }, y0, y1) {
   made.geometry.clearGroups();
   made.position.set(x, (y0 + y1) / 2, z);
   made.name = 'roci-shaft';
+  parent.add(made);
+  return made;
+}
+
+// A lift's call plate on a wall, its two arrows lit, facing `turn` (0 toward +z) with its back at `at`.
+let plate = null;
+export function callPanel(parent, at, turn = 0) {
+  plate ??= {
+    body: new THREE.BoxGeometry(0.085, 0.21, 0.018).translate(0, 0, 0.009),
+    arrows: new THREE.ShapeGeometry([1, -1].map((way) => new THREE.Shape([[-0.02, 0.018], [0.02, 0.018], [0, 0.052]].map(([x, y]) => new THREE.Vector2(x, y * way)))), 1).translate(0, 0, 0.0195),
+    glow: basic('#A9F2FF', { fog: false, side: THREE.DoubleSide }),
+  };
+  const made = new THREE.Group();
+  made.position.set(...at);
+  made.rotation.y = turn;
+  made.add(new THREE.Mesh(plate.body, PIT), new THREE.Mesh(plate.arrows, plate.glow));
   parent.add(made);
   return made;
 }

@@ -13,7 +13,7 @@
 //   controls                 the couches, the stations, the plot, the ladders and the doors
 //   idle(t, own, drive)      the plot, the stations, and the lamps in battle
 import { THREE, basic, sign, std, text } from '../../../storyboard/rig.js';
-import { AREAS as ALL, DOORWAYS as WAYS, OPS, inOps } from './plan.js';
+import { AREAS as ALL, DOORWAYS as WAYS, OPS, inOps, ladderTo } from './plan.js';
 import { surfaces, lamps, bin, quad, pipe, mesh, meshes, hitBox, hash, screenFrame, SCREEN as INK, LAMPS } from './kit.js';
 import { read, deckModel, roomLamps, spill, spillLight, glassOf, pane, livePane, blank } from './model.js';
 import { frame, holder, redraw, ink, rings, readout, fittedText, hullCameras } from './faces.js';
@@ -286,10 +286,7 @@ function recess(bins, [x0, x1], [y0, y1], mouth, back) {
 export function build({ zones, parts }) {
   const zone = zones.ops;
   const mats = surfaces();
-  // The entry well is open to the medical bay's ladder under it: its floor is left out.
-  const [wx, wz] = OPS.wells.entry.at;
-  const inWell = ([x, y, z]) => y < -1.15 && Math.abs(x - wx) < 0.6 && Math.abs(z - wz) < 1;
-  const model = deckModel(zone, BYTES, { at: OPS.at, maps: MAPS, without: (name, corners) => name === 'pit' && corners.every(inWell) });
+  const model = deckModel(zone, BYTES, { at: OPS.at, maps: MAPS });
   const { nodes, materials } = model;
   const own = {
     model, couches: {}, sat: null, satAt: -Infinity, now: 0, burnAt: null, navLit: 0,
@@ -417,7 +414,7 @@ export const controls = [
   { id: 'ops-up', part: 'roci-ladder-up-ops', kind: 'ladder', act: 'go', label: 'Ladder: climb up to the gantry', to: OPS.climb.up },
   { id: 'gantry-down', part: 'roci-ladder-down-gantry', kind: 'ladder', act: 'go', label: 'Ladder: climb down to ops', to: OPS.climb.down },
   { id: 'gantry-up', part: 'roci-ladder-up-gantry', kind: 'ladder', act: 'go', label: 'Forward hatch: up to the cockpit', to: OPS.climb.cockpit },
-  { id: 'ops-aft-down', part: 'roci-ladder-aft-ops', kind: 'ladder', act: 'go', label: 'Aft ladder: down to the medical bay', to: OPS.climb.aft },
+  { id: 'ops-aft-down', part: 'roci-ladder-aft-ops', kind: 'ladder', act: 'go', label: 'Aft ladder: down to the medical bay', to: ladderTo('medbay') },
   {
     id: 'ops-stores',
     part: 'roci-door-stores',

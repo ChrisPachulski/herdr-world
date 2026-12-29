@@ -22,6 +22,7 @@ import * as spine from './rocinante/spine.js';
 import * as hatch from './rocinante/hatch.js';
 import * as lower from './rocinante/lower.js';
 import * as mid from './rocinante/mid.js';
+import * as medbay from './rocinante/medbay.js';
 import * as cockpit from './rocinante/cockpit.js';
 import * as ops from './rocinante/ops.js';
 import * as service from './rocinante/service.js';
@@ -34,6 +35,7 @@ const inside = rooms([
   ['hatch', hatch],
   ['lower', lower],
   ['mid', mid],
+  ['medbay', medbay],
   ['ops', ops],
   ['cockpit', cockpit],
   ['service', service],

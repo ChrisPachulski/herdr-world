@@ -1,10 +1,10 @@
-// The living decks: the galley, crew corridor and cabins, and the medical bay. The spine
+// The living decks: the galley, and the crew corridor and cabins. The spine
 // owns the pressure shell, deck plates, ladder and lift. Here the room fittings, their
 // lighting and the controls are built into the corresponding zones from plan.js.
 import { THREE, basic, std, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
 import { wear, roundedBox } from '../../../storyboard/shipkit.js';
 import { surfaces, lamps, bin, cube, rod, pipe, quad, plate, mesh, meshes, hitBox, handhold, grating, screenFrame, placard, FACE, SCREEN as INK, LAMPS, hash } from './kit.js';
-import { AREAS as ALL, DOORWAYS as WAYS, DECKS, HEADROOM, LAYOUT, REBUILD_LAYOUT, TABLE, BUNK, MEDBED, wall } from './plan.js';
+import { AREAS as ALL, DOORWAYS as WAYS, DECKS, HEADROOM, LAYOUT, REBUILD_LAYOUT, TABLE, BUNK, wall } from './plan.js';
 import { SECONDS as BURN, stage } from './burn.js';
 
 export const AREAS = ALL.mid;
@@ -13,7 +13,6 @@ export const DOORWAYS = WAYS.mid;
 const PI = Math.PI;
 const GALLEY = DECKS.galley;
 const CREW = DECKS.cabins;
-const MED = DECKS.medbay;
 const clamp = (v) => Math.min(1, Math.max(0, v));
 const ease = (a, b, x) => {
   const k = clamp((x - a) / (b - a));
@@ -23,7 +22,6 @@ const bump = (a, peak, b, x) => (x < peak ? ease(a, peak, x) : 1 - ease(peak, b,
 
 const T = LAYOUT.table;
 const K = LAYOUT.counter;
-const A = LAYOUT.autodoc;
 const { holden: HO, kamal: KA, burton: BU, head: HD, bunk: BK } = LAYOUT;
 const DOOR_HIGH = 2.2;                              // a cabin doorway's height
 const SLIDE = 0.8;                                  // how far a cabin door slides open
@@ -466,133 +464,6 @@ function nameplate(pen, w, h, words) {
   text(pen, words, w * 0.5, h * 0.52, { font: fitFont(pen, words, w * 0.86, Math.round(h * 0.6), FACE, 700, 3), color: '#E8ECEF', align: 'center', base: 'middle', track: '3px' });
   pen.fillStyle = '#86414B';
   pen.fillRect(w * 0.07, h * 0.86, w * 0.86, h * 0.06);
-}
-
-// The autodoc's display: the patient's outline with the scan line over it, the vitals drawn left to
-// right as they are read, and the state; the box at the lower right is left dark for the heartbeat
-// trace, which scrolls over it. `scan` is where the canopy is along the bed (0 the foot, 1 the head),
-// `read` how far the vitals are drawn, `state` 'standby', 'scan' or 'done'.
-function autodocFace(pen, w, h, { scan = -1, read = 0, state = 'standby' } = {}) {
-  screenFrame(pen, w, h, 'AUTODOC');
-  const status = { standby: ['STANDBY', INK.dim], scan: ['SCANNING', INK.amber], done: ['SCAN COMPLETE', LAMPS.green] }[state];
-  text(pen, status[0], w * 0.95, h * 0.15, { font: font(h * 0.075, 700), color: status[1], align: 'right', base: 'middle', track: '2px' });
-  // The outline, head at the top.
-  const [bx, by, bw, bh] = [w * 0.06, h * 0.26, w * 0.24, h * 0.68];
-  const cx = bx + bw / 2;
-  pen.strokeStyle = state === 'standby' ? '#2E5B66' : INK.cyan;
-  pen.lineWidth = 2;
-  pen.beginPath();
-  pen.arc(cx, by + bh * 0.07, bh * 0.06, 0, PI * 2);
-  pen.moveTo(cx - bw * 0.18, by + bh * 0.16);
-  pen.lineTo(cx + bw * 0.18, by + bh * 0.16);
-  pen.lineTo(cx + bw * 0.13, by + bh * 0.52);
-  pen.lineTo(cx + bw * 0.16, by + bh * 0.98);
-  pen.lineTo(cx + bw * 0.03, by + bh * 0.98);
-  pen.lineTo(cx, by + bh * 0.58);
-  pen.lineTo(cx - bw * 0.03, by + bh * 0.98);
-  pen.lineTo(cx - bw * 0.16, by + bh * 0.98);
-  pen.lineTo(cx - bw * 0.13, by + bh * 0.52);
-  pen.closePath();
-  pen.moveTo(cx - bw * 0.2, by + bh * 0.17);
-  pen.lineTo(cx - bw * 0.36, by + bh * 0.5);
-  pen.moveTo(cx + bw * 0.2, by + bh * 0.17);
-  pen.lineTo(cx + bw * 0.36, by + bh * 0.5);
-  pen.stroke();
-  if (scan >= 0 && scan <= 1) {
-    const y = by + bh * (1 - scan);
-    pen.fillStyle = 'rgba(95, 211, 232, 0.25)';
-    pen.fillRect(bx, y - h * 0.03, bw, h * 0.06);
-    pen.fillStyle = INK.cyan;
-    pen.fillRect(bx, y - 1, bw, 2);
-  }
-  // The vitals.
-  const rows = [['HR', '64', 0], ['BP', '118/76', 1], ['SPO2', '98', 2]];
-  for (const [label, value, i] of rows) {
-    const y = h * (0.33 + i * 0.12);
-    text(pen, label, w * 0.36, y, { font: font(h * 0.065, 700), color: INK.dim, base: 'middle', track: '1px' });
-    if (read > 0) text(pen, value, w * 0.95, y, { font: font(h * 0.07, 700), color: INK.caption, align: 'right', base: 'middle' });
-    pen.strokeStyle = '#1D4652';
-    pen.lineWidth = 1;
-    pen.beginPath();
-    pen.moveTo(w * 0.47, y);
-    pen.lineTo(w * 0.8, y);
-    pen.stroke();
-    if (read <= 0) continue;
-    pen.strokeStyle = INK.cyan;
-    pen.lineWidth = 2;
-    pen.beginPath();
-    const steps = 30;
-    for (let k = 0; k <= steps * read; k += 1) {
-      const x = w * (0.47 + 0.33 * (k / steps));
-      const v = Math.sin(k * (0.9 + i * 0.4) + i) * 0.5 + (k % 7 === 3 && i === 0 ? -1.4 : 0);
-      if (k === 0) pen.moveTo(x, y + v * h * 0.03);
-      else pen.lineTo(x, y + v * h * 0.03);
-    }
-    pen.stroke();
-  }
-  if (state === 'done') text(pen, 'NO TRAUMA', w * 0.36, h * 0.69, { font: font(h * 0.08, 700), color: LAMPS.green, base: 'middle', track: '3px' });
-  pen.strokeStyle = INK.rule;
-  pen.lineWidth = 1;
-  pen.strokeRect(w * 0.36, h * 0.76, w * 0.59, h * 0.16);
-}
-
-// The heartbeat trace, one beat to the width; scrolled along by idle.
-function heartbeat(pen, w, h) {
-  pen.fillStyle = '#000000';
-  pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = LAMPS.green;
-  pen.lineWidth = 2;
-  pen.beginPath();
-  const mid = h * 0.6;
-  const beat = [[0, 0], [0.3, 0], [0.34, -0.12], [0.38, 0], [0.44, 0], [0.47, 0.18], [0.5, -0.9], [0.53, 0.4], [0.56, 0], [0.68, 0], [0.74, -0.2], [0.8, 0], [1, 0]];
-  beat.forEach(([u, v], i) => (i ? pen.lineTo(u * w, mid + v * h * 0.5) : pen.moveTo(u * w, mid + v * h * 0.5)));
-  pen.stroke();
-}
-
-// Each treatment station shows readiness and the resting telemetry channels.
-function bedMonitor(pen, w, h, index) {
-  screenFrame(pen, w, h, `BED 0${index}`);
-  text(pen, 'VACANT', w * 0.94, h * 0.16, { font: font(h * 0.085, 700), color: INK.dim, align: 'right', base: 'middle' });
-  const channels = [['PULSE', '#8BC4AF'], ['OXYGEN', '#78AABF'], ['PRESSURE', '#A7839D']];
-  for (const [i, [label, color]] of channels.entries()) {
-    const y = h * (0.37 + i * 0.19);
-    text(pen, label, w * 0.07, y, { font: font(h * 0.064, 700), color: INK.dim, base: 'middle' });
-    pen.strokeStyle = '#294856';
-    pen.strokeRect(w * 0.35, y - h * 0.071, w * 0.58, h * 0.13);
-    pen.strokeStyle = color;
-    pen.beginPath();
-    pen.moveTo(w * 0.37, y);
-    pen.lineTo(w * 0.55, y);
-    pen.lineTo(w * 0.56, y - h * 0.02);
-    pen.lineTo(w * 0.58, y + h * 0.02);
-    pen.lineTo(w * 0.60, y);
-    pen.lineTo(w * 0.91, y);
-    pen.stroke();
-  }
-}
-
-// The drug dispensers' face: a rack of cartridges, each with its coloured cap and its name, and the
-// stock line.
-function drugFace(pen, w, h) {
-  pen.fillStyle = '#E4E9EC';
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#12171C';
-  pen.fillRect(0, 0, w, h * 0.14);
-  text(pen, 'PHARMACY', w * 0.05, h * 0.075, { font: font(h * 0.08, 700), color: '#E8ECEF', base: 'middle', track: '3px' });
-  text(pen, 'STOCK OK', w * 0.95, h * 0.075, { font: font(h * 0.07, 700), color: LAMPS.green, align: 'right', base: 'middle', track: '2px' });
-  const names = ['ANTI-RAD', 'ANTICANCER', 'ANALGESIC', 'COAGULANT', 'ANTIBIOTIC', 'SEDATIVE', 'STIMULANT', 'ANTI-NAUSEA', 'JUICE', 'SALINE', 'ADRENALINE', 'IMMUNO'];
-  const caps = ['#C8452C', '#D9A520', '#5FD3E8', '#5BFF8E', '#3E6FB0', '#9A6BC2', '#E07A2F', '#7FA6A0', '#E8ECEF'];
-  const [cols, rows] = [4, 3];
-  names.forEach((name, i) => {
-    const [c, r] = [i % cols, Math.floor(i / cols)];
-    const x = w * (0.05 + c * 0.23);
-    const y = h * (0.2 + r * 0.26);
-    pen.fillStyle = '#C3CBD0';
-    pen.fillRect(x, y, w * 0.2, h * 0.22);
-    pen.fillStyle = caps[Math.floor(hash(i + 11) * caps.length)];
-    pen.fillRect(x + w * 0.02, y + h * 0.02, w * 0.16, h * 0.06);
-    text(pen, name, x + w * 0.1, y + h * 0.15, { font: fitFont(pen, name, w * 0.18, Math.round(h * 0.06), FACE, 700, 1), color: '#1A1C1E', align: 'center', base: 'middle', track: '1px' });
-  });
 }
 
 ///////////////
@@ -1412,286 +1283,6 @@ function cabins(zone, mats, lit) {
 }
 
 ///////////////
-// The medical bay
-///////////////
-
-// The recliners share a treatment wall. Their backs lean toward the wall at positive z.
-const MED_CHAIRS = LAYOUT.medRecliners.x;
-const MED_WALL = 2.42;
-const SCANNER_FOOT = 0.57;
-const SCANNER_HEAD = -0.55;
-const MED_SEAT = { eye: [MEDBED.eye[0], MED + 1.20, MEDBED.eye[2]], look: [MEDBED.eye[0], MED + 1.05, -1.8], stand: [A.at[0], MED, 0.86] };
-
-function chairCushion(bins, at, size, angle) {
-  const [w, depth] = size;
-  place(bins, at, 0, (b) => {
-    roundedSlab(b('white'), w, depth, 0.106, 0.075, 0, 0, 0, 0.017, true);
-    roundedSlab(b('cushion'), w - 0.044, depth - 0.045, 0.09, 0.11, 0, 0.078, 0, 0.038, false, 2);
-    for (const s of [-1, 1]) rod(b('canvas'), [s * (w / 2 - 0.084), 0.142, -depth * 0.30],
-      [s * (w / 2 - 0.084), 0.142, depth * 0.30], 0.002, 5);
-  }, angle);
-}
-
-function treatmentChair(zone, bins, x, y, z, index) {
-  roundedSlab(bins.pressureShell, 0.62, 0.56, 0.07, 0.056, x, y + 0.035, z + 0.023);
-  roundedSlab(bins.paintedFrame, 0.42, 0.46, 0.095, 0.205, x, y + 0.153, z + 0.085, 0.018);
-  for (const s of [-1, 1]) {
-    rod(bins.bareMetal, [x + s * 0.135, y + 0.16, z + 0.18], [x + s * 0.22, y + 0.62, z - 0.098], 0.037, 8);
-    rod(bins.pressureShell, [x + s * 0.18, y + 0.17, z - 0.16], [x + s * 0.24, y + 0.51, z + 0.14], 0.050, 8);
-    rod(bins.bareMetal, [x + s * 0.196, y + 0.49, z + 0.12], [x + s * 0.303, y + 0.86, z + 0.068], 0.026, 8);
-    roundedSlab(bins.white, 0.128, 0.45, 0.059, 0.050, x + s * 0.30, y + 0.83, z - 0.085, 0.015, true);
-    roundedSlab(bins.cushion, 0.118, 0.41, 0.047, 0.055, x + s * 0.30, y + 0.872, z - 0.085, 0.022, false, 1.6);
-  }
-  chairCushion(bins, [x, y + 0.598, z - 0.034], [0.63, 0.48], 0.15);
-  chairCushion(bins, [x, y + 0.91, z + 0.308], [0.61, 0.67], -0.91);
-  chairCushion(bins, [x, y + 1.245, z + 0.55], [0.39, 0.36], -1.05);
-  chairCushion(bins, [x, y + 0.454, z - 0.38], [0.54, 0.38], -0.62);
-  chairCushion(bins, [x, y + 0.295, z - 0.54], [0.51, 0.23], -0.48);
-
-  const cx = x + 0.269;
-  const cy = y + 0.985;
-  const cz = z - 0.09;
-  // The cuff is open through the middle. Its lip and lining are visible from the aisle.
-  const sides = 32;
-  const ring = (rx, ry, level, out, front) => Array.from({ length: sides }, (_, i) => {
-    const [c, s] = [Math.cos(2 * PI * i / sides), Math.sin(2 * PI * i / sides)];
-    return { p: [cx + rx * c, cy + ry * s, cz + level], n: [c * out, s * out, front] };
-  });
-  const h = Math.SQRT1_2;
-  loft(bins.white, [ring(0.116, 0.108, -0.111, h, -h), ring(0.121, 0.113, -0.104, 1, 0), ring(0.115, 0.106, 0.092, 1, 0),
-    ring(0.109, 0.100, 0.10, 0, 1), ring(0.088, 0.081, 0.10, 0, 1), ring(0.082, 0.075, 0.09, -h, h)]);
-  loft(bins.bareMetal, [ring(0.116, 0.108, -0.111, 0, -1), ring(0.099, 0.091, -0.111, 0, -1), ring(0.095, 0.087, -0.107, -h, -h)]);
-  loft(bins.paintedFrame, [ring(0.095, 0.087, -0.107, -1, 0), ring(0.082, 0.075, 0.09, -1, 0)]);
-  soft(bins.white, 0.192, 0.074, 0.12, cx, cy + 0.094, cz + 0.006, 0.024, 3);
-  cube(bins.pressureShell, 0.148, 0.006, 0.083, cx, cy + 0.134, cz + 0.006);
-  for (let i = 0; i < 5; i += 1) cube(bins.cyan, 0.014, 0.003, 0.021 + 0.006 * (i % 3), cx - 0.051 + 0.025 * i, cy + 0.139, cz + 0.008);
-  for (const [w, h] of [[0.063, 0.014], [0.014, 0.063]]) cube(bins.wornRed, w, h, 0.008, cx, cy + 0.092, cz - 0.074);
-  cube(bins.paintedFrame, 0.15, 0.075, 0.08, cx, cy - 0.12, cz);
-  pipe(bins.black, [[cx, cy - 0.13, cz + 0.11], [cx + 0.043, cy - 0.21, cz + 0.22], [cx + 0.036, y + 0.18, z + 0.38]], 0.009, 6);
-
-  const lampX = x - 0.25;
-  const lampZ = z + 0.21;
-  cube(bins.paintedFrame, 0.10, 0.30, 0.078, lampX, y + 1.83, MED_WALL - 0.085);
-  const path = [[lampX, y + 1.72, MED_WALL - 0.14], [lampX, y + 2.08, MED_WALL - 0.16],
-    [lampX, y + 2.22, MED_WALL - 0.23], [lampX, y + 2.25, MED_WALL - 0.38],
-    [lampX, y + 2.25, lampZ + 0.161], [lampX + 0.037, y + 2.20, lampZ + 0.067]];
-  pipe(bins.white, path, 0.022, 10);
-  const lampY = y + 2.16;
-  roundedSlab(bins.white, 0.27, 0.19, 0.082, 0.069, lampX + 0.074, lampY, lampZ);
-  roundedSlab(bins.paintedFrame, 0.222, 0.145, 0.058, 0.025, lampX + 0.074, lampY - 0.04, lampZ, 0.008);
-  for (const [dx, dz] of [[-0.052, 0.018], [0.052, 0.018], [0, -0.031]]) {
-    rod(bins.strip, [lampX + 0.074 + dx, lampY - 0.054, lampZ + dz], [lampX + 0.074 + dx, lampY - 0.06, lampZ + dz], 0.024, 10);
-    // A thin box behind each lens closes the lamp face from below.
-    cube(bins.table, 0.037, 0.006, 0.037, lampX + 0.074 + dx, lampY - 0.059, lampZ + dz);
-  }
-
-  const panelZ = MED_WALL - 0.105;
-  cube(bins.paintedFrame, 0.47, 0.243, 0.061, x, y + 2.43, panelZ);
-  sign(zone, 0.431, 0.207, (pen, w, h) => bedMonitor(pen, w, h, index + 1),
-    { x, y: y + 2.43, z: panelZ - 0.032, ry: PI, ppm: 440, fog: false });
-}
-
-function treatmentWall(zone, bins, y) {
-  const z = MED_WALL;
-  for (const [i, x] of MED_CHAIRS.entries()) {
-    place(bins, [x, y, z], PI, (b) => {
-      cube(b('pressureShell'), 0.823, 2.55, 0.10, 0, 1.28, 0);
-      for (const h of [0.68, 1.78]) {
-        cube(b('wornRed'), 0.72, 1.01, 0.022, 0, h, 0.068);
-        cube(b('servicePanel'), 0.70, 0.98, 0.025, 0, h, 0.077);
-        handhold(b('bareMetal'), [-0.245, h - 0.15, 0.094], [-0.245, h + 0.15, 0.094], [0, 0, 1], 0.026);
-      }
-    });
-    treatmentChair(zone, bins, x, y, LAYOUT.medRecliners.z, i);
-  }
-  for (const x of [-1.70, -0.82, 0.02, 0.87]) {
-    cube(bins.paintedFrame, 0.07, 2.56, 0.105, x, y + 1.28, z - 0.051);
-    cube(bins.strip, 0.018, 1.66, 0.016, x, y + 1.18, z - 0.112);
-  }
-
-  // Gauge dock, oxygen lines and the spiral tube beside the treatment wall.
-  const gx = 1.18;
-  const gz = 2.26;
-  cube(bins.pressureShell, 0.45, 1.00, 0.14, gx, y + 1.48, gz + 0.05);
-  for (let i = 0; i < 3; i += 1) {
-    const h = y + 1.29 + i * 0.25;
-    for (const dx of [-0.116, 0.114]) {
-      cube(bins.paintedFrame, 0.155, 0.147, 0.045, gx + dx, h, gz - 0.038);
-      rod(bins.bareMetal, [gx + dx, h, gz - 0.066], [gx + dx, h, gz - 0.077], 0.057, 12);
-      sign(zone, 0.102, 0.102, (pen, w, size) => gaugeFace(pen, w, size, i),
-        { x: gx + dx, y: h, z: gz - 0.081, ry: PI, ppm: 650, fog: false, transparent: true });
-      rod(bins.white, [gx + dx, h - 0.099, gz - 0.060], [gx + dx, h - 0.066, gz - 0.06], 0.028, 8);
-    }
-  }
-  for (const dx of [-0.14, 0.0, 0.14]) {
-    pipe(bins.bareMetal, [[gx + dx, y + 1.22, gz - 0.055], [gx + dx, y + 0.76, gz - 0.048],
-      [gx + dx + 0.04, y + 0.66, gz - 0.083], [gx + dx, y + 0.56, gz - 0.134]], 0.012, 6);
-  }
-  const coil = Array.from({ length: 41 }, (_, i) => {
-    const angle = i * PI / 2;
-    return [1.51 + 0.044 * Math.cos(angle), y + 1.10 + i * 0.018, 2.21 + 0.044 * Math.sin(angle)];
-  });
-  pipe(bins.white, coil, 0.007, 4);
-  pipe(bins.canvas, [[1.54, y + 1.10, 2.21], [1.57, y + 0.71, 2.17], [1.51, y + 0.37, 2.04],
-    [1.38, y + 0.27, 1.99], [1.26, y + 0.32, 1.84]], 0.010, 6);
-}
-
-function gaugeFace(pen, w, h, index) {
-  const r = Math.min(w, h) / 2;
-  pen.fillStyle = '#23343C';
-  pen.beginPath();
-  pen.arc(w / 2, h / 2, r - 1, 0, PI * 2);
-  pen.fill();
-  for (let i = 0; i < 9; i += 1) {
-    const a = PI * (0.2 + i * 0.2);
-    pen.strokeStyle = '#B8C6C9';
-    pen.lineWidth = 2;
-    pen.beginPath();
-    pen.moveTo(w / 2 + r * 0.63 * Math.cos(a), h / 2 + r * 0.63 * Math.sin(a));
-    pen.lineTo(w / 2 + r * 0.86 * Math.cos(a), h / 2 + r * 0.86 * Math.sin(a));
-    pen.stroke();
-  }
-  const needle = PI * (1.2 + index * 0.18);
-  pen.strokeStyle = '#80C4CF';
-  pen.lineWidth = 2;
-  pen.beginPath();
-  pen.moveTo(w / 2, h / 2);
-  pen.lineTo(w / 2 + r * 0.72 * Math.cos(needle), h / 2 + r * 0.72 * Math.sin(needle));
-  pen.stroke();
-}
-
-function medHatch(zone, bins, y) {
-  const x = LAYOUT.ladder.x;
-  const z = REBUILD_LAYOUT.medbay.entry.at[2] - 0.20;
-  place(bins, [x, y, z], 0, (b) => {
-    insetFrame(b('paintedFrame'), 3.14, 2.77, 0.41, 0.13, 0.10, 0.12, true);
-    insetFrame(b('bareMetal'), 1.20, 2.29, 0.18, 0.046, 0.124, 0.06, true);
-    cube(b('pressureShell'), 0.90, 2.49, 0.096, -1.028, 1.25, 0);
-    cube(b('servicePanel'), 0.69, 1.64, 0.032, -1.018, 1.05, 0.06);
-    handhold(b('bareMetal'), [-1.13, 1.04, 0.080], [-1.13, 1.38, 0.080], [0, 0, 1], 0.028);
-    for (const side of [-1, 1]) {
-      cube(b('strip'), 0.026, 1.78, 0.017, side * 1.455, 1.22, 0.102);
-      rod(b('strip'), [side * 1.45, 2.13, 0.118], [side * 1.24, 2.39, 0.118], 0.010, 5);
-    }
-    cube(b('wornRed'), 0.062, 0.021, 0.016, -0.85, 1.81, 0.079);
-    cube(b('pressureShell'), 2.70, 0.31, 0.125, 0, 2.42, 0);
-    cube(b('strip'), 2.45, 0.017, 0.024, 0, 2.56, 0.118);
-    cube(b('wornRed'), 0.40, 0.026, 0.019, 0, 2.38, 0.076);
-  });
-  sign(zone, 0.13, 0.145, (pen, w, h) => bayPlate(pen, w, h, 'SP-047'),
-    { x: x - 1.14, y: y + 1.71, z: z + 0.087, ppm: 650, fog: false });
-}
-
-function medicalCabinets(zone, bins, y) {
-  // These lockers occupy the footprint of the former side bunk and preserve the pharmacy.
-  const px = -2.36;
-  place(bins, [px, y, 0], PI / 2, (b) => {
-    cube(b('pressureShell'), 2.03, 2.57, 0.61, 0, 1.27, -0.25);
-    for (const dx of [-0.66, 0.0, 0.66]) {
-      cube(b('paintedFrame'), 0.64, 1.45, 0.045, dx, 0.83, 0.064);
-      cube(b('servicePanel'), 0.55, 1.34, 0.021, dx, 0.83, 0.096);
-      handhold(b('bareMetal'), [dx + 0.19, 0.90, 0.109], [dx + 0.19, 1.09, 0.109], [0, 0, 1], 0.026);
-      cube(b('servicePanel'), 0.62, 0.46, 0.045, dx, 2.29, 0.065);
-    }
-    cube(b('paintedFrame'), 1.49, 0.68, 0.064, 0.0, 1.78, 0.081);
-    cube(b('strip'), 1.46, 0.016, 0.026, 0, 2.09, 0.123);
-  });
-  sign(zone, 1.40, 0.58, (pen, w, h) => autodocFace(pen, w, h, { read: 0.7 }),
-    { x: px + 0.118, y: y + 1.78, z: 0, ry: PI / 2, ppm: 350, fog: false });
-
-  const { x: [cx0], z: [z0, z1] } = LAYOUT.cabinets;
-  const wz = (z0 + z1) / 2;
-  place(bins, [cx0, y, wz], -PI / 2, (b) => {
-    drawerBank(b, z1 - z0, 0.49, 4);
-    cube(b('pressureShell'), 2.28, 1.30, 0.19, 0, 1.68, -0.24);
-    cube(b('paintedFrame'), 0.88, 0.69, 0.08, -0.45, 1.64, -0.09);
-    cube(b('strip'), 1.98, 0.022, 0.067, 0, 2.33, -0.09);
-    for (const x of [0.29, 0.54, 0.79]) {
-      cube(b('paintedFrame'), 0.19, 0.69, 0.079, x, 1.54, -0.085);
-      rod(b('white'), [x, 1.31, -0.031], [x, 1.70, -0.031], 0.046, 10);
-      rod(b('bareMetal'), [x, 1.46, -0.02], [x, 1.51, -0.02], 0.057, 10);
-      pipe(b('canvas'), [[x, 1.30, -0.02], [x + 0.05, 1.22, 0.0], [x + 0.055, 1.14, -0.012]], 0.008, 6);
-    }
-  });
-  sign(zone, 0.81, 0.62, drugFace, { x: cx0 + 0.047, y: y + 1.64, z: wz - 0.45, ry: -PI / 2, ppm: 330, fog: false });
-}
-
-function autodoc(zone, bins, mats, y, x, z) {
-  const rail = new THREE.Group();
-  rail.position.set(x - 0.34, y, z);
-  rail.rotation.y = PI / 2;
-  zone.add(rail);
-  const head = new THREE.Group();
-  head.position.x = SCANNER_FOOT;
-  rail.add(head);
-  const bandMat = basic('#284550', { fog: false });
-  const scanHead = heaps();
-  soft(scanHead.white, 0.19, 0.10, 0.13, 0, 1.29, 0.037, 0.03, 3);
-  soft(scanHead.paintedFrame, 0.21, 0.07, 0.136, 0, 1.23, 0.075, 0.022);
-  soft(scanHead.bareMetal, 0.16, 0.057, 0.33, 0, 1.248, 0.200, 0.018);
-  soft(scanHead.servicePanel, 0.19, 0.108, 0.12, 0, 1.22, 0.371, 0.03, 3);
-  cube(scanHead.bareMetal, 0.13, 0.024, 0.092, 0, 1.158, 0.371);
-  mesh(head, scanHead.white, mats.white);
-  mesh(head, scanHead.paintedFrame, mats.paintedFrame);
-  mesh(head, scanHead.bareMetal, mats.bareMetal);
-  mesh(head, scanHead.servicePanel, mats.servicePanel);
-  const line = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.015, 0.022), bandMat);
-  line.position.set(0, 1.21, 0.435);
-  head.add(line);
-  cube(bins.paintedFrame, 0.073, 0.087, 1.28, x - 0.34, y + 1.314, z);
-  cube(bins.bareMetal, 0.02, 0.015, 1.23, x - 0.297, y + 1.283, z);
-  for (const q of [-0.58, 0.58]) {
-    cube(bins.paintedFrame, 0.045, 0.60, 0.062, x - 0.34, y + 1.016, z + q);
-  }
-
-  const [ux, uy, uz] = [x - 0.44, y + 1.43, z - 0.47];
-  const [uw, uh] = [0.57, 0.38];
-  const armZ = uz + 0.12;
-  pipe(bins.bareMetal, [[ux - 0.12, y + 0.50, armZ + 0.26], [ux - 0.13, y + 1.21, armZ + 0.10],
-    [ux, y + 1.36, armZ]], 0.025, 9);
-  soft(bins.paintedFrame, uw + 0.045, uh + 0.045, 0.067, ux, uy, uz + 0.035, 0.02);
-  const display = sign(zone, uw, uh, (pen, w, h) => autodocFace(pen, w, h),
-    { x: ux, y: uy, z: uz - 0.001, ry: PI, ppm: 520, fog: false });
-  const seatDisplay = new THREE.Mesh(display.geometry, display.material);
-  seatDisplay.position.set(ux, uy, uz + 0.071);
-  zone.add(seatDisplay);
-  const traceMap = canvasTex(256, 32, heartbeat);
-  traceMap.wrapS = THREE.RepeatWrapping;
-  const trace = new THREE.Mesh(new THREE.PlaneGeometry(uw * 0.57, uh * 0.14),
-    new THREE.MeshBasicMaterial({ map: traceMap, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }));
-  trace.position.set(ux - uw * 0.155, uy - uh * 0.34, uz - 0.004);
-  trace.rotation.y = PI;
-  zone.add(trace);
-  const seatTrace = new THREE.Mesh(trace.geometry, trace.material);
-  seatTrace.position.set(ux + uw * 0.155, uy - uh * 0.34, uz + 0.073);
-  zone.add(seatTrace);
-  hitBox(zone, 'roci-autodoc-display', uw + 0.04, uh + 0.04, 0.21, ux, uy, uz + 0.032);
-  return { head, bandMat, display, trace: traceMap, doneAt: null, key: '' };
-}
-
-function medbay(zone, mats, lit) {
-  const y = MED;
-  const bins = heaps();
-  medHatch(zone, bins, y);
-  treatmentWall(zone, bins, y);
-  medicalCabinets(zone, bins, y);
-  const centerX = MED_CHAIRS[1];
-  const centerZ = LAYOUT.medRecliners.z;
-  const doc = autodoc(zone, bins, mats, y, centerX, centerZ);
-
-  for (const z of [-0.84, 0.59, 1.82]) {
-    ceilingStrip(bins, 0.1, y + 2.70, z, 4.37, 0.044);
-    for (const x of [-1.57, -0.41, 0.75, 1.91]) {
-      cube(bins.pressureShell, 1.12, 0.11, 0.69, x, y + 2.79, z + 0.36);
-      cube(bins.grate, 1.04, 0.031, 0.53, x, y + 2.725, z + 0.36, [], true);
-    }
-  }
-  const seat = hitBox(zone, 'roci-autodoc-bed', 0.66, 1.15, 1.22, centerX, y + 0.58, centerZ);
-  meshes(zone, bins, lit, 'medbay-mid');
-  return { seat, autodoc: doc };
-}
-
-///////////////
 // Building, working and idling
 ///////////////
 
@@ -1743,7 +1334,6 @@ export function build({ zones, parts }) {
   const casts = {
     galley: { color: '#B5D7EB', power: 5.8 },
     cabins: { color: '#86BEE7', power: 4.7 },
-    medbay: { color: '#EDF4F5', power: 3.1 },
   };
   for (const [name, cast] of Object.entries(casts)) {
     finishSpine(zones[name], mats, shared);
@@ -1754,24 +1344,11 @@ export function build({ zones, parts }) {
       light.userData.power = cast.power;
     }
   }
-  for (const [i, light] of (parts?.spine?.lights?.medbay ?? []).entries()) {
-    const x = [-1.59, -0.32, 0.94, 0.63][i];
-    light.position.set(x, MED + (i === 3 ? 2.31 : 2.11), i === 3 ? -0.89 : LAYOUT.medRecliners.z + 0.1);
-    light.distance = i === 3 ? 4.6 : 3.8;
-    light.decay = 2;
-  }
-  const hatchLight = parts?.spine?.lights?.medbay?.[3];
-  if (hatchLight) {
-    hatchLight.position.set(0.75, MED + 1.94, -0.35);
-    hatchLight.userData.rest.set('#D7F3F4');
-    hatchLight.userData.power = 7;
-  }
-  const made = { galley: galley(zones.galley, lit), cabins: cabins(zones.cabins, mats, lit), medbay: medbay(zones.medbay, mats, lit) };
+  const made = { galley: galley(zones.galley, lit), cabins: cabins(zones.cabins, mats, lit) };
   return {
     ...made.galley,
     ...made.cabins,
-    ...made.medbay,
-    seats: { galley: made.galley.seats.galley, cabins: made.cabins.seat, medbay: made.medbay.seat },
+    seats: { galley: made.galley.seats.galley, cabins: made.cabins.seat },
     now: 0,
     last: 0,
     burnAt: null,
@@ -1813,26 +1390,6 @@ function pour(p, own, count) {
     c.key = key;
     redraw(c.face, (pen, w, h) => coffeeFace(pen, w, h, busy ? Math.max(0.02, brew) : 1, count));
   }
-}
-
-// The autodoc running a scan, at p of it: the band lamp lights, the carriage runs along its rail from
-// the foot of the chair to the head and back, the scan line follows it down the outline on the
-// display, the vitals draw as they are read, and it settles on SCAN COMPLETE / NO TRAUMA.
-function scan(p, own) {
-  const a = own?.autodoc;
-  if (!a) return;
-  const along = ease(0.1, 0.5, p) - ease(0.55, 0.92, p);
-  a.head.position.x = SCANNER_FOOT + (SCANNER_HEAD - SCANNER_FOOT) * along;
-  a.bandMat.color.set(LAMPS.cyan);
-  const state = p >= 0.95 ? 'done' : 'scan';
-  const read = ease(0.15, 0.9, p);
-  const where = p < 0.95 ? along : -1;
-  const key = `${state}${Math.round(where * 30)}${Math.round(read * 20)}`;
-  if (key !== a.key) {
-    a.key = key;
-    redraw(a.display, (pen, w, h) => autodocFace(pen, w, h, { scan: where, read, state }));
-  }
-  if (p >= 1) a.doneAt = own.now ?? 0;
 }
 
 // Slide a cabin door: open as the control is turned on, shut as it is turned off.
@@ -1903,43 +1460,18 @@ export const controls = [
     label: 'Crash-couch bunk: lie back',
     seat: { eye: BUNK.eye, look: BUNK.look, stand: [-1.55, CREW, 1.1] },
   },
-  {
-    id: 'medbay-autodoc',
-    part: 'roci-autodoc-display',
-    kind: 'screen',
-    label: 'Autodoc: run a scan',
-    seconds: 4,
-    move: (p, own) => scan(p, own),
-  },
-  {
-    id: 'medbay-bed',
-    part: 'roci-autodoc-bed',
-    kind: 'seat',
-    act: 'sit',
-    label: 'Autodoc bed: lie back',
-    seat: MED_SEAT,
-  },
 ];
 
-// Every frame: the heartbeat scrolls on the autodoc's display, which goes back to standby a while
-// after a scan; the bunk's straps come across while it is lain on and go back up after; its pad
+// Every frame: the bunk's straps come across while it is lain on and go back up after; its pad
 // squashes under the drive's push, and its juice lamp turns amber once the drive is lit.
 export function idle(t, own, drive = {}) {
-  if (!own?.autodoc) return;
+  if (!own?.bunk) return;
   const dt = Math.min(0.1, Math.max(0, t - (own.last ?? t)));
   own.last = t;
   own.now = t;
   if (drive.zone === 'galley' && !own.comms.userData.news && t >= own.comms.userData.relayAt) {
     redraw(own.comms, (pen, w, h) => commsFace(pen, w, h, t));
     own.comms.userData.relayAt = t + 0.28;
-  }
-  const a = own.autodoc;
-  a.trace.offset.x = (t * 0.4) % 1;
-  if (a.doneAt !== null && t - a.doneAt > 12) {
-    a.doneAt = null;
-    a.key = '';
-    a.bandMat.color.set('#284550');
-    redraw(a.display, (pen, w, h) => autodocFace(pen, w, h));
   }
   const phase = drive.phase ?? 'docked';
   if (phase === 'jump' && own.burnAt === null) own.burnAt = t;

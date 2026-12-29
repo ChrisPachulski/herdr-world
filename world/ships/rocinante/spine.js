@@ -22,7 +22,7 @@
 import { THREE, sign } from '../../../storyboard/rig.js';
 import { roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { surfaces, lamps, bin, mesh, meshes, cube, pipe, onWall, shell, deckPlate, plate, coffers, dress, grating, ladderRun, wellRim, liftShaft, part, hitBox, placard, ringAt, LAMPS } from './kit.js';
-import { DECKS, ORDER, NAMES, HEADROOM, CEILING, LAYOUT, MODELLED, LADDER, LIFT, OPS, wall, clipFrom } from './plan.js';
+import { DECKS, ORDER, NAMES, HEADROOM, CEILING, LAYOUT, MODELLED, ladderTo, liftTo, OPS, wall, clipFrom } from './plan.js';
 import { SECONDS as BURN, shine, stage } from './burn.js';
 
 export const AREAS = [];
@@ -31,8 +31,8 @@ export const DOORWAYS = [];
 const { well: W, ladder: L, lift: F } = LAYOUT;
 const WELL = { kind: 'rect', at: [(W.x[0] + W.x[1]) / 2, (W.z[0] + W.z[1]) / 2], half: [(W.x[1] - W.x[0]) / 2, (W.z[1] - W.z[0]) / 2] };
 const LIFTED = ORDER.filter((deck) => deck !== 'cockpit');  // the decks the lift stops at
-const NUMBER = { airlock: 1, galley: 2, cabins: 3, medbay: 4 };
-const UNDER = { airlock: 'AIRLOCK  ·  SUIT LOCKERS', galley: 'GALLEY  ·  STORES', cabins: 'CREW QUARTERS', medbay: 'MEDICAL' };
+const NUMBER = { airlock: 1, galley: 2, cabins: 3 };
+const UNDER = { airlock: 'AIRLOCK  ·  SUIT LOCKERS', galley: 'GALLEY  ·  STORES', cabins: 'CREW QUARTERS' };
 const BUILT = ORDER.filter((deck) => !MODELLED.includes(deck));  // the decks this file builds
 const top = (deck) => DECKS[deck] + HEADROOM;
 
@@ -44,12 +44,11 @@ const DRESS = {
   airlock: { skip: [5], clear: [[7, 0, 1], [1, 0, 1], [0, 0, 1], [2, 0, 1]], stencils: [[4, 3, 0.75, 2.45, 0.9], [2, 4, 0.5, 2.3, 0.62], [9, 1, 0.82, 2.35, 0.6]] },
   galley: { clear: [[5, 0, 1], [7, 0.3, 1]], stencils: [[0, 6, 0.5, 2.35, 0.7], [5, 2, 0.5, 2.3, 0.62], [7, 3, 0.75, 2.45, 0.5]] },
   cabins: { clear: [[7, 0, 1], [0, 0, 1], [6, 0, 1]], stencils: [[11, 4, 0.5, 2.3, 0.62], [6, 3, 0.8, 2.45, 0.5]] },
-  medbay: { clear: [[7, 0, 1], [1, 0.2, 0.8]], stencils: [[2, 6, 0.5, 2.35, 0.62], [5, 4, 0.5, 2.3, 0.62], [3, 3, 0.75, 2.45, 0.6]] },
 };
 
 // How far each deck's placard hangs from its height on the wall, so it is read whole: under the
 // conduits where they run past it, over the medical bay's cabinets.
-const HUNG = { galley: -0.14, cabins: -0.14, medbay: 0.3 };
+const HUNG = { galley: -0.14, cabins: -0.14 };
 
 // A moulded part with rounded edges, put in a heap: a box `w` by `h` by `d` about [x, y, z].
 function moulded(into, w, h, d, x, y, z, radius, steps = 1) {
@@ -131,7 +130,6 @@ const CAST = {
   airlock: { color: '#ACCFE4', power: 3.4 },
   galley: { color: '#FFE7C8', power: 7.0 },
   cabins: { color: '#F4EEE2', power: 5.6 },
-  medbay: { color: '#EEF6FF', power: 9.0 },
 };
 const STRIP = new THREE.Color(LAMPS.strip);
 const AMBER = new THREE.Color(LAMPS.amber);
@@ -139,7 +137,7 @@ const RED = new THREE.Color(LAMPS.battle);
 const BATTLE = 0.6;                                 // a lamp's power at battle stations, of its power at rest
 const FILL = { sky: '#BBCFDB', ground: '#30363C', power: 0.49 };
 // The fill on the decks modelled in Blender, which are lit by their own fittings as the show's are.
-const DIM = { ops: { sky: '#5A9CBC', power: 0.28 }, cockpit: { sky: '#5A9CBC', power: 0.18 } };
+const DIM = { medbay: { sky: '#A9C4CB', power: 0.22 }, ops: { sky: '#5A9CBC', power: 0.28 }, cockpit: { sky: '#5A9CBC', power: 0.18 } };
 
 export function build({ scene, zones }) {
   const mats = surfaces();
@@ -179,12 +177,7 @@ export function build({ scene, zones }) {
     coffers(bins, ceiling, { gaps });
 
     // The ladder: rungs up the keel face of the well to the deck above, and the hatch's rim here.
-    // The medical bay's runs on up ops' deep well, and its ceiling has the rim ops' floor would.
-    ladderRun(bins, y, deck === 'medbay' ? DECKS.ops - 0.25 : y + 3.5);
-    if (deck === 'medbay') {
-      for (const x of W.x) cube(bins.steel, 0.036, 0.03, W.z[1] - W.z[0] + 0.036, x, ceiling, (W.z[0] + W.z[1]) / 2);
-      for (const z of W.z) cube(bins.steel, W.x[1] - W.x[0], 0.03, 0.036, (W.x[0] + W.x[1]) / 2, ceiling, z);
-    }
+    ladderRun(bins, y, y + 3.5);
     if (deck !== 'airlock') {
       wellRim(bins, y, { rails: true, well: W });
       dressRim(bins, y, W, true);
@@ -253,7 +246,7 @@ export const controls = [
     kind: 'ladder',
     act: 'go',
     label: `Ladder: climb up to ${NAMES[ORDER[i + 1]]}`,
-    to: LADDER(DECKS[deck], DECKS[ORDER[i + 1]]).up,
+    to: ladderTo(ORDER[i + 1]),
   })),
   ...ORDER.slice(1).map((deck, i) => ({
     id: `${deck}-down`,
@@ -261,7 +254,7 @@ export const controls = [
     kind: 'ladder',
     act: 'go',
     label: `Ladder: climb down to ${NAMES[ORDER[i]]}`,
-    to: deck === 'cockpit' ? OPS.climb.gantry : LADDER(DECKS[ORDER[i]], DECKS[deck]).down,
+    to: deck === 'cockpit' ? OPS.climb.gantry : ladderTo(ORDER[i]),
   })),
   ...LIFTED.map((deck) => ({
     id: `${deck}-lift`,
@@ -270,7 +263,7 @@ export const controls = [
     act: 'go',
     label: deck === F.top ? 'Lift: down to the airlock' : 'Lift: up to ops',
     seconds: 1.4,
-    to: LIFT(deck === F.top ? DECKS.airlock : DECKS[F.top]),
+    to: liftTo(deck === F.top ? 'airlock' : F.top),
     move: (p, own) => part(own?.lifts?.[deck], lifted(p)),
   })),
 ];

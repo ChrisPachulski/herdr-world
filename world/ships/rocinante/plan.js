@@ -40,10 +40,10 @@ const PI = Math.PI;
 // Each deck's floor, bottom to top, and the order they are climbed in.
 export const DECKS = {
   engineering: -6.8, shop: -3.9, mezzanine: -2.15,
-  airlock: 0, galley: 3.5, cabins: 7.0, medbay: 10.5, ops: 14.72, gantry: 17.67, cockpit: 20.5,
+  airlock: 0, galley: 3.5, cabins: 7.0, medbay: 10.9, ops: 14.72, gantry: 17.67, cockpit: 20.5,
 };
 export const ORDER = ['airlock', 'galley', 'cabins', 'medbay', 'ops', 'cockpit'];
-export const MODELLED = ['ops', 'cockpit'];         // the decks that are a Blender model whole
+export const MODELLED = ['medbay', 'ops', 'cockpit'];         // the decks that are a Blender model whole
 export const NAMES = { airlock: 'the airlock deck', galley: 'the galley', cabins: 'the crew deck', medbay: 'the medical bay', ops: 'ops', cockpit: 'the cockpit' };
 export const HEADROOM = 3.0;                        // floor to ceiling on the decks built here; a deck modelled in Blender has its own roof
 export const CEILING = { airlockChamber: 3.25 };    // the airlock chamber's ceiling, raised over its doorway
@@ -157,24 +157,17 @@ export const LAYOUT = {
   head: { x: [1.85, 3.2], z: [-2.6, -1.1], door: [2.1, 2.9] },
   bunk: { x: [-3.15, -2.35], z: [0.7, 2.5] },                // Holden's crash-couch bunk along the hull wall
   foldedSeats: { x: [-1.90, -1.28], z: 2.24 },
-  // mid.js: the medical bay.
-  autodoc: { at: [-0.4, 1.8], half: [1.05, 0.4], top: 0.85, display: [-0.4, 12.3, 2.5] },  // the autodoc bed against the dorsal wall, along x
-  medBed: { at: [-2.6, 0.0], half: [0.4, 1.0] },             // the second bed along the port wall
-  medRecliners: { x: [-1.74, -0.90, -0.06], z: 1.69 },
-  cabinets: { x: [2.75, 3.25], z: [-0.8, 1.6] },             // drawers and the drug dispensers, starboard
   lamps: {},                                                 // each deck's lamps, [x, z] under the ceiling
   gratings: {},                                              // each deck's grating, [x0, x1, z0, z1]
 };
 
 // Each deck's lamps, let into the ceiling between its beams over where its crew are: the airlock's
 // first over the chamber; the galley's over the counter, the table and the hall; the crew deck's
-// over the hall and in two cabins; the medical bay's over the autodoc, the second bed and the
-// cabinets. The modelled decks have their own.
+// over the hall and in two cabins. The modelled decks have their own.
 LAYOUT.lamps = {
   airlock: [[-3.1, 0], [0.4, 1.3], [2.4, -0.2], [-0.9, -0.3]],
   galley: [[-2.0, 0.4], [-0.3, 1.3], [1.6, 0.9], [0.9, -0.6]],
   cabins: [[0.9, -0.45], [-1.6, -0.45], [-1.65, 1.45], [1.65, 1.45]],
-  medbay: [[-0.4, 1.3], [-2.0, 0.0], [2.0, 0.4], [0.5, -0.5]],
 };
 // A grating apron at the head of every ladder, and through the airlock chamber.
 for (const deck of ORDER.filter((name) => !MODELLED.includes(name))) LAYOUT.gratings[deck] = deck === 'airlock' ? [[-3.75, -2.45, -0.55, 0.55]] : [[-0.62, 0.42, -0.79, -0.25]];
@@ -186,15 +179,30 @@ for (const deck of ORDER.filter((name) => !MODELLED.includes(name))) LAYOUT.grat
 // Where each seat puts the owner's eye in the room, what it looks at, and where it stands them up.
 export const TABLE = { eye: [-0.3, DECKS.galley + 1.15, 0.75], look: [-0.3, DECKS.galley + 0.9, 10] };
 export const BUNK = { eye: [-2.45, DECKS.cabins + 0.9, 1.6], look: [2.0, DECKS.cabins + 1.6, 1.6] };
-export const MEDBED = { eye: [-0.9, DECKS.medbay + 1.35, 1.8], look: [3, DECKS.medbay + 2.7, 1.8] };
-
-///////////////
-// The cockpit
-///////////////
 
 // Points of a deck modelled in Blender, given in the model's own metres, carried into the room:
 // `at` is where the model's origin is there, and the model is turned as it was modelled.
 const placedAt = (at) => ([x, y, z]) => [round(x + at[0]), round(y + at[1]), round(z + at[2])];
+
+///////////////
+// The medical bay
+///////////////
+
+// The medical bay as blender/medbay.py models it, its origin on the floor in the hatch at its keel
+// end and its length along +z; put so the ladder behind that hatch climbs into ops' entry well. The
+// owner lies back in the middle one of its three chairs, which face the port wall.
+const MEDBAY_AT = [-0.22, DECKS.medbay, -1.09];
+export const inMedbay = placedAt(MEDBAY_AT);
+export const MEDBAY = {
+  at: MEDBAY_AT,
+  overhead: { at: [0.12, -0.56], half: [0.36, 0.48] },        // the way on up the ladder
+  chair: { node: 'chair_2', eye: inMedbay([1.6, 1.42, 3.67]), look: inMedbay([-2.2, 1.6, 2.4]), stand: inMedbay([-0.4, 0, 3.6]) },
+  stand: { at: inMedbay([0, 0, 0.8]), facing: PI },
+};
+
+///////////////
+// The cockpit
+///////////////
 
 // The cockpit as blender/cockpit.py models it, its origin on the floor at the keel edge of the
 // hatch it is climbed into by and its length along +z, to the wall of displays. The pilot's left is
@@ -241,14 +249,13 @@ export const OPS = {
   ],
   plot: inOps([-0.22, 0.945, 8.08]),
   lift: { at: inOps([0, 0, 0.72]), facing: PI },
-  // The ladders: up the companion ladder to the gantry and back down it; from the gantry's far end
-  // through to the cockpit, and back; and down the far well.
+  // The ladders: up the companion ladder to the gantry and back down it; and from the gantry's far
+  // end through to the cockpit, and back.
   climb: {
     up: { at: inOps([0, GANTRY_Y, 7.2]), from: inOps([0, 0, 4.3]), facing: PI, turn: true, pitch: 0, seconds: 2.4, how: 'climb' },
     down: { at: inOps([0, 0, 4.3]), from: inOps([0, GANTRY_Y, 7.0]), facing: PI, turn: true, pitch: 0, seconds: 2.4, how: 'climb' },
     cockpit: { ...COCKPIT.stand, seconds: 1.4, how: 'dip' },
     gantry: { at: inOps([0, GANTRY_Y, 9.0]), facing: 0, seconds: 1.4, how: 'dip' },
-    aft: { at: [LAYOUT.ladder.x, DECKS.medbay, LAYOUT.ladder.head], facing: PI, seconds: 1.4, how: 'dip' },
   },
 };
 
@@ -256,28 +263,20 @@ export const OPS = {
 // Ladders and the lift
 ///////////////
 
-// The ladder up from deck y0 to deck y1: in to the foot of the rungs, up through the hatch and out
-// onto the deck above; and down the same way. Its head and foot are both well inside the hatch, so
-// the eye passes through the opening and never the deck. Both are climbed facing the rungs, the
-// way the owner faced them to take hold, and leave them facing the keel. The lift: a short dip to
-// the deck at y.
-const { ladder: L, lift: F } = LAYOUT;
-export const LADDER = (y0, y1) => {
-  const path = L;
-  // Into ops, up the back of its deep well and out over the step at its open side; and back.
-  if (y1 === DECKS.ops) {
-    const hang = [path.x, DECKS.medbay + 3.05, path.foot];
-    return {
-      up: { at: inOps([0, 0, 3.62]), from: hang, facing: PI, turn: true, pitch: 0, seconds: 3, how: 'climb' },
-      down: { at: [path.x, y0, path.head], from: hang, facing: 0, turn: true, pitch: 0, seconds: 2.8, how: 'climb' },
-    };
-  }
-  return {
-    up: { at: [path.x, y1, path.head], from: [path.x, y0, path.foot], facing: 0, pitch: 0, seconds: 2.6, how: 'climb' },
-    down: { at: [path.x, y0, path.head], from: [path.x, y1, path.foot], facing: 0, pitch: 0, seconds: 2.4, how: 'climb' },
-  };
+// Where the ladder and the lift set the owner down on each modelled deck, in front of the way they
+// came by; on a deck built here, before the rungs and before the lift's doors. Each is a short dip
+// to the deck it goes to.
+const LANDINGS = {
+  medbay: { ladder: MEDBAY.stand, lift: MEDBAY.stand },
+  ops: { ladder: { at: inOps([0, 0, 3.62]), facing: PI }, lift: OPS.lift },
 };
-export const LIFT = (y) => ({ ...(y === DECKS.ops ? OPS.lift : { at: [F.door, y, F.landing], facing: PI }), seconds: 1.4, how: 'dip' });
+const { ladder: L, lift: F } = LAYOUT;
+const landings = (deck) => LANDINGS[deck] ?? {
+  ladder: { at: [L.x, DECKS[deck], L.head], facing: 0 },
+  lift: { at: [F.door, DECKS[deck], F.landing], facing: PI },
+};
+export const ladderTo = (deck) => ({ ...landings(deck).ladder, seconds: 1.4, how: 'dip' });
+export const liftTo = (deck) => ({ ...landings(deck).lift, seconds: 1.4, how: 'dip' });
 
 ///////////////
 // Floors and blocks
@@ -306,7 +305,6 @@ const deckFloor = (deck, holes = []) => ({ kind: 'poly', points: deckOutline(DEC
 
 const C = LAYOUT.chamber;
 const T = LAYOUT.table;
-const A = LAYOUT.autodoc;
 const { holden: HO, kamal: KA, burton: BU, head: HD } = LAYOUT;
 
 // A shape in a modelled deck's own metres, carried into the room, its origin there `at`.
@@ -314,6 +312,14 @@ const rectIn = (at) => (x0, x1, z0, z1) => rect(x0 + at[0], x1 + at[0], z0 + at[
 const polyIn = (at) => (points) => ({ kind: 'poly', points: points.map(([x, z]) => [round(x + at[0]), round(z + at[2])]) });
 // The floor under an eye sat where the feet cannot walk.
 const under = ([x, , z], y) => ({ ...rect(x - 0.06, x + 0.06, z - 0.06, z + 0.06), y });
+
+// The medical bay's floor: the hatch, the length of the room before the chairs, and the bays between them.
+const MEDBAY_FLOORS = [
+  { ...rectIn(MEDBAY_AT)(-0.2, 0.2, -0.3, 0.45), y: DECKS.medbay },
+  { ...polyIn(MEDBAY_AT)([[-1.7, 0.42], [1.8, 0.42], [1.8, 0.85], [0.8, 0.92], [0, 1.15], [-0.1, 1.9], [0.35, 2.12], [0.9, 2.3], [1.75, 2.32], [1.75, 2.95], [0.85, 3.0], [0, 3.2], [-0.1, 3.4],
+    [-0.1, 3.95], [0.1, 4.12], [0.8, 4.32], [1.9, 4.38], [1.9, 5.1], [1.7, 5.2], [1.7, 5.65], [0.8, 5.7], [0.1, 5.88], [-0.1, 6.1], [-0.1, 6.65], [-1.7, 6.65]]), y: DECKS.medbay },
+  under(MEDBAY.chair.eye, DECKS.medbay),
+];
 
 // The cockpit's floor: from the hatch through the ring frames, by the gap between the couches to
 // the displays, along under them and back down the port side.
@@ -452,28 +458,18 @@ export const AREAS = {
         burton: { at: [-1.85, DECKS.cabins, -0.6], facing: 0 },
       },
     },
+  ],
+  medbay: [
     {
       id: 'medbay',
       name: 'The medical bay',
       zone: 'medbay',
-      budget: 41500,
-      lights: 4,
-      spawn: { at: [-0.1, DECKS.medbay, -0.5], facing: PI },
-      shapes: [deckFloor('medbay')],
-      blocks: [
-        SHAFT,
-        GUARD,
-        ...pierced(A.at[0] - A.half[0] - 0.2, A.at[0] + A.half[0] + 0.2, A.at[1] - A.half[1] - 0.2, 3.2, [MEDBED.eye[0], MEDBED.eye[2]]),                                        // the autodoc bed and its canopy's rail, round where it is lain on
-        rect(LAYOUT.medBed.at[0] + LAYOUT.medBed.half[0] + 0.15, -3.6, LAYOUT.medBed.at[1] - LAYOUT.medBed.half[1] - 0.15, LAYOUT.medBed.at[1] + LAYOUT.medBed.half[1] + 0.15),  // the second bed, from its open side out to the hull
-        rect(LAYOUT.cabinets.x[0] - 0.2, 3.6, LAYOUT.cabinets.z[0] - 0.2, LAYOUT.cabinets.z[1] + 0.2),
-        rect(-2.20, -1.35, 0.97, 2.60),
-        rect(-1.35, 0.40, 0.97, 1.27),
-        rect(-1.87, -0.77, -1.62, -1.03),
-        rect(-3.50, -2.14, -1.24, -1.02),
-        rect(1.30, 1.62, -1.46, -1.03),
-        rect(0.70, 1.75, 1.85, 2.70),
-      ],
-      anchors: { autodoc: { at: [-0.4, DECKS.medbay, 0.9], facing: PI } },
+      budget: 50000,
+      lights: 10,
+      spawn: MEDBAY.stand,
+      shapes: MEDBAY_FLOORS,
+      blocks: [],
+      anchors: { autodoc: { at: inMedbay([-1.2, 0, 2.1]), facing: PI / 2 } },
     },
   ],
   ops: [
@@ -526,8 +522,9 @@ export const DOORWAYS = {
       between: way.between.map((id) => id === 'suits' ? suitDeck : id),
     }));
   },
-  mid: [hatchway('airlock', 'galley'), hatchway('galley', 'cabins'), hatchway('cabins', 'medbay')],
-  ops: [hatchway('medbay', 'ops')],
+  mid: [hatchway('airlock', 'galley'), hatchway('galley', 'cabins')],
+  medbay: [],
+  ops: [],
   cockpit: [],
 };
 
@@ -618,7 +615,8 @@ export const BUDGET = {
   spine: 63000,    // every deck's shell but ops' and its dressing, floor, coffered ceiling, ladder, lift and lamps
   hatch: 6900,     // the airlock chamber and its doors
   lower: 30600,    // the locker room
-  mid: 95000,      // the galley, the crew deck and the medical bay
+  mid: 90000,      // the galley and the crew deck
+  medbay: 50000,   // the medical bay: its Blender model is 43,016 of them
   ops: 57000,      // ops: its Blender model is 47,727 of them
   cockpit: 50000,  // the cockpit: its Blender model is 30,956 of them, and 45,000 at the most
   service: 97000, // the crate store, cargo chamber, shop and engineering
@@ -640,10 +638,8 @@ const chamberExit = { at: [-2.3, 1.2, 0], span: [1.4, 2.4], facing: PI / 2 };
 const lockerEntry = { at: [-0.95, 1.15, 0], span: [1.4, 2.3], facing: PI / 2 };
 const storesEntry = { at: [2.43, 1.06, 1.85], span: [1.02, 2.12], facing: 0 };
 const cargoEntry = { at: [0.95, DECKS.galley + 1.1, 1.40], span: [1.05, 2.2], facing: 0 };
-const medEntry = { at: [0.75, DECKS.medbay + 1.10, -1.10], span: [1.0, 2.2], facing: 0 };
 const cargoFloor = rect(0.10, 2.15, 1.40, 2.50);
 const storeFloor = rect(1.90, 3.14, 1.83, 2.52);
-const medChairs = [-1.44, -0.20, 1.04].map((x) => [x, DECKS.medbay, 1.25]);
 
 export const REBUILD_LAYOUT = {
   airlock: { chamber: LAYOUT.chamber, inner: chamberExit, passage: lockerEntry, store: storesEntry },
@@ -653,7 +649,6 @@ export const REBUILD_LAYOUT = {
   engineering: { reactor, ladder: [reactorHatch.at[0], serviceDecks.engineering, -1.72], hatch: reactorHatch },
   galley: { table: { at: [-1.05, 1.32], size: [2.2, 0.85], top: 0.77 }, counter: LAYOUT.counter, cargoEntry },
   cabins: { corridor: { z: [-1.10, 0.25], x: [-2.35, 2.45] }, ends: [-2.35, 2.45], bunk: LAYOUT.bunk },
-  medbay: { entry: medEntry, chairs: medChairs },
 };
 
 const targetArea = (id, name, budget, lights, spawn, shapes, blocks = [], zone = id) => ({
@@ -688,16 +683,6 @@ AREAS.mid[0].blocks.push(rect(-0.75, 0.10, 2.30, 3.10));
 
 // Each room takes on its target floor and aperture coordinates when its geometry is rebuilt.
 export const REBUILD_AREAS = {
-  lower: [
-    targetArea('airlock', 'Port airlock', 3800, 2, [-3.22, 0, 0], AREAS.lower[0].shapes.slice(0, 2)),
-    targetArea('entry-passage', 'Lit airlock passage', 1200, 0, [-1.55, 0, 0], [
-      { ...floor(0, -2.6, -2.14, -0.54, 0.54), door: true },
-      floor(0, -2.15, -0.9, -0.7, 0.7),
-    ], [], 'airlock'),
-    { ...AREAS.lower[0], id: 'suits', name: 'Suit deck', zone: 'suits', spawn: { at: [0, 0, 0.6], facing: PI },
-      budget: 12000, lights: 4, shapes: [targetDeck('airlock', [rect(-4, -0.95, -3, 3), storeFloor, shopOpening])],
-      blocks: [SHAFT, RUNGS, rect(-0.21, 3.55, 2.05, 3.1), rect(-0.25, 1.35, 1.19, 1.55), AREAS.lower[0].blocks[3]] },
-  ],
   service: [
     targetArea('crate-store', 'Crate store', 4200, 1, [2.43, 0, 2.12], [{ ...storeFloor, y: 0 }], [
       rect(1.90, 2.14, 1.80, 2.52), rect(2.66, 3.14, 1.80, 2.52), rect(1.90, 3.14, 2.18, 2.52),
@@ -746,26 +731,9 @@ export const REBUILD_AREAS = {
       rect(2.21, 2.70, -1.92, 2.1),
     ]),
   ],
-  mid: [
-    { ...AREAS.mid[0], shapes: [targetDeck('galley', [WELL, cargoFloor])],
-      blocks: [SHAFT, GUARD, rect(-2.16, 0.04, 0.58, 2.10), AREAS.mid[0].blocks.at(-1)] },
-    AREAS.mid[1],
-    { ...AREAS.mid[2], shapes: [targetDeck('medbay', [WELL])],
-      blocks: [GUARD, rect(-3.1, 0.24, -1.20, -1.0), rect(1.26, 3.10, -1.20, -1.0),
-        ...medChairs.map(([x, , z]) => rect(x - 0.40, x + 0.40, z - 0.56, z + 0.83))] },
-  ],
 };
 
 export const REBUILD_DOORWAYS = {
-  lower: [
-    portal('inner-airlock', 'airlock', 'entry-passage', chamberExit),
-    portal('suit-entry', 'entry-passage', 'suits', lockerEntry),
-  ],
-  mid: [
-    hatchway('suits', 'galley'),
-    DOORWAYS.mid[1],
-    { ...DOORWAYS.mid[2], id: 'medbay-rear', ...medEntry },
-  ],
   service: [
     portal('store-entry', 'suits', 'crate-store', storesEntry),
     portal('cargo-entry', 'galley', 'cargo', cargoEntry),
