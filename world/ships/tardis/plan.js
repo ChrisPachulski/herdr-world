@@ -1476,7 +1476,7 @@ export const DOORWAYS = [
 export const BUDGET = {
   room: 210000,                                     // (43,000 before it was cast in the round as the corridors are) the shell: rimmed panels, ribs, band, dome plates, the bay, the canopy's leaves and lamps, coral at the joints, cables in their glands, the leaf; counted as from afar, 140,000; by a wall what is near is drawn in full, to 210,000
   coral: 55000,                                     // (14,000 before their tendons, roots, shoots and the hold they take on the ceiling were modelled) the six coral struts and their limbs, crossing into the X and diamonds; 23,000 from afar, two in full 42,000
-  deck: 165000,                                     // (20,000 before they were cast as the corridors are, with pipes, looms and lamps under every grating) the floors: platform, pit, walkway, stairs, gallery, rails, ladder, seat
+  deck: 173000,                                     // (165,000 before the loose cable by the walkway was heaped; 20,000 before they were cast as the corridors are, with pipes, looms and lamps under every grating) the floors: platform, pit, walkway, stairs, gallery, rails, ladder, seat
   doors: 11000,                                     // (3,000 before their locks, hinges, telephone case and surround were cast)
   sills: 400,
   entry: 2000,
