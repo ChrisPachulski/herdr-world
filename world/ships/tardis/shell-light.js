@@ -171,10 +171,11 @@ void main() {
     float own = number(vPan.w * 13.7);
     float burn = vBurn * (0.64 + 0.42 * own) * (0.96 + 0.04 * sin(time * (0.5 + own) + own * 40.0));
     float lit = amber * beat * mix(1.0, 0.85, wash) + rung;
-    float hot = smoothstep(0.915, 1.08, burn);
-    vec3 honey = mix(vec3(0.88, 0.39, 0.096), vec3(1.0, 0.81, 0.27), hot);
+    // Nearly all of them burn through their glass to a pale yellow; only one turned low is still amber.
+    float hot = smoothstep(0.44, 0.86, burn);
+    vec3 honey = mix(vec3(0.88, 0.39, 0.096), vec3(1.0, 0.58, 0.135), hot);
     vec3 self = mix(honey, vec3(0.12, 0.62, 0.48), wash);
-    got = self * burn * lit * (shade * (0.7 + 0.2 * d + ridge) + 0.31 * rim + 1.5 * hot);
+    got = self * burn * lit * (shade * (0.7 + 0.2 * d + ridge) + 0.31 * rim + 0.3 * hot + 0.6 * smoothstep(0.94, 1.1, burn));
     got += lamp * burn * (0.13 * rim + 1.45 * flash + 1.85 * glint);
     got += vec3(0.019, 0.009, 0.004) * (1.0 + ridge) + green * 0.04 * rim;
   } else if (glass < -1.5 && glass > -2.5) {
@@ -281,12 +282,21 @@ void main() {
     float out1 = length(vAt.xz);
     vec3 outward = vec3(vAt.xz / max(out1, 0.01), 0.0).xzy;
 
+    #ifdef CORAL
+      // The canopy's milk-white leaves light the coral more than the amber lamps do.
+      vec3 day = mix(vec3(1.0, 0.87, 0.66), vec3(0.16, 0.7, 0.8), wash) * burnt;
+      vec3 hooded = day * vec3(1.0, 0.92, 0.78);
+    #else
+      vec3 day = lamp;
+      vec3 hooded = lamp * vec3(1.0, 0.82, 0.62);
+    #endif
+
     // From all round: the wall's own glow, and the green off the console.
     vec3 round = glow * (0.06 + 0.03 * N.y) + green * (0.01 + 0.018 * max(-dot(N, outward), 0.0));
     #ifdef CORAL
       // The coral stands in the middle of it: the gold wall behind it, on the side turned to the wall.
       float back = 0.5 + 0.5 * dot(N, outward);
-      vec3 pale = mix(glow, lamp * vec3(1.0, 1.02, 1.12), 0.72);
+      vec3 pale = mix(glow, day, 0.86);
       round = pale * (0.13 + 0.3 * back * back + 0.07 * N.y) + green * 0.008;
     #endif
     vec3 lit = body * round * open;
@@ -323,7 +333,7 @@ void main() {
         float on = max(dot(N, L), 0.0) * smoothstep(-0.05, 0.2, dot(G, L));
         // A lamp this near a face skims it: what it lacks square on, the grain gives back.
         on = on * 0.8 + 0.16;
-        lit += lamp * vec3(1.0, 0.82, 0.62) * fall * (body * on + shine * pow(max(dot(N, normalize(L + V)), 0.0), power) * hard * 0.6) * mix(open, 1.0, 0.25);
+        lit += hooded * fall * (body * on + shine * pow(max(dot(N, normalize(L + V)), 0.0), power) * hard * 0.6) * mix(open, 1.0, 0.25);
       }
     }
 
@@ -345,13 +355,15 @@ void main() {
       vec3 L = vec3(0.0, 4.3, 0.0) + vec3(outward * 1.5) - vAt;
       float d = length(L);
       L /= d;
-      float on = max(dot(N, L), 0.0) * smoothstep(-0.05, 0.25, dot(G, L));
       #ifdef CORAL
-        const float much = 3.4;
+        // It is a wide light, a ceiling of it, and reaches round the limbs that run beneath.
+        float on = max(dot(N, L) + 0.3, 0.0) / 1.3 * smoothstep(-0.35, 0.35, dot(G, L));
+        const float much = 4.6;
       #else
+        float on = max(dot(N, L), 0.0) * smoothstep(-0.05, 0.25, dot(G, L));
         const float much = 1.1;
       #endif
-      lit += lamp * much / (1.6 + 0.5 * d * d) * (body * on + shine * pow(max(dot(N, normalize(L + V)), 0.0), power) * hard * 0.5) * open;
+      lit += day * much / (1.6 + 0.5 * d * d) * (body * on + shine * pow(max(dot(N, normalize(L + V)), 0.0), power) * hard * 0.5) * open;
     }
     // Polished metal catches the room: the far wall's gold, and the rotor drawn out in it.
     vec3 R = reflect(-V, N);

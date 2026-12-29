@@ -55,23 +55,33 @@ function ground(pen, i, w, h) {
   else paper(pen, w, h, { ink: '#F1F7FF', age: 0.19, seed: 50 + side });
 }
 
-// A wet brush dragged beyond the pen line. Each pass leaves a darker tide
-// at one edge and a few dry bristles running out of ink at the other.
+// A wet brush dragged beyond the pen line: broad pale passes that pool darker at their edges, and
+// a few dry bristles running out of ink.
 function wash(pen, points, width, seed) {
   pen.save();
   pen.lineCap = pen.lineJoin = 'round';
-  for (let k = 0; k < 18; k += 1) {
-    const offset = (hash(seed + k) - 0.5) * width;
-    pen.lineWidth = width * (k < 6 ? 0.62 : 0.04 + 0.16 * hash(k * 3));
-    pen.strokeStyle = k < 6 ? 'rgba(46,73,66,0.2)' : 'rgba(17,35,32,0.19)';
+  for (let k = 0; k < 22; k += 1) {
+    const offset = (hash(seed + k) - 0.5) * width * (k < 8 ? 0.7 : 1.5);
+    pen.lineWidth = width * (k < 8 ? 0.8 + 0.4 * hash(k * 5) : 0.05 + 0.2 * hash(k * 3));
+    pen.strokeStyle = k < 8 ? 'rgba(62,88,86,0.13)' : 'rgba(24,42,42,0.15)';
     pen.beginPath();
     points.forEach(([x, y], j) => {
-      const slip = (hash(seed + k * 11 + j) - 0.5) * width * 0.32;
+      const slip = (hash(seed + k * 11 + j) - 0.5) * width * 0.45;
       pen.lineTo(x + offset + slip, y + slip);
     });
     pen.stroke();
   }
   pen.restore();
+}
+// One flat brush drawn straight down the page, streaked along its way; the writing goes on over it.
+function band(pen, x, top, foot, width, seed) {
+  for (let k = 0; k < 30; k += 1) {
+    const at = hash(seed + k * 3.7);
+    const rim = Math.abs(at * 2 - 1) ** 5;
+    pen.fillStyle = 'rgba(58,86,84,' + (0.05 + 0.07 * hash(seed + k) + 0.1 * rim).toFixed(3) + ')';
+    const from = top + 40 * hash(seed + k * 5);
+    pen.fillRect(x + at * width, from, width * (0.1 + 0.42 * hash(seed + k * 7)) * (1 - 0.6 * at), foot - 60 * hash(seed + k * 9) - from);
+  }
 }
 
 // The dreamer's coat, drawn from the high collar down. Leave the paper
@@ -129,33 +139,37 @@ function watch(pen, x, y) {
   h.line([x, y + 57], [x + 9, y + 41], 2);
 }
 
-// Lines wander uphill. Let words run close together and give the downstrokes
-// a second pass. Each row is fitted to the space left beside the drawing.
-function notes(pen, x, y, width, rows, seed) {
+// Written fast and half asleep: every letter leans over by itself, no two of a size, the lines wander uphill
+// and the pen presses and lifts from word to word. A row is stretched only a little toward its place.
+function notes(pen, x, y, width, rows, seed, step = 44) {
   rows.forEach((line, i) => {
     const n = seed + i * 13;
     pen.save();
-    pen.translate(x + 13 * hash(n), y + i * 44 + 6 * hash(n + 3));
-    pen.rotate(-0.018 - Math.min(0.068, 22 / width) * hash(n + 2));
-    pen.transform(1, 0, -0.11 - 0.28 * hash(n + 7), 1, 0, 0);
-    pen.font = (38 + 6 * hash(n + 1)) + 'px "Snell Roundhand", "Bradley Hand", cursive';
-    const span = (width - 22) * (0.84 + 0.16 * hash(n + 4));
-    pen.scale(span / (pen.measureText(line).width || 1), 1);
+    pen.translate(x + 18 * hash(n), y + i * step + 9 * hash(n + 3));
+    pen.rotate(-0.01 - Math.min(0.045, 16 / width) * hash(n + 2));
+    pen.font = 'italic ' + step * 0.86 + 'px "Bradley Hand", "Segoe Script", "Comic Sans MS", cursive';
+    const span = (width - 20) * (0.88 + 0.12 * hash(n + 4));
+    // The words stand well apart: a gap is half as wide again as the type's own.
+    const long = pen.measureText(line).width + 0.55 * (line.split(' ').length - 1) * pen.measureText(' ').width;
+    pen.scale(clamp(span / (long || 1), 0.62, 1.4), 1);
+    pen.transform(1, 0, -0.34 - 0.22 * hash(n + 7), 1, 0, 0);
     pen.fillStyle = pen.strokeStyle = LEAD;
-    pen.lineWidth = 1.2 + 1.5 * hash(n + 5);
-    pen.lineJoin = 'round';
-    pen.globalAlpha = 0.72 + 0.25 * hash(n + 6);
-    let advance = 0;
-    for (const word of line.split(' ')) {
-      const drift = 6 * hash(n + advance) - 3;
+    pen.lineJoin = pen.lineCap = 'round';
+    let [advance, word, drift] = [0, 0, 0];
+    [...line].forEach((letter, k) => {
+      const r = (m) => hash(n * 3 + k * 7.3 + m);
+      if (letter === ' ') { word += 1; drift = 9 * hash(n + word * 5) - 4.5; }
+      pen.globalAlpha = 0.66 + 0.32 * hash(n + word * 3);
+      pen.lineWidth = 0.4 + 1.5 * hash(n + word * 11);
       pen.save();
-      pen.translate(advance, drift);
-      pen.rotate(0.1 * (hash(n + advance + 11) - 0.5));
-      pen.fillText(word, 0, 0);
-      pen.strokeText(word, 0, 0);
+      pen.translate(advance, drift + 5 * r(1) - 2.5);
+      pen.rotate(0.24 * (r(2) - 0.5));
+      pen.scale(0.88 + 0.34 * r(3), 0.66 + 0.46 * r(4));
+      pen.fillText(letter, 0, 0);
+      pen.strokeText(letter, 0, 0);
       pen.restore();
-      advance += pen.measureText(word + ' ').width;
-    }
+      advance += pen.measureText(letter).width * (letter === ' ' ? 1.5 : 0.88 + 0.2 * r(5));
+    });
     pen.restore();
   });
 }
@@ -222,18 +236,20 @@ function draw(f, i, pen, w, h) {
     return;
   }
   if (i === 1) {
-    notes(pen, 60, 62, 670, ['The dreams return as soon as I wake.'], 51);
-    notes(pen, 66, 119, 477, ['I have called this book'], 64);
-    own.write('A Journal of', w * 0.52, h * 0.19, 56, { turn: -0.035 });
-    own.write('Impossible Things', w * 0.52, h * 0.265, 78, { turn: -0.035, width: w * 0.87 });
-    own.curve([[w * 0.16, h * 0.305], [w * 0.5, h * 0.287], [w * 0.88, h * 0.282]]);
-    own.write(tally(f, list) + ' of ' + total(f, list), w * 0.52, h * 0.41, 88, { turn: -0.02 });
-    own.write(all ? 'Every impossible thing. Look at the last page.' : 'seen so far, awake or dreaming', w * 0.52, h * 0.46, 34, { width: w * 0.8 });
-    notes(pen, 59, 561, 269, [
-      'The watch', 'is quite silent.', 'And yet when', 'I put it to', 'my ear I hear', 'a voice. It is', 'my own, I am', 'almost certain.', 'I dare not', 'wind it.',
-    ], 98);
-    watch(pen, 522, 784);
-    notes(pen, 124, 1024, 603, ['What would happen if I opened it?'], 3);
+    // Written from edge to edge, its name and its count among the rest.
+    band(pen, 148, 0, h, 168, 21);
+    notes(pen, 34, 62, 716, [
+      'The dreams return as soon as I wake.', 'I must keep them somewhere. I call this', 'A Journal of Impossible Things.',
+      ...(all ? ['There were ' + total(f, list) + ', and I have seen them all.', 'Every one is here. Look at the last', 'page, if it is still a page.']
+        : ['I have seen ' + tally(f, list) + ' of ' + total(f, list) + ' so far, awake or', 'dreaming, and cannot say which. A box,', 'a girl, a man all made of straw.']),
+      'I draw them before they go, and still', 'the faces run like ink in the rain.',
+    ], 51, 54);
+    own.curve([[70, 186], [330, 174], [690, 166]], 3);
+    notes(pen, 30, 500, 330, [
+      'The watch', 'is quite silent.', 'And yet when', 'I put it to', 'my ear I hear', 'a voice. It is', 'my own, I am', 'almost certain.', 'I dare not',
+    ], 98, 53);
+    watch(pen, 540, 740);
+    notes(pen, 30, 984, 716, ['wind it. What would happen if I', 'opened it? Who would be looking out?'], 3, 50);
     return;
   }
   if (i === last) {

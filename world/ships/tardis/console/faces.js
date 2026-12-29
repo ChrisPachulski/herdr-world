@@ -218,7 +218,7 @@ export function engraved(book, key, wide, tall, circles, ground = '#8E9088', ext
 // A single diagram scribed along each sloping side of the flight control.
 export const flightSide = (book) => engraved(book, 'flight-side', 0.23, 0.084,
   [[0.185, 0.51, 0.39, 4], [0.557, 0.565, 0.265, 9], [0.811, 0.73, 0.18, 15]],
-  '#95ABA5', (pen, w, h, color, off) => {
+  '#8F8C76', (pen, w, h, color, off) => {
     pen.strokeStyle = color;
     pen.lineWidth = 1.8;
     for (const points of [

@@ -77,7 +77,7 @@ export function bowl(f, sides = 72) {
 // A single rolled band with shallow thumb marks along its brow
 ///////////////
 
-const enamel = look('#EAE5BD', 0.08, 0.55, 0, 0.12);
+const enamel = look('#DAD6AC', 0.08, 0.55, 0, 0.12);
 // Radius, height, exposure to light and depth of the press at its centre.
 const RIM = [
   [0.918, 0.687, 0.17], [0.986, 0.689, 0.26], [1.021, 0.692, 0.41],
@@ -105,7 +105,7 @@ export function collar(f, sides = 120) {
       const dy = RIM[high][1] - RIM[low][1];
       const normalY = radius(i, low) - radius(i, high);
       const [s, c] = [Math.sin(a), Math.cos(a)];
-      const wear = (1 - 76 * depth(i, j)) * (0.89 + 0.11 * hash(i + j * 9));
+      const wear = (1 - 14 * depth(i, j)) * (0.89 + 0.11 * hash(i + j * 9));
       return f.vertex(polar(a, r, y), [dy * (s - dr * c), normalY, dy * (c + dr * s)], [a * 1.05, y], paint, open * wear);
     });
   };
@@ -194,15 +194,16 @@ function glassEdge(f) {
 // Radius, height and half breadth. Each strap opens out as it goes over the roll,
 // and turns in under the bowl in one sweep. Its short inner end sits on the panel seam.
 const LEG = [
-  [0.844, 1.023, 0.068], [0.917, 1.004, 0.092], [0.992, 0.968, 0.122],
+  [0.5, 1.152, 0.052], [0.66, 1.098, 0.056], [0.844, 1.023, 0.068], [0.917, 1.004, 0.092], [0.992, 0.968, 0.122],
   [1.053, 0.92, 0.148], [1.084, 0.854, 0.156], [1.092, 0.795, 0.158],
   [1.081, 0.733, 0.157], [1.038, 0.633, 0.155], [0.963, 0.542, 0.15],
   [0.861, 0.449, 0.149], [0.754, 0.354, 0.151], [0.674, 0.241, 0.153],
   [0.638, 0.106, 0.156], [0.642, -0.015, 0.161],
 ];
-const strap = look('#A68E7B', 0.42, 0.57, 0, 0.034);
-const polished = look('#C0A89C', 0.43, 0.68, 0, 0.084);
-const wornEdge = look('#D2B99C', 0.55, 0.7);
+// Its own number, below nothing, says how far the copper is rubbed bright (light.js).
+const strap = look('#8E7260', 0.42, 0.6, 0, -0.2);
+const polished = look('#B9937C', 0.48, 0.72, 0, -0.8);
+const wornEdge = look('#CDAA90', 0.55, 0.74, 0, -0.9);
 
 // Sweep a flat strip with radiused edges. x runs across the strap, the other two
 // coordinates stay in the radial plane so the face never twists on the way down.
@@ -294,6 +295,14 @@ function bracket(f, i) {
       [x * 0.25, 1.152 + 0.02 * hash(i), 0.667], [x * 0.4, 1.165, 0.58], [x, 1.181, 0.44]],
       0.006, black, { sides: 6, segs: 20 });
   }
+  // The heap of leads over it all: thin black loops thrown across the box, no two alike.
+  for (let j = 0; j < 6; j += 1) {
+    const n = (k) => hash(i * 31 + j * 7.3 + k) - 0.5;
+    const r = 0.8 + 0.022 * j;
+    f.pipe([[-0.07 + 0.05 * n(1), 1.07, r + 0.05 * n(2)], [-0.085 + 0.03 * n(3), 1.115 + 0.03 * n(4), r + 0.06 * n(5)],
+      [0.09 * n(6), 1.14 + 0.05 * n(7), r + 0.1 * n(8)], [0.085 + 0.03 * n(9), 1.108 + 0.04 * n(10), r + 0.08 * n(11)],
+      [0.07 + 0.05 * n(12), 1.066, r + 0.08 * n(13)]], 0.0028 + 0.0013 * (j % 3), j % 3 ? black : flex, { sides: 5, segs: 16 });
+  }
   f.pipe([[0, 1.068, 0.902], [-0.038, 1.088, 0.782], [0.023, 1.126, 0.694],
     [0.008, 1.148, 0.578], [0, 1.195, 0.486], [0, 1.181, 0.44]], 0.009, flex, { sides: 8, segs: 28 });
   f.pipe([[0.045 * s, 1.056, 0.889], [0.114 * s, 1.056, 0.952], [0.148 * s, 0.97, 1.06],
@@ -368,8 +377,8 @@ export function bolster(f) {
 ///////////////
 
 export function drum(f) {
-  const bronze = look('#534B56', 0.6, 0.76);
-  const tarnished = look('#AA976F', 0.53, 0.71);
+  const bronze = look('#453C3A', 0.7, 0.78);
+  const tarnished = look('#C4A27E', 0.78, 0.84);
   // The two steel rails of the moving scanner ride the waist at 1.21 m.
   f.turned([
     [0.437, 1.078, black, 0.35], [0.481, 1.092, iron], [0.481, 1.143, bronze, 0.6],
@@ -402,16 +411,16 @@ export function drum(f) {
 }
 
 export function saucers(f) {
-  const porcelain = look('#68F5DE', 0.1, 0.8, 0, 0.3);
-  const underside = look('#85999C', 0.23, 0.58);
-  const edge = look('#BFD1D7', 0.28, 0.74);
-  // Two shallow convex lenses with a broad rolled edge and a narrow shadow line.
+  const porcelain = look('#74897D', 0.14, 0.66, 0, 0.3);
+  const underside = look('#A29E90', 0.18, 0.6, 0, 0.3);
+  const edge = look('#C6C4B4', 0.24, 0.7, 0, 0.3);
+  // Two shallow convex lenses, thin at the edge.
   const lens = (r, y) => f.turned([
     [0.06, y - 0.05, underside, 0.28], [r * 0.67, y - 0.051, underside, 0.44],
-    [r * 0.79, y - 0.047, underside, 0.57], [r * 0.92, y - 0.032, underside, 0.74],
-    [r - 0.014, y - 0.021, underside, 0.9], [r - 0.005, y - 0.015, edge],
-    [r, y - 0.005, edge], [r, y + 0.004, edge], [r - 0.005, y + 0.011, edge], [r - 0.015, y + 0.016, edge],
-    [r * 0.91, y + 0.024], [r * 0.77, y + 0.034], [r * 0.61, y + 0.04],
+    [r * 0.79, y - 0.038, underside, 0.57], [r * 0.92, y - 0.018, underside, 0.74],
+    [r - 0.014, y - 0.0075, underside, 0.9], [r - 0.003, y - 0.0035, edge],
+    [r, y - 0.0012, edge], [r, y + 0.0012, edge], [r - 0.003, y + 0.0035, edge], [r - 0.015, y + 0.0065, edge],
+    [r * 0.91, y + 0.0145], [r * 0.77, y + 0.0275], [r * 0.61, y + 0.038],
     [0.06, y + 0.042],
   ], porcelain, 96, { soft: 0.86, girth: r, ...UNDERLEG });
   lens(0.532, 1.298);
