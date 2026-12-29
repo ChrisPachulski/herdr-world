@@ -31,8 +31,8 @@ export const DOORWAYS = [];
 const { well: W, ladder: L, lift: F } = LAYOUT;
 const WELL = { kind: 'rect', at: [(W.x[0] + W.x[1]) / 2, (W.z[0] + W.z[1]) / 2], half: [(W.x[1] - W.x[0]) / 2, (W.z[1] - W.z[0]) / 2] };
 const LIFTED = ORDER.filter((deck) => deck !== 'cockpit');  // the decks the lift stops at
-const NUMBER = { airlock: 1, galley: 2, cabins: 3 };
-const UNDER = { airlock: 'AIRLOCK  ·  SUIT LOCKERS', galley: 'GALLEY  ·  STORES', cabins: 'CREW QUARTERS' };
+const NUMBER = { airlock: 1, cabins: 3 };
+const UNDER = { airlock: 'AIRLOCK  ·  SUIT LOCKERS', cabins: 'CREW QUARTERS' };
 const BUILT = ORDER.filter((deck) => !MODELLED.includes(deck));  // the decks this file builds
 const top = (deck) => DECKS[deck] + HEADROOM;
 
@@ -42,13 +42,12 @@ const top = (deck) => DECKS[deck] + HEADROOM;
 // the keel, 5 port, 7 the dorsal face).
 const DRESS = {
   airlock: { skip: [5], clear: [[7, 0, 1], [1, 0, 1], [0, 0, 1], [2, 0, 1]], stencils: [[4, 3, 0.75, 2.45, 0.9], [2, 4, 0.5, 2.3, 0.62], [9, 1, 0.82, 2.35, 0.6]] },
-  galley: { clear: [[5, 0, 1], [7, 0.3, 1]], stencils: [[0, 6, 0.5, 2.35, 0.7], [5, 2, 0.5, 2.3, 0.62], [7, 3, 0.75, 2.45, 0.5]] },
   cabins: { clear: [[7, 0, 1], [0, 0, 1], [6, 0, 1]], stencils: [[11, 4, 0.5, 2.3, 0.62], [6, 3, 0.8, 2.45, 0.5]] },
 };
 
 // How far each deck's placard hangs from its height on the wall, so it is read whole: under the
 // conduits where they run past it, over the medical bay's cabinets.
-const HUNG = { galley: -0.14, cabins: -0.14 };
+const HUNG = { cabins: -0.14 };
 
 // A moulded part with rounded edges, put in a heap: a box `w` by `h` by `d` about [x, y, z].
 function moulded(into, w, h, d, x, y, z, radius, steps = 1) {
@@ -128,7 +127,6 @@ function deckSign(bins, zone, deck, y) {
 // The lamps' colours: each deck's own cast at rest, the lamps' faces, spooling and battle stations.
 const CAST = {
   airlock: { color: '#ACCFE4', power: 3.4 },
-  galley: { color: '#FFE7C8', power: 7.0 },
   cabins: { color: '#F4EEE2', power: 5.6 },
 };
 const STRIP = new THREE.Color(LAMPS.strip);
@@ -137,7 +135,7 @@ const RED = new THREE.Color(LAMPS.battle);
 const BATTLE = 0.6;                                 // a lamp's power at battle stations, of its power at rest
 const FILL = { sky: '#BBCFDB', ground: '#30363C', power: 0.49 };
 // The fill on the decks modelled in Blender, which are lit by their own fittings as the show's are.
-const DIM = { medbay: { sky: '#A9C4CB', power: 0.22 }, ops: { sky: '#5A9CBC', power: 0.28 }, cockpit: { sky: '#5A9CBC', power: 0.18 } };
+const DIM = { galley: { sky: '#8FABC2', power: 0.34 }, medbay: { sky: '#A9C4CB', power: 0.22 }, ops: { sky: '#5A9CBC', power: 0.28 }, cockpit: { sky: '#5A9CBC', power: 0.18 } };
 
 export function build({ scene, zones }) {
   const mats = surfaces();

@@ -6,7 +6,7 @@ import {
   FACE, LAMPS, REBUILD_COLOURS, bars, bin, block, corners, cube, deckLamps, deckPlate, grating,
   hash, hitBox, lamps, mesh, meshes, pipe, plate, quad, rod, screenFrame, surfaces,
 } from './kit.js';
-import { AREAS as PLAN, DOORWAYS as WAYS, LAYOUT as LIVE, REBUILD_LAYOUT as LAYOUT, GROW, toRoom, wall } from './plan.js';
+import { AREAS as PLAN, DOORWAYS as WAYS, LAYOUT as LIVE, REBUILD_LAYOUT as LAYOUT, GROW, GALLEY, toRoom, wall } from './plan.js';
 import { command } from './airlock.js';
 import { CARGO_HATCH, CARGO_SWING } from './hull.js';
 
@@ -346,9 +346,11 @@ function store(zone, mats) {
   meshes(zone, b, mats, 'crate-store');
 }
 
+// The dorsal cargo access: built in its own metres and stood past the galley's crew passage.
 function cargo(zone, mats) {
   const b = bins();
-  const area = entry('cargo');
+  zone.position.set(...LAYOUT.cargo.shift);
+  const area = { shapes: [LAYOUT.cargo.floor] };
   const { y } = area.shapes[0];
   narrowShell(zone, b, area, LAYOUT.cargo.entry, 2.64);
   const { x: hullX, y: centre, z, length, width } = CARGO_HATCH;
@@ -376,6 +378,13 @@ function cargo(zone, mats) {
     deckLamps(b.strip, { at: [cx + side * 0.28, y + 0.017, 1.98], rows: 5, columns: 4, pitch: 0.048, size: 0.017 });
   }
   crate(zone, b, 1.94, y, 2.18, 0.34, 0.49, 0.41, '05');
+  // The door back to the galley, shut in its frame.
+  const [doorX, , sillZ] = LAYOUT.cargo.entry.at;
+  const [doorWide, doorHigh] = LAYOUT.cargo.entry.span;
+  soft(b.pressureShell, doorWide, doorHigh, 0.05, doorX, y + doorHigh / 2, sillZ - 0.035, 0.02, 2);
+  for (const [up, high] of [[0.62, 0.86], [1.6, 0.8]]) soft(b.paintedFrame, doorWide - 0.26, high, 0.03, doorX, y + up, sillZ - 0.005, 0.012, 2);
+  soft(b.bareMetal, 0.05, 0.24, 0.05, doorX + doorWide / 2 - 0.07, y + 1.06, sillZ + 0.01, 0.018, 2);
+  hitBox(zone, 'roci-cargo-out', doorWide, 1.9, 0.12, doorX, y + 1.05, sillZ);
   const status = consoleFace(zone, b, 'HATCH 05', 'SEALED', 0.22, 0.29, [1.77, y + 1.31, 2.36]);
   hitBox(zone, 'roci-cargo-hatch', 0.27, 0.35, 0.12, 1.77, y + 1.31, 2.33);
   lamp(zone, '#D4EEFF', 5.4, 0.70, y + 2.12, 1.74);
@@ -1075,6 +1084,7 @@ export const controls = [
       if (p === 1) diagnostic(own.engineering.monitor, 'REACTOR STATUS', state.on ? 'SELF-CHECK PASSED' : 'CONTAINMENT NOMINAL', state.on);
     },
   },
+  { id: 'cargo-out', part: 'roci-cargo-out', kind: 'door', act: 'go', label: 'Door: back to the galley', to: GALLEY.fromCargo },
   {
     id: 'cargo-hatch', part: 'roci-cargo-hatch', kind: 'door', label: 'Cargo access: open or shut the inner hatch',
     move(p, own, state) {

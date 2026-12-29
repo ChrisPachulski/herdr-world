@@ -1,36 +1,26 @@
-// The living decks: the galley, and the crew corridor and cabins. The spine
+// The crew deck: its corridor and cabins. The spine
 // owns the pressure shell, deck plates, ladder and lift. Here the room fittings, their
 // lighting and the controls are built into the corresponding zones from plan.js.
 import { THREE, basic, std, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
 import { wear, roundedBox } from '../../../storyboard/shipkit.js';
-import { surfaces, lamps, bin, cube, rod, pipe, quad, plate, mesh, meshes, hitBox, handhold, grating, screenFrame, placard, FACE, SCREEN as INK, LAMPS, hash } from './kit.js';
-import { AREAS as ALL, DOORWAYS as WAYS, DECKS, HEADROOM, LAYOUT, REBUILD_LAYOUT, TABLE, BUNK, wall } from './plan.js';
+import { surfaces, lamps, bin, cube, rod, pipe, quad, plate, mesh, meshes, hitBox, handhold, grating, screenFrame, FACE, SCREEN as INK, LAMPS, hash } from './kit.js';
+import { AREAS as ALL, DOORWAYS as WAYS, DECKS, HEADROOM, LAYOUT, REBUILD_LAYOUT, BUNK, wall } from './plan.js';
 import { SECONDS as BURN, stage } from './burn.js';
 
 export const AREAS = ALL.mid;
 export const DOORWAYS = WAYS.mid;
 
 const PI = Math.PI;
-const GALLEY = DECKS.galley;
 const CREW = DECKS.cabins;
 const clamp = (v) => Math.min(1, Math.max(0, v));
 const ease = (a, b, x) => {
   const k = clamp((x - a) / (b - a));
   return k * k * (3 - 2 * k);
 };
-const bump = (a, peak, b, x) => (x < peak ? ease(a, peak, x) : 1 - ease(peak, b, x));
-
-const T = LAYOUT.table;
-const K = LAYOUT.counter;
 const { holden: HO, kamal: KA, burton: BU, head: HD, bunk: BK } = LAYOUT;
 const DOOR_HIGH = 2.2;                              // a cabin doorway's height
 const SLIDE = 0.8;                                  // how far a cabin door slides open
 const WALL = 0.1;                                   // a cabin wall's thickness
-const CUP = 0.1;                                    // a cup's height
-
-// How this file's own surfaces are worn: in the ship's fill, with the ship's grime.
-const ROOM = { ship: 'rocinante', room: 'room', ahead: 0, dirt: '#2A2622', bare: '#8C949A', scale: 1.3, chips: 0, relief: 0.15, spread: 0.2, contrast: 1 };
-
 // The heaps a part of a deck is built in, one for each material it uses.
 const heaps = () => ({
   bulkhead: bin(), rib: bin(), pad: bin(), gel: bin(), canvas: bin(), steel: bin(), trim: bin(), white: bin(),
@@ -51,14 +41,6 @@ function moving(parent, x, y, z, materials) {
     return group;
   };
   return { group, heap, done };
-}
-
-// Redraw a sign's face.
-function redraw(made, draw) {
-  const map = made?.material?.map;
-  if (!map?.image?.getContext) return;
-  draw(map.image.getContext('2d'), map.image.width, map.image.height);
-  map.needsUpdate = true;
 }
 
 // The coffered shell is shared with the other decks. Use each room's finish without changing
@@ -156,7 +138,7 @@ function soft(into, w, h, d, x, y, z, radius, steps = 1) {
   geometry.dispose();
 }
 
-// The same rounded profile serves the galley table, mattresses, cushions and punched steel rims.
+// The same rounded profile serves the mattresses, cushions and punched steel rims.
 function roundRect(w, d, r, steps = 4) {
   const points = [];
   for (let corner = 0; corner < 4; corner += 1) {
@@ -301,74 +283,6 @@ function bunkTray(bins, y, [x0, x1], [z0, z1], top, along = 'z') {
 
 const font = (size, weight = 600) => `${weight} ${Math.round(size)}px ${FACE}`;
 
-// The coffee machine's little screen: READY, the bar filling as it brews, then the cup's number.
-function coffeeFace(pen, w, h, brew, cups) {
-  pen.fillStyle = INK.glass;
-  pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = INK.rule;
-  pen.lineWidth = 2;
-  pen.strokeRect(2, 2, w - 4, h - 4);
-  const busy = brew > 0 && brew < 1;
-  text(pen, busy ? 'BREWING' : cups ? `CUP ${cups}` : 'READY', w * 0.5, h * 0.36, { font: font(h * 0.26, 700), color: busy ? INK.amber : INK.caption, align: 'center', base: 'middle', track: '2px' });
-  pen.fillStyle = '#0F2229';
-  pen.fillRect(w * 0.12, h * 0.64, w * 0.76, h * 0.14);
-  pen.fillStyle = busy ? INK.amber : INK.cyan;
-  pen.fillRect(w * 0.12, h * 0.64, w * 0.76 * (busy ? brew : cups ? 1 : 0), h * 0.14);
-}
-
-// The ship's news on the galley's dorsal wall.
-function newsFace(pen, w, h) {
-  screenFrame(pen, w, h, 'SHIPNET  ·  NEWS');
-  pen.fillStyle = INK.amber;
-  pen.fillRect(w * 0.82, h * 0.1, w * 0.12, h * 0.1);
-  text(pen, 'LIVE', w * 0.88, h * 0.155, { font: font(h * 0.07, 700), color: INK.glass, align: 'center', base: 'middle' });
-  // A picture of Jupiter beside the headlines.
-  const [cx, cy, r] = [w * 0.2, h * 0.55, h * 0.26];
-  pen.save();
-  pen.beginPath();
-  pen.arc(cx, cy, r, 0, PI * 2);
-  pen.clip();
-  ['#C9A27A', '#E6D2B2', '#A8774F', '#E1C9A2', '#B98A5E', '#EAD8BC', '#9C6C47'].forEach((band, i) => {
-    pen.fillStyle = band;
-    pen.fillRect(cx - r, cy - r + (i * 2 * r) / 7, 2 * r, (2 * r) / 7 + 1);
-  });
-  pen.fillStyle = '#B5523A';
-  pen.beginPath();
-  pen.ellipse(cx + r * 0.3, cy + r * 0.25, r * 0.2, r * 0.11, 0, 0, PI * 2);
-  pen.fill();
-  pen.restore();
-  const lines = [
-    ['0412', 'ICE HAULER CANTERBURY LOST'],
-    ['0398', 'MCRN FLEET HOLDS AT JUPITER'],
-    ['0371', 'CERES RAISES WATER RATION'],
-    ['0355', 'TYCHO: NAUVOO ON SCHEDULE'],
-    ['0340', 'PIRACY WARNING FOR THE BELT'],
-  ];
-  lines.forEach(([stamp, words], i) => {
-    const y = h * (0.34 + i * 0.12);
-    text(pen, stamp, w * 0.42, y, { font: font(h * 0.055, 600), color: INK.dim, base: 'middle', track: '1px' });
-    text(pen, words, w * 0.5, y, { font: fitFont(pen, words, w * 0.45, Math.round(h * 0.06), FACE, 600, 1), color: i === 0 ? INK.caption : '#9FB8C0', base: 'middle', track: '1px' });
-  });
-}
-
-// The watch rota on the galley's starboard wall: who has the watch in each six hours.
-function rotaFace(pen, w, h) {
-  screenFrame(pen, w, h, 'WATCH ROTA');
-  const names = ['HOLDEN', 'NAGATA', 'KAMAL', 'BURTON'];
-  const hours = ['00', '06', '12', '18'];
-  hours.forEach((hour, j) => text(pen, hour, w * (0.42 + j * 0.14), h * 0.3, { font: font(h * 0.07), color: INK.dim, align: 'center', base: 'middle' }));
-  names.forEach((name, i) => {
-    const y = h * (0.42 + i * 0.13);
-    text(pen, name, w * 0.06, y, { font: font(h * 0.075, 700), color: INK.caption, base: 'middle', track: '2px' });
-    hours.forEach((hour, j) => {
-      const on = (i + j) % 4 === 0;
-      pen.fillStyle = on ? INK.cyan : '#0F2229';
-      pen.fillRect(w * (0.36 + j * 0.14), y - h * 0.04, w * 0.12, h * 0.08);
-    });
-  });
-  text(pen, 'BURN ALARM: STRAP IN', w * 0.06, h * 0.93, { font: font(h * 0.06, 600), color: INK.amber, base: 'middle', track: '2px' });
-}
-
 // The desk screen in Holden's cabin.
 function deskFace(pen, w, h) {
   screenFrame(pen, w, h, 'J. HOLDEN');
@@ -489,399 +403,6 @@ function vessel(outer, inside, x, y, z, r, h, base = 0.82) {
   });
   loft(outer, rows.slice(0, 7));
   loft(inside, rows.slice(6));
-}
-
-function diningTable(bins, y) {
-  const { at: [x, z], size: [w, d] } = REBUILD_LAYOUT.galley.table;
-  const top = y + T.top;
-  roundedSlab(bins.paintedFrame, w, d, 0.15, 0.12, x, top - 0.066, z, 0.018, true);
-  roundedSlab(bins.tabletop, w - 0.032, d - 0.032, 0.134, 0.014, x, top - 0.005, z, 0.006);
-  roundedSlab(bins.pressureShell, 0.62, 0.34, 0.055, 0.06, x, y + 0.03, z);
-  roundedSlab(bins.paintedFrame, 0.28, 0.20, 0.055, 0.56, x, y + 0.32, z);
-  for (const side of [-1, 1]) {
-    for (const edge of [-1, 1]) {
-      pipe(bins.bareMetal, [
-        [x + side * 0.19, y + 0.075, z + edge * 0.10], [x + side * 0.53, y + 0.075, z + edge * 0.10],
-        [x + side * 0.65, y + 0.13, z + edge * 0.13], [x + side * 0.73, y + 0.34, z + edge * 0.23],
-        [x + side * 0.83, top - 0.12, z + edge * 0.29],
-      ], 0.037, 10);
-    }
-  }
-  for (const bench of T.benches) {
-    roundedSlab(bins.cushion, w - 0.23, 0.32, 0.08, 0.07, x, y + 0.42, bench, 0.026, false, 1.8);
-    roundedSlab(bins.pressureShell, w - 0.19, 0.33, 0.065, 0.065, x, y + 0.354, bench);
-    for (const offset of [-0.68, 0.68]) {
-      cube(bins.bareMetal, 0.10, 0.33, 0.11, x + offset, y + 0.17, bench);
-      cube(bins.paintedFrame, 0.23, 0.035, 0.23, x + offset, y + 0.018, bench);
-    }
-  }
-  for (const [i, dx, dz] of [[0, -0.74, -0.18], [1, -0.25, 0.18], [2, 0.25, -0.18], [3, 0.74, 0.18]]) {
-    const side = Math.sign(dz);
-    place(bins, [x + dx, top + 0.003, z + dz], side * 0.14, (b) => {
-      vessel(b('paintedFrame'), b('pressureShell'), 0, 0, 0, 0.111, 0.043);
-      vessel(b(i === 2 ? 'wornRed' : 'bareMetal'), b('pressureShell'), 0.11, 0, -side * 0.18, 0.04, 0.086);
-      roundedSlab(b('pad'), 0.14, 0.13, 0.023, 0.018, -0.20, 0.009, side * 0.015, 0.007);
-      for (let fold = 0; fold < 3; fold += 1) {
-        rod(b('canvas'), [-0.257, 0.019, -0.02 + fold * 0.021], [-0.143, 0.019, -0.02 + fold * 0.021], 0.002, 4);
-      }
-      rod(b('bareMetal'), [0.155, 0.007, -0.054], [0.155, 0.009, 0.074], 0.006, 5);
-      cube(b('steel'), 0.018, 0.007, 0.035, 0.155, 0.008, 0.053);
-    });
-  }
-}
-
-// Drawer banks and backsplashes share a module across the turn of the counter.
-function drawerBank(b, w, d, columns) {
-  cube(b('pressureShell'), w, 0.80, d, 0, 0.48, -d / 2);
-  cube(b('paintedFrame'), w + 0.015, 0.074, d + 0.025, 0, K.top - 0.037, -d / 2);
-  const module = w / columns;
-  for (let i = 0; i < columns; i += 1) {
-    const x = (i + 0.5) * module - w / 2;
-    for (const h of [0.284, 0.663]) {
-      cube(b('paintedFrame'), module - 0.018, 0.36, 0.044, x, h, 0.012);
-      cube(b('wornRed'), module - 0.108, 0.271, 0.013, x, h - 0.016, 0.039);
-      cube(b('servicePanel'), module - 0.12, 0.253, 0.015, x, h - 0.016, 0.046);
-      cube(b('black'), module * 0.32, 0.035, 0.016, x, h + 0.131, 0.041);
-    }
-    cube(b('strip'), module - 0.045, 0.024, 0.022, x, 0.081, -0.04);
-  }
-}
-
-function scatterLeaves(b, cx, cy, z, rx, ry, count, key, ring = false) {
-  for (let i = 0; i < count; i += 1) {
-    const k = i * 9 + key;
-    const angle = hash(k + 1) * PI * 2;
-    const radial = ring ? 0.38 + hash(k + 2) * 0.50 : Math.sqrt(hash(k + 2));
-    const u = cx + rx * Math.cos(angle) * radial;
-    const v = cy + ry * Math.sin(angle) * radial;
-    const forward = z + 0.085 * hash(k + 3);
-    const long = 0.018 + 0.041 * hash(k + 4);
-    const wide = long * (0.19 + 0.2 * hash(k + 5));
-    const tilt = angle + 1.8 * (hash(k + 6) - 0.5);
-    const [dx, dy] = [Math.cos(tilt), Math.sin(tilt)];
-    // A blade in two halves about its midrib, widest a third of the way along, its tip drooping.
-    const at = (along, across, lift) => ({
-      p: [u + dx * long * along + dy * wide * across, v + dy * long * along - dx * wide * across, forward + lift],
-      n: [dy * across * 0.55 + dx * 0.2, 0.3 - dx * across * 0.55 + dy * 0.2, 0.75],
-    });
-    const [stem, tip] = [at(-0.45, 0, -0.012), at(1.05, 0, -0.004)];
-    const into = b(i % 4 ? 'leaf' : 'paleLeaf');
-    for (const s of [-1, 1]) {
-      const [low, rib, high, fold] = [at(0.0, s, 0.004), at(0.0, 0, 0), at(0.55, s * 0.72, 0.012), at(0.55, 0, 0.007)];
-      for (const three of [[stem, low, rib], [low, high, fold], [low, fold, rib], [high, tip, fold]]) {
-        facet(into, three.map(({ p }) => p), three.map(({ n }) => n), three.map(() => [0, 0]));
-      }
-    }
-  }
-}
-
-function roundFace(into, [x, y, z], rx, ry, sides = 24) {
-  const spoke = (i) => [Math.cos(2 * PI * i / sides), Math.sin(2 * PI * i / sides)];
-  for (let i = 0; i < sides; i += 1) {
-    const [a, b] = [spoke(i), spoke(i + 1)];
-    facet(into, [[x, y, z], ...[a, b].map(([c, s]) => [x + rx * c, y + ry * s, z])], [[0, 0, 1], [0, 0, 1], [0, 0, 1]],
-      [[0.5, 0.5], ...[a, b].map(([c, s]) => [0.5 + c / 2, 0.5 + s / 2])]);
-  }
-}
-
-function planterWindow(b, y, rx, ry, key) {
-  const ellipse = (inset) => Array.from({ length: 48 }, (_, i) => {
-    const a = i * PI / 24;
-    return [(rx - inset) * Math.cos(a), y + (ry - inset) * Math.sin(a)];
-  });
-  const edge = ellipse(0.022);
-  rim(b('paintedFrame'), ellipse(0), edge, 0.05, 0.10);
-  roundFace(b('table'), [0, y, 0], rx - 0.023, ry - 0.023, 48);
-  for (let i = 0; i < 16; i += 1) {
-    const a = i * PI / 8;
-    rod(b('leaf'), [Math.cos(a) * rx * 0.96, y + Math.sin(a) * ry * 0.96, 0.075],
-      [Math.cos(a + 0.2) * rx * 0.48, y + Math.sin(a + 0.2) * ry * 0.48, 0.10], 0.004, 4);
-  }
-  scatterLeaves(b, 0, y, 0.04, rx, ry, 430, key, true);
-  for (const s of [-1, 1]) handhold(b('bareMetal'), [s * (rx + 0.085), y - 0.20, 0.034], [s * (rx + 0.085), y + 0.20, 0.034], [0, 0, 1], 0.04);
-}
-
-function galleyAppliances(zone, bins, y) {
-  const yTop = y + K.top;
-  place(bins, [-3.34, y, 0.20], PI / 2, (b) => drawerBank(b, 2.98, 0.60, 4));
-  place(bins, [LAYOUT.galleyReturn.at[0], y, LAYOUT.galleyReturn.at[1]], 0, (b) => drawerBank(b, ...LAYOUT.galleyReturn.size, 2));
-
-  const portFace = -3.76;
-  place(bins, [portFace, y, 0.32], PI / 2, (b) => {
-    cube(b('pressureShell'), 1.18, 1.38, 0.06, 0, 1.65, -0.045);
-    planterWindow(b, 1.63, 0.46, 0.46, 37);
-  });
-  place(bins, [-2.57, y, -1.79], 0, (b) => {
-    cube(b('pressureShell'), 0.74, 1.42, 0.08, 0, 1.66, -0.045);
-    planterWindow(b, 1.65, 0.24, 0.60, 105);
-    cube(b('paintedFrame'), 0.74, 0.06, 0.09, 0, 2.37, 0.025);
-  });
-  sign(zone, 0.28, 0.18, (pen, w, h) => {
-    pen.fillStyle = '#18252B';
-    pen.fillRect(0, 0, w, h);
-    ['KEEP THIS', 'AREA CLEAN'].forEach((label, i) => text(pen, label, w / 2, h * (0.35 + i * 0.32), {
-      font: fitFont(pen, label, w * 0.86, Math.round(h * 0.26), FACE, 700, 1),
-      color: '#A6B5B2', align: 'center', base: 'middle', track: '1px',
-    }));
-  }, { x: portFace + 0.055, y: y + 2.17, z: 0.025, ry: PI / 2, ppm: 480, fog: false });
-
-  // Backlit provision rack and the two pendant dispensers above the ribbed drawers.
-  place(bins, [-3.72, yTop, 1.23], PI / 2, (b) => {
-    cube(b('pressureShell'), 0.75, 1.12, 0.22, 0, 0.58, -0.08);
-    cube(b('table'), 0.72, 0.76, 0.018, 0, 0.56, 0.04);
-    for (let row = 0; row < 2; row += 1) for (let i = 0; i < 4; i += 1) {
-      const x = -0.29 + 0.12 * i;
-      const h = 0.31 + 0.15 * row;
-      rod(b('white'), [x, h, 0.05], [x, h, 0.21], 0.046, 12);
-      rod(b('bareMetal'), [x, h, 0.21], [x, h, 0.23], 0.043, 12);
-      roundFace(b('white'), [x, h, 0.231], 0.043, 0.043);
-      cube(b('paintedFrame'), 0.072, 0.019, 0.012, x, h - 0.059, 0.232);
-    }
-    for (const x of [-0.13, 0.14]) {
-      pipe(b('bareMetal'), [[x, 0.94, 0.105], [x, 0.86, 0.18], [x, 0.67, 0.18]], 0.026, 8);
-      rod(b('pressureShell'), [x, 0.68, 0.18], [x, 0.63, 0.18], 0.057, 10);
-      for (const dx of [-0.03, 0.03]) rod(b('steel'), [x + dx, 0.64, 0.18], [x + dx, 0.61, 0.18], 0.011, 6);
-    }
-    for (let i = 0; i < 5; i += 1) {
-      cube(b('paintedFrame'), 0.72, 0.029, 0.025, 0, 0.036 + i * 0.038, 0.168);
-      cube(b('strip'), 0.69, 0.008, 0.013, 0, 0.049 + i * 0.038, 0.178);
-    }
-  });
-  for (let i = 0; i < 2; i += 1) {
-    sign(zone, 0.12, 0.17, (pen, w, h) => {
-      screenFrame(pen, w, h, '');
-      text(pen, i === 0 ? 'HOT' : 'COLD', w * 0.5, h * 0.29,
-        { font: font(h * 0.19, 700), align: 'center', base: 'middle', color: '#F19B94' });
-      for (let k = 0; k < 4; k += 1) {
-        pen.fillStyle = k < 3 ? '#8E4640' : '#4A2929';
-        pen.fillRect(w * 0.2, h * (0.46 + k * 0.1), w * 0.60, h * 0.048);
-      }
-    }, { x: -3.66, y: yTop + 0.977, z: 1.36 - 0.27 * i, ry: PI / 2, ppm: 500, fog: false });
-  }
-
-  const cabinet = [wall(y + 1.5).hw * -1 + 0.35, y, 1.72];
-  place(bins, cabinet, PI / 2, (b) => {
-    cube(b('paintedFrame'), 0.61, 2.37, 0.22, 0, 1.19, -0.07);
-    for (const h of [0.53, 1.32, 2.03]) {
-      cube(b('bulkhead'), 0.55, h === 2.03 ? 0.55 : 0.73, 0.036, 0, h, 0.052);
-      cube(b('paintedFrame'), 0.49, h === 2.03 ? 0.48 : 0.66, 0.022, 0, h, 0.078);
-      handhold(b('bareMetal'), [0.18, h - 0.12, 0.099], [0.18, h + 0.12, 0.099], [0, 0, 1], 0.023);
-    }
-  });
-  place(bins, [-3.58, yTop, -0.96], PI / 2, (b) => {
-    cube(b('paintedFrame'), 0.52, 0.31, 0.36, 0.00, 0.64, -0.05);
-    cube(b('pressureShell'), 0.49, 0.268, 0.034, 0, 0.64, 0.141);
-    cube(b('bulkhead'), 0.34, 0.17, 0.013, -0.058, 0.64, 0.161);
-    for (let i = 0; i < 8; i += 1) cube(b('servicePanel'), 0.31, 0.006, 0.005, -0.058, 0.573 + i * 0.018, 0.169);
-    cube(b('cyan'), 0.065, 0.022, 0.006, 0.18, 0.71, 0.164);
-    for (const h of [0.6, 0.64, 0.67]) cube(b('bareMetal'), 0.04, 0.012, 0.006, 0.18, h, 0.165);
-    cube(b('table'), 0.52, 0.42, 0.016, 0, 1.12, -0.07);
-    for (const h of [0.90, 1.30]) cube(b('paintedFrame'), 0.55, 0.05, 0.25, 0, h, 0.015);
-    for (let i = 0; i < 4; i += 1) {
-      const x = -0.17 + i * 0.105;
-      const h = 1.04 + 0.025 * (i % 3);
-      const material = i % 2 ? 'leaf' : 'paintedFrame';
-      rod(b(material), [x, 0.925, 0.047], [x, h, 0.047], 0.032, 10);
-      rod(b(material), [x, h, 0.047], [x, h + 0.052, 0.047], 0.014, 8);
-      rod(b('bareMetal'), [x, h + 0.05, 0.047], [x, h + 0.069, 0.047], 0.017, 8);
-      cube(b('white'), 0.037, 0.052, 0.005, x, 0.979, 0.078);
-    }
-  });
-
-  // The sink at the end of the short return.
-  cube(bins.pressureShell, 0.28, 0.008, 0.23, -2.20, yTop + 0.002, -1.53);
-  pipe(bins.bareMetal, [[-2.20, yTop, -1.68], [-2.20, yTop + 0.18, -1.68],
-    [-2.20, yTop + 0.23, -1.61], [-2.20, yTop + 0.18, -1.56]], 0.012, 8);
-}
-
-// An incoming relay with no picture: the dim field, its static and its scan lines, all drawn here.
-function incomingRelay(pen, left, top, width, tall, time) {
-  pen.save();
-  pen.translate(left, top);
-  pen.scale(width, tall);
-  pen.beginPath();
-  pen.rect(0, 0, 1, 1);
-  pen.clip();
-  const fade = pen.createLinearGradient(0, 0, 0.9, 1);
-  fade.addColorStop(0, '#291F1F');
-  fade.addColorStop(0.49, '#413432');
-  fade.addColorStop(1, '#0E2630');
-  pen.fillStyle = fade;
-  pen.fillRect(0, 0, 1, 1);
-  for (let i = 0; i < 115; i += 1) {
-    pen.fillStyle = i % 3 ? 'rgba(12,19,24,0.22)' : 'rgba(179,176,153,0.16)';
-    pen.fillRect(hash(3801 + i), hash(5601 + i), 0.005 + 0.016 * hash(4201 + i), 0.006);
-  }
-  pen.fillStyle = 'rgba(2,11,19,0.24)';
-  for (let i = 2; i < 48; i += 2) pen.fillRect(0, (i + time * 2 % 2) / 48, 1, 0.005);
-  pen.restore();
-}
-
-function commsFace(pen, w, h, time = 0) {
-  screenFrame(pen, w, h, 'COMMUNICATIONS');
-  const label = (words, x, y, size, color = '#B5D3D9', align = 'left') => text(pen, words, w * x, h * y,
-    { font: font(h * size, 700), color, align, base: 'middle' });
-  label('ROCINANTE', 0.945, 0.15, 0.061, INK.caption, 'right');
-  const left = w * 0.05;
-  const top = h * 0.23;
-  const width = w * 0.59;
-  const tall = h * 0.68;
-  incomingRelay(pen, left, top, width, tall, time);
-  pen.strokeStyle = '#6FA9B5';
-  pen.lineWidth = 2;
-  pen.strokeRect(left, top, width, tall);
-  label('LIVE FEED', 0.067, 0.86, 0.052);
-  label('INCOMING  /  WIDE BAND', 0.62, 0.29, 0.045, '#DCECF0', 'right');
-  label('RELAY 03   •   CARRIER LOCKED', 0.62, 0.86, 0.039, '#8BCAD8', 'right');
-  label('COMMS ARRAY', 0.95, 0.255, 0.046, INK.caption, 'right');
-  for (const [i, line] of ['WIDE BAND', 'TIGHT BEAM', 'INTERNAL', 'ARCHIVE'].entries()) {
-    const y = 0.28 + i * 0.10;
-    pen.strokeStyle = '#365762';
-    pen.strokeRect(w * 0.665, h * y, w * 0.137, h * 0.075);
-    label(line, 0.673, y + 0.04, 0.043);
-    for (let j = 0; j < 3; j += 1) {
-      pen.strokeStyle = (i + j) % 3 ? '#436876' : '#73BFCD';
-      pen.lineWidth = 2;
-      pen.beginPath();
-      pen.arc(w * (0.84 + j * 0.045), h * (y + 0.045), h * 0.025, 0.12, 5.3);
-      pen.stroke();
-    }
-  }
-  label('BAND PRESETS', 0.67, 0.72, 0.052, INK.caption);
-  for (let i = 0; i < 6; i += 1) {
-    const x = 0.671 + i * 0.045;
-    pen.strokeStyle = '#3E6A76';
-    pen.strokeRect(w * x, h * 0.775, w * 0.038, h * 0.095);
-    label(`0${i + 1}`, x + 0.019, 0.828, 0.048, INK.caption, 'center');
-  }
-}
-
-function galleyComms(zone, bins, y) {
-  const x = -0.98;
-  const z = wall(y + 1.65).zf - 0.18;
-  place(bins, [x, y, z], PI, (b) => {
-    cube(b('pressureShell'), 1.59, 1.22, 0.16, 0, 1.58, 0);
-    cube(b('paintedFrame'), 1.38, 0.76, 0.055, 0, 1.79, 0.095);
-    cube(b('white'), 1.39, 0.25, 0.028, 0, 1.02, 0.092);
-    cube(b('paintedFrame'), 1.44, 0.074, 0.20, 0, 0.905, 0.145);
-    cube(b('strip'), 1.38, 0.024, 0.04, 0, 1.165, 0.145);
-    for (let i = 0; i < 6; i += 1) scatterLeaves(b, (i - 2.5) * 0.215, 1.015, 0.121, 0.11, 0.085, 44, 189 + i * 100);
-  });
-  const display = sign(zone, 1.30, 0.69, commsFace, { x, y: y + 1.79, z: z - 0.127, ry: PI, ppm: 440, fog: false });
-  display.userData.relayAt = 0;
-  hitBox(zone, 'roci-galley-comms', 1.38, 0.76, 0.21, x, y + 1.79, z - 0.14);
-  const rotaX = wall(y + 1.6).hw - 0.22;
-  cube(bins.paintedFrame, 0.07, 0.58, 0.83, rotaX, y + 1.55, 0.85);
-  sign(zone, 0.77, 0.51, rotaFace, { x: rotaX - 0.038, y: y + 1.55, z: 0.85, ry: -PI / 2, ppm: 300, fog: false });
-  return display;
-}
-
-function galley(zone, lit) {
-  const y = GALLEY;
-  const bins = heaps();
-  diningTable(bins, y);
-  galleyAppliances(zone, bins, y);
-  const display = galleyComms(zone, bins, y);
-  const coffee = coffeeMachine(zone, bins, y);
-  for (const x of [-2.62, -1.32, 0.92]) ceilingStrip(bins, x, y + 2.66, 1.0, 0.07, 1.52);
-  for (let i = 0; i < 3; i += 1) {
-    const x = -2.53 + i * 1.53;
-    cube(bins.paintedFrame, 1.31, 0.052, 1.36, x, y + 2.72, 0.98);
-    cube(bins.grate, 1.22, 0.032, 1.25, x, y + 2.686, 0.98, [], true);
-  }
-  grating(bins, y, [-2.91, -0.04, 0.38, 2.31]);
-  const { at: [x, z], size: [width] } = REBUILD_LAYOUT.galley.table;
-  const seat = hitBox(zone, 'roci-table', width, 0.88, T.benches[1] - T.benches[0] + 0.4, x, y + 0.45, z);
-  meshes(zone, bins, lit, 'galley-mid');
-  return { seats: { galley: seat }, coffee, comms: display };
-}
-
-function coffeeMachine(zone, bins, y) {
-  // The coffee machine: its steel body, the brew bay with the spout and the drip tray, the little
-  // screen and its two lamps.
-  const [cx, cy, cz] = [LAYOUT.coffee[0], y + K.top, -0.49];
-  const [cw, ch, cd] = [0.24, 0.46, 0.35];
-  const front = cx + cd / 2;
-  const port = cz - 0.26;
-  cube(bins.paintedFrame, cd, ch, cw, cx, cy + ch / 2, cz, ['+u']);
-  cube(bins.paintedFrame, 0.02, 0.2, cw, front - 0.01, cy + ch - 0.1, cz);
-  for (const side of [-1, 1]) cube(bins.paintedFrame, 0.02, ch - 0.2, 0.033, front - 0.01, cy + (ch - 0.2) / 2, cz + side * (cw / 2 - 0.016));
-  cube(bins.black, 0.02, ch - 0.2, cw - 0.07, front - 0.14, cy + (ch - 0.2) / 2, cz);
-  cube(bins.dark, 0.14, 0.02, cw - 0.07, front - 0.07, cy + ch - 0.21, cz);
-  soft(bins.dark, cd + 0.02, 0.04, cw + 0.02, cx, cy + ch + 0.02, cz, 0.016);
-  const spoutY = cy + 0.24;
-  cube(bins.paintedFrame, cd, ch, cw, cx, cy + ch / 2, port, ['+u']);
-  cube(bins.paintedFrame, 0.36, 0.18, cw, cx, cy + ch - 0.09, port);
-  cube(bins.servicePanel, 0.023, 0.27, 0.192, front - 0.14, cy + 0.144, port);
-  cube(bins.black, 0.16, 0.025, 0.195, front - 0.058, cy + 0.017, port);
-  cube(bins.bareMetal, 0.06, 0.022, 0.068, front - 0.073, cy + 0.263, port);
-  rod(bins.dark, [front - 0.072, cy + 0.263, port], [front - 0.072, cy + 0.24, port], 0.014, 8);
-  for (const side of [-1, 1]) cube(bins.paintedFrame, 0.14, 0.28, 0.034, front - 0.06, cy + 0.14, port + side * 0.103);
-  cube(bins.cyan, 0.013, 0.016, 0.15, front + 0.007, cy + 0.278, port);
-  sign(zone, 0.16, 0.085, (pen, w, h) => coffeeFace(pen, w, h, 0, 0), { x: front + 0.02, y: cy + ch - 0.1, z: port, ry: PI / 2, ppm: 550, fog: false });
-  cube(bins.dark, 0.06, 0.04, 0.06, front - 0.07, spoutY + 0.03, cz);
-  rod(bins.black, [front - 0.07, spoutY + 0.01, cz], [front - 0.07, spoutY - 0.01, cz], 0.012, 6);
-  cube(bins.rib, 0.18, 0.015, cw - 0.05, front - 0.04, cy + 0.008, cz);
-  for (let i = 0; i < 4; i += 1) cube(bins.black, 0.16, 0.004, 0.012, front - 0.04, cy + 0.017, cz - 0.075 + i * 0.05);
-  const face = sign(zone, 0.16, 0.09, (pen, w, h) => coffeeFace(pen, w, h, 0, 0), { x: front + 0.001, y: cy + ch - 0.1, z: cz, ry: PI / 2, ppm: 600, fog: false });
-  const ready = basic(LAMPS.green, { fog: false });
-  const brewing = basic('#3A2A14', { fog: false });
-  const lamp = (material, z) => {
-    const made = new THREE.Mesh(roundedBox(0.012, 0.025, 0.025, 0.005, 2), material);
-    made.position.set(front + 0.006, cy + ch - 0.1, z);
-    zone.add(made);
-    return made;
-  };
-  lamp(ready, cz - 0.10);
-  lamp(brewing, cz + 0.10);
-  // The cup, the stream of coffee, the coffee rising in the cup, and the steam off it.
-  const cupMat = wear(std('#E9EEF0', { rough: 0.45, side: THREE.DoubleSide, flat: false }), { ...ROOM, grime: 0.1, set: 'plastic', setScale: 0.25 });
-  const cup = new THREE.Group();
-  cup.position.set(front - 0.07, cy + 0.016, cz);
-  zone.add(cup);
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.03, CUP, 28, 1, true), cupMat);
-  body.position.y = CUP / 2;
-  cup.add(body);
-  const base = new THREE.Mesh(new THREE.CircleGeometry(0.03, 28), cupMat);
-  base.rotation.x = -PI / 2;
-  base.position.y = 0.004;
-  cup.add(base);
-  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.006, 8, 16, PI), cupMat);
-  handle.rotation.z = -PI / 2;
-  handle.position.set(0, CUP / 2, 0.036);
-  handle.rotation.y = PI / 2;
-  cup.add(handle);
-  const brown = std('#3B2416', { rough: 0.3 });
-  const surface = new THREE.Mesh(new THREE.CircleGeometry(0.033, 28), brown);
-  surface.rotation.x = -PI / 2;
-  surface.visible = false;
-  cup.add(surface);
-  cup.visible = false;
-  const stream = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 1, 10, 1, true), brown);
-  stream.position.set(front - 0.07, spoutY, cz);
-  stream.visible = false;
-  zone.add(stream);
-  const wisp = canvasTex(32, 64, (pen, w, h) => {
-    const g = pen.createRadialGradient(w / 2, h * 0.6, 0, w / 2, h * 0.6, w / 2);
-    g.addColorStop(0, 'rgba(255,255,255,0.9)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    pen.fillStyle = g;
-    pen.fillRect(0, 0, w, h);
-  });
-  const steamMat = new THREE.MeshBasicMaterial({ map: wisp, color: '#C9D3DA', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-  const steam = new THREE.Group();
-  steam.position.set(front - 0.07, cy + 0.016 + CUP, cz);
-  zone.add(steam);
-  for (const turn of [0, PI / 2]) {
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.16), steamMat);
-    plane.rotation.y = turn;
-    plane.position.y = 0.08;
-    steam.add(plane);
-  }
-  steam.visible = false;
-  hitBox(zone, 'roci-coffee', 0.47, 0.50, 0.51, cx + 0.06, cy + ch / 2, cz - 0.13);
-
-  return { face, cup, surface, stream, steam, steamMat, ready, brewing, spoutY, cupY: cy + 0.016, key: '' };
 }
 
 ///////////////
@@ -1286,6 +807,15 @@ function cabins(zone, mats, lit) {
 // Building, working and idling
 ///////////////
 
+// The big plain walls of these rooms take the enamel set more lightly and at a wider repeat: at the
+// ship's strength its few dark spots come round again and again as blots.
+function cleaner(material) {
+  const copy = material.clone();
+  return wear(copy, { ...copy.userData.wearWith, setScale: 0.95, setStrength: [0.5, 1.5, 1.2] });
+}
+
+// How this file's own surfaces are worn: in the ship's fill, with the ship's grime.
+const ROOM = { ship: 'rocinante', room: 'room', ahead: 0, dirt: '#2A2622', bare: '#8C949A', scale: 1.3, chips: 0, relief: 0.15, spread: 0.2, contrast: 1 };
 // Light through a moulded diffuser: brightest over its tubes, falling off to its edges.
 function diffuser(pen, w, h) {
   const glow = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.72);
@@ -1300,7 +830,6 @@ function diffuser(pen, w, h) {
     pen.fillRect(0, i, w, 2);
   }
 }
-
 // The rooms' own surfaces: the lit panels, the moulded table (dimly lit from within, as the ship's
 // is), the leather of the chairs and benches, and the plants.
 let painted = null;
@@ -1318,21 +847,13 @@ function interiorPaint() {
   return painted;
 }
 
-// The big plain walls of these rooms take the enamel set more lightly and at a wider repeat: at the
-// ship's strength its few dark spots come round again and again as blots.
-function cleaner(material) {
-  const copy = material.clone();
-  return wear(copy, { ...copy.userData.wearWith, setScale: 0.95, setStrength: [0.5, 1.5, 1.2] });
-}
-
 export function build({ zones, parts }) {
-  if (!zones?.galley) return {};
+  if (!zones?.cabins) return {};
   const ship = surfaces();
   const mats = { ...ship, pressureShell: cleaner(ship.pressureShell), servicePanel: cleaner(ship.servicePanel) };
   const shared = lamps();
   const lit = { ...mats, ...interiorPaint(), strip: shared.strip, caution: shared.caution, cyan: shared.cyan };
   const casts = {
-    galley: { color: '#B5D7EB', power: 5.8 },
     cabins: { color: '#86BEE7', power: 4.7 },
   };
   for (const [name, cast] of Object.entries(casts)) {
@@ -1344,52 +865,14 @@ export function build({ zones, parts }) {
       light.userData.power = cast.power;
     }
   }
-  const made = { galley: galley(zones.galley, lit), cabins: cabins(zones.cabins, mats, lit) };
+  const made = cabins(zones.cabins, mats, lit);
   return {
-    ...made.galley,
-    ...made.cabins,
-    seats: { galley: made.galley.seats.galley, cabins: made.cabins.seat },
+    ...made,
+    seats: { cabins: made.seat },
     now: 0,
     last: 0,
     burnAt: null,
   };
-}
-
-// The coffee machine pouring a cup, at p of the pour: the cup drops into the bay, the stream runs
-// and the cup fills, the screen's bar fills as it brews and then shows the cup's number, and the
-// steam rises off it and fades.
-function pour(p, own, count) {
-  const c = own?.coffee;
-  if (!c) return;
-  const cx = c.cup.position.x;
-  const tray = c.cupY;
-  const fill = ease(0.22, 0.75, p);
-  c.cup.visible = true;
-  c.cup.position.y = tray + 0.14 * (1 - ease(0, 0.12, p));
-  const level = 0.012 + fill * (CUP - 0.025);
-  c.surface.visible = fill > 0.01;
-  c.surface.position.y = level;
-  const surfaceY = tray + level;
-  const bottom = p < 0.26 ? c.spoutY - (c.spoutY - surfaceY) * ease(0.2, 0.26, p) : surfaceY;
-  const topY = p < 0.72 ? c.spoutY : c.spoutY - (c.spoutY - surfaceY) * ease(0.72, 0.77, p);
-  const long = topY - bottom;
-  c.stream.visible = p > 0.2 && long > 0.003;
-  c.stream.scale.y = Math.max(long, 0.001);
-  c.stream.position.set(cx, (topY + bottom) / 2, c.stream.position.z);
-  const rise = ease(0.6, 1, p);
-  c.steam.visible = p > 0.6 && p < 1;
-  c.steam.position.y = tray + CUP + 0.02 + rise * 0.12;
-  c.steam.scale.setScalar(0.7 + rise * 0.6);
-  c.steamMat.opacity = 0.45 * bump(0.6, 0.72, 1, p);
-  const busy = p < 0.78;
-  c.brewing.color.set(busy ? LAMPS.amber : '#3A2A14');
-  c.ready.color.set(busy ? '#14361F' : LAMPS.green);
-  const brew = busy ? ease(0.05, 0.75, p) : 1;
-  const key = busy ? `b${Math.round(brew * 24)}` : `c${count}`;
-  if (key !== c.key) {
-    c.key = key;
-    redraw(c.face, (pen, w, h) => coffeeFace(pen, w, h, busy ? Math.max(0.02, brew) : 1, count));
-  }
 }
 
 // Slide a cabin door: open as the control is turned on, shut as it is turned off.
@@ -1401,33 +884,6 @@ const slide = (name) => (p, own, state) => {
 };
 
 export const controls = [
-  {
-    id: 'galley-coffee',
-    part: 'roci-coffee',
-    kind: 'button',
-    label: 'Coffee machine: pour a cup',
-    seconds: 3.5,
-    move: (p, own, state) => pour(p, own, state?.count ?? 1),
-  },
-  {
-    id: 'galley-comms',
-    part: 'roci-galley-comms',
-    kind: 'screen',
-    label: 'Communications: switch between live feed and ShipNet',
-    move: (p, own, state) => {
-      if (p < 1 || !own?.comms) return;
-      own.comms.userData.news = state.on;
-      redraw(own.comms, state.on ? newsFace : commsFace);
-    },
-  },
-  {
-    id: 'galley-table',
-    part: 'roci-table',
-    kind: 'seat',
-    act: 'sit',
-    label: 'Galley table: sit down',
-    seat: { eye: TABLE.eye, look: TABLE.look, stand: [T.at[0], GALLEY, T.benches[0] - 0.5] },
-  },
   {
     id: 'cabins-kamal',
     part: 'roci-door-kamal',
@@ -1469,10 +925,6 @@ export function idle(t, own, drive = {}) {
   const dt = Math.min(0.1, Math.max(0, t - (own.last ?? t)));
   own.last = t;
   own.now = t;
-  if (drive.zone === 'galley' && !own.comms.userData.news && t >= own.comms.userData.relayAt) {
-    redraw(own.comms, (pen, w, h) => commsFace(pen, w, h, t));
-    own.comms.userData.relayAt = t + 0.28;
-  }
   const phase = drive.phase ?? 'docked';
   if (phase === 'jump' && own.burnAt === null) own.burnAt = t;
   if (phase !== 'jump') own.burnAt = null;

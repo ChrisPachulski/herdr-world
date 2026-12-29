@@ -24,13 +24,16 @@ const { kit } = await import('../../../storyboard/shipkit.js');
 const { standAt, walkStep, within, doorwayOf, hullMap } = await import('../../floorplan.js');
 const { missedJoins } = await import('../testkit.mjs');
 const { default: rocinante } = await import('../rocinante.js');
-const { DECKS, ORDER, LAYOUT, MODELLED, OPS, inOps, SCREEN } = await import('./plan.js');
+const { DECKS, ORDER, LAYOUT, MODELLED, GALLEY, OPS, inGalley, inOps, SCREEN } = await import('./plan.js');
 const { create: flightScene, stage } = await import('./burn.js');
 const { doors: roomDoors } = await import('./hatch.js');
 const { GANTRY } = await import('./hull.js');
 
 const plan = rocinante.interior.plan;
 const controls = rocinante.interior.controls;
+
+// A way through a room that turns, as a join from each of its corners to the next.
+const legs = (label, y, corners) => corners.slice(1).map(([x, , z], i) => [`${label}, leg ${i + 1}`, plan, y, [corners[i][0], corners[i][2]], [x, z]]);
 
 // The plan with every door open: its door strips walked like any floor.
 const opened = { ...plan, areas: plan.areas.map((area) => ({ ...area, shapes: area.shapes.map(({ door, ...shape }) => shape) })) };
@@ -56,7 +59,7 @@ test("Rocinante's airlock joins the doorway, the chamber and the locker room, an
   }
   joins.push(
     ['crate store to the suit deck', plan, 0, [2.43, 2.12], [2.43, 1.3]],
-    ['dorsal cargo access to the galley', plan, DECKS.galley, [1.1, 1.87], [1.0, 1.0]],
+    ...legs('galley to the crew passage and the dorsal cargo access', DECKS.galley, [[0, 1.0], [2.85, 1.2], [2.88, 5.2]].map(([x, z]) => inGalley([x, 0, z]))),
     ['shop ladder to the east run', plan, DECKS.mezzanine, [2.4, -1.48], [2.35, 1.02]],
     ['east run to the stair head', plan, DECKS.mezzanine, [2.35, 1.02], [-1.52, 1.02]],
     ['engineering ladder to the east aisle', plan, DECKS.engineering, [1.1, -1.05], [1.1, 1.25]],
@@ -362,7 +365,7 @@ test("Rocinante's galley, crew deck and medical bay join their spawns to every f
   const door = [LAYOUT.holden.door[0] / 2 + LAYOUT.holden.door[1] / 2, DECKS.cabins, LAYOUT.hall.z[0] / 2 + LAYOUT.hall.z[1] / 2];  // the hall before Holden's door
   const inside = (label, to) => [label, plan, DECKS.cabins, [door[0], door[2]], [to[0], to[2]]];
   assert.deepEqual(missedJoins([
-    row('galley to the coffee machine', 'galley', anchor('galley', 'coffee')),
+    ...legs('galley round the table to the coffee machine', DECKS.galley, [...[[0, 1.0], [-2.4, 3.0], [-2.4, 5.6], [-2.1, 6.6]].map(([x, z]) => inGalley([x, 0, z])), anchor('galley', 'coffee')]),
     row('galley to the table', 'galley', anchor('galley', 'table')),
     row('galley to where the table stands the owner up', 'galley', stand('galley-table')),
     row("crew deck along the hall to Holden's door", 'cabins', door),
@@ -378,7 +381,7 @@ test("Rocinante's galley, crew deck and medical bay join their spawns to every f
 test("Rocinante's galley, crew deck and medical bay controls each name a part in their own deck", () => {
   const scene = new THREE.Scene();
   rocinante.interior.build(scene, {});
-  const decks = { galley: ['galley-coffee', 'galley-table'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
+  const decks = { galley: ['galley-coffee', 'galley-comms', 'galley-table', 'galley-cargo'], cargo: ['cargo-out', 'cargo-hatch'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
   for (const [zone, ids] of Object.entries(decks)) {
     for (const id of ids) {
       const control = controls.find((c) => c.id === id);
@@ -404,7 +407,7 @@ test("Rocinante's cabin doors slide open on one click and back shut on the next"
 test("Rocinante's coffee machine pours into the cup and leaves it full, the stream run dry", () => {
   const room = rocinante.interior.build(new THREE.Scene(), {});
   const pour = controls.find((c) => c.id === 'galley-coffee');
-  const coffee = room.mid.coffee;
+  const coffee = room.galley.coffee;
   assert.ok(!coffee.cup.visible && !coffee.stream.visible);
   pour.move(0.5, room, { on: true, count: 1 });
   assert.ok(coffee.cup.visible && coffee.stream.visible && coffee.surface.visible);

@@ -24,7 +24,7 @@ const lane = process.env.LANE || path.resolve(import.meta.dirname, '../..');
 const rig = process.env.ROCI_RIG || path.resolve(lane, '..', 'rig');
 const rigModule = (file) => import(pathToFileURL(path.join(rig, file)).href);
 const { until, key, board, closePanel } = await rigModule('common.mjs');
-const { DECKS, HELM, inOps, inCockpit, inMedbay } = await import(path.join(lane, 'world/ships/rocinante/plan.js'));
+const { DECKS, HELM, inOps, inCockpit, inGalley, inMedbay } = await import(path.join(lane, 'world/ships/rocinante/plan.js'));
 
 // The walk's own page-only berth, which makes room in a full bay.
 const { docked } = await import('./w-rocinante.mjs');
@@ -304,10 +304,7 @@ export default async ({ page, wait, press, stand, evalIn }) => {
     }
   }
 
-  const G = D.galley, C = D.cabins;
-  await inRoom('35', { feet: 'galley', at: [0.34, G + 1.22, 0.36], look: [-2.78, G + 1.26, 0.33], fov: 64 });
-  await inRoom('36', { feet: 'galley', at: [-1.31, G + 1.47, 0.54], look: [-3.66, G + 1.44, 0.33], fov: 59 });
-  await inRoom('37', { feet: 'galley', at: [-1.52, G + 1.43, 0.93], look: [-0.96, G + 1.45, 2.65], fov: 46 });
+  const C = D.cabins;
   await inRoom('40', { feet: 'cabins', at: [-2.26, C + 1.45, 0.56], look: [-0.86, C + 1.37, 1.72], fov: 70 });
   await inRoom('41', { feet: 'cabins', at: [-0.68, C + 1.51, 0.56], look: [-1.94, C + 1.31, 1.59], fov: 72 });
   await inRoom('42', { feet: 'cabins', at: [-2.73, C + 1.07, -0.23], look: [-0.04, C + 1.50, -1.65], fov: 74 });
@@ -322,6 +319,9 @@ export default async ({ page, wait, press, stand, evalIn }) => {
   // The medical bay and the cockpit, the same way (blender/medbay.py, cockpit.py). 39 is taken from
   // beyond the room's end wall, cut away by the near plane.
   const deckShot = (nn, feet, into, eye, look, fov, roll = 0, near = undefined) => inRoom(nn, { feet, at: into(eye), look: into(look), fov, roll, near });
+  await deckShot('35', 'galley', inGalley, [1.440, 1.680, 1.170], [1.3404, 1.6094, 2.1625], 33.525, -0.24);
+  await deckShot('36', 'galley', inGalley, [-2.006, 1.237, 3.460], [-1.9496, 1.2200, 4.4583], 32.963, 0.02);
+  await deckShot('37', 'galley', inGalley, [-1.524, 1.1245, 3.128], [-2.4004, 1.3542, 3.5513], 30.682, 2.431);
   await deckShot('39', 'medbay', inMedbay, [0.8, 1.25, 8.13], [0.6874, 1.257, 7.1364], 29, -0.23, 1.38);
   await deckShot('43', 'medbay', inMedbay, [-2.11, 1.226, 0.435], [-1.2641, 1.2999, 0.9632], 24.88, 1.2, 0.05);
   // The panes of glass before the pilot are up in 34.

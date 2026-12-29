@@ -20,12 +20,12 @@ const rig = process.env.ROCI_RIG || path.resolve(LANE, '..', 'rig');
 const rigModule = (file) => import(pathToFileURL(path.join(rig, file)).href);
 const { reacher } = await rigModule('reach.mjs');
 const { rep, walkTo, route, until, key, legs, fps, board, face } = await rigModule('common.mjs');
-const { PORCH, REBUILD_LAYOUT, COCKPIT, inOps, inMedbay } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
+const { PORCH, REBUILD_LAYOUT, COCKPIT, inOps, inGalley, inMedbay } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
 const { GANTRY, SILL } = await import(path.join(LANE, 'world/ships/rocinante/hull.js'));
 const STAIR_SHOP = REBUILD_LAYOUT.shop.stairs;
 const SHOP_X = (STAIR_SHOP.x[0] + STAIR_SHOP.x[1]) / 2;
 
-const PARTS = ['roci-shop-down', 'roci-shop-up', 'roci-engineering-down', 'roci-engineering-up', 'roci-ladder-up-ops', 'roci-ladder-down-cockpit', 'roci-locker-holden', 'roci-locker-nagata', 'roci-locker-kamal', 'roci-locker-burton', 'roci-gun-locker', 'roci-cycle', 'roci-airlock-inner-open', 'roci-airlock-inner-close', 'roci-airlock-outer-open', 'roci-airlock-outer-close', 'roci-shop-diagnostics', 'roci-reactor-status', 'roci-cargo-hatch', 'roci-coffee', 'roci-galley-comms', 'roci-table', 'roci-door-kamal', 'roci-door-burton', 'roci-door-head', 'roci-bunk', 'roci-autodoc-display', 'roci-autodoc-bed', 'roci-couch-command', 'roci-couch-station', 'roci-couch-tactical', 'roci-couch-nav', 'roci-door-stores', 'roci-ladder-up-gantry', 'roci-ladder-down-gantry', 'roci-ladder-down-ops', 'roci-lift-ops', 'roci-pdc-panel', 'roci-plot', 'roci-nav', 'roci-couch-copilot', 'roci-touch-toggle', 'roci-comms', 'roci-pilot', 'roci-throttle', 'roci-nav-cockpit'];
+const PARTS = ['roci-shop-down', 'roci-shop-up', 'roci-engineering-down', 'roci-engineering-up', 'roci-ladder-up-ops', 'roci-ladder-down-cockpit', 'roci-locker-holden', 'roci-locker-nagata', 'roci-locker-kamal', 'roci-locker-burton', 'roci-gun-locker', 'roci-cycle', 'roci-airlock-inner-open', 'roci-airlock-inner-close', 'roci-airlock-outer-open', 'roci-airlock-outer-close', 'roci-shop-diagnostics', 'roci-reactor-status', 'roci-cargo-hatch', 'roci-cargo-out', 'roci-galley-cargo', 'roci-coffee', 'roci-galley-comms', 'roci-table', 'roci-door-kamal', 'roci-door-burton', 'roci-door-head', 'roci-bunk', 'roci-autodoc-display', 'roci-autodoc-bed', 'roci-couch-command', 'roci-couch-station', 'roci-couch-tactical', 'roci-couch-nav', 'roci-door-stores', 'roci-ladder-up-gantry', 'roci-ladder-down-gantry', 'roci-ladder-down-ops', 'roci-lift-ops', 'roci-pdc-panel', 'roci-plot', 'roci-nav', 'roci-couch-copilot', 'roci-touch-toggle', 'roci-comms', 'roci-pilot', 'roci-throttle', 'roci-nav-cockpit'];
 const STAIR = (GANTRY.x[0] + GANTRY.x[1]) / 2;
 // The stair is walked square on, off its foot and onto it a step out on the deck: a newel post
 // stands at each corner of the foot (plan.js PORCH.blocks), and the straight line between the
@@ -201,6 +201,8 @@ export default async ({ page, wait, shot, press, point }) => {
       'gantry-up': 'roci-ladder-up-gantry',
       'gantry-down': 'roci-ladder-down-gantry',
       'ops-lift': 'roci-lift-ops',
+      'galley-cargo': 'roci-galley-cargo',
+      'cargo-out': 'roci-cargo-out',
     }[id];
     const ladder = /^(.+)-(up|down)$/.exec(id);
     if (part) await reach(id, part);
@@ -381,19 +383,26 @@ export default async ({ page, wait, shot, press, point }) => {
   // The ladder up through every deck; each room walked, each control worked.
   await to('to the ladder', [-0.1, -0.5], 'airlock');
   await climb('climb up to the galley', 'airlock-up', 'galley');
-  await to('to the coffee machine', [-2.7, -0.5], 'galley');
+  const mess = (x, z) => { const at = inGalley([x, 0, z]); return [at[0], at[2]]; };   // the galley's own metres
+  await to('before the display on the wall', mess(-2.5, 3.0), 'galley');
+  await work('galley-comms', 'roci-galley-comms', 900);
+  await to('up the side of the table', mess(-2.35, 5.4), 'galley');
+  await to('into the kitchen, to the coffee machine', mess(-1.3, 7.9), 'galley');
   await work('galley-coffee', 'roci-coffee', 3800);
-  await to('on to the table', [-0.3, 0.25], 'galley');
+  await to('back out of the kitchen', mess(-2.35, 5.4), 'galley');
+  await to('down the side of the table', mess(-2.3, 3.0), 'galley');
+  await to('on to the stools', mess(-0.1, 2.9), 'galley');
   await sit('sat at the galley table', 'galley-table', 'roci-table');
   await shot('rocinante-7-galley-table');
   await stand('stood up from the table');
-  await leg('up the west gap to the galley comms', await route(page, [[-2.4, 0, 0.35], [-2.4, 0, 1.0], [-2.4, 0, 2.3], [-1.0, 0, 2.3]], { label: 'west gap', tol: 0.15 }), 'galley');   // the table's block fills the middle: the coffee machine's side, then up the west gap
-  await work('galley-comms', 'roci-galley-comms', 900);
-  await leg('back down the west gap', await route(page, [[-1.8, 0, 2.3], [-2.4, 0, 2.3], [-2.4, 0, 1.0], [-2.4, 0, 0.35]], { label: 'west gap back', tol: 0.15 }), 'galley');
-  await to('to the dorsal cargo access', [1.1, 1.87], 'cargo');
+  await to('into the crew passage', mess(2.85, 1.6), 'galley');
+  await to('down the passage to its end', mess(2.88, 5.2), 'galley');
+  await climb('through to the dorsal cargo access', 'galley-cargo', 'cargo');
   await work('cargo-hatch', 'roci-cargo-hatch', 1500);
   await shot('rocinante-8-cargo');
-  await to('back to the ladder', [-0.1, -0.5], 'galley');
+  await climb('back out to the crew passage', 'cargo-out', 'galley');
+  await to('back up the passage', mess(2.85, 1.6), 'galley');
+  await to('back to the ladder', mess(0, 1.0), 'galley');
   await climb('climb up to the crew deck', 'galley-up', 'cabins');
   await to('along the hall to Kamal\'s door', [1.05, -0.4], 'cabins');
   await work('cabins-kamal', 'roci-door-kamal');

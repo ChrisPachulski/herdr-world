@@ -245,8 +245,8 @@ export function spillLight(color, opacity) {
 // The glass of a modelled display, flat or bowed, as a surface to draw on: the mesh's own upper and
 // lower edges, followed along z. `point(u, v)` is the place u of the way across it from the left as
 // it is read from the middle of the room (x = 0), and v of the way up.
-export function glassOf(node) {
-  const mesh = node.children.find((child) => child.material.name === 'screen') ?? node;
+export function glassOf(node, material = 'screen') {
+  const mesh = node.children.find((child) => child.material.name === material) ?? node;
   const { position } = mesh.geometry.attributes;
   const edges = new Map();
   for (let i = 0; i < position.count; i += 1) {
