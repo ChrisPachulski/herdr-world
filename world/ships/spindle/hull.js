@@ -1089,19 +1089,48 @@ function painted(made) {
   });
 }
 
+// The large skins plated (hullglb.js, "Plating"), each under its own drawing: enamelled sheets round
+// the fore spine and the collars, bare metal foil with no sheets in it round the aft spine, and the
+// platters' faces enamelled whole, since each is one disc. The tiled belly, the nose cap, the bells
+// and the fittings stay as they are.
+const about = [[0, Y, H.r]];
+const PLATED = {
+  skin: { finish: 'painted', rough: 0.42, metal: 0.28, mirror: 0.95, bumps: 1.5, sheet: 0.8, from: 'round', about },
+  collar: { finish: 'painted', rough: 0.46, metal: 0.3, sheet: 0.7, from: 'round', about },
+  foil: { finish: 'polished', rough: 0.36, metal: 0.75, mirror: 1.1, tint: 1, layout: false },
+  platter: { finish: 'painted', rough: 0.4, metal: 0.3, mirror: 0.8, layout: false },
+  hull: { finish: 'painted', sheet: 0.6 },
+  plate: { finish: 'painted', metal: 0.25, sheet: 0.6 },
+};
+const plated = (name, plain) => ({ plain, plated: plain.map ? { map: plain.map, ...PLATED[name] } : PLATED[name] });
+// What a plated paint keeps of its plain one: which drawing it wears, and what of it is a lamp (the
+// lit ports, the platters' numerals and the core's light on them). Gives back the paints as drawn.
+function lampsKept(made, mats) {
+  const drawn = { ...mats };
+  made.root.traverse((mesh) => {
+    const { paint } = mesh.userData.surface ?? {};
+    if (!mesh.isMesh || !mesh.material.userData.plated || drawn[paint] !== mats[paint]) return;
+    const [now, plain] = [mesh.material, mats[paint]];
+    now.userData.canvas = plain.userData.canvas;
+    if (plain.emissiveMap) Object.assign(now, { emissive: plain.emissive, emissiveMap: plain.emissiveMap, emissiveIntensity: plain.emissiveIntensity });
+    drawn[paint] = now;
+  });
+  return drawn;
+}
+
 export function build(g, m) {
   const mats = materials(m);
   // The hull as Blender models it, each of its materials painted by name (hull.glb's PAINTS).
   const lensGlass = basic('#5C5A52', { fog: false });
   const made = hull(g, BYTES, {
-    skin: mats.skin,
+    skin: plated('skin', mats.skin),
     belly: mats.skin,
     cap: mats.cap,
-    foil: mats.foil,
+    foil: plated('foil', mats.foil),
     placard: mats.foil,
-    platter: mats.platter,
+    platter: plated('platter', mats.platter),
     band: mats.band,
-    collar: mats.collar,
+    collar: plated('collar', mats.collar),
     bell: mats.bell,
     bell_inside: mats.inside,
     lit_throat: mats.throat,
@@ -1115,8 +1144,8 @@ export function build(g, m) {
     lamp_red: mats.red,
     lamp_green: mats.green,
     lamp_white: mats.white,
-    hull: mats.hull,
-    plate: mats.plate,
+    hull: plated('hull', mats.hull),
+    plate: plated('plate', mats.plate),
     dark: mats.dark,
     frame: mats.frame,
     seam: { color: '#8A8B88', kind: 'paint' },
@@ -1132,6 +1161,7 @@ export function build(g, m) {
     shaft: mats.shaft,
     roof: mats.roof,
   });
+  const drawn = lampsKept(made, mats);
   painted(made);
   const N = made.nodes;
   legs(made, { skid_l: [0.4, 3.6, -1.125], skid_r: [-0.4, 3.6, -1.125], leg_l: [0.7, 4.0, 8.0], leg_r: [-0.7, 4.0, 8.0] });
@@ -1175,7 +1205,7 @@ export function build(g, m) {
     flood,
     lenses: [lensGlass],
     platters: [1, 2, 3, 4, 5].map((i) => N['platter_' + i]),
-    core: { ...glowing, wash: mats.platter },
+    core: { ...glowing, wash: drawn.platter },
     engines: { throats: [mats.throat], inner: mats.inside },
     flame: fire,
     wash,
