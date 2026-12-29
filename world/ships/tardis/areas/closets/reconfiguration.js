@@ -26,7 +26,7 @@ const rod = (r, h, sides = 8, open = false) => new THREE.CylinderGeometry(r, r, 
 const ease = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
 const rand = (seed) => { let n = seed; return (a = 0, b = 1) => { n += 1.618; return a + (b - a) * scatter(n); }; };
 
-const AMBER = '#FF8A2E', TEAL = '#3CE8A8';
+const MOON = '#E2ECFF', ICE = '#BED8FF';              // the pods' light: white, and white-blue
 const BONE = 0.8;                                     // metres to one picture of the coral's skin; a limb takes a whole number of them round it
 const TX = TREE[0], TZ = -TREE[1];
 const EYE = [1.1, 3.25];                              // the middle of the great dial on the wall behind the crown
@@ -34,12 +34,12 @@ const ENGINE = [1.1, -3.35, -8.35];                   // the middle of the engin
 
 // The pods: [x, height of its middle, d, how tall, what is being made in it (a thing, made below, or a whole room, reconfiguration-rooms.js), its light, -1 where it stands on its stem].
 const PODS = [
-  [-0.12, 1.42, 3.3, 0.66, 'box', TEAL], [-1.0, 2.5, 2.95, 0.5, 'cloister', '#7CA8FF'], [2.5, 1.35, 2.72, 0.6, 'stair', AMBER], [1.42, 2.62, 2.42, 0.44, 'key', AMBER],
-  [-0.42, 0.42, 4.3, 0.74, 'library', AMBER], [3.3, 2.55, 3.9, 0.52, 'console', TEAL], [3.62, 0.62, 3.3, 0.6, 'hearth', '#FF6A2E'], [2.45, -0.75, 4.35, 0.7, 'bedroom', AMBER],
-  [-0.55, -1.15, 3.15, 0.62, 'pool', TEAL], [2.7, -2.0, 2.75, 0.74, 'garden', '#FF7A4C'], [-0.75, -2.35, 4.75, 0.95, 'library', AMBER], [2.9, -2.05, 5.1, 0.6, 'cog', TEAL],
-  [-2.3, 3.25, 2.1, 0.38, 'watch', AMBER], [3.9, 3.3, 2.0, 0.42, 'sonic', TEAL], [0.32, 3.3, 1.85, 0.36, 'banana', AMBER], [1.95, 4.0, 3.75, 0.42, 'shoot', AMBER],
+  [-0.12, 1.42, 3.3, 0.66, 'box', ICE], [-1.0, 2.5, 2.95, 0.5, 'cloister', '#A8C6FF'], [2.5, 1.35, 2.72, 0.6, 'stair', MOON], [1.42, 2.62, 2.42, 0.44, 'key', MOON],
+  [-0.42, 0.42, 4.3, 0.74, 'library', MOON], [3.3, 2.55, 3.9, 0.52, 'console', ICE], [3.62, 0.62, 3.3, 0.6, 'hearth', '#D2E2FF'], [2.45, -0.75, 4.35, 0.7, 'bedroom', MOON],
+  [-0.55, -1.15, 3.15, 0.62, 'pool', ICE], [2.7, -2.0, 2.75, 0.74, 'garden', '#D2E2FF'], [-0.75, -2.35, 4.75, 0.95, 'library', MOON], [2.9, -2.05, 5.1, 0.6, 'cog', ICE],
+  [-2.3, 3.25, 2.1, 0.38, 'watch', MOON], [3.9, 3.3, 2.0, 0.42, 'sonic', ICE], [0.32, 3.3, 1.85, 0.36, 'banana', MOON], [1.95, 4.0, 3.75, 0.42, 'shoot', MOON],
   // Seedlings, standing on their stems in the bed by the hall's front wall.
-  [-2.7, -4.18, 0.84, 0.5, 'shoot', TEAL, -1], [-2.14, -4.1, 0.86, 0.6, 'seed', AMBER, -1], [-1.6, -4.2, 0.82, 0.46, 'seed', '#C08CFF', -1], [-1.06, -4.12, 0.85, 0.56, 'shoot', TEAL, -1],
+  [-2.7, -4.18, 0.84, 0.5, 'shoot', ICE, -1], [-2.14, -4.1, 0.86, 0.6, 'seed', MOON, -1], [-1.6, -4.2, 0.82, 0.46, 'seed', '#C4CCFF', -1], [-1.06, -4.12, 0.85, 0.56, 'shoot', ICE, -1],
 ];
 
 // The vault over the shaft, higher in the middle.
@@ -287,23 +287,23 @@ export function build(ctx) {
   const work = workshop(ctx, {
     plain, tree: [TX, TZ], pods,
     keys: [
-      { at: [1.05, 6.2, -2.8], color: '#FFE3BC', power: 4.6, reach: 4.4 },
-      { at: [ENGINE[0], ENGINE[1] + 0.15, ENGINE[2] + 0.75], color: '#FF9C5C', power: 4.4, reach: 2.2 },
-      { at: [-2.84, 1.6, -4.26], color: '#FFC987', power: 6, reach: 0.62 },
-      { at: [-3.36, -3.92, -3.27], color: '#FFC078', power: 5, reach: 0.62 },
+      { at: [1.05, 6.2, -2.8], color: '#A4BCE8', power: 1.7, reach: 4.4 },
+      { at: [ENGINE[0], ENGINE[1] + 0.15, ENGINE[2] + 0.75], color: '#FF9C5C', power: 2.0, reach: 2.2 },
+      { at: [-2.84, 1.6, -4.26], color: '#C8DAFF', power: 3, reach: 0.62 },
+      { at: [-3.36, -3.92, -3.27], color: '#C8DAFF', power: 2.5, reach: 0.62 },
     ],
     glows: [
-      ...pods.map(({ at, high, color }) => ({ at, color: color === TEAL ? '#7CECC8' : '#FFA45C', power: (color === TEAL ? 0.5 : 0.85) * (high / 0.5) ** 1.4, reach: 2.1 })),
-      ...[-4.5, -3.3, -2.1, -0.9, 0.3].map((y, k) => ({ at: [TX, y, TZ], color: '#7CECC8', power: 0.24 - 0.02 * k, reach: 1.7, bare: true })),
-      ...studs.filter(({ on }) => on).map(({ p, n, r }) => ({ at: [p[0] + n[0] * 0.3, p[1] + n[1] * 0.3, p[2] + n[2] * 0.3], color: '#FFB066', power: 2.3 * r, reach: 1.25, bare: true })),
-      ...[1.5, 3.3, 5.2, 7.0, 8.8].map((s) => ({ at: inner(s, 0, 0.35), color: '#FFB468', power: 0.12, reach: 0.8, bare: true })),
-      { at: [4.75, -3.85, -2.75], color: '#FF9A48', power: 1.7, reach: 1.7, bare: true },
-      ...[-4.2, -2.6].map((y) => ({ at: [-3.55, y, -1.1], color: '#7CECC8', power: 0.5, reach: 1.5, bare: true })),
-      { at: [-0.3, -3.3, -1.0], color: '#FFC080', power: 0.6, reach: 1.4, bare: true },
-      { at: [-1.85, -3.55, -6.1], color: '#FFC080', power: 0.7, reach: 1.1, bare: true },
-      { at: [EYE[0], EYE[1], -4.45], color: '#FF9C48', power: 1.5, reach: 1.6 },
-      ...[[-2.4, 1.6], [0.0, 1.4]].map(([x, d]) => ({ at: [x, -0.55, -d], color: '#FFB060', power: 0.8, reach: 2.2 })),
-      ...[[-2.6, 7.2], [4.6, 8.0], [4.9, 2.4], [-3.2, 1.3], [2.2, 1.2]].map(([x, d]) => ({ at: [x, -1.1, -d], color: '#FFDCB0', power: 1.5, reach: 2.4 })),
+      ...pods.map(({ at, high, color }) => ({ at, color: color === ICE ? '#7CA8FF' : '#A4C4FF', power: (color === ICE ? 0.5 : 0.65) * (high / 0.5) ** 1.4, reach: 2.1 })),
+      ...[-4.5, -3.3, -2.1, -0.9, 0.3].map((y, k) => ({ at: [TX, y, TZ], color: '#5C8CFF', power: 0.24 - 0.02 * k, reach: 1.7, bare: true })),
+      ...studs.filter(({ on }) => on).map(({ p, n, r }) => ({ at: [p[0] + n[0] * 0.3, p[1] + n[1] * 0.3, p[2] + n[2] * 0.3], color: '#7898D8', power: 0.8 * r, reach: 1.25, bare: true })),
+      ...[1.5, 3.3, 5.2, 7.0, 8.8].map((s) => ({ at: inner(s, 0, 0.35), color: '#7898D8', power: 0.1, reach: 0.8, bare: true })),
+      { at: [4.75, -3.85, -2.75], color: '#7898D8', power: 0.6, reach: 1.7, bare: true },
+      ...[-4.2, -2.6].map((y) => ({ at: [-3.55, y, -1.1], color: '#5C8CFF', power: 0.5, reach: 1.5, bare: true })),
+      { at: [-0.3, -3.3, -1.0], color: '#A8C0F0', power: 0.4, reach: 1.4, bare: true },
+      { at: [-1.85, -3.55, -6.1], color: '#A8C0F0', power: 0.4, reach: 1.1, bare: true },
+      { at: [EYE[0], EYE[1], -4.45], color: '#6C90E0', power: 0.6, reach: 1.6 },
+      ...[[-2.4, 1.6], [0.0, 1.4]].map(([x, d]) => ({ at: [x, -0.55, -d], color: '#7898D8', power: 0.4, reach: 2.2 })),
+      ...[[-2.6, 7.2], [4.6, 8.0], [4.9, 2.4], [-3.2, 1.3], [2.2, 1.2]].map(([x, d]) => ({ at: [x, -1.1, -d], color: '#8CA8E0', power: 0.6, reach: 2.4 })),
     ],
     core: [bar([TX, -5, TZ], [TX, 0.8, TZ], 0.27)],
     rods: [bar([TX, -5, TZ], [TX, 0.8, TZ], 0.27), ...rods, ...Array.from({ length: 12 }, (_, k) => bar(inner(k * 0.86, 0, -0.45), inner((k + 1) * 0.86, 0, -0.45), 0.32))],
@@ -311,16 +311,22 @@ export function build(ctx) {
       slab(-3.7, EDGE.right, -0.28, -0.02, 0.4, EDGE.front), slab(-3.7, EDGE.left, -0.28, -0.02, 0.4, 5.1), slab(EDGE.left - 0.1, EDGE.bay[0], -0.28, -0.02, EDGE.bay[1], 5.1),
       slab(-6, 8, -0.7, 9, 5.03, 11), slab(-6, -3.54, -0.7, 9, 0, 6), slab(5.54, 8, -0.7, 9, 0, 6),
     ],
-    sky: '#2F3230', bounce: '#33271C',
+    sky: '#1A2338', bounce: '#121828',
   });
   const cloth = skins();
-  const { finish, layLight } = work;
+  const { layLight } = work;
+  // The room by night: what runs in the folds and the floor's channels is blue, and so is the grime in the bark's pits.
+  const BLUED = [
+    ['vec3(0.02, 0.42, 0.30), vec3(0.62, 1.0, 0.72)', 'vec3(0.02, 0.09, 0.30), vec3(0.42, 0.66, 1.0)'], ['vec3(0.02, 0.30, 0.20)', 'vec3(0.02, 0.08, 0.26)'], ['vec3(0.10, 0.95, 0.66)', 'vec3(0.14, 0.38, 0.95)'],
+    ['vec3(0.6, 0.44, 0.28)', 'vec3(0.42, 0.48, 0.60)'], ['vec3(0.5, 0.37, 0.25)', 'vec3(0.28, 0.34, 0.48)'],
+  ];
+  const finish = (how) => { const made = work.finish(how); for (const [was, now] of BLUED) made.fragmentShader = made.fragmentShader.replace(was, now); return made; };
   const both = THREE.DoubleSide;
   const bone = finishes({}, plain).coral.uniforms;                             // the pictures the corridors' coral is drawn from
   const F = {
     coral: finish({ coral: bone, tile: BONE, relief: 1.35 }),
     bark: finish({ coral: bone, tile: BONE, relief: 1.35, sap: true }),
-    plate: finish({ skin: cloth.plate, tile: 1.3, relief: 0.9, aged: '#4F7A68', mirror: true }),
+    plate: finish({ skin: cloth.plate, tile: 1.3, relief: 0.9, aged: '#2C3C58', mirror: true }),
     wood: finish({ skin: cloth.wood, tile: 0.5, relief: 0.7 }),
     metal: finish({ skin: cloth.metal, tile: 0.3, relief: 0.4, mirror: true, side: both }),
     flow: finish({ sap: true }),
@@ -338,24 +344,26 @@ export function build(ctx) {
   const gallery = layLight(0, [UPPER.x[0], -UPPER.d[1]], [EDGE.right + 0.6, -UPPER.d[0]], plain ? 0.12 : 0.08, (x, z) => 0.2 + 0.8 * ease(-0.08, 0.4, Math.min(x + 3.5, -0.5 - z, z + 5)) * ease(0.25, 0.75, Math.hypot(x + 2.86, z + 4.3)) * (0.4 + 0.6 * ease(0.25, 0.7, Math.hypot(x + 3.5, (z + 2.62) * 0.8))));
   const wide = LOWER.x[1] - LOWER.x[0], long = LOWER.d[1] - LOWER.d[0];
   const inlay = channels(wide, long);
+  // The walls' sheets, whatever bronze each is cut from, all in the one dark blue-grey.
+  F.plate.fragmentShader = F.plate.fragmentShader.replace('vec3 base = vTint;', 'vec3 base = mix(vTint, vec3(0.66, 0.92, 1.45) * dot(vTint, vec3(0.3, 0.55, 0.15)), 0.88) * 0.6;');
   F.floor = finish({ skin: cloth.stone, tile: 2.2, relief: 0.8, map: inlay.map, glowmap: inlay.glow, over: [1 / wide, 1 / long], laid: ground, mirror: true });
   F.boards = finish({ skin: cloth.wood, tile: 0.55, relief: 0.8, laid: gallery, mirror: true });
   F.print = finish({ map: pictures(), side: both });
 
   const S = {
-    brass: { in: F.metal, color: '#D9A24E', rough: 0.3, metal: 0.9 },
-    bronze: { in: F.metal, color: '#7A5230', rough: 0.44, metal: 0.75 },
-    iron: { in: F.metal, color: '#4A3E36', rough: 0.5, metal: 0.6 },
-    steel: { in: F.metal, color: '#B4B8B4', rough: 0.28, metal: 0.9 },
-    copper: { in: F.metal, color: '#C8703C', rough: 0.32, metal: 0.88 },
-    enamel: { in: F.metal, color: '#1E6A4C', rough: 0.2, metal: 0.05, glow: 0.12 },
-    oak: { in: F.wood, color: '#AE7544', rough: 0.4 },
-    dark: { in: F.wood, color: '#6E452A', rough: 0.4 },
-    wall: { in: F.plate, color: '#6E5036', rough: 0.46, metal: 0.5, fine: true },
-    deep: { in: F.plate, color: '#5E4A38', rough: 0.5, metal: 0.45, fine: true },
-    coral: { in: F.coral, color: '#A88E6C', rough: 0.78 },
-    bark: { in: F.bark, color: '#D8BC90', rough: 0.66, fine: true },
-    lit: { in: F.metal, color: '#FFB25C', rough: 0.6, glow: 2.6 },
+    brass: { in: F.metal, color: '#5A6278', rough: 0.3, metal: 0.9 },
+    bronze: { in: F.metal, color: '#323A4C', rough: 0.44, metal: 0.75 },
+    iron: { in: F.metal, color: '#2A303C', rough: 0.5, metal: 0.6 },
+    steel: { in: F.metal, color: '#8C98AC', rough: 0.28, metal: 0.9 },
+    copper: { in: F.metal, color: '#5C5664', rough: 0.32, metal: 0.88 },
+    enamel: { in: F.metal, color: '#1E3C60', rough: 0.2, metal: 0.05, glow: 0.08 },
+    oak: { in: F.wood, color: '#565A6C', rough: 0.4 },
+    dark: { in: F.wood, color: '#363B4C', rough: 0.4 },
+    wall: { in: F.plate, color: '#323A4E', rough: 0.46, metal: 0.5, fine: true },
+    deep: { in: F.plate, color: '#2A3244', rough: 0.5, metal: 0.45, fine: true },
+    coral: { in: F.coral, color: '#222D44', rough: 0.78 },
+    bark: { in: F.bark, color: '#2A3854', rough: 0.66, fine: true },
+    lit: { in: F.metal, color: '#A8C6FF', rough: 0.6, glow: 1.2 },
   };
   const pile = work.pile(room);
   const casts = work.casts(room);                     // the walls and what is by the dozen: full by the feet, spare from afar
@@ -364,7 +372,7 @@ export function build(ctx) {
   shellOf(ctx, { S, F, pile });
   galleryOf({ S, F, pile, casts });
   stairOf({ S, pile, casts });
-  for (const { geometry, buds } of tree) pile.put(buds ? { ...S.bark, in: F.flow, color: '#3CE8A8', glow: 0.35 } : S.bark, geometry);
+  for (const { geometry, buds } of tree) pile.put(buds ? { ...S.bark, in: F.flow, color: '#7CA8FF', glow: 0.35 } : S.bark, geometry);
   const inside = podsOf(ctx, { S, F, pile, work, plain });
   roundelsOf(studs, { S, F, casts }, (shape) => cell(shape, 2));
   panelling({ S, F, casts, plain }, wallsOf());
@@ -386,7 +394,7 @@ export function build(ctx) {
   const near = casts.done();
   inside.done(lids);
   // Whoever walks here is in the hall's flags, trodden smooth, and in the gallery's boards.
-  const lit = { sky: '#7A6A50', side: '#6A5234', ground: '#7A6242', strong: 1.8 };
+  const lit = { sky: '#46587E', side: '#36456A', ground: '#3C4A6C', strong: 1.8 };
   const [across, inward] = [[-ctx.c.in[1], ctx.c.in[0]], ctx.c.in];
   shineOn(room, F.floor, { level: -DROP + FLOOR_UP, run: inward, strong: 0.72, edge: 0.8, soft: 0.022, broken: 0.45, reach: 3, light: lit });
   shineOn(room, F.boards, { level: FLOOR_UP, run: across, strong: 0.56, edge: 0.7, soft: 0.024, broken: 0.55, reach: 3, light: lit });
@@ -480,15 +488,15 @@ function pictures() {
     pen.lineWidth = 1.2;
     ring(pen, h / 2, h * 0.52, h * 0.43);
     for (const [a, b, r, n] of [[0.14, 0.15, 36, 5], [0.86, 0.36, 30, 9], [0.13, 0.72, 30, 3], [0.87, 0.82, 24, 6]]) gallifreyan(pen, h * a, h * b, r, n === 6 ? '#F0B878' : '#D4EAF8', n);
-    // The dial's back: heat behind its rings.
-    pen.fillStyle = '#1A0C05';
+    // The dial's back: cold light behind its rings.
+    pen.fillStyle = '#060A16';
     pen.fillRect(h, 0, h, h);
-    soft(pen, h * 1.5, h / 2, h * 0.5, [[0, '#FFE9B8'], [0.16, '#FFC468'], [0.42, '#D8701E'], [0.72, '#5A260A'], [1, '#1A0C05']]);
+    soft(pen, h * 1.5, h / 2, h * 0.5, [[0, '#E8F0FF'], [0.16, '#A4C0F4'], [0.42, '#3C62B0'], [0.72, '#14244A'], [1, '#060A16']]);
     pen.lineWidth = 2;
     for (let k = 0; k < 90; k += 1) { const a = (k / 90) * TAU; pen.strokeStyle = 'rgba(30,12,4,0.5)'; pen.beginPath(); pen.moveTo(h * 1.5 + Math.cos(a) * h * 0.2, h / 2 + Math.sin(a) * h * 0.2); pen.lineTo(h * 1.5 + Math.cos(a) * h * 0.49, h / 2 + Math.sin(a) * h * 0.49); pen.stroke(); }
-    // A roundel's lens: ringed glass, hot in the middle.
-    soft(pen, h / 2, h * 1.5, h * 0.72, [[0, '#FFF0CC'], [0.24, '#FFD48A'], [0.5, '#F09A3C'], [0.7, '#8A4412'], [1, '#8A4412']]);
-    for (let k = 1; k < 7; k += 1) { pen.strokeStyle = k % 2 ? 'rgba(120,52,10,0.4)' : 'rgba(255,240,200,0.32)'; pen.lineWidth = 5; ring(pen, h / 2, h * 1.5, h * 0.075 * k); }
+    // A roundel's lens: ringed glass, white in the middle.
+    soft(pen, h / 2, h * 1.5, h * 0.72, [[0, '#F2F7FF'], [0.24, '#B8D0FF'], [0.5, '#4E76C4'], [0.7, '#14244A'], [1, '#14244A']]);
+    for (let k = 1; k < 7; k += 1) { pen.strokeStyle = k % 2 ? 'rgba(14,30,72,0.4)' : 'rgba(220,234,255,0.32)'; pen.lineWidth = 5; ring(pen, h / 2, h * 1.5, h * 0.075 * k); }
     // A gauge.
     pen.fillStyle = '#E8D8B0';
     pen.fillRect(h, h, h, h);
@@ -625,8 +633,8 @@ function post({ S, casts }, at, high = 1.0, near = false) {
     const few = cast === 'spare';
     const n = few ? 8 : near ? 16 : 11;
     pile.put(S.brass, lathe([[0.06, 0], [0.058, 0.035], [0.03, 0.1], [0.026, 0.16], [0.046, 0.26], [0.029, 0.36], [0.023, 0.6], [0.026, high - 0.15], [0.042, high - 0.13], [0.027, high - 0.1], [0.052, high - 0.02], [0.052, high + 0.03], [0.034, high + 0.045], [0.048, high + 0.06], [0.03, high + 0.075]], n), at);
-    pile.put({ ...S.lit, color: '#D8701E', glow: 0.55, rough: 0.12 }, lathe(few ? [[0.012, 0.002], [0.034, 0.03], [0.03, 0.066], [0, 0.112]] : [[0, 0], [0.02, 0.006], [0.033, 0.026], [0.035, 0.046], [0.026, 0.074], [0.012, 0.1], [0, 0.112]], few ? 8 : near ? 20 : 13), [at[0], at[1] + high + 0.066, at[2]]);
-    pile.put({ ...S.lit, color: '#FFD08A', glow: 1.5 }, new THREE.SphereGeometry(0.0135, few ? 4 : 6, few ? 3 : 4), [at[0], at[1] + high + 0.108, at[2]], [0, 0, 0], [1, 1.5, 1]);
+    pile.put({ ...S.lit, color: '#8CB0F4', glow: 0.45, rough: 0.12 }, lathe(few ? [[0.012, 0.002], [0.034, 0.03], [0.03, 0.066], [0, 0.112]] : [[0, 0], [0.02, 0.006], [0.033, 0.026], [0.035, 0.046], [0.026, 0.074], [0.012, 0.1], [0, 0.112]], few ? 8 : near ? 20 : 13), [at[0], at[1] + high + 0.066, at[2]]);
+    pile.put({ ...S.lit, color: '#E4EEFF', glow: 1.5 }, new THREE.SphereGeometry(0.0135, few ? 4 : 6, few ? 3 : 4), [at[0], at[1] + high + 0.108, at[2]], [0, 0, 0], [1, 1.5, 1]);
     if (!few) pile.put(S.brass, lathe([[0.006, 0], [0.012, 0.01], [0.004, 0.02], [0, 0.026]], 8), [at[0], at[1] + high + 0.172, at[2]]);
     for (let k = 0; k < 4; k += 1) { const a = (k / 4) * TAU + 0.4, q = (r, y) => [at[0] + Math.cos(a) * r, at[1] + high + y, at[2] + Math.sin(a) * r]; pile.put(S.brass, bent([q(0.03, 0.06), q(0.041, 0.092), q(0.039, 0.125), q(0.02, 0.158), q(0.004, 0.176)], 0.0042, few ? 3 : 6, few ? 3 : 5)); }
   }
@@ -1003,8 +1011,8 @@ function podsOf(ctx, { S, F, pile, work, plain }) {
         float bowl = step(99.0, vOwn);
         float beat = breath * (0.86 + 0.14 * sin(time * (0.7 + 0.11 * mod(vOwn, 5.0)) + vOwn * 2.1));
         vec3 hue = vTint;
-        vec3 pale = mix(hue, vec3(1.0, 0.95, 0.84), 0.45);
-        vec3 got = hue * (0.05 + 0.62 * thick + 0.28 * low * (0.4 + thick) + 0.3 * crown) * beat + pale * (lip * 0.75 + edge * 0.5) * beat;
+        vec3 pale = mix(hue, vec3(0.96, 0.98, 1.0), 0.45);
+        vec3 got = hue * (0.34 + 0.62 * thick + 0.28 * low * (0.4 + thick) + 0.3 * crown) * beat + pale * (lip * 0.75 + edge * 0.5) * beat;
         vec2 seeds = vec2(per.x * 26.0, per.y * 15.0), spot = floor(seeds);
         vec2 off = fract(seeds) - 0.5 - 0.5 * (vec2(hash(spot + vOwn), hash(spot + 7.0 + vOwn)) - 0.5);
         float r = length(off), big = 0.05 + 0.13 * hash(spot + 3.0);
@@ -1020,7 +1028,7 @@ function podsOf(ctx, { S, F, pile, work, plain }) {
           got += keyTint[i] * 0.2 * pane * (0.5 + 3.0 * seen);
           shine += pane * 0.4;
         }
-        got += mix(vec3(0.10, 0.05, 0.02), vec3(0.42, 0.28, 0.16), smoothstep(-0.3, 0.8, back.y)) * seen * 1.6;
+        got += mix(vec3(0.02, 0.04, 0.10), vec3(0.16, 0.24, 0.42), smoothstep(-0.3, 0.8, back.y)) * seen * 1.6;
         float hold = clamp(0.05 + 0.42 * thick + 0.3 * lip + 0.35 * edge + 0.12 * low + shine * 0.5 + 0.5 * crown, 0.0, 0.94);
         gl_FragColor = vec4(got, hold) * (1.0 - 0.55 * bowl) * whole;
         #include <tonemapping_fragment>
@@ -1185,7 +1193,7 @@ function wallsOf() {
 function dialOf(ctx, { S, F, pile, work, moving }) {
   const z = -UPPER.d[1];
   const at = (out) => [EYE[0], EYE[1], z + out];
-  pile.put({ in: F.print, glow: 0.5, rough: 0.5, color: '#C89A78' }, cell(new THREE.CircleGeometry(1.72, 40), 1), at(0.02));
+  pile.put({ in: F.print, glow: 0.2, rough: 0.5, color: '#46609A' }, cell(new THREE.CircleGeometry(1.72, 40), 1), at(0.02));
   for (const [r, t, out, style] of [[1.78, 0.085, 0.06, S.bronze], [1.68, 0.03, 0.12, S.brass]]) pile.put(style, hoop(r, t, out === 0.06 ? 5 : 3, 40), at(out));
 
   const turning = (build_, speed, out) => {
@@ -1521,8 +1529,8 @@ function cradleOf({ S, pile, lids }) {
   pile.put(S.brass, bent(Array.from({ length: n }, (_, k) => [x + Math.cos(k * 0.4) * r, base + 0.225 + k * 0.042, z - Math.sin(k * 0.4) * r]), 0.008, 34, 4));
   // The pod it came from, opened like an egg: the bowl of it still round the thing, the crown hoisted off on a chain.
   const at = (up) => new THREE.Matrix4().makeRotationY(0.4).scale(new THREE.Vector3(1.5, 1.5, 1.5)).setPosition(x, base + up, z);
-  lids.push({ geometry: lathe(DROPLET.slice(0, 8).map(([r_, y_], i, all) => [r_, y_ + 0.486 - (i === all.length - 1 ? 0.004 : 0)]), 32), matrix: at(-0.02), color: AMBER });
-  lids.push({ geometry: lathe(DROPLET.slice(7), 32), matrix: at(1.95), color: AMBER });
+  lids.push({ geometry: lathe(DROPLET.slice(0, 8).map(([r_, y_], i, all) => [r_, y_ + 0.486 - (i === all.length - 1 ? 0.004 : 0)]), 32), matrix: at(-0.02), color: MOON });
+  lids.push({ geometry: lathe(DROPLET.slice(7), 32), matrix: at(1.95), color: MOON });
   pile.put(S.brass, hoop(0.478, 0.012, 3, 32).rotateX(Math.PI / 2), [x, base + 1.95 + 0.083, z]);
   pile.put(S.brass, lathe([[0.018, 0.62], [0.034, 0.56], [0.058, 0.54], [0.122, 0.468], [0.136, 0.425]], 18), [x, base + 1.95, z], [0, 0, 0], 1.5);
   pile.put(S.iron, rod(0.012, 1.1, 6, true), [x, base + 1.95 + 0.93 + 0.5, z]);

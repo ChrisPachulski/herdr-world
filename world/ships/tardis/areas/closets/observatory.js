@@ -562,7 +562,7 @@ function telescope(kit) {
   const { ctx, room, drum, pile, soft, f, light, now, swirl, scale, glow } = kit;
   const P = [0, SCOPE.y, DRUM.d - SCOPE.d], pierZ = DRUM.d - SCOPE.pier;
   const pole = new THREE.Vector3(0, 0.79, -0.61).normalize();
-  // The pier: a step of walnut bound in brass, and a fluted iron column enamelled green.
+  // The pier: a step of walnut bound in brass, and a fluted iron column enamelled dark bronze.
   const pier = pile.on([0, 0, pierZ]);
   pier.put(f.walnut, lathe([[0.8, 0], [0.8, 0.09], [0.775, 0.115], [0.5, 0.115]], 20, { fine: true }));
   pier.put(f.brass, lathe([[0.802, 0.03], [0.812, 0.038], [0.812, 0.062], [0.802, 0.07]], 20, { fine: true }));
@@ -671,11 +671,11 @@ function telescope(kit) {
     for (const s of [-1, 1]) { tube.put(f.brass, slab(0.05, 0.07, 0.05, 0.008), [s * 0.024, y, 0.225]); tube.put(f.worn, lathe([[0.016, 0], [0.016, 0.012], [0.009, 0.014], [0.009, 0.022], [0, 0.024]], 6, { fine: true }), [s * 0.049, y, 0.25], [0, 0, (-s * Math.PI) / 2]); }
   }
   const T = SCOPE.nose, B = -SCOPE.tail;
-  tube.put(f.brass, lathe([[0.19, -1.72], [0.198, -0.44]], 20, { fine: true }));
-  tube.put(f.bronze, lathe([[0.2, -0.44], [0.216, -0.42], [0.216, -0.36], [0.206, -0.34], [0.206, 0.34], [0.216, 0.36], [0.216, 0.42], [0.2, 0.44]], 20, { fine: true }));
-  tube.put(f.brass, lathe([[0.199, 0.44], [0.226, T - 0.86], [0.24, T - 0.82], [0.272, T - 0.72], [0.28, T - 0.7], [0.28, T - 0.56], [0.27, T - 0.53], [0.256, T - 0.52], [0.258, T - 0.08], [0.272, T - 0.06], [0.28, T - 0.03], [0.276, T], [0.262, T + 0.004], [0.25, T - 0.02], [0.246, T - 0.5]], 20, { fine: true }));
-  tube.put(f.brass, lathe([[0.06, B + 0.44], [0.088, B + 0.46], [0.092, B + 0.5], [0.092, B + 0.62], [0.12, B + 0.66], [0.2, -1.8], [0.212, -1.78], [0.212, -1.72], [0.19, -1.7]], 20, { fine: true }));
-  for (const y of [-1.2, -0.72, 1.0, 1.9]) tube.put(f.worn, lathe([[0.19, y - 0.034], [0.221 + y * 0.006, y - 0.016], [0.221 + y * 0.006, y + 0.016], [0.19, y + 0.034]], 20, { fine: true }));
+  tube.put(f.barrel, lathe([[0.19, -1.72], [0.198, -0.44]], 20, { fine: true }));
+  tube.put(f.barrel, lathe([[0.2, -0.44], [0.216, -0.42], [0.216, -0.36], [0.206, -0.34], [0.206, 0.34], [0.216, 0.36], [0.216, 0.42], [0.2, 0.44]], 20, { fine: true }));
+  tube.put(f.barrel, lathe([[0.199, 0.44], [0.226, T - 0.86], [0.24, T - 0.82], [0.272, T - 0.72], [0.28, T - 0.7], [0.28, T - 0.56], [0.27, T - 0.53], [0.256, T - 0.52], [0.258, T - 0.08], [0.272, T - 0.06], [0.28, T - 0.03], [0.276, T], [0.262, T + 0.004], [0.25, T - 0.02], [0.246, T - 0.5]], 20, { fine: true }));
+  tube.put(f.barrel, lathe([[0.06, B + 0.44], [0.088, B + 0.46], [0.092, B + 0.5], [0.092, B + 0.62], [0.12, B + 0.66], [0.2, -1.8], [0.212, -1.78], [0.212, -1.72], [0.19, -1.7]], 20, { fine: true }));
+  for (const y of [-1.2, -0.72, 1.0, 1.9]) tube.put(f.brass, lathe([[0.19, y - 0.034], [0.221 + y * 0.006, y - 0.016], [0.221 + y * 0.006, y + 0.016], [0.19, y + 0.034]], 20, { fine: true }));
   for (const y of [-1.75, T - 0.63]) for (let k = 0; k < 10; k += 1) { const a = (k / 10) * TAU, r = y > 2 ? 0.279 : y < -1 ? 0.211 : 0.215; tube.put(f.worn, lathe([[0.013, 0], [0.012, 0.005], [0.006, 0.008], [0, 0.008]], 12, { fine: true }), [Math.sin(a) * r, y, Math.cos(a) * r], aimed([Math.sin(a), 0, Math.cos(a)], [0, 1, 0])); }
   // Old High script engraved round the barrel, and the lens itself, blue and violet with its bloom.
   const words = light(std('#FFFFFF', { rough: 0.3, metal: 0.8, flat: false }));

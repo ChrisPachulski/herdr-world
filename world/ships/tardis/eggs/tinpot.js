@@ -17,7 +17,7 @@ const chips = (pen, w, h, count, seed) => {
   for (let k = 0; k < count; k += 1) {
     const r = (n) => hash(k * n + seed);
     const [x, y, size] = [r(1.7) * w, r(3.3) < 0.75 ? (r(5.1) < 0.5 ? r(7.3) * 9 : h - r(7.3) * 9) : r(5.9) * h, 2 + 8 * r(9.1) ** 2];
-    for (const [ink, grow] of [['#35281B', 1.6], ['#99876D', 0]]) {
+    for (const [ink, grow] of [['#4A2E17', 1.6], ['#C09A66', 0]]) {
       pen.fillStyle = ink; pen.beginPath();
       for (let j = 0; j < 7; j += 1) { const a = (j / 7) * TAU; const d = (size + grow) * (0.55 + 0.6 * hash(k * 13 + j + seed)); pen[j ? 'lineTo' : 'moveTo'](x + Math.cos(a) * d * 1.5, y + Math.sin(a) * d * 0.8); }
       pen.fill();
@@ -34,19 +34,19 @@ const skirtPrint = () => canvasTex(1024, 256, (pen, w, h) => {
   for (let k = 0; k < SIDES; k += 1) {
     const x = k * wide;
     const g = pen.createLinearGradient(x, 0, x + wide, 0);
-    g.addColorStop(0, '#372F25');
-    g.addColorStop(0.045, '#786553');
-    g.addColorStop(0.14, '#635344');
-    g.addColorStop(0.89, '#56483B');
-    g.addColorStop(1, '#362B22');
+    g.addColorStop(0, '#53351A');
+    g.addColorStop(0.045, '#C08A50');
+    g.addColorStop(0.14, '#A47040');
+    g.addColorStop(0.89, '#8F6036');
+    g.addColorStop(1, '#4E3118');
     pen.fillStyle = g;
     pen.fillRect(x, 0, wide + 1, h);
     for (const y of ROWS) {
       const cx = x + wide / 2;
       const cy = h * (WAIST - y) / (WAIST - HEM);
       const shade = pen.createRadialGradient(cx, cy, 12, cx, cy, 33);
-      shade.addColorStop(0, 'rgba(19,14,10,0.92)');
-      shade.addColorStop(1, 'rgba(19,14,10,0)');
+      shade.addColorStop(0, 'rgba(40,22,10,0.8)');
+      shade.addColorStop(1, 'rgba(40,22,10,0)');
       pen.fillStyle = shade;
       pen.fillRect(cx - 33, cy - 33, 66, 66);
     }
@@ -55,17 +55,17 @@ const skirtPrint = () => canvasTex(1024, 256, (pen, w, h) => {
 });
 // A spun dome with a riveted band and the toy's painted scowl.
 const domePrint = () => canvasTex(1024, 256, (pen, w, h) => {
-  pen.fillStyle = '#6D5B48'; pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#382E26'; pen.fillRect(0, h - 44, w, 44);
-  pen.fillStyle = '#99805A';
+  pen.fillStyle = '#AC7843'; pen.fillRect(0, 0, w, h);
+  pen.fillStyle = '#5E3D20'; pen.fillRect(0, h - 44, w, 44);
+  pen.fillStyle = '#C6965A';
   for (let k = 0; k < 32; k += 1) { pen.beginPath(); pen.arc(((k + 0.5) / 32) * w, h - 25, 5.5, 0, TAU); pen.fill(); }
   chips(pen, w, h, 26, 11);
-  for (const [x, way] of [[0, 1], [w, -1]]) for (const [ink, thick] of [['#A49172', 19], ['#1D1915', 13]]) {
+  for (const [x, way] of [[0, 1], [w, -1]]) for (const [ink, thick] of [['#D0A468', 19], ['#1D1915', 13]]) {
     pen.strokeStyle = ink; pen.lineWidth = thick; pen.lineCap = 'round';
     pen.beginPath(); pen.moveTo(x + way * 30, 146); pen.quadraticCurveTo(x + way * 70, 112, x + way * 112, 120); pen.stroke();
   }
 });
-const collarPrint = () => canvasTex(512, 64, (pen, w, h) => { pen.fillStyle = '#42372E'; pen.fillRect(0, 0, w, h); chips(pen, w, h, 24, 29); });
+const collarPrint = () => canvasTex(512, 64, (pen, w, h) => { pen.fillStyle = '#80552E'; pen.fillRect(0, 0, w, h); chips(pen, w, h, 24, 29); });
 // The pencil: its paint with a maker's stamp and tooth marks, and the scallops a sharpener leaves.
 const pencilPrint = () => canvasTex(256, 384, (pen, w, h) => {
   pen.fillStyle = '#C27E14'; pen.fillRect(0, 0, w, h);
@@ -99,10 +99,11 @@ export default {
     const g = new THREE.Group();
     const play = clockwork();
     const [brass, steel] = [metals.oldBrass(), metals.steel()];
-    const bronze = mat('#89784D', { rough: 0.4, metal: 0.83, shine: 0.62 });
-    const skirt = mat('#FFFFFF', { rough: 0.54, metal: 0.66, shine: 0.65, map: skirtPrint() });
-    const plain = mat('#FFFFFF', { rough: 0.54, metal: 0.66, shine: 0.65, map: collarPrint() });
-    const crown = mat('#FFFFFF', { rough: 0.46, metal: 0.68, shine: 0.72, map: domePrint() });
+    const bronze = mat('#AE8040', { rough: 0.42, metal: 0.8, shine: 0.7 });
+    const skirt = mat('#A29C78', { rough: 0.5, metal: 0.55, shine: 0.85, map: skirtPrint() });
+    const plain = mat('#A29C78', { rough: 0.5, metal: 0.55, shine: 0.85, map: collarPrint() });
+    const crown = mat('#ACA480', { rough: 0.44, metal: 0.58, shine: 0.9, map: domePrint() });
+    const base = mat('#4C3E26', { rough: 0.5, metal: 0.55, shine: 0.8 });
     const black = mat('#2A2220', { rough: 0.45, metal: 0.3 });
 
     // The pencil: six sided, sharpened, chewed at its other end.
@@ -120,7 +121,7 @@ export default {
     const toy = group(g);
     const body = group(toy);
     // Bumper, belly, waist, slatted collar.
-    put(body, pressed([[0, 0.003], [0.0405, 0.003], [0.0415, 0.004], [0.0415, 0.009], [0.038, 0.011], [0.032, 0.011]]), black);
+    put(body, pressed([[0, 0.003], [0.0405, 0.003], [0.0415, 0.004], [0.0415, 0.009], [0.038, 0.011], [0.032, 0.011]]), base);
     put(body, pressed([[0.039, 0.0105], [0.038, 0.0113], [0.033, 0.0118]]), plain);
     put(body, pressed(BELLY), skirt);
     put(body, lathe([[0.0235, 0.0545, 1], [0.0252, 0.0556], [0.0252, 0.0578], [0.0228, 0.0588, 1], [0.0228, 0.0705, 1], [0.0244, 0.0714], [0.0238, 0.0738], [0.0185, 0.0748, 1]], 40, 2), plain);
@@ -173,7 +174,7 @@ export default {
     put(ball, weld([new THREE.SphereGeometry(0.006, 24, 12), cap(0.00625, 0.11, 0.2, 0.22)]), mat('#F4EBD6', { rough: 0.18 }));
     put(ball, cap(0.00607, 0.66), mat('#C4801E', { rough: 0.2 }));
     put(ball, cap(0.00614, 0.38), mat('#120C0A', { rough: 0.12 }));
-    const lid = put(ball, new THREE.SphereGeometry(0.0067, 28, 8, 0, TAU, 0, Math.PI / 2), mat('#705F4A', { rough: 0.42, metal: 0.65, side: THREE.DoubleSide }));
+    const lid = put(ball, new THREE.SphereGeometry(0.0067, 28, 8, 0, TAU, 0, Math.PI / 2), mat('#A47040', { rough: 0.42, metal: 0.55, side: THREE.DoubleSide }));
     put(lid, new THREE.TorusGeometry(0.0067, 0.0004, 4, 24).rotateX(Math.PI / 2), bronze);
     // The key in its back.
     const key = group(body, [0, 0.036, -0.0312]);

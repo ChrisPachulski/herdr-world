@@ -124,7 +124,7 @@ function moulding(c, section, x0, x1) {
 }
 const SUNK = -0.055;
 // Flat sheets with one narrow dark joint. The ribs shade the edges on either side.
-function sheet(c, w0, w1, y0, y1, z, seam) {
+function sheet(c, w0, w1, y0, y1, z, seam, metal = plate) {
   const e = seam ? 0.016 : 0;
   const face = (lo, hi, a, b, m, open) => c.quad([-a, lo, z], [a, lo, z], [b, hi, z], [-b, hi, z], m, open);
   const w = w0 + (w1 - w0) * e / (y1 - y0);
@@ -133,9 +133,9 @@ function sheet(c, w0, w1, y0, y1, z, seam) {
     const a = side < 0 ? -1 : 0.7;
     const b = side < 0 ? -0.7 : 1;
     c.quad([a * w, y0 + e, z], [b * w, y0 + e, z], [b * w1, y1, z], [a * w1, y1, z],
-      plate, side < 0 ? [0.18, 1, 1, 0.18] : [1, 0.18, 0.18, 1]);
+      metal, side < 0 ? [0.18, 1, 1, 0.18] : [1, 0.18, 0.18, 1]);
   }
-  face(y0 + e, y1, w * 0.7, w1 * 0.7, plate, 1);
+  face(y0 + e, y1, w * 0.7, w1 * 0.7, metal, 1);
 }
 function plainPanel() {
   const c = piece();
@@ -580,10 +580,10 @@ export function shell(room, fittings) {
   const light = (x, s, r, reach, strength, channel) => lights.push([x, s, WALL / r, reach, strength, channel]);
 
   // One roundel at (x, y) on the face 'm', 'g' its size, 'at' where that is on the painted light.
-  const roundel = (m, x, y, g, [px, py], r, { into = 'wall', high = false, squeeze = null } = {}) => {
+  const roundel = (m, x, y, g, [px, py], r, { into = 'wall', high = false, squeeze = null, burn = null } = {}) => {
     const n = marks.length;
     const h = hash(n * 3.17 + 0.7);
-    const level = h < 0.035 ? 0.0 : h < 0.2 ? 0.4 + 1.6 * h : 0.8 + 0.28 * hash(n * 7.7);
+    const level = burn ?? (h < 0.035 ? 0.0 : h < 0.2 ? 0.4 + 1.6 * h : 0.8 + 0.28 * hash(n * 7.7));
     marks.push({ matrix: m.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, 0)).multiply(new THREE.Matrix4().makeRotationZ((Math.PI / 3) * Math.floor(hash(n) * 6))).multiply(new THREE.Matrix4().makeScale(g, g, g)), level, own: (n * 0.6180339) % 1, pan: [px / ATLAS.long, py / ATLAS.tall], into, high: high && (g < 0.72 ? 'small' : 'high') });
     lights.push([px, py, squeeze ?? WALL / r, 0.67 * g + 0.06, 0.6 * level * level, 0, g]);
     if (hash(n * 5.9) > 0.35) runs.push([px + 0.24 * (hash(n * 2.3) - 0.5) * g, py - 0.17 * g, (0.03 + 0.07 * hash(n * 9.1)) * (WALL / r), (0.14 + 0.5 * hash(n * 4.7)) * g, 0.11 + 0.2 * hash(n * 6.1)]);
@@ -698,7 +698,7 @@ export function shell(room, fittings) {
     }
 
     cheeks(all, roundel);
-    doorWall(all, lights, theirs, runs);
+    doorWall(all, lights, roundel, runs);
     canopy(all);
     growths(all);
     fittings(all);
@@ -760,9 +760,13 @@ function cheeks(all, roundel) {
   }
 }
 
-// The flat wall round the doors: a slim panel either side of their frame, a lintel over them, a stack of pipes
-// where it meets the round wall, and a moulding where the dome comes down on it.
-function doorWall(all, lights, theirs, runs) {
+// The flat wall round the doors: sheets of beaten grey-gold metal with a column of dim roundels either side of
+// their frame, a lintel over them, a riveted strip where it meets the round wall, and a moulding where the
+// dome comes down on it.
+const weathered = { ...plate, ink: new THREE.Color('#968F82').toArray(), metal: 0.4 };
+const painted = { ...M.iron, ink: new THREE.Color('#2A2F3A').toArray(), metal: 0.2, gloss: 0.4 };
+const flex = { ...M.cloth, ink: new THREE.Color('#8A6638').toArray(), gloss: 0.3 };
+function doorWall(all, lights, roundel, runs) {
   const face = BULKHEAD.face - 0.01;
   const m = (x, y) => frame([x, y, face], [0, 1, 0], [0, 0, -1]);     // seen from the room, x runs to the left
   const pan = (p) => [20 + p.x, 13.4 + p.y - LANDING];
@@ -770,30 +774,36 @@ function doorWall(all, lights, theirs, runs) {
   const mid = (x0 + x1) / 2;
   const top = (x) => domeY(Math.hypot(x, BULKHEAD.face));
   const h = (x1 - x0) / 2;
+  const [w0, w1] = [1.0, x1];                         // the sheets, from behind the doors' post to the corner
+  const wm = (w0 + w1) / 2;
+  const [foot, high] = [LANDING - 0.1, top(wm)];
+  const seams = [foot, 0.85, 1.95, high];
   for (const s of [-1, 1]) {
-    all.put(theirs[s > 0 ? 'slimTwo' : 'slimPipes'], m(s * mid, LANDING - 0.1), { pan, fit: h - 0.45, warm: 1.1, lit: 0.16, seed: 0.3 + s * 0.2 });
-    for (const y of s > 0 ? [0.35, 1.5] : [1.9]) lights.push([20 + s * mid, 13.4 + y, 1, s > 0 ? 0.7 : 1.0, s > 0 ? 0.55 : 0.3, 0]);
-    if (s < 0) {
-      // Over its pipes, a bulkhead lamp.
-      const p = cast(99, false);
-      p.plate(-0.15, 0.15, -0.09, 0.09, -0.03, 0.05, M.iron, 0.012, M.steel);
-      p.turned(0, 0, [[0.075, 0.05, M.brass, 0.6], [0.075, 0.068, M.brass, 1], [0.066, 0.074, M.brass, 1], [0.058, 0.064, M.brass, 0.8]], lean() ? 10 : 20);
-      p.turned(0, 0, [[0.058, 0.063, lampGlass, 1, 0, 0.058, 0.4], [0.04, 0.088, lampGlass, 1, 0, 0.058, 0.4], [0, 0.098, lampGlass, 1, 0, 0.058, 0.4]], lean() ? 10 : 20);
-      all.put(p.done(false), m(s * mid, LANDING + 1.62), { lit: 0.3, seed: 0.1 });
+    const c0 = cast(99, false);
+    for (let i = 0; i < 3; i += 1) sheet(c0, (w1 - w0) / 2, (w1 - w0) / 2, seams[i] - foot, seams[i + 1] - foot, 0.002 * i, i > 0, weathered);
+    all.put(c0.done(false), m(s * wm, foot), { pan, seed: 0.3 + s * 0.2 });
+    const up = (y) => 13.4 + y - LANDING;
+    // Roundels low in their glass, each in the shade of its casting, and between them what light the room sends back.
+    for (const [y, g] of [[0.57, 0.84], [1.13, 0.84], [1.69, 0.84], [2.17, 0.7]]) {
+      roundel(m(s * 1.33, y), 0, 0, g, [20 + s * 1.33, up(y)], WALL, { burn: 0.5 });
+      lights.push([20 + s * 1.33, up(y), 1, 0, 0, 0, 1.5 * g]);
     }
+    for (const [x, y, reach, strength] of [[1.12, 1.9, 0.9, 0.5], [1.15, 1.35, 0.8, 0.42], [1.5, 0.95, 0.7, 0.36], [1.2, 0.5, 0.8, 0.34]]) lights.push([20 + s * x, up(y), 1, reach, strength, 1]);
+    for (let i = 0; i < 9; i += 1) runs.push([20 + s * (1.05 + 0.13 * hash(i * 3.3 + s)), up(i % 2 ? 1.95 : 2.4) - 0.3 * hash(i + 2.2), 0.012 + 0.03 * hash(i * 1.7), 0.3 + 0.7 * hash(i * 4.1), 0.2 + 0.3 * hash(i * 2.9)]);
+    // A loop of flex let out beside one of them.
+    const loop = cast(99, false);
+    loop.pipe([[0.165, 0.235, 0], [0.13, 0.22, 0.05], [0.07, 0.175, 0.08], [0.065, 0.12, 0.09], [0.11, 0.08, 0.075], [0.165, 0.095, 0]].map(([x, y, z]) => [-s * x, y, z]), 0.0075, flex, lean() ? 5 : 8, 24);
+    all.put(loop.done(false), m(s * 1.33, 1.69), { seed: 0.1, lit: 0.5 });
     const c = cast(99, false);
     c.plate(-h, h, 0, LANDING - 0.1 - FOOTING - 0.004, -0.04, 0.03, M.iron, 0.014, M.steel);
     all.put(c.done(false), m(s * mid, FOOTING), { seed: 0.7 });
-    // The stack in the corner.
+    // The strip in the corner, riveted.
     const p = cast(99, false);
-    const high = EAVE + 0.02 - FOOTING;
-    for (const [x, z, r, metal] of [[0, 0.07, 0.05, M.iron], [0.085, 0.09, 0.03, M.copper], [-0.085, 0.05, 0.034, M.brass], [0.04, 0.14, 0.022, M.rubber]]) {
-      p.pipe([[x, 0, z], [x, high, z]], r, metal, lean() ? 6 : 12);
-      for (const y of [0.9, 2.35, 3.2]) p.turned(x, y, [[r + 0.012, 0.0, metal, 0.6], [r + 0.012, 0.001, metal]], 4);
-      for (const y of [0.95 + 0.1 * hash(r * 90), 2.6]) p.pipe([[x, y - 0.03, z], [x, y + 0.03, z]], r + 0.009, M.steel, lean() ? 6 : 12);
-    }
+    const tall = EAVE + 0.02 - FOOTING;
+    p.plate(-0.03, 0.03, 0, tall, -0.02, 0.05, painted, 0.01, M.iron);
+    for (let y = 1.6; y < tall; y += 0.39) stud(p, 0, y, 0.05, 0.012, M.iron);
     const a = s * doorEdge;
-    all.put(p.done(false), frame([s * (x1 - 0.02), FOOTING, face - 0.01], [0, 1, 0], [-Math.sin(a * 2.2), 0, -Math.cos(a * 2.2)]), { seed: 0.5, lit: 0.12 });
+    all.put(p.done(false), frame([s * (x1 - 0.02), FOOTING, face - 0.01], [0, 1, 0], [-Math.sin(a * 2.2), 0, -Math.cos(a * 2.2)]), { seed: 0.5, lit: 0.08 });
   }
   // Over the doors.
   const c = cast(99, false);
@@ -958,7 +968,7 @@ function brass(room, all, facetAt) {
 // Coral come through at the joints: a climber up beside a rib here and there, its shoots over the rims, and
 // crusts along the cornice. None by the way into the corridors, nor on the plain panel it is held against.
 function growths(all) {
-  const CLIMBS = [[3, 1, 2.9, 1], [7, -1, 2.1, 2], [13, 1, 3.3, 3], [17, 1, 2.4, 4], [22, -1, 3.0, 5], [0, -1, 2.6, 6], [8, 1, 1.5, 7]];
+  const CLIMBS = [[3, 1, 2.9, 1], [7, -1, 2.1, 2], [13, 1, 3.3, 3], [17, 1, 2.4, 4], [22, -1, 1.35, 5], [0, -1, 1.35, 6], [8, 1, 1.5, 7]];
   for (const [k, side, tall, seed] of CLIMBS) {
     const c = cast(99, false);
     const x0 = side * (WIDE - 0.01);
