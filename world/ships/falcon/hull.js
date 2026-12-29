@@ -800,7 +800,7 @@ const PLATED = {
   plate: {}, round: {}, trench: {}, services: {}, dock: {}, machine: {}, steel: {}, grime: {},
 };
 const CARD = card(Object.keys(PLATED));
-const CUTS = new Map();                             // a drawn picture -> { relief, shine }, cut once
+const CUTS = new Map();                             // a drawn picture -> { relief, gloss }, cut once
 
 function card(names) {
   const list = names.map((name, i) => i);
@@ -833,7 +833,7 @@ function cuts(map) {
       if (over) over(pen, w, h);
     });
   };
-  const shine = small(512, 0.5, (pen, w, h) => {
+  const gloss = small(512, 0.5, (pen, w, h) => {
     const pixels = pen.getImageData(0, 0, w, h);
     const { data } = pixels;
     const light = (i) => data[i] * 0.3 + data[i + 1] * 0.55 + data[i + 2] * 0.15;
@@ -846,8 +846,8 @@ function cuts(map) {
     }
     pen.putImageData(pixels, 0, 0);
   });
-  shine.colorSpace = THREE.NoColorSpace;
-  const made = { relief: relief(small(1024, 1).image, { strength: 2.4 }), shine };
+  gloss.colorSpace = THREE.NoColorSpace;
+  const made = { relief: relief(small(1024, 1).image, { strength: 2.4 }), gloss };
   for (const texture of Object.values(made)) Object.assign(texture, { wrapS: map.wrapS, wrapT: map.wrapT });
   CUTS.set(map, made);
   return made;
@@ -866,8 +866,8 @@ function plated(k) {
     material.color.copy(color).multiplyScalar(material.userData.plated.look.tint);
     material.side = side;
     if (map) {
-      const { relief: normalMap, shine } = cuts(map);
-      Object.assign(material, { normalMap, roughnessMap: shine, metalnessMap: shine });
+      const { relief: normalMap, gloss } = cuts(map);
+      Object.assign(material, { normalMap, roughnessMap: gloss, metalnessMap: gloss });
     }
     made[name] = material;
   }
