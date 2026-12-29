@@ -20,12 +20,12 @@ const rig = process.env.ROCI_RIG || path.resolve(LANE, '..', 'rig');
 const rigModule = (file) => import(pathToFileURL(path.join(rig, file)).href);
 const { reacher } = await rigModule('reach.mjs');
 const { rep, walkTo, route, until, key, legs, fps, board, face } = await rigModule('common.mjs');
-const { PORCH, REBUILD_LAYOUT } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
+const { PORCH, REBUILD_LAYOUT, inOps } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
 const { GANTRY, SILL } = await import(path.join(LANE, 'world/ships/rocinante/hull.js'));
 const STAIR_SHOP = REBUILD_LAYOUT.shop.stairs;
 const SHOP_X = (STAIR_SHOP.x[0] + STAIR_SHOP.x[1]) / 2;
 
-const PARTS = ['roci-shop-down', 'roci-shop-up', 'roci-engineering-down', 'roci-engineering-up', 'roci-ladder-up-ops', 'roci-ladder-down-cockpit', 'roci-locker-holden', 'roci-locker-nagata', 'roci-locker-kamal', 'roci-locker-burton', 'roci-gun-locker', 'roci-cycle', 'roci-airlock-inner-open', 'roci-airlock-inner-close', 'roci-airlock-outer-open', 'roci-airlock-outer-close', 'roci-shop-diagnostics', 'roci-reactor-status', 'roci-cargo-hatch', 'roci-coffee', 'roci-galley-comms', 'roci-table', 'roci-door-kamal', 'roci-door-burton', 'roci-door-head', 'roci-bunk', 'roci-autodoc-display', 'roci-autodoc-bed', 'roci-couch-command', 'roci-couch-station', 'roci-pdc-panel', 'roci-plot', 'roci-nav', 'roci-couch-copilot', 'roci-touch-toggle', 'roci-comms', 'roci-pilot', 'roci-throttle', 'roci-nav-cockpit'];
+const PARTS = ['roci-shop-down', 'roci-shop-up', 'roci-engineering-down', 'roci-engineering-up', 'roci-ladder-up-ops', 'roci-ladder-down-cockpit', 'roci-locker-holden', 'roci-locker-nagata', 'roci-locker-kamal', 'roci-locker-burton', 'roci-gun-locker', 'roci-cycle', 'roci-airlock-inner-open', 'roci-airlock-inner-close', 'roci-airlock-outer-open', 'roci-airlock-outer-close', 'roci-shop-diagnostics', 'roci-reactor-status', 'roci-cargo-hatch', 'roci-coffee', 'roci-galley-comms', 'roci-table', 'roci-door-kamal', 'roci-door-burton', 'roci-door-head', 'roci-bunk', 'roci-autodoc-display', 'roci-autodoc-bed', 'roci-couch-command', 'roci-couch-station', 'roci-couch-tactical', 'roci-couch-nav', 'roci-door-stores', 'roci-ladder-up-gantry', 'roci-ladder-down-gantry', 'roci-ladder-down-ops', 'roci-lift-ops', 'roci-pdc-panel', 'roci-plot', 'roci-nav', 'roci-couch-copilot', 'roci-touch-toggle', 'roci-comms', 'roci-pilot', 'roci-throttle', 'roci-nav-cockpit'];
 const STAIR = (GANTRY.x[0] + GANTRY.x[1]) / 2;
 // The stair is walked square on, off its foot and onto it a step out on the deck: a newel post
 // stands at each corner of the foot (plan.js PORCH.blocks), and the straight line between the
@@ -34,11 +34,41 @@ const OFF = PORCH.exit ?? PORCH.stand;
 export const GANTRY_DOWN = [[STAIR, 0, 0.8], [STAIR, 0, 2.0], [STAIR, 0, 5.5], [STAIR, 0, 6.6], [STAIR, 0, 8.9], [STAIR, 0, 9.9], [OFF[0], 0, OFF[2]]];
 export const GANTRY_UP = [[STAIR, 0, 9.9], [STAIR, 0, 8.9], [STAIR, 0, 6.6], [STAIR, 0, 2.0], [STAIR, 0, 0.5], [-3.6, 0, 0.1]];
 
-// A Rocinante berthed in this page when no bridge berths one (BERTH=rocinante does it before the
-// load, as run.mjs does; this does it after, with walk-with-berth.mjs).
+// A Rocinante berthed in this page only, when no bridge berths one. Every message of the bridge is
+// changed before the page reads it, so the hall loads the ship's module with it: the ship joins
+// this machine's bay on a free berth, or, the bay being full, takes the last ship's.
 export async function docked(page) {
-  const { berth } = await rigModule('walk-with-berth.mjs');
-  await berth(page, SHIP);
+  await page.addInitScript((id) => {
+    const add = (state) => {
+      const bay = state?.machines?.find((m) => m.id === state.host);
+      if (!bay || state.machines.some((m) => m.workspaces.some((w) => w.ship === id))) return false;
+      const stood = bay.workspaces.filter((w) => w.ship);
+      let slot = [...Array(bay.berths).keys()].find((s) => !stood.some((w) => w.slot === s));
+      if (slot === undefined) {
+        const gone = stood.reduce((a, b) => (a.slot > b.slot ? a : b));
+        slot = gone.slot;
+        for (const w of stood.filter((s) => s.ship === gone.ship)) w.ship = null;
+      }
+      const lender = bay.workspaces.find((w) => w.agents.length);
+      bay.workspaces.push({
+        id: 'local' + id, label: id + ' (this page)', shells: 0, latest: lender?.latest ?? null,
+        agents: (lender?.agents ?? []).map((a) => ({ ...a })), ship: id, slot, system: lender?.system ?? id + ' trial', custom: null,
+      });
+      return true;
+    };
+    const prior = Object.getOwnPropertyDescriptor(EventSource.prototype, 'onmessage');
+    Object.defineProperty(EventSource.prototype, 'onmessage', {
+      ...prior,
+      set(handler) {
+        if (typeof handler !== 'function' || !this.url.includes('/events')) return prior.set.call(this, handler);
+        return prior.set.call(this, (event) => {
+          const state = JSON.parse(event.data);
+          const sent = add(state) ? new MessageEvent('message', { data: JSON.stringify(state), origin: event.origin }) : event;
+          return handler.call(this, sent);
+        });
+      },
+    });
+  }, SHIP);
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction((id) => window.herdrWorld?.sorties?.list().some((s) => s.id === id && s.state === 'docked'), SHIP, { timeout: 120000 });
 }
@@ -168,8 +198,13 @@ export default async ({ page, wait, shot, press, point }) => {
       'engineering-up': 'roci-engineering-up',
       'ops-up': 'roci-ladder-up-ops',
       'cockpit-down': 'roci-ladder-down-cockpit',
+      'gantry-up': 'roci-ladder-up-gantry',
+      'gantry-down': 'roci-ladder-down-gantry',
+      'ops-lift': 'roci-lift-ops',
     }[id];
+    const ladder = /^(.+)-(up|down)$/.exec(id);
     if (part) await reach(id, part);
+    else if (ladder) await reach(id, `roci-ladder-${ladder[2]}-${ladder[1]}`);
     else await press(id);
     const r = await until(page, (x) => x.zone === zone && !x.going, 20000);
     await wait(500);
@@ -228,7 +263,8 @@ export default async ({ page, wait, shot, press, point }) => {
     await closePanel(page);
   };
 
-  if (process.env.BERTH !== SHIP && !(await page.evaluate((id) => window.herdrWorld.sorties.list().some((s) => s.id === id), SHIP))) await docked(page);
+  await page.waitForFunction(() => window.herdrWorld?.sorties?.list().length, null, { timeout: 60000 }).catch(() => {});
+  if (!(await page.evaluate((id) => !!window.herdrWorld.sorties?.list().some((s) => s.id === id), SHIP))) await docked(page);
   console.log('board', JSON.stringify(await board(page, wait, SHIP)));
   await leg('aboard on the airlock deck', { ok: true }, 'airlock');
   await fps(page, 'Rocinante: the airlock deck, the way in');
@@ -256,7 +292,12 @@ export default async ({ page, wait, shot, press, point }) => {
   await leaves(true, false);
   await to('through the inner doors into the chamber', [-3.12, 0.1], 'airlock');
   await to('beside the door buttons', [-2.95, 0.4], 'airlock');   // on the dorsal wall
+  // At the panel the feet stand out of the doorways' line (|z| 0.54 and over), where no walking or
+  // turning of the head works a door (airlock.js): the buttons alone do. Which pair the walk in left
+  // open depends on the last stride's heading, so both are shut first.
+  await route(page, [[-2.95, 0, 0.62]], { label: 'square to the panel', tol: 0.04 });
   await button('airlock-inner-close', 'roci-airlock-inner-close');
+  await button('airlock-outer-close', 'roci-airlock-outer-close');
   await shot('rocinante-1b-door-buttons');
   await leaves(false, false);
   await button('airlock-outer-open', 'roci-airlock-outer-open');
@@ -267,6 +308,10 @@ export default async ({ page, wait, shot, press, point }) => {
   await leaves(false, false);
   await leaves(true, false);
   await leg('closed both pressure boundaries before opening the inner doors', { ok: true });
+  await button('airlock-inner-close', 'roci-airlock-inner-close');
+  await leaves(false, false);
+  await button('airlock-inner-open', 'roci-airlock-inner-open');
+  await leaves(true, false);
   await to('back onto the suit deck', [-1.3, 0.1], 'airlock');
 
   // The crate store off the suit deck.
@@ -371,21 +416,40 @@ export default async ({ page, wait, shot, press, point }) => {
   await to('round the medical bay and back to the ladder', [-0.1, -0.5], 'medbay');
   await climb('climb up to ops', 'medbay-up', 'ops');
 
-  // Ops: the plot, the nav, the PDC panel, each couch.
-  await to('to the plot table', [0, -0.4], 'ops');
+  // Ops (points in its model's own metres): the plot, each station and couch, door 36-D, then the
+  // companion ladder to the gantry and through its far bulkhead to the cockpit.
+  const deck = (x, z) => { const at = inOps([x, 0, z]); return [at[0], at[2]]; };
+  await shot('rocinante-11a-ops-arrival');
+  await to('round the foot of the ladder', deck(1.25, 4.2), 'ops');
+  await to('to the plot table', deck(0.95, 7.3), 'ops');
   await work('ops-plot', 'roci-plot');
-  await work('ops-home', 'roci-nav');
-  await to('to the PDC panel', [0.8, 0.2], 'ops');   // the console's block fills x 1.6 to 2.8 at z -1.44 to -0.29 and the body stops 0.4 m short of it; the pocket at (1.2, -0.6) traps the next stride
+  await to('to the point defence station', deck(1.3, 5.9), 'ops');
   await work('ops-pdc', 'roci-pdc-panel', 4500);
-  await to('round to the command couch', [0.6, 0.35], 'ops');   // its block starts at z 0.68: the couch is pointed at from here
+  await sit("strapped into the gunner's couch", 'ops-tactical', 'roci-couch-tactical');
+  await shot('rocinante-11b-ops-gunner');
+  await stand("stood up from the gunner's couch");
+  await to('to the nav station', deck(1.35, 7.35), 'ops');
+  await work('ops-home', 'roci-nav');
+  await sit('strapped into the nav couch', 'ops-nav', 'roci-couch-nav');
+  await shot('rocinante-11c-ops-nav');
+  await stand('stood up from the nav couch');
+  await to('down the far end to door 36-D', deck(0.8, 10.4), 'ops');
+  await work('ops-stores', 'roci-door-stores', 1200);
+  await shot('rocinante-11d-ops-stores');
+  await press('ops-stores');
+  await to('back past the table to the command couch', deck(-1.3, 6.6), 'ops');
   await sit('strapped into the command couch', 'ops-couch', 'roci-couch-command');
   await shot('rocinante-11-ops-command-couch');
   await stand('stood up from the command couch');
-  await to('round to the station couch', [-1.1, -0.5], 'ops');
+  await to('to the station couch', deck(-1.3, 5.2), 'ops');
   await sit('strapped into the station couch', 'ops-station', 'roci-couch-station');
   await stand('stood up from the station couch');
-  await to('back to the ladder in ops', [-0.1, -0.5], 'ops');
-  await climb('climb up to the cockpit', 'ops-up', 'cockpit');
+  await to('to the foot of the ladder', deck(0, 4.3), 'ops');
+  await climb('climb up to the gantry', 'ops-up', 'ops');
+  await leg('stood on the gantry', { ok: Math.abs((await page.evaluate(() => window.herdrWorld.voyage.drive().feet.y)) - inOps([0, 2.95, 0])[1]) < 0.05 }, 'ops');
+  await shot('rocinante-11e-gantry');
+  await to('along the gantry to the forward hatch', deck(0.05, 10.8), 'ops');
+  await climb('through to the cockpit', 'gantry-up', 'cockpit');
 
   // The cockpit: the co-pilot's couch, the touch screen, the comms, then the helm and the flight.
   await to('to the co-pilot\'s couch', [-0.1, -0.62], 'cockpit');
@@ -416,13 +480,16 @@ export default async ({ page, wait, shot, press, point }) => {
   console.log('home jump', jump.phase);
   await wait(8200);
   await shot('rocinante-15-landing-camera');
+  // Watched from before the camera cuts to the ground: the gear comes down in about a second, and a
+  // screenshot on a loaded machine outlasts the whole approach, its scene gone with it.
+  const gear = page.waitForFunction(() => {
+    const wake = window.herdrWorld.voyage.scene()?.getObjectByName('epstein-descent-wake');
+    return wake?.parent.children.some((part) => part.userData.gear && part.visible && part.scale.x > 0.36);
+  }, null, { timeout: 150000 }).then(() => true, () => false);
   await page.waitForFunction(() => window.herdrWorld.voyage.report().watch === 'approach');
   await wait(475);
   await shot('rocinante-15b-ground-observer');
-  await page.waitForFunction(() => {
-    const wake = window.herdrWorld.voyage.scene()?.getObjectByName('epstein-descent-wake');
-    return wake?.parent.children.some((part) => part.userData.gear && part.visible && part.scale.x > 0.36);
-  });
+  await leg('the gear deploys on the ground camera', { ok: await gear });
   await shot('rocinante-15c-gear-deploying');
   const home = await until(page, (r) => r.phase === 'docked', 150000);
   await leg('home with the nav, docked', { ok: home.phase === 'docked' });
@@ -431,8 +498,10 @@ export default async ({ page, wait, shot, press, point }) => {
 
   // Back down: the ladder to ops, the lift to the airlock deck, out the way in.
   await to('to the ladder down', [-0.1, -0.6], 'cockpit');
-  await climb('climb down to ops', 'cockpit-down', 'ops');
-  await to('to the lift', [1.15, -0.75], 'ops');
+  await climb('down to the gantry', 'cockpit-down', 'ops');
+  await to('along the gantry to the ladder', deck(0, 7.1), 'ops');
+  await climb('climb down to ops', 'gantry-down', 'ops');
+  await to('round the well to the lift', deck(0.9, 0.8), 'ops');
   await climb('down in the lift to the airlock deck', 'ops-lift', 'airlock');
   await to('through the chamber', [-3.0, 0], 'airlock');
   await face(page, [-4.4, 1.7, 0], null);
