@@ -140,6 +140,7 @@ const START_WAIT = 45000;                           // ms to wait for an agent t
 const TOLD_EVERY = { watched: 20000, idle: 120000 };  // ms between reads of another machine's own pairings
 const TOLD_FRESH = 300000;                          // ms a reading of them is trusted for
 const CLAIM_LIFE = 600000;                          // ms a claim for a ship is kept waiting for its space
+const OWED_AGAIN = 30000;                           // ms before a move owed to another bridge is tried again
 const ID = /^[A-Za-z0-9]{1,24}$/;                   // a Herdr workspace id, or a ship's
 
 // This machine's fleet.json (not in git), else the example fleet that ships with the code.
@@ -207,7 +208,7 @@ for (const [id, at] of Object.entries(readJsonOr(seenFile, {}))) {
   const machine = fleet.find((item) => item.id === id);
   if (machine && Number.isFinite(at)) machine.lastSeen = at;
 }
-const berths = loadBerths();                        // machine id -> { workspace id -> { ship, slot, label, system, gone, chosen } }
+const berths = loadBerths();                        // machine id -> { workspace id -> { ship, slot, label, system, gone, chosen, owed } }
 // The fleet's ships, one pool for every machine. A fleet file written before the pool held a
 // list of ships under each machine; those lists together are the pool.
 const POOL = [...new Set(Array.isArray(config.ships) ? config.ships : config.machines.flatMap((machine) => machine.ships ?? []))];
@@ -668,6 +669,48 @@ export function reship(kept, ids, workspace, ship, { slots = Infinity, sizes = {
 export function reshipped(kept, ids, workspace, ship, bay = {}) {
   const copy = Object.assign(Object.create(null), Object.fromEntries(Object.entries(kept).map(([id, entry]) => [id, entry && { ...entry }])));
   return { kept: copy, ...reship(copy, ids, workspace, ship, bay) };
+}
+
+// reship() for a machine that is not answering, whose spaces are those the page is shown dark
+// (darkSpaces), so they are known after a restart too. Nothing is told to another bridge now: the
+// machine's own sleeps with it, and a deputy would only let the claim lapse. So each space moved
+// is marked `owed` beside `chosen`, for berth() to settle once the machine answers. The mark is
+// kept in berths.json, where a bridge that reads the file passes it over (adopt copies the fields
+// it names). pair() leaves it on a space that keeps its ship, and writes a space that is given
+// another ship, or made again under its name, afresh without it.
+export function moveDark(kept, seen, workspace, ship, bay = {}) {
+  const out = reship(kept, darkSpaces(seen, kept).map((space) => space.id), workspace, ship, bay);
+  for (const id of out.moved) kept[id].owed = true;
+  return out;
+}
+
+// The moves still owed for a machine that answers again with the spaces `ids`, as sendClaim takes
+// them: one for each ship, with every space that moved to it. A space that has gone, or has lost
+// the ship it was moved to, is owed nothing any more and loses the mark here.
+export function owing(kept, ids) {
+  const here = new Set(ids);
+  const moves = new Map();
+  for (const [workspace, entry] of Object.entries(kept)) {
+    if (!entry?.owed) continue;
+    if (!here.has(workspace) || !entry.ship) {
+      delete entry.owed;
+      continue;
+    }
+    if (!moves.has(entry.ship)) moves.set(entry.ship, { workspace, ship: entry.ship, slot: entry.slot, moved: [] });
+    moves.get(entry.ship).moved.push(workspace);
+  }
+  return [...moves.values()];
+}
+
+// The ship each space with an owed move stands on, which adopt() is to leave it on.
+export function owedShips(kept) {
+  return Object.fromEntries(Object.entries(kept).filter(([, entry]) => entry?.owed && entry.ship).map(([id, entry]) => [id, entry.ship]));
+}
+
+// The moves to `ship` are settled: the spaces `moved` lose the mark, but for one the owner has
+// moved on to yet another ship meanwhile.
+export function settled(kept, moved, ship) {
+  for (const id of moved) if (Object.hasOwn(kept, id) && kept[id]?.ship === ship) delete kept[id].owed;
 }
 
 // What the page is told when a space could not be moved because the bridge that berths its
@@ -1160,6 +1203,19 @@ async function sendClaim(machine, workspace, ship, slot, moved = null, picked = 
   return { sent: true };
 }
 
+// Send the moves made while a machine was not answering (moveDark) to the bridge that berths it.
+// One that cannot be sent stays owed, and is tried again by the first berth() after OWED_AGAIN.
+async function sendOwed(machine, kept, moves) {
+  machine.sendingOwed = true;
+  for (const { workspace, ship, slot, moved } of moves) {
+    const { sent } = await sendClaim(machine, workspace, ship, slot, moved);
+    if (sent) settled(kept, moved, ship);
+    else machine.nextOwed = Date.now() + OWED_AGAIN;
+  }
+  save();
+  machine.sendingOwed = false;
+}
+
 // Berth a machine's workspaces, and keep the pairings on disk when they change.
 function berth(machine) {
   const kept = (berths[machine.id] ??= Object.create(null));
@@ -1198,7 +1254,7 @@ function berth(machine) {
       if (Date.now() - claim.at > CLAIM_LIFE || told[id]?.ship === claim.ship) claimed.delete(key);
       else held[id] = claim.ship;
     }
-    return held;
+    return { ...held, ...owedShips(kept) };         // a move still owed is newer than any claim sent
   };
   const deputy = deputyFor(machine);
   if (ownBridge(machine) && isFresh(theirs)) {
@@ -1222,6 +1278,11 @@ function berth(machine) {
     if (here.has(id)) delete entry.gone;
     else entry.gone = true;
   }
+  // What the owner moved while the machine was not answering goes to the bridge that berths it, as
+  // moveSpace sends it for one that answers. Where that is this bridge, it is done already.
+  const moves = owing(kept, ids);
+  if (!ownBridge(machine) && !deputy) for (const { moved, ship } of moves) settled(kept, moved, ship);
+  else if (moves.length && !machine.sendingOwed && Date.now() >= (machine.nextOwed ?? 0)) sendOwed(machine, kept, moves);
   if (JSON.stringify(kept) === before) return;
   save();
 }
@@ -1626,15 +1687,18 @@ async function startSpace(res, body) {
 // ship must be one no space holds and none is being set up with. For a machine whose spaces
 // another bridge berths, the pick is sent to that bridge as a claim, and the spaces moved stand
 // here at the new ship until it says the same; when the claim cannot be sent, nothing moves and
-// the page is told whose bridge could not be reached.
+// the page is told whose bridge could not be reached. On a machine that is not answering, the
+// spaces are those it is shown with, dark, and the move is kept here and settled once it answers
+// (see moveDark).
 async function moveSpace(res, body) {
-  const machine = fleet.find((entry) => entry.id === body.machine && entry.online);
+  const machine = fleet.find((entry) => entry.id === body.machine);
   if (!machine) {
-    send(res, 404, { error: 'That machine is not answering.' });
+    send(res, 404, { error: 'That machine is not in the fleet.' });
     return;
   }
   const kept = (berths[machine.id] ??= Object.create(null));
-  const space = typeof body.workspace === 'string' ? machine.workspaces.find((workspace) => workspace.id === body.workspace) : null;
+  const spaces = machine.online ? machine.workspaces : darkSpaces(machine.workspaces, kept);
+  const space = typeof body.workspace === 'string' ? spaces.find((workspace) => workspace.id === body.workspace) : null;
   if (!space || !Object.hasOwn(kept, space.id) || kept[space.id]?.gone) {
     send(res, 404, { error: 'That space is no longer there.' });
     return;
@@ -1652,6 +1716,14 @@ async function moveSpace(res, body) {
     return;
   }
   const bay = { slots: bayOf(machine), sizes: SIZES };
+  if (!machine.online) {
+    const { was, moved } = moveDark(kept, machine.workspaces, space.id, body.ship, bay);
+    save();
+    publish();
+    console.log(`moved ${machine.id}/${space.id}${moved.length > 1 ? ` and the ${moved.length - 1} sharing its ship` : ''} from ${was ?? 'no ship'} to ${body.ship} while ${machine.id} is not answering`);
+    send(res, 200, { ok: true, ship: body.ship, was });
+    return;
+  }
   // A machine another bridge berths moves only once that bridge has the claim: the move is
   // worked out on a copy for the berth and the spaces it takes, the ship is held for it while
   // the claim is sent, and nothing here changes when it cannot be.
@@ -1667,6 +1739,7 @@ async function moveSpace(res, body) {
   }
   const ids = machine.workspaces.map((workspace) => workspace.id);
   const { was, moved } = reship(kept, ids, space.id, body.ship, bay);
+  settled(kept, moved, body.ship);                  // told just now, so nothing is owed from before
   save();
   berth(machine);
   publish();

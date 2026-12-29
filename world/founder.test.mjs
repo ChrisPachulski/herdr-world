@@ -30,8 +30,19 @@ test('the spaces sharing a ship move with it, and the line says so', () => {
   assert.match(swapLine(swapOf(three, 'tower', 'w1')), /, and the 2 other spaces that share it move with it\./);
 });
 
-test('no swap is offered for a machine not answering or a space that is gone', () => {
-  assert.equal(swapOf(fleet(false), 'tower', 'w1'), null);
+test('a space on a machine not answering changes too, with those that share its ship', () => {
+  const swap = swapOf(fleet(false), 'tower', 'w1');
+  assert.deepEqual([swap.was, swap.dark, swap.sharing.map((entry) => entry.id)], [a.id, true, ['w2']]);
+  assert.equal(swapOf(fleet(), 'tower', 'w1').dark, false);
+});
+
+test('the line for a machine not answering says so, and that the new ship stands dark until it does', () => {
+  assert.equal(swapLine(swapOf(fleet(false), 'tower', 'w3')), `gamma on Tower leaves the ${b.name} for the ship you pick. Tower is not answering, so the new ship stands dark on the berth until it does.`);
+  assert.match(swapLine(swapOf(fleet(false), 'tower', 'w1')), /, and beta, which shares it, moves with it\. Tower is not answering/);
+});
+
+test('no swap is offered for a space or a machine that is gone, answering or not', () => {
+  assert.equal(swapOf(fleet(false), 'tower', 'gone'), null);
   assert.equal(swapOf(fleet(), 'tower', 'gone'), null);
   assert.equal(swapOf(fleet(), 'studio', 'w1'), null);
   assert.equal(swapOf(null, 'tower', 'w1'), null);

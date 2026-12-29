@@ -3,7 +3,7 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { liveNameKeys, sessions, pair, reship, reshipped, unsentMove, realChoice, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, readWorlds, saveWorld, takeWorlds, fillPage, KEPT as KEPT_FILES } from './server.mjs';
+import { liveNameKeys, sessions, pair, reship, reshipped, moveDark, owing, owedShips, settled, unsentMove, realChoice, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, readWorlds, saveWorld, takeWorlds, fillPage, KEPT as KEPT_FILES } from './server.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -1020,6 +1020,81 @@ test('a move worked out for a claim leaves the pairings as they are, and gives w
   assert.deepEqual([plan.was, plan.moved, plan.kept.w2.slot, plan.kept.old], ['halo', ['w1', 'w2'], 1, undefined]);
   reship(kept, ['w1', 'w2'], 'w2', 'falcon', { slots: 8 });
   assert.deepEqual({ ...plan.kept }, { ...kept });
+});
+
+// A machine that is not answering: its spaces are moved in the pairings alone, and what is owed to
+// the bridge that berths it is worked out from them once it answers.
+const asleep = () => ({
+  w1: { ship: 'halo', slot: 1, label: 'a', system: 'a' },
+  w2: { ship: 'halo', slot: 1, label: 'b', system: 'b' },
+  w3: { ship: 'tie', slot: 0, label: 'c', system: 'c' },
+  old: { ship: 'mule', slot: 3, label: 'd', system: 'd', gone: true },
+});
+
+test('a space on a machine not answering moves with its sharers after a restart, when no space has been seen', () => {
+  const kept = asleep();
+  assert.deepEqual(moveDark(kept, [], 'w2', 'falcon', { slots: 8 }), { was: 'halo', moved: ['w1', 'w2'] });
+  assert.deepEqual(kept.w1, { ship: 'falcon', slot: 1, label: 'a', system: 'a', chosen: true, owed: true });
+  assert.deepEqual(kept.w2, { ship: 'falcon', slot: 1, label: 'b', system: 'b', chosen: true, owed: true });
+  assert.deepEqual(kept.w3, asleep().w3, 'a space on another ship stays where it is');
+  assert.deepEqual(holds(kept).sort(), ['falcon', 'falcon', 'tie'], 'the new ship is held and the old one is free');
+  assert.deepEqual(darkSpaces([], kept).map((space) => [space.id, space.ship, space.slot]), [['w1', 'falcon', 1], ['w2', 'falcon', 1], ['w3', 'tie', 0]]);
+  // The ship let go is free for another space there, and one that a gone space names can be taken.
+  assert.deepEqual(moveDark(kept, [], 'w3', 'halo', { slots: 8 }).moved, ['w3']);
+  assert.deepEqual(moveDark(kept, [], 'w3', 'mule', { slots: 8 }).was, 'halo');
+  assert.equal(kept.old, undefined);
+});
+
+test('what is owed is one move for each ship, at the ship the owner picked last, and settling it leaves the choice', () => {
+  const kept = asleep();
+  assert.deepEqual(owing(kept, ['w1', 'w2', 'w3']), [], 'nothing was moved');
+  moveDark(kept, [], 'w1', 'falcon', { slots: 8 });
+  moveDark(kept, [], 'w3', 'bebop', { slots: 8 });
+  moveDark(kept, [], 'w1', 'tardis', { slots: 8 });
+  const moves = owing(kept, ['w1', 'w2', 'w3']);
+  assert.deepEqual(moves, [
+    { workspace: 'w1', ship: 'tardis', slot: 1, moved: ['w1', 'w2'] },
+    { workspace: 'w3', ship: 'bebop', slot: 0, moved: ['w3'] },
+  ]);
+  settled(kept, ['w1', 'w2'], 'falcon');
+  assert.equal(owing(kept, ['w1', 'w2', 'w3']).length, 2, 'a claim for a ship the owner has moved on from settles nothing');
+  for (const { moved, ship } of moves) settled(kept, moved, ship);
+  assert.deepEqual(owing(kept, ['w1', 'w2', 'w3']), []);
+  assert.deepEqual(kept.w1, { ship: 'tardis', slot: 1, label: 'a', system: 'a', chosen: true });
+});
+
+test('a space with an owed move is held against the older pairing of the bridge that berths it, and pair() keeps the mark', () => {
+  const ids = ['w1', 'w2', 'w3'];
+  const ships = ['halo', 'tie', 'falcon'];
+  const theirs = { w1: { ship: 'halo', slot: 1, label: 'a', system: 'a' }, w2: { ship: 'halo', slot: 1, label: 'b', system: 'b' }, w3: { ship: 'tie', slot: 0, label: 'c', system: 'c' } };
+  const kept = asleep();
+  moveDark(kept, [], 'w1', 'falcon', { slots: 8 });
+  assert.deepEqual(owedShips(kept), { w1: 'falcon', w2: 'falcon' });
+  const undone = structuredClone(kept);
+  adopt(undone, theirs, ids, ships);
+  assert.equal(undone.w1.ship, 'halo', 'without the hold the move is undone');
+  adopt(kept, theirs, ids, ships, owedShips(kept));
+  assert.deepEqual(pair(ships, [space('w1', 'a'), space('w2', 'b'), space('w3', 'c')], kept, new Set(['halo', 'tie']), { slots: 8 }), ['falcon', 'falcon', 'tie']);
+  assert.deepEqual(kept.w1, { ship: 'falcon', slot: 1, label: 'a', system: 'a', chosen: true, owed: true });
+  // Another bridge that reads the pairings takes the choice and passes the mark over.
+  const other = {};
+  adopt(other, kept, ids, ships);
+  assert.deepEqual(other.w1, { ship: 'falcon', slot: 1, label: 'a', system: 'a', chosen: true });
+});
+
+test('an owed space that has gone, or that lost its ship, is owed nothing any more', () => {
+  const kept = asleep();
+  moveDark(kept, [], 'w1', 'falcon', { slots: 8 });
+  assert.deepEqual(owing(kept, ['w2', 'w3']), [{ workspace: 'w2', ship: 'falcon', slot: 1, moved: ['w2'] }]);
+  assert.equal(kept.w1.owed, undefined, 'the space has gone');
+  assert.equal(kept.w1.ship, 'falcon', 'it is still remembered for a space made again');
+  // The ship left the fleet: with another to give, the space is paired afresh; with none, it has no ship.
+  for (const [ships, ship] of [[['tie'], 'tie'], [[], null]]) {
+    const lost = { w1: { ship: 'falcon', slot: 1, label: 'a', system: 'a', chosen: true, owed: true } };
+    assert.deepEqual(pair(ships, [space('w1', 'a')], lost, new Set(), { slots: 8 }), [ship]);
+    assert.deepEqual(owing(lost, ['w1']), []);
+    assert.equal(lost.w1.owed, undefined);
+  }
 });
 
 test('a move whose claim could not be sent tells the page whose bridge did not answer, and why', () => {
