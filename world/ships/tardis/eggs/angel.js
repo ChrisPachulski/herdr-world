@@ -34,7 +34,7 @@ function dress(g, deep = null, dry = false) {
     const d = clamp(deep ? deep[i] : 0.12);
     const stain = noise(x, y, z);
     const wet = dry ? 0 : clamp(d * 2.2 - 0.35) * step(0.32, 0.7, stain);
-    const light = (0.81 + 0.19 * n.getY(i)) * (0.53 + 0.72 * stain) * (1 - 0.96 * d) ** 2;
+    const light = (0.81 + 0.19 * n.getY(i)) * (0.53 + 0.72 * stain) * (1 - 0.9 * d) ** 2;
     tint.setRGB(1 - 0.48 * wet, 1 - 0.24 * wet, 1 - 0.54 * wet).multiplyScalar(light);
     tint.toArray(ink, i * 3);
     uv.setXY(i, (x * 0.8 + z * 0.6) * 17, (y + z * 0.35) * 17);
@@ -53,8 +53,8 @@ function limestone() {
   const draw = (pen, w, h, tall) => {
     pen.fillStyle = tall ? '#A0A0A0' : '#FFFFFF';
     pen.fillRect(0, 0, w, h);
-    cloud(pen, w, h, 50, tall ? 'rgba(60,60,60,' : 'rgba(42,54,56,', 0.36, 4);
-    cloud(pen, w, h, 30, tall ? 'rgba(220,220,220,' : 'rgba(212,224,230,', 0.22, 9);
+    cloud(pen, w, h, 50, tall ? 'rgba(60,60,60,' : 'rgba(58,52,44,', 0.34, 4);
+    cloud(pen, w, h, 30, tall ? 'rgba(220,220,220,' : 'rgba(236,230,218,', 0.24, 9);
     for (let k = 0; k < 1300; k += 1) {
       pen.fillStyle = tall ? 'rgba(30,30,30,' + 0.5 * hash(k) + ')' : (k % 3 ? 'rgba(70,62,48,' : 'rgba(255,252,240,') + 0.3 * hash(k) + ')';
       disc(pen, hash(k * 3.3) * w, hash(k * 5.9) * h, 0.4 + 1.3 * hash(k * 7.7) ** 3);
@@ -72,7 +72,7 @@ function limestone() {
   const map = tiled(canvasTex(256, 256, (pen, w, h) => draw(pen, w, h, false)));
   const relief = reliefOf(256, 256, (pen, w, h) => draw(pen, w, h, true), 1.6);
   if (relief) tiled(relief);
-  const stone = mat('#576874', { rough: 0.56, map, relief, deep: 0.85, tinted: true, shine: 0.73 });
+  const stone = mat('#948C80', { rough: 0.62, map, relief, deep: 0.85, tinted: true, shine: 0.73 });
   if (LOW) stone.emissive.copy(stone.color).multiplyScalar(0.08);
   return stone;
 }
