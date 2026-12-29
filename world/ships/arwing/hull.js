@@ -785,11 +785,15 @@ export function modelled(g, m, look = {}) {
   const mat = materials(m);
   const glass = look.glass ?? std('#FFFFFF', { rough: 0.20, metal: 0.13, emissive: '#0A1630', ei: 0.13, opacity: 0.61 });
   const exhaust = basic(OFF, { fog: false });
+  // The white skin is clean enamel on small sheets (hullglb.js, "Plating"). The blue blades are
+  // forged in one piece with ribs of their own: the same enamel, and no sheets.
+  const enamel = (plain, more = {}) => ({ plain, plated: { finish: 'painted', sheet: 0.5, ...more } });
+  const forged = (plain) => enamel(plain, { layout: false });
   const made = hull(g, BYTES, {
-    hull: mat.hull, panel: mat.panel, plate: mat.plate, dark: mat.dark, seam: mat.seam,
+    hull: enamel(mat.hull), panel: enamel(mat.panel), plate: enamel(mat.plate), dark: mat.dark, seam: mat.seam,
     metal: mat.metal, steel: mat.steel, ram_metal: mat.metal, ram_steel: mat.steel, lip: mat.lip, rim: mat.canopyRim, cap: mat.cap,
     recess: mat.recess, slot: mat.slot, cold: mat.cold,
-    blade: mat.blade, ridge: mat.ridge, blade_inset: mat.bladeInset, blade_line: mat.bladeLine, blue_edge: mat.blueEdge,
+    blade: forged(mat.blade), ridge: forged(mat.ridge), blade_inset: forged(mat.bladeInset), blade_line: mat.bladeLine, blue_edge: forged(mat.blueEdge),
     gold: mat.gold, orange: mat.orange, red: mat.red,
     lamp_green: mat.green, lit_engine: exhaust, glass,
     other: mat.plate,
