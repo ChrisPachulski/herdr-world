@@ -287,9 +287,9 @@ function softened(made, w, h, r, [kw, kh] = [w, h]) {
 }
 
 // What the room's own surfaces are made of, worn as the kit's are (kit.js, KEPT): painted plates,
-// and the black rubber of seals, clamps and grips. The rubber's relief is left out: it is laid from the
-// side a face looks to, and where that changes, halfway round a clamp's rolled edge, it tipped the
-// light into a hairline of bright specks.
+// and the black rubber of seals, clamps and grips. The rubber's relief is left out: the set is a
+// photograph of rubber floor tiles, and on parts as small as a clamp the joints between the tiles
+// showed as bright hairlines.
 const WORN = { ship: 'spindle', room: 'room', ahead: 0, scale: 1.4, grime: 0.2, chips: 0, relief: 0.1, spread: 0.12, dirt: '#2E2A26' };
 const PAINT = { ...WORN, set: 'plastic', setScale: 0.6, setStrength: [1.2, 1.6, 1.2], mirror: 0.1 };
 function paint(map, rough = 0.6) {
