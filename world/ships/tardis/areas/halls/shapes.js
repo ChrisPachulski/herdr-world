@@ -7,12 +7,15 @@
 // how metallic, how polished and how open to the light it is and whether it is glass ('trait').
 import { THREE } from '../../../../../storyboard/rig.js';
 import { numbers, once, solid } from '../../once.js';
+import { blotch } from '../../coral-skin.js';
 
 const TAU = Math.PI * 2;
 const hash = (n) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 };
+// Coral wears the ship's one skin (coral-skin.js): its blotches at the point 'p', over the lighter or the browner ground.
+const coralAt = (m, p) => ({ ...m, ink: blotch({ x: p[0], y: p[1], z: p[2] }).multiplyScalar(m === M.root ? 1.35 : 1.9).toArray() });
 const look = (color, metal, gloss, glass = 0) => {
   const c = new THREE.Color(color);
   return { ink: [c.r, c.g, c.b], metal, gloss, glass };
@@ -242,6 +245,7 @@ export function cast(core = 99, far = false) {
     coral(points, girth, { segs = 30, sides = 13, seed = 1, root = 0.5, end = 0.7, m = M.coral, away = null, into = 0 } = {}) {
       const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
       const long = curve.getLength();
+      const skinned = m === M.coral || m === M.root;
       const rows = [];
       const [t, c, n, b] = Array.from({ length: 4 }, () => new THREE.Vector3());
       const base = at.position.length / 3;
@@ -267,7 +271,9 @@ export function cast(core = 99, far = false) {
           const knot = 0.24 * Math.max(0, Math.sin(up * 3.3 + seed * 1.7) - 0.55) * (0.5 + 0.5 * Math.cos(a - seed)) + 0.05 * Math.sin(up * 12.7 + a * 2 + seed);
           const r = spread * (1 + flute + knot);
           const [x, y] = [ca * w * r, sa * h * r];
-          row.push(piece.vertex([0, 1, 2].map((e) => c.getComponent(e) + b.getComponent(e) * x + n.getComponent(e) * y), [0, 0, 0], [(j / sides) * Math.max(1, Math.round(((w + h) * Math.PI) / 0.9 * 2) / 2), up / 0.9 + seed], m, (0.6 + 0.4 * Math.max(-0.8, sa) - 1.5 * Math.max(0, -flute)) * (0.45 + 0.55 * Math.min(1, up / 0.35)) * (0.5 + 0.5 * Math.min(1, left / 0.2))));
+          const here = [0, 1, 2].map((e) => c.getComponent(e) + b.getComponent(e) * x + n.getComponent(e) * y);
+          // The skin's tile is twice as long as it is wide.
+          row.push(piece.vertex(here, [0, 0, 0], [(j / sides) * Math.max(1, Math.round(((w + h) * Math.PI) / 0.9 * 2) / 2), up / 1.8 + seed], skinned ? coralAt(m, here) : m, (0.6 + 0.4 * Math.max(-0.8, sa) - 1.5 * Math.max(0, -flute)) * (0.45 + 0.55 * Math.min(1, up / 0.35)) * (0.5 + 0.5 * Math.min(1, left / 0.2))));
         }
         rows.push(row);
       }
@@ -303,7 +309,7 @@ export function cast(core = 99, far = false) {
         if (step[0] === 0) way.copy(n);
         if (way.dot(n) < 0) way.negate();
         way.normalize();
-        return piece.vertex(p.toArray(), way.toArray(), [(p.clone().sub(c).dot(e)) / 0.9 + seed, p.clone().sub(c).dot(f) / 0.9], m, 0.45 + 0.4 * (1 - step[0]));
+        return piece.vertex(p.toArray(), way.toArray(), [(p.clone().sub(c).dot(e)) / 0.9 + seed, p.clone().sub(c).dot(f) / 1.8], m === M.coral || m === M.root ? coralAt(m, p.toArray()) : m, 0.45 + 0.4 * (1 - step[0]));
       }));
       for (let i = 0; i < rows.length - 1; i += 1) for (let j = 0; j < sides; j += 1) {
         piece.tri(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1]);

@@ -2,6 +2,7 @@
 // inside is built from. Every file in this folder may import from here; none changes it. A
 // helper a builder needs that is not here is written in that builder's own file.
 import { THREE, std, basic, cyl, canvasTex, sign, text, fitFont } from '../../../storyboard/rig.js';
+import { picture } from './coral-skin.js';
 import { metal, rust, bone } from './worn.js';
 
 export const TAU = Math.PI * 2;
@@ -403,66 +404,10 @@ function roundGlow() {
   return material;
 }
 
+// The ship's one coral skin (coral-skin.js) as a picture. A tile is a metre round a limb and two along it.
 function coralSkin() {
-  const texture = canvasTex(256, 256, (pen, w, h) => {
-    pen.fillStyle = '#CCAE84';                      // warm bone to tan, the stipple and pits doing the work, not bark (the target's struts)
-    pen.fillRect(0, 0, w, h);
-    for (let k = 0; k < 46; k += 1) {
-      const x = hash(k * 3.7) * w;
-      const y = hash(k * 5.3 + 1) * h;
-      const r = 14 + hash(k * 7.1 + 2) * 46;
-      for (const [dx, dy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) {
-        const stain = pen.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
-        stain.addColorStop(0, k % 3 ? 'rgba(98,86,58,0.22)' : 'rgba(226,216,180,0.3)');
-        stain.addColorStop(1, 'rgba(110,78,44,0)');
-        pen.fillStyle = stain;
-        pen.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
-      }
-    }
-    pen.lineWidth = 3;
-    for (let k = 0; k < 14; k += 1) {
-      const x0 = hash(k * 9.1 + 4) * w;
-      pen.strokeStyle = `rgba(120,92,52,${0.1 + 0.1 * hash(k * 2.3)})`;  // faint grooves along it, never a wood grain (19, 26)
-      pen.beginPath();
-      pen.moveTo(x0, 0);
-      for (let y = 0; y <= h; y += 16) pen.lineTo(x0 + Math.sin(y * 0.05 + k) * 7 + Math.sin(y * 0.17 + k * 2) * 3, y);
-      pen.stroke();
-    }
-    // Pits: small dark holes scattered over it, each with a pale lip on its lower side (the target).
-    for (let k = 0; k < 90; k += 1) {
-      const x = hash(k * 8.31 + 21) * w;
-      const y = hash(k * 6.17 + 23) * h;
-      const r = 1.2 + 3.2 * hash(k * 3.93 + 25) ** 2;
-      pen.fillStyle = 'rgba(232,210,170,0.35)';
-      disc(pen, x + 0.6, y + 0.9, r * 1.15);
-      pen.fillStyle = 'rgba(48,30,14,0.75)';
-      disc(pen, x, y, r);
-    }
-    // A fine gritty stipple, pale and dark, and thin crack lines across it (16, 39).
-    for (let k = 0; k < 2600; k += 1) {
-      const x = hash(k * 1.91 + 11) * w;
-      const y = hash(k * 2.77 + 13) * h;
-      const r = 0.4 + hash(k * 4.13 + 17) ** 3 * 1.3;
-      pen.fillStyle = hash(k * 6.7) > 0.45 ? 'rgba(60,46,22,0.42)' : 'rgba(226,210,166,0.35)';
-      disc(pen, x, y, r);
-    }
-    pen.lineWidth = 0.8;
-    for (let k = 0; k < 22; k += 1) {
-      let [x, y] = [hash(k * 3.3 + 7) * w, hash(k * 4.1 + 9) * h];
-      pen.strokeStyle = 'rgba(96,74,36,0.2)';     // hairline cracks, not dark veins (39)
-      pen.beginPath();
-      pen.moveTo(x, y);
-      for (let j = 0; j < 6; j += 1) {
-        x += (hash(k * 9 + j * 1.3) - 0.5) * 22;
-        y += (hash(k * 7 + j * 2.9) - 0.5) * 22;
-        pen.lineTo(x, y);
-      }
-      pen.stroke();
-    }
-  });
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(0.25, 0.25);
+  const texture = picture();
+  texture.repeat.set(0.25, 0.125);
   return texture;
 }
 

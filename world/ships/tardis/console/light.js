@@ -3,6 +3,7 @@
 // through the panels' glass, and the roundels of the room's walls, which the brass mirrors. Where things
 // stand is in the room's own metres.
 import { THREE } from '../../../../storyboard/rig.js';
+import { tiles } from '../coral-skin.js';
 import { plain } from '../worn.js';
 
 export const LAMPS = { r: 0.6, y: 3.36 };            // the lamps' ring under the housing
@@ -653,6 +654,8 @@ export function finishes(faces, works) {
     fogColor: { value: new THREE.Color('#140A04') }, fogDensity: { value: 0.018 },
   };
   const base = plain ? { PLAIN: '' } : {};
+  // The legs wear the ship's one coral skin (coral-skin.js), made and not read.
+  const skinned = (material) => { const skin = tiles(); Object.assign(material.uniforms, { wear: skin.wear, slope: skin.slope, worn: { value: 1 }, leant: { value: 1 } }); return material; };
   const one = (name, wear, per, defines = {}, more = {}) => new THREE.ShaderMaterial({
     name, defines: { ...base, ...defines }, vertexShader: VERTEX, fragmentShader: FRAGMENT,
     uniforms: { ...air, faces: { value: faces }, wear: { value: picture(`${wear}-wear`) }, slope: { value: picture(`${wear}-slope`) }, per: { value: per }, worn: come[`${wear}-wear`], leant: come[`${wear}-slope`] },
@@ -661,7 +664,7 @@ export function finishes(faces, works) {
   return {
     air,
     works: one('tardis-console', 'metal', 0.55),
-    coral: one('tardis-console-coral', 'coral', 0.33, { CORAL: '' }),
+    coral: skinned(one('tardis-console-coral', 'metal', 0.33, { CORAL: '' })),
     pierced: one('tardis-console-pierced', 'metal', 0.55, { PIERCED: '' }, { side: THREE.DoubleSide }),
     clear: one('tardis-console-clear', 'metal', 0.55, { CLEAR: '' }, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }),
     pane: (own, cover) => new THREE.ShaderMaterial({

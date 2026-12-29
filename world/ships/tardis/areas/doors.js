@@ -159,6 +159,9 @@ const METAL = {
   iron: { ink: ink('#57504A'), metal: 0.85, rough: 0.5 },
   nickel: { ink: ink('#B8B4A8'), metal: 1, rough: 0.26 },
   gilt: { ink: ink('#E0AC48'), metal: 1, rough: 0.28 },
+  // What the doorways are cast in: the corridors' own grey-green metal, so a frame belongs to its wall and the leaf
+  // in it is what stands out.
+  cast: { ink: ink('#6C8272'), metal: 0.8, rough: 0.48 },
 };
 const paint = (color, rough = 0.35) => ({ ink: ink(color), metal: 0, rough });
 const oak = (color) => ({ ink: ink(color), metal: -1, rough: 0.55 });   // carved wood: the grain is laid on it
@@ -609,20 +612,20 @@ function leafOn(pen, x, y, r, turn, color) {
 // metal, its frame's, its bands ([height, how far across it runs, how wide, its end]), its light and
 // what lies behind the glass, its handle, its name plate, the light of the room behind it, and its sign.
 const LOOKS = {
-  art: { wood: '#5C3A26', planks: 6, metal: METAL.gilt, frame: METAL.bronze, bands: [[1.6, 2, 0.085], [0.24, 2, 0.1]], glow: '#FFC67A', glass: 'leaded', rings: 3, white: 0.5, handle: 'ring', plate: { back: '#D8AC50', ink: '#2A1606', shape: 'ribbon' }, within: '#B8905C', sign: picture },
-  sickbay: { wood: '#7A5A40', coat: '#B4B59E', worn: 0.8, planks: 5, metal: METAL.nickel, frame: METAL.bronze, bands: [[1.6, 2, 0.075], [0.26, 0.74, 0.07, 'disc']], glow: '#C4FFE2', rim: '#4A9A80', handle: 'pull', plate: { back: '#F2F0E4', ink: '#0E6A48', shape: 'oval' }, within: '#A8C8B8', sign: crescent },
-  observatory: { wood: '#5E4636', coat: '#1E2E54', worn: 0.6, planks: 6, metal: METAL.brass, frame: METAL.bronze, bands: [[1.6, 2, 0.08], [0.2, 0.68, 0.07, 'spear']], glow: '#A8C4FF', rim: '#2A3A8A', glass: 'stars', rings: 4, handle: 'knob', plate: { back: '#C49A4C', ink: '#141C38', shape: 'oblong' }, within: '#5A6A9A', sign: constellation },
-  bathroom: { wood: '#8A6A4C', coat: '#4F837B', worn: 0.95, planks: 5, metal: METAL.copper, frame: METAL.copper, bands: [[1.6, 2, 0.08]], glow: '#C8F4F0', rim: '#4A8A90', glass: 'steam', rings: 6, handle: 'tap', plate: { back: '#F4F4EE', ink: '#1C4A7A', shape: 'oval' }, within: '#B8C0A8', sign: waves },
-  reconfiguration: { wood: '#4E3E36', planks: 9, metal: METAL.nickel, frame: METAL.iron, bands: [[1.6, 2, 0.06], [1.42, 2, 0.02], [0.2, 2, 0.06]], glow: '#7CF4DC', rim: '#1A6A60', glass: 'writing', rings: 4, handle: 'pull', plate: { back: '#A8AAA4', ink: '#0E2A28', shape: 'oblong' }, within: '#6AA8A0', sign: writing },
-  squash: { wood: '#86603C', planks: 7, metal: METAL.iron, frame: METAL.bronze, bands: [[1.6, 2, 0.07], [0.2, 2, 0.12]], glow: '#FFDC94', rings: 5, white: 0.4, handle: 'pull', plate: { back: '#1E4A34', ink: '#F0E8D0', shape: 'oblong' }, within: '#C8B48C', sign: rackets },
-  laundry: { wood: '#80644C', coat: '#4C7288', worn: 0.85, planks: 5, metal: METAL.nickel, frame: METAL.bronze, bands: [[0.22, 0.66, 0.075, 'disc']], glow: '#D4F2FF', rim: '#5A90A8', suds: true, rings: 2, handle: 'knob', plate: { back: '#234E86', ink: '#F4F4EA', shape: 'oblong' }, within: '#A8B0B0', sign: washing },
-  greenhouse: { wood: '#7A5E40', coat: '#345636', worn: 1.1, planks: 6, metal: METAL.copper, frame: METAL.copper, bands: [[1.6, 0.36, 0.07, null], [0.3, 0.7, 0.07, 'leaf']], glow: '#D4F48A', rim: '#4A7A20', glass: 'leaves', rings: 5, handle: 'ring', plate: { back: '#B4B8AE', ink: '#1E3018', shape: 'tag' }, within: '#90B870', sign: ivy },
-  kitchen: { wood: '#5E4632', planks: 4, metal: METAL.iron, frame: METAL.iron, bands: [[1.86, 0.62, 0.07, 'fork'], [0.24, 0.78, 0.08, 'fork']], glow: '#FFA234', rim: '#7A3008', rings: 2, white: 0.07, handle: 'latch', plate: { back: '#8A2E22', ink: '#F2E2B8', shape: 'oblong' }, within: '#C09060', sign: boots },
-  starcharts: { wood: '#5A4038', coat: '#2E2044', worn: 0.65, planks: 6, metal: METAL.gilt, frame: METAL.bronze, bands: [[1.6, 2, 0.08], [0.2, 2, 0.07]], glow: '#FFDFA0', rim: '#6A3A80', glass: 'orbits', rings: 4, handle: 'ring', plate: { back: '#1C1634', ink: '#F0C868', shape: 'ribbon' }, within: '#8A78B0', sign: orrery },
+  art: { wood: '#5C3A26', planks: 6, metal: METAL.gilt, frame: METAL.cast, bands: [[1.6, 2, 0.085], [0.24, 2, 0.1]], glow: '#FFC67A', glass: 'leaded', rings: 3, white: 0.5, handle: 'ring', plate: { back: '#D8AC50', ink: '#2A1606', shape: 'ribbon' }, within: '#B8905C', sign: picture },
+  sickbay: { wood: '#7A5A40', coat: '#B4B59E', worn: 0.8, planks: 5, metal: METAL.nickel, frame: METAL.cast, bands: [[1.6, 2, 0.075], [0.26, 0.74, 0.07, 'disc']], glow: '#C4FFE2', rim: '#4A9A80', handle: 'pull', plate: { back: '#F2F0E4', ink: '#0E6A48', shape: 'oval' }, within: '#A8C8B8', sign: crescent },
+  observatory: { wood: '#5E4636', coat: '#1E2E54', worn: 0.6, planks: 6, metal: METAL.brass, frame: METAL.cast, bands: [[1.6, 2, 0.08], [0.2, 0.68, 0.07, 'spear']], glow: '#A8C4FF', rim: '#2A3A8A', glass: 'stars', rings: 4, handle: 'knob', plate: { back: '#C49A4C', ink: '#141C38', shape: 'oblong' }, within: '#5A6A9A', sign: constellation },
+  bathroom: { wood: '#8A6A4C', coat: '#4F837B', worn: 0.95, planks: 5, metal: METAL.copper, frame: METAL.cast, bands: [[1.6, 2, 0.08]], glow: '#C8F4F0', rim: '#4A8A90', glass: 'steam', rings: 6, handle: 'tap', plate: { back: '#F4F4EE', ink: '#1C4A7A', shape: 'oval' }, within: '#B8C0A8', sign: waves },
+  reconfiguration: { wood: '#4E3E36', planks: 9, metal: METAL.nickel, frame: METAL.cast, bands: [[1.6, 2, 0.06], [1.42, 2, 0.02], [0.2, 2, 0.06]], glow: '#7CF4DC', rim: '#1A6A60', glass: 'writing', rings: 4, handle: 'pull', plate: { back: '#A8AAA4', ink: '#0E2A28', shape: 'oblong' }, within: '#6AA8A0', sign: writing },
+  squash: { wood: '#86603C', planks: 7, metal: METAL.iron, frame: METAL.cast, bands: [[1.6, 2, 0.07], [0.2, 2, 0.12]], glow: '#FFDC94', rings: 5, white: 0.4, handle: 'pull', plate: { back: '#1E4A34', ink: '#F0E8D0', shape: 'oblong' }, within: '#C8B48C', sign: rackets },
+  laundry: { wood: '#80644C', coat: '#4C7288', worn: 0.85, planks: 5, metal: METAL.nickel, frame: METAL.cast, bands: [[0.22, 0.66, 0.075, 'disc']], glow: '#D4F2FF', rim: '#5A90A8', suds: true, rings: 2, handle: 'knob', plate: { back: '#234E86', ink: '#F4F4EA', shape: 'oblong' }, within: '#A8B0B0', sign: washing },
+  greenhouse: { wood: '#7A5E40', coat: '#345636', worn: 1.1, planks: 6, metal: METAL.copper, frame: METAL.cast, bands: [[1.6, 0.36, 0.07, null], [0.3, 0.7, 0.07, 'leaf']], glow: '#D4F48A', rim: '#4A7A20', glass: 'leaves', rings: 5, handle: 'ring', plate: { back: '#B4B8AE', ink: '#1E3018', shape: 'tag' }, within: '#90B870', sign: ivy },
+  kitchen: { wood: '#5E4632', planks: 4, metal: METAL.iron, frame: METAL.cast, bands: [[1.86, 0.62, 0.07, 'fork'], [0.24, 0.78, 0.08, 'fork']], glow: '#FFA234', rim: '#7A3008', rings: 2, white: 0.07, handle: 'latch', plate: { back: '#8A2E22', ink: '#F2E2B8', shape: 'oblong' }, within: '#C09060', sign: boots },
+  starcharts: { wood: '#5A4038', coat: '#2E2044', worn: 0.65, planks: 6, metal: METAL.gilt, frame: METAL.cast, bands: [[1.6, 2, 0.08], [0.2, 2, 0.07]], glow: '#FFDFA0', rim: '#6A3A80', glass: 'orbits', rings: 4, handle: 'ring', plate: { back: '#1C1634', ink: '#F0C868', shape: 'ribbon' }, within: '#8A78B0', sign: orrery },
   // The two of wood alone, pegged and carved, no metal in them for the sonic to work.
   secondary: { wood: '#7A5636', planks: 5, metal: oak('#7C5430'), frame: oak('#6A4426'), bands: [], glow: '#FFF6E4', rim: '#C8A070', rings: 5, handle: 'bolt', plate: { back: '#C49A62', ink: '#3A2010', shape: 'oblong' }, within: '#C8B090', sign: honeycomb, wooden: true, bolt: oak('#A87C4A') },
   cloister: { wood: '#543A2C', planks: 6, metal: oak('#6E4630'), frame: oak('#5E3C28'), bands: [], glow: '#FF3420', rim: '#6A0A0A', rings: 5, white: 0.03, handle: 'bolt', plate: { back: '#8A5E3E', ink: '#200C06', shape: 'oblong' }, within: '#905040', sign: bell, wooden: true, bolt: oak('#8A6242') },
-  glass: { wood: '#5E4434', planks: 8, metal: METAL.bronze, frame: METAL.bronze, bands: [], glow: '#A8F0E0', rim: '#1E7068', rings: 4, handle: 'pull', within: '#6A78B8', sign: null },
+  glass: { wood: '#5E4434', planks: 8, metal: METAL.bronze, frame: METAL.cast, bands: [], glow: '#A8F0E0', rim: '#1E7068', rings: 4, handle: 'pull', within: '#6A78B8', sign: null },
 };
 const LINES = { reconfiguration: ['ARCHITECTURAL', 'RECONFIGURATION'], secondary: ['SECONDARY', 'CONSOLE ROOM'] };
 
@@ -1459,7 +1462,7 @@ function fallen(light, w, own, inside, ground) {
 // The frame alone, round a way through with leaves of its room's own or none, `deep` through the wall.
 export function surround(parent, { w, t, base, tint, lamps, far, deep = 0.32 }) {
   const into = bench();
-  framed(into, w, t, METAL.bronze, 0, false);
+  framed(into, w, t, METAL.cast, 0, false);
   // Its reveal, lined with timber as far back as the leaves hang.
   moulding(into, doorway(w, t), [[-0.012, FACED - deep, 0.3], [-0.012, 0.004, 0.55]], oak('#5E4030'));
   const light = {
@@ -1515,7 +1518,7 @@ export function hang(parent, { id, name, w, t, base, tint, lamps, far, side = nu
 
   const frame = bench();
   framed(frame, w, t, look.frame);
-  threshold(frame, w, look.wooden ? look.frame : { ...METAL.bronze, rough: 0.34 });
+  threshold(frame, w, look.wooden ? look.frame : { ...METAL.cast, rough: 0.4 });
   lintelled(frame, w, t, look.frame);
   if (side) edged(frame, side, look.frame);
   frame.done(still, lit(light, 'cast', null, true));
