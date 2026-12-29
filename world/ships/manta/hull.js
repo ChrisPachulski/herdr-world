@@ -1097,7 +1097,7 @@ const BELOW = {
   lines: gathered(underLines),
   raised: outlines(UNDER_PLATES.map(([r]) => r)),
 };
-const PALE = { tint: 1.35, tones: 0.24, lift: 0.55, photo: { setStrength: [0.08, 0, 0.2] } };  // the underside kept the paler, and less stained
+const PALE = { tint: 1.35, tones: 0.24, lift: 9, photo: { setStrength: [0.16, 0, 0.3] } };  // the underside kept the paler
 const PLATED = {
   back: { layout: ABOVE, picture: { size: [2048, 1536], draw: paintBack, flip: true } },
   belly: { ...PALE, layout: BELOW, picture: { size: [1024, 768], sharp: 1.25, draw: paintBelly } },

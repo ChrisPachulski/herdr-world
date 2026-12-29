@@ -249,9 +249,9 @@ function shadowed(material) {
 // default layout's maps are one set for every ship and are not counted against any (7 MB, and 6
 // for each finish in use).
 const FINISHES = {
-  weathered: { rough: 0.58, metal: 0.36, mirror: 0.8, tint: 0.85, tones: 0.3, bumps: 1.1, lean: 3, below: 0.35, lift: 0.3, photo: { set: 'panels', setScale: 3.2, setStrength: [0.2, 0, 0.2], grime: 0.25, spread: 0.08, relief: 0.15 } },
-  painted: { rough: 0.5, metal: 0.1, mirror: 0.6, tint: 0.95, tones: 0.14, bumps: 0.8, lean: 2, below: 0.35, lift: 0.3, photo: { set: 'panels', setScale: 2.4, setStrength: [0.08, 0, 0.2], grime: 0.15, spread: 0.06, relief: 0.08 } },
-  polished: { rough: 0.42, metal: 0.95, mirror: 1.2, tint: 1.15, tones: 0.2, bumps: 0.9, lean: 4, below: 0.7, lift: 0.1, photo: { set: 'metal', setScale: 1.4, setStrength: [0.45, 0.25, 0.7], grime: 0.1, spread: 0.05, relief: 0.05 } },
+  weathered: { rough: 0.58, metal: 0.36, mirror: 0.8, tint: 0.85, tones: 0.3, bumps: 1.1, lean: 3, below: 0.95, lift: 8, photo: { set: 'panels', setScale: 3.2, setStrength: [0.2, 0, 0.2], grime: 0.25, spread: 0.08, relief: 0.15 } },
+  painted: { rough: 0.5, metal: 0.1, mirror: 0.6, tint: 0.95, tones: 0.14, bumps: 0.8, lean: 2, below: 0.95, lift: 5, photo: { set: 'panels', setScale: 2.4, setStrength: [0.08, 0, 0.2], grime: 0.15, spread: 0.06, relief: 0.08 } },
+  polished: { rough: 0.42, metal: 0.95, mirror: 1.2, tint: 1.15, tones: 0.2, bumps: 0.9, lean: 4, below: 0.95, lift: 3, photo: { set: 'metal', setScale: 1.4, setStrength: [0.45, 0.25, 0.7], grime: 0.1, spread: 0.05, relief: 0.05 } },
 };
 const LAID = { ship: 'hangar', ahead: 0, mirror: 0, dirt: '#15181D', bare: '#8A929C', scale: 0.5, chips: 0, fill: 0.6 };
 const BUDGET = 20;                                  // megabytes a ship's own plating may hold, its smaller copies counted
@@ -573,15 +573,22 @@ export function charted(geometry, matrix, { layout, from = layout ? 'above' : 'f
   return made;
 }
 
-// What looks down mirrors the hangar less (`below`, a share) and without its colour, and takes some
-// plain light the deck throws back (`lift`), so an underside keeps to its paint. Added to wear's
-// shader, after it.
+// What looks down mirrors the hangar as the rest of the hull does (`below`, a share), but with most
+// of its colour drained, since all it has to mirror is a blue deck; and it takes the hall's fill of
+// light over again as many times as `lift` says, drained too, in its sheen as well as its colour. So
+// an underside is the same metal as the back in a shade of its own paint. Added to wear's shader,
+// after it, and reads its fill.
 const UNDER = `
-float platedDown = smoothstep( 0.05, 0.75, - dot( normal, viewMatrix[ 1 ].xyz ) );
+float platedUp = dot( normal, viewMatrix[ 1 ].xyz );
+float platedDown = 1.0 - smoothstep( - 0.45, 0.1, platedUp );
 const vec3 platedGrey = vec3( 0.2126, 0.7152, 0.0722 );
-radiance = mix( radiance, vec3( dot( radiance, platedGrey ) ) * platedUnder.x, platedDown );
-iblIrradiance = mix( iblIrradiance, vec3( dot( iblIrradiance, platedGrey ) ), platedDown );
-irradiance += vec3( platedUnder.y ) * platedDown;`;
+const float platedDrain = 0.65;
+radiance = mix( radiance, mix( radiance, vec3( dot( radiance, platedGrey ) ), platedDrain ) * platedUnder.x, platedDown );
+iblIrradiance = mix( iblIrradiance, vec3( dot( iblIrradiance, platedGrey ) ), platedDown * platedDrain );
+vec3 platedSky = mix( fillSky, vec3( dot( fillSky, platedGrey ) ), platedDrain );
+vec3 platedDeck = mix( fillGround, vec3( dot( fillGround, platedGrey ) ), platedDrain );
+irradiance += mix( platedDeck, platedSky, 0.5 + 0.5 * platedUp ) * platedUnder.y * platedDown;
+radiance += platedSky * 0.6 * platedUnder.y * platedDown;`;
 function sheeted(material, look) {
   lay(material, { ...LAID, ...look.photo });
   const worn = material.onBeforeCompile;
