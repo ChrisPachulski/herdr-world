@@ -48,6 +48,10 @@ const PAINTS = Object.fromEntries(Object.entries(MEASURES).map(([name, [color, r
   color: '#' + new THREE.Color().setRGB(...color, THREE.SRGBColorSpace).getHexString(),
   rough, metal, kind, ...more,
 }]));
+// The pale armour of the ball, the pylons and the wings' frames is worn plate (hullglb.js,
+// "Plating"), more paint than metal so that it stays the films' pale grey and not the deck's blue;
+// the wings' black cells and the berth's gantry stay as they are.
+for (const name of ['hull', 'plate']) PAINTS[name] = { plain: PAINTS[name], plated: { finish: 'weathered', sheet: 0.6, tint: 1.1, metal: 0.12, mirror: 0.45, nodes: ['body', 'lid'] } };
 // The viewport's lens is a solid 1 cm thick: its inner face, toward the seat, would stand in the
 // pilot's view, so only the faces turned away from the ball's middle are drawn. Each geometry is
 // trimmed once and shared by every hull built from it.
