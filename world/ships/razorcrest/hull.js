@@ -23,7 +23,7 @@
 // Every measurement is plan.js's. The stern ramp and its rams are ramp.js's (ramp.outside, which
 // the entry adds); the model leaves the stern doorway open for them.
 import { THREE, basic, glow, canvasTex } from '../../../storyboard/rig.js';
-import { read, hull, legs as gearOf } from '../hullglb.js';
+import { read, hull, copied, legs as gearOf } from '../hullglb.js';
 import { NOSE, ENGINE, LEGS, HATCH } from './plan.js';
 import { HULL, LAMPS, hash } from './kit.js';
 import { wornSkin } from './skin.js';
@@ -181,18 +181,17 @@ export function build(g, m) {
     rim: basic(LAMPS.rim, { fog: false, opacity: 0, depthWrite: false }),
   };
   const coat = (color, rough = 0.55, metal = 0.45, extra = {}) => ({ color, rough, metal, kind: 'paint', ...extra });
-  // hullglb paints over the material names; the fits and the tests find the skin, the glass and the
-  // hatch's skin by them, so each name is noted as hullglb asks for its paint, mesh by mesh in
-  // the order it walks the model's tree.
-  const asked = [];
-  const paints = (named) => new Proxy(named, { get: (kept, name) => (name !== 'other' && asked.push(name), kept[name]) });
-  const made = hull(g, BYTES, paints({
-    hull: coat(HULL.hull, 0.5, 0.45),              // the ship's paint, m.hull's colour
-    plate: coat(HULL.plate, 0.55, 0.45),
-    plate2: coat('#837F77', 0.5, 0.45),            // the quilt's lighter, fresher plates
-    plate3: coat('#646866', 0.56, 0.45),           // and its darker, tarnished ones
+  // Bare steel in riveted sheets, each shining as it was rolled (hullglb.js, "Plating"); the drums'
+  // sheets go round them. Where it is not laid the worn skins below are.
+  const steel = (plain, color, more = {}) => ({ plain, plated: { finish: 'polished', color, sheet: 0.95, ...more } });
+  const round = { from: 'round', about: [-1, 1].map((side) => [side * ENGINE.x, ENGINE.y, 1.7]) };
+  const made = hull(g, BYTES, {
+    hull: steel(coat(HULL.hull, 0.5, 0.45), '#A9A9A4'),       // plain, the ship's paint, m.hull's colour
+    plate: steel(coat(HULL.plate, 0.55, 0.45), '#9A9A95'),
+    plate2: steel(coat('#837F77', 0.5, 0.45), '#B9B6AE'),     // the quilt's lighter, fresher plates
+    plate3: steel(coat('#646866', 0.56, 0.45), '#8B908E'),    // and its darker, tarnished ones
     seam: coat('#474744', 0.7, 0.3),
-    ochre: coat(OCHRE, 0.78, 0.1, { tile: 0.5 }),  // thin and dull; its flaking is the sheets' own ragged outlines
+    ochre: { plain: coat(OCHRE, 0.78, 0.1, { tile: 0.5 }), plated: { finish: 'painted', map: false, sheet: 0.95 } },  // thin and dull; its flaking is the sheets' own ragged outlines
     frame: coat('#45443F', 0.58, 0.45),
     sash: coat('#555853', 0.62, 0.5),
     trim: coat('#363532', 0.55, 0.45),
@@ -202,8 +201,8 @@ export function build(g, m) {
     dark: m.dark,
     soot: coat(HULL.scorch, 0.95, 0.1),
     glass,
-    drum: coat('#62625E', 0.45, 0.3),
-    drum2: coat('#555754', 0.48, 0.3),
+    drum: steel(coat('#62625E', 0.45, 0.3), '#8E8E8A', round),
+    drum2: steel(coat('#555754', 0.48, 0.3), '#7C7D7A', round),
     band: { color: '#A3A099', rough: 0.34, kind: 'metal' },  // the hoops: bright bare metal, worn by the grip
     throat: { color: '#141516', kind: 'dark' },
     fan: coat('#2C2D2F', 0.6, 0.4),
@@ -215,15 +214,14 @@ export function build(g, m) {
     lamp_ring: lit.ring,
     lit_rim: lit.rim,
     lit_core: lit.core,
-  }), { wear: 'clean', tile: 0.8 });
+  }, { wear: 'clean', tile: 0.8 });
   const { nodes } = made;
 
   // Every mesh by its material's name, and the side hatch's own.
   const byName = {};
-  let i = 0;
   made.root.traverse((child) => {
     if (!child.isMesh) return;
-    child.userData.paint = asked[i++];
+    child.userData.paint = child.userData.surface.paint;
     (byName[child.userData.paint] ??= []).push(child);
   });
   const within = (node, mesh) => {
@@ -237,9 +235,13 @@ export function build(g, m) {
   if (hatchMeshes[0]) hatchMeshes[0].name = 'razorcrest-side-hatch-skin';
   if (byName.glass?.[0]) byName.glass[0].name = 'razorcrest-hull-glass';
 
-  // Today's worn skins on the paints that wore them: plating, streaks, stains, the ochre flaking.
+  // The worn skins on the paints that wore them: plating, streaks, stains, the ochre flaking. Of
+  // these the steel sheets keep the ochre's alone, which is the ship's livery, and lit by nothing.
   for (const [name, [hex, seed, how]] of Object.entries(SKINS)) {
-    for (const mesh of byName[name] ?? []) wornSkin(mesh.material, hex, seed, how);
+    for (const mesh of byName[name] ?? []) {
+      if (!mesh.material.userData.plated) wornSkin(mesh.material, hex, seed, how);
+      else if (name === 'ochre') wornSkin(mesh.material, hex, seed, { ...how, glow: 0 });
+    }
   }
 
   // The exhaust's glows; the nose's red lamps' halo.
@@ -285,9 +287,8 @@ export function build(g, m) {
     if (!meshes.length) return [];
     worn[name] ??= meshes[0].material;
     if (!patched[name]) {
-      patched[name] = worn[name].clone();
+      patched[name] = copied(worn[name]);
       patched[name].color.offsetHSL(0.01, -0.03, 0).multiplyScalar(1 + tones[name] * 0.6);
-      if (worn[name].envMap) patched[name].envMap = worn[name].envMap;
     }
     return meshes;
   };
