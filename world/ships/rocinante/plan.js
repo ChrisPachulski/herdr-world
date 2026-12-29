@@ -337,7 +337,7 @@ const onGantry = (block) => ({ ...block, low: DECKS.ops + 1 });
 const wellOf = ({ at: [x, z], half: [w, l] }) => opsRect(x - w, x + w, z - l, z + l);
 const PORT_SIDE = [[-0.24, 6.75], [-0.24, 7.2], [-0.55, 7.35], [-0.66, 7.95], [-0.86, 8.12], [-0.86, 11.05]];
 const OPS_FLOORS = [
-  { ...opsPoly([[-1.2, 0.45], [1.2, 0.45], [1.2, 3.4], [1.55, 3.95], [1.55, 7.5], [1.2, 8.3], [1.2, 10.75], [-1.2, 10.75], [-1.2, 8.3], [-1.55, 7.5], [-1.55, 3.95], [-1.2, 3.4]]),
+  { ...opsPoly([[-1.1, 0.45], [1.1, 0.45], [1.1, 3.4], [1.55, 3.95], [1.55, 7.5], [1.1, 8.3], [1.1, 10.75], [-1.1, 10.75], [-1.1, 8.3], [-1.55, 7.5], [-1.55, 3.95], [-1.1, 3.4]]),
     y: DECKS.ops, holes: [wellOf(OPS.wells.entry), wellOf(OPS.wells.far), opsRect(-1.48, -0.58, 0.80, 1.64)] },
   ...[-1, 1].map((side) => ({ ...opsRect(side * 1.55, side * 2.68, 3.95, 7.5), y: DECKS.ops + 0.092 })),
   { ...opsPoly([...PORT_SIDE, ...PORT_SIDE.map(([x, z]) => [-x, z]).reverse()]), y: DECKS.gantry },
@@ -481,7 +481,7 @@ export const AREAS = {
       id: 'ops',
       name: 'Ops',
       zone: 'ops',
-      budget: 40000,
+      budget: 57000,
       lights: 10,
       spawn: { at: inOps([0, 0, 3.75]), facing: PI },
       shapes: OPS_FLOORS,
@@ -619,7 +619,7 @@ export const BUDGET = {
   hatch: 6900,     // the airlock chamber and its doors
   lower: 30600,    // the locker room
   mid: 95000,      // the galley, the crew deck and the medical bay
-  ops: 40000,      // ops: its Blender model is 34,709 of them
+  ops: 57000,      // ops: its Blender model is 47,727 of them
   cockpit: 50000,  // the cockpit: its Blender model is 30,956 of them, and 45,000 at the most
   service: 97000, // the crate store, cargo chamber, shop and engineering
   entry: 1500,       // what is hung round the hull outside while boarding
