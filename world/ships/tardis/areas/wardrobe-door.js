@@ -73,9 +73,12 @@ export function tailored() {
 }
 // The light either side of them, worked out in what they are made of, for no lamp of the room's comes near: in the
 // corridor its ceiling lamp and the roundels by the door, in the room the lanterns on the two piers. "tint" reddens it.
+// The side of the leaves the corridor sees is lit in the corridor's own pale grey-green, and what they are made of is
+// toned toward it, so shut they stand in its wall as old wood does; swung into the room they warm in its light.
 export const tint = { value: new THREE.Color(1, 1, 1) };
 export function lanternLit(materials) {
   const v = (p) => 'vec3(' + p.map((n) => n.toFixed(3)).join(', ') + ')';
+  const hallward = `float hallward = smoothstep(${(X - 0.052).toFixed(3)}, ${(X - 0.037).toFixed(3)}, vLantern.x) * step(length(vec2(vLantern.z - ${CZ.toFixed(3)}, max(0.0, vLantern.y - ${(LEVEL + SPRING).toFixed(3)}))), ${(W + 0.001).toFixed(3)});`;
   const lamps = [[[CX + R + 1.75, LEVEL + 2.85, CZ], 5.0], ...[-1, 1].map((k) => [[CX + R + 0.95, LEVEL + 1.3, CZ + k * 1.5], 0.7]), ...[-1, 1].map((k) => [at(DOOR + (k * Math.PI) / 8, R - 1.5, LEVEL + 2.5), 3.4])];
   for (const material of materials) {
     const was = material.onBeforeCompile;
@@ -85,8 +88,9 @@ export function lanternLit(materials) {
       shader.uniforms.lanternTint = tint;
       shader.vertexShader = shader.vertexShader.replace('#include <common>', (c) => c + '\nvarying vec3 vLantern;').replace('#include <project_vertex>', (c) => c + '\nvLantern = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', (c) => c + '\nvarying vec3 vLantern;\nuniform vec3 lanternTint;')
-        .replace('#include <aomap_fragment>', (c) => c + '\n{ vec3 eye = normalize(cameraPosition - vLantern);\nvec3 way = inverseTransformDirection(normal, viewMatrix);\nfloat keen = exp2(2.0 + 7.0 * (1.0 - material.roughness));\nvec3 lit = vec3(0.34, 0.24, 0.15) * (0.55 + 0.45 * way.y); vec3 shone = vec3(0.0); vec3 to; float d2; float on; float fall;\n' +
-          lamps.map(([p, strong]) => 'to = ' + v(p) + ' - vLantern; d2 = dot(to, to); to /= sqrt(d2); on = max(0.0, dot(way, to)); fall = ' + strong.toFixed(2) + ' / (0.6 + d2);\nlit += vec3(1.0, 0.72, 0.44) * fall * on; shone += vec3(1.0, 0.74, 0.46) * fall * pow(max(0.0, dot(way, normalize(to + eye))), keen) * step(0.001, on);\n').join('') +
+        .replace('#include <color_fragment>', (c) => c + '\n' + hallward + '\ndiffuseColor.rgb = mix(diffuseColor.rgb, 0.62 * mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)) * vec3(0.84, 1.04, 0.86), 0.5), hallward);')
+        .replace('#include <aomap_fragment>', (c) => c + '\n{ vec3 eye = normalize(cameraPosition - vLantern);\nvec3 way = inverseTransformDirection(normal, viewMatrix);\nfloat keen = exp2(2.0 + 7.0 * (1.0 - material.roughness));\nvec3 hue = mix(vec3(1.0, 0.72, 0.44), vec3(0.60, 0.70, 0.58), hallward);\nvec3 lit = mix(vec3(0.34, 0.24, 0.15), vec3(0.17, 0.20, 0.16), hallward) * (0.55 + 0.45 * way.y); vec3 shone = vec3(0.0); vec3 to; float d2; float on; float fall;\n' +
+          lamps.map(([p, strong]) => 'to = ' + v(p) + ' - vLantern; d2 = dot(to, to); to /= sqrt(d2); on = max(0.0, dot(way, to)); fall = ' + strong.toFixed(2) + ' / (0.6 + d2);\nlit += hue * fall * on; shone += hue * fall * pow(max(0.0, dot(way, normalize(to + eye))), keen) * step(0.001, on);\n').join('') +
           'reflectedLight.indirectDiffuse += lit * lanternTint * material.diffuseColor;\nreflectedLight.indirectSpecular += shone * lanternTint * material.specularColor * 1.15 * (1.0 - 0.7 * material.roughness); }');
     };
     material.customProgramCacheKey = () => key.call(material) + '-lantern';
