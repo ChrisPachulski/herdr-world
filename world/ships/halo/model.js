@@ -6,7 +6,7 @@
 import { THREE, canvasTex } from '../../../storyboard/rig.js';
 import { read, hull, legs } from '../hullglb.js';
 import { surfaces, lit } from './kit.js';
-import { NAV, SPOKES, AXIS, MAIN, RING_ENGINES, LANDING_LAMPS, round } from './plan.js';
+import { NAV, SPOKES, PODS, RING, AXIS, MAIN, RING_ENGINES, LANDING_LAMPS, round } from './plan.js';
 import { spinePaint, spineUV, LENS, BEACON, LAMP_WAY } from './hull.js';
 import { ringFinishes, ringUV, podUV } from './ring.js';
 import { glowing, engineFinishes } from './engines.js';
@@ -71,6 +71,27 @@ function paints() {
     other: mats.hull,
   };
 }
+
+// The large skins plated (hullglb.js, "Plating"), each under its own drawing: gloss enamel on the
+// spine and the pods, whose sheets go round them, and satin metal on the ring and its struts. The
+// chromed lip, the engines, the legs and the fittings stay as they are.
+const about = (list, r) => ({ from: 'round', about: list.map(([x, y]) => [x, y, r]) });
+const PODS_AT = SPOKES.angles.map((a) => round(a, PODS.r, 0));
+const ENAMEL = { finish: 'painted', rough: 0.42, mirror: 0.75, sheet: 0.85, ...about([[0, AXIS]], 0.7) };
+const SATIN = { finish: 'polished', rough: 0.5, metal: 0.6, mirror: 0.6, tint: 0.7, sheet: 1.1 };
+const PLATED = {
+  spine: ENAMEL,
+  seam: { ...ENAMEL, tint: 0.74 },
+  hull: { finish: 'painted', rough: 0.42, mirror: 0.75, sheet: 0.6 },
+  pod: { ...ENAMEL, sheet: 0.5, ...about(PODS_AT, PODS.rad) },
+  ring_outer: { ...SATIN, ...about([[0, AXIS]], RING.r) },
+  ring_inner: { ...SATIN, ...about([[0, AXIS]], RING.r) },
+  alloy: { ...SATIN, sheet: 0.9 },
+};
+const plated = (paint) => ({
+  ...paint,
+  ...Object.fromEntries(Object.entries(PLATED).map(([name, how]) => [name, { plain: paint[name], plated: paint[name].map ? { map: paint[name].map, ...how } : how }])),
+});
 
 // The meshes drawn in one material.
 function painted(root, material) {
@@ -336,7 +357,10 @@ function shoeUV(geometry) {
 
 export function outside(g) {
   const paint = paints();
-  const made = hull(g, BYTES, paint);
+  const made = hull(g, BYTES, plated(paint));
+  made.root.traverse((child) => {                   // where a skin is plated, the plated paint is the one drawn on from here
+    if (child.isMesh && child.material.userData.plated) paint[child.userData.surface.paint] = child.material;
+  });
   g.updateMatrixWorld(true);
   // The drawings laid back on the skins, their uv worked out from where each vertex stands in the
   // hull's coordinates (every node but the moving ones stands unturned on the body).

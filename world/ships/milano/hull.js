@@ -28,6 +28,7 @@ const NOZZLE_REACH = 1.81;
 const BODY_RINGS = [[1.14, 1.67, 2.15, 0.49], [1.40, 1.48, 0.14, 0.51], [1.66, 1.37, -2.13, 0.54]];
 const WING_RINGS = [[1.76, 4, 0.54, 0.50], [3.52, 2, 0.49, 0.46]];  // out, chord line, drop under the lower skin, r
 const BLADE_PIVOTS = [[5.73, -0.30, -4.88], [6.10, -0.52, -5.06], [6.47, -0.74, -5.24]];  // in the wing's frame, port
+const MACHINERY = ['body', 'wing_s', 'wing_p', 'hatch', ...['s', 'p'].flatMap((side) => [...[1, 2, 3].map((n) => 'blade_' + side + n), ...['f', 'r'].map((at) => 'nozzle_' + side + at)])];  // the nodes whose grey plant is plated
 const WING_BOX = { out: [-0.76, 7.36], up: [-1.09, 0.86], z: [-5.89, 4.82] };          // the wing's loose box, its frame
 
 // The wing's sections (out, trailing, leading, upper crown, lower crown) and chord lines, as measures.py has them.
@@ -53,6 +54,11 @@ const lowerSkin = (side, x, n) => {
 // faces and rings the ship's own unlit materials, which burn() drives.
 function paints() {
   const paint = (color, metal = 0.19, rough = 0.57, glow = 0.2) => ({ color, rough, metal, glow, kind: 'paint' });
+  // The skin as worn painted plate (hullglb.js, "Plating"): a hard-flown Ravager ship. The badge, the
+  // stripes and the edges are painted on the plate under them, with no sheets of their own; the seats,
+  // the legs, the ribs and the dark gaps stay plain.
+  const plate = (color, metal, how) => ({ plain: paint(color, metal), plated: { finish: 'weathered', tint: 1.15, mirror: 0.65, sheet: 0.8, ...how } });
+  const badge = (color, metal) => plate(color, metal, { layout: false });
   const glass = std('#425C70', { rough: 0.19, metal: 0, flat: false, opacity: 0.25 });
   glass.depthWrite = false;
   glass.onBeforeCompile = (shader) => {
@@ -68,12 +74,12 @@ function paints() {
   return {
     hot, ring, glass,
     by: {
-      gold: paint('#BE8346'), gold_shade: paint('#94643D'), slate: paint('#465769'), blue: paint('#4E627B'),
-      blue_light: paint('#65778A'), wing: paint('#4D627A'), stripe: paint('#D4CEBF', 0.13), edge: paint('#B56A38'),
-      navy: paint('#243449', 0.1), red: paint('#843C37', 0.1), yellow: paint('#B69A60', 0.1),
+      gold: plate('#BE8346'), gold_shade: plate('#94643D'), slate: plate('#465769'), blue: plate('#4E627B'),
+      blue_light: plate('#65778A'), wing: plate('#4D627A'), stripe: badge('#D4CEBF', 0.13), edge: badge('#B56A38'),
+      navy: badge('#243449', 0.1), red: badge('#843C37', 0.1), yellow: badge('#B69A60', 0.1),
       seam: paint('#2F3B4A', 0.1, 0.7), seam_gold: paint('#724F2A', 0.1, 0.7),
       dark: paint('#3C4750', 0.1, 0.66, 0.26), gap: paint('#28343E', 0.07, 0.7, 0.27), seal: paint('#263440', 0.1, 0.7, 0.3),
-      plant: paint('#72777A', 0.28, 0.55, 0.22), rib: paint('#9A9D9D', 0.26, 0.5, 0.22),
+      plant: { plain: paint('#72777A', 0.28, 0.55, 0.22), plated: { finish: 'weathered', tint: 1, metal: 0.45, sheet: 0.65, nodes: MACHINERY } }, rib: paint('#9A9D9D', 0.26, 0.5, 0.22),
       chrome: { color: '#B5BCC2', rough: 0.35, metal: 0.6, kind: 'metal' }, heat: paint('#6E5F55', 0.28, 0.6, 0.2),
       floor: paint('#535D67', 0.1, 0.7), leather: paint('#996344', 0.03, 0.62), harness: paint('#405978', 0.04, 0.7),
       window: { color: '#527084', kind: 'glass' }, lamp: basic('#E7C095'),
