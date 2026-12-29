@@ -5,6 +5,7 @@
 // corridor's own light there and a number of its own, 'lane' a point on the corridor's middle line and the
 // way it runs (nothing for a crossing), and 'fit' how far the piece's ends slide.
 import { THREE } from '../../../../../storyboard/rig.js';
+import { tiles } from '../../coral-skin.js';
 
 const VERTEX = `
 attribute vec4 ink;
@@ -354,13 +355,14 @@ const picture = (name) => {
 // 'turning' the same again for a piece that is changing between its full and its simpler self.
 export const TURNING = 0.45;                          // seconds that takes
 export function finishes(hum, plain = false) {
-  const made = (name, per, defines) => new THREE.ShaderMaterial({
+  // The coral wears the ship's one skin, made here and not read (coral-skin.js): it is there from the first frame.
+  const made = (name, per, defines, skin = null) => new THREE.ShaderMaterial({
     name: 'tardis-halls',
     defines: plain ? { ...defines, PLAIN: '' } : defines,
-    uniforms: { wear: { value: picture(name + '-wear') }, slope: { value: picture(name + '-slope') }, per: { value: per }, worn: come[name + '-wear'], leant: come[name + '-slope'], humTime: hum.time, humSurge: hum.surge, humAlarm: hum.alarm, roomFront: hum.front, level: { value: 1 } },
+    uniforms: { wear: skin?.wear ?? { value: picture(name + '-wear') }, slope: skin?.slope ?? { value: picture(name + '-slope') }, per: { value: per }, worn: skin ? { value: 1 } : come[name + '-wear'], leant: skin ? { value: 1 } : come[name + '-slope'], humTime: hum.time, humSurge: hum.surge, humAlarm: hum.alarm, roomFront: hum.front, level: { value: 1 } },
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
   });
-  const three = (more) => ({ metal: made('metal', 1.6, { ...more }), deck: made('metal', 1.6, { DECK: '', ...more }), coral: made('coral', 1, { CORAL: '', ...more }) });
+  const three = (more) => ({ metal: made('metal', 1.6, { ...more }), deck: made('metal', 1.6, { DECK: '', ...more }), coral: made('coral', 1, { CORAL: '', ...more }, tiles()) });
   return { ...three({}), turning: three({ TURNING: TURNING.toFixed(2) }) };
 }

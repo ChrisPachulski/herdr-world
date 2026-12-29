@@ -11,6 +11,7 @@ import { TAU, FACE, disc, ring, gallifreyan, merge, rod, coral } from '../kit.js
 import { stock } from '../books.js';
 import { PIT, DECK, WALL, HOLE, STAIR, UNDER, WELL, STRUTS, AREAS, PLAN, CLEAR, DANGLING, HUNG_LAMP, CRATES, CAGE, BUNDLES, toll } from '../plan.js';
 import { metal, plain } from '../worn.js';
+import { tiles, picture } from '../coral-skin.js';
 import { relief } from '../../../../storyboard/shipkit.js';
 
 const CEIL = PIT - 0.05;                            // the underside of the grating
@@ -2919,16 +2920,13 @@ function looks() {
     veil: (() => { const m = basic('#FFFFFF', { opacity: 1, depthWrite: false, fog: false }); m.toneMapped = false; m.blending = THREE.CustomBlending; m.blendSrc = THREE.ZeroFactor; m.blendDst = THREE.SrcColorFactor; return m; })(),
     pan: basic('#0A0603'),
     ...(() => {
-      const maps = sheet(1024, 1024, drawBone, 1, 1, 3.4, 0.5);
-      const finer = {};
-      for (const [name, texture] of Object.entries(maps)) {
-        finer[name] = texture.clone();
-        finer[name].repeat.set(2, 2);
-      }
+      // The ship's one coral skin (coral-skin.js): its picture, and its lean as the relief. A tile is twice as long as wide.
+      const laid = (across, along) => Object.fromEntries(Object.entries(plain ? { map: picture() } : { map: picture(), normalMap: tiles().slope.value }).map(([name, texture]) => { const own = texture.clone(); own.repeat.set(across, along); own.needsUpdate = true; return [name, own]; }));
+      const [maps, finer] = [laid(1, 0.5), laid(2, 1)];
       const how = { scale: 1.5, grime: 0.3, chips: 0, relief: 0.1, dirt: '#4A3218' };
       return {
-        bone: dressed(maps, { metal: 0, color: '#F6EEDE', glow: '#4A4232' }, how, 0.7),
-        root: dressed(finer, { metal: 0, color: '#EFE8D6', glow: '#2A2C24' }, how, 0.45),  // the cage's and the floor's, close round the heart
+        bone: dressed(maps, { metal: 0, color: '#FFFFFF', glow: '#4A4232' }, how, 0.7),
+        root: dressed(finer, { metal: 0, color: '#F4F0E6', glow: '#2A2C24' }, how, 0.45),  // the cage's and the floor's, close round the heart
       };
     })(),
     shard: pane('#2CE6D2', 1.0, 1.5),                 // the column's tubes, lit
