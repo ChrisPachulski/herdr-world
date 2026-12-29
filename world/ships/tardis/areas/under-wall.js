@@ -50,7 +50,8 @@ export function bulkhead(room, mats, pile, look, kit, shared) {
   const painted = (color, rough, metal, much, how) => lamplit(worked(color, rough, metal, much, { scale: 3, grime: 0.42, chips: 0.05, relief: 0.2, ...how }), wallLight, 10);
   // The wall's own metals and enamels, each lit by the lamps over it.
   const M = {
-    bronze: painted('#6A583C', 0.5, 0.45, 0.6, { bare: '#C8A468', chips: 0.015 }), umber: painted('#4E4234', 0.55, 0.4, 0.5, { bare: '#A88C60', chips: 0.015 }),
+    // The two the plates are laid in are the ship's own coral, no metal in it: paler than it looks, for the lamps' amber makes it orange.
+    bronze: painted('#BA8268', 0.78, 0.02, 0.25, { bare: '#E0B8A0', chips: 0.015, dirt: '#5A3424' }), umber: painted('#9C6A54', 0.82, 0.02, 0.2, { bare: '#CC9C84', chips: 0.015, dirt: '#4A2A1C' }),
     olive: painted('#4C5642', 0.5, 0.15, 0.7, { bare: '#6A5C40', chips: 0.03 }), oxide: painted('#7A3C2A', 0.46, 0.12, 0.8, { bare: '#5A3A26', chips: 0.03 }),
     brass: painted('#B48C4C', 0.3, 0.7, 1.1, { bare: '#F0D090', chips: 0.02 }), copper: painted('#A4623C', 0.3, 0.7, 1.1, { bare: '#F0B484', chips: 0.02, dirt: '#2E4A3C' }),
     black: painted('#211C18', 0.5, 0.3, 0.8, { bare: '#7A6A54' }), steel: painted('#8C867A', 0.34, 0.7, 1, { bare: '#E0D8C8' }),
@@ -129,7 +130,7 @@ export function bulkhead(room, mats, pile, look, kit, shared) {
 
   // The plates every bay is laid with, cut its own way: over the pipes up to the belt, and over the belt.
   const CUTS = [[0.62, 1], [0.36, 0.7, 1], [1], [0.5, 1], [0.3, 1], [0.42, 0.78, 1]];
-  const DYES = [M.bronze, M.umber, M.bronze, M.olive, M.bronze, M.umber, M.oxide];
+  const DYES = [M.bronze, M.umber, M.bronze, M.bronze, M.bronze, M.umber, M.umber];
   for (let k = 0; k < PANELS; k += 1) {
     const at = bay(k), cuts = CUTS[(k * 5 + 1) % 6], wide = 1.62;
     let from = 0;

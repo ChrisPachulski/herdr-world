@@ -80,7 +80,7 @@ uniform float uEyeLevel;
 uniform vec3 uFall;
 uniform vec3 uLamps[${lamps.length}];
 uniform vec3 uWarm[${lamps.length}];
-const vec3 TAKES = vec3(0.44, 0.100, 0.046);        // of each colour, a metre: the red goes first
+const vec3 TAKES = vec3(0.44, 0.115, 0.040);        // of each colour, a metre: the red goes first
 float netAt(vec2 p, float tile, float lod) {
   vec2 t = clamp((p - uPool.xy) / uPool.zw, 0.004, 0.996);
   return textureLod(tNet, (vec2(mod(tile, 2.0), floor(tile * 0.5)) + t) * 0.5, lod).r;
@@ -95,8 +95,8 @@ float lightAt(vec2 p, float d, float lod) {
   return c * smoothstep(-0.25, 0.12, min(in2.x, in2.y));
 }
 float bedAt(float x) { ${bed} }
-// The water's own light at a depth: turquoise under the surface, blue-green below.
-vec3 seaAt(float d) { return mix(vec3(0.003, 0.205, 0.285), vec3(0.001, 0.038, 0.125), smoothstep(0.0, 4.2, d)); }
+// The water's own light at a depth: cyan under the surface, blue below.
+vec3 seaAt(float d) { return mix(vec3(0.007, 0.240, 0.375), vec3(0.001, 0.045, 0.165), smoothstep(0.0, 4.2, d)); }
 // Seen through a length of it.
 vec3 through(vec3 c, float path, float d) { return c * exp(-TAKES * path) + seaAt(d) * (1.0 - exp(-0.20 * path)); }
 // The glow a lamp has in the water, gathered along the way from ro for \`far\` metres.
@@ -126,7 +126,7 @@ vec3 lampGlow(vec3 ro, vec3 rd, float far) {
   // Works the water into a material drawn on the SUNK layer: bent as it is seen through the surface,
   // lit by the waves' light, warmed by the lamps, and seen through the water between it and the eye.
   // `shine` is how much of the waves' light it gives back; `polish` gives brass its bright edges and the
-  // hard line down its middle.
+  // hard line down its middle, and 'cold' chrome the same.
   function soak(material, { shine = 1, key = '', rim = false, polish = false } = {}) {
     const before = material.onBeforeCompile;
     material.onBeforeCompile = (shader, renderer) => {
@@ -170,7 +170,7 @@ uniform sampler2D tState;
 ${LIGHT}`)
         .replace('#include <emissivemap_fragment>', polish ? `#include <emissivemap_fragment>
 float turned = abs(dot(normalize(vNormal), normalize(vViewPosition)));
-totalEmissiveRadiance += vec3(0.95, 0.72, 0.34) * (0.30 * pow(1.0 - turned, 2.0) + 0.55 * pow(turned, 26.0));` : '#include <emissivemap_fragment>')
+totalEmissiveRadiance += ${polish === 'cold' ? 'vec3(0.62, 0.76, 0.86)' : 'vec3(0.95, 0.72, 0.34)'} * (0.30 * pow(1.0 - turned, 2.0) + 0.55 * pow(turned, 26.0));` : '#include <emissivemap_fragment>')
         .replace('#include <opaque_fragment>', `
 float soakD = uLevel - vSoak.y;
 if (uEyeWet > 0.5 && uBent < 0.5) soakD = max(soakD, 0.01);   // no gap over the mirror's edge
@@ -183,7 +183,7 @@ if (soakD > 0.0) {
   vec2 at = vSoak.xz + n.xz * (0.12 + 0.42 * soakD);
   float net1 = lightAt(at, soakD, ${plain ? '0.0' : '0.6'});
   float open = max(0.0, n.y) + 0.62 * length(n.xz);
-  vec3 falls = uFall * vec3(0.92, 1.0, 0.94) * exp(-vec3(0.24, 0.100, 0.058) * soakD);
+  vec3 falls = uFall * vec3(0.86, 0.98, 1.05) * exp(-vec3(0.24, 0.115, 0.050) * soakD);
   gl_FragColor.rgb += diffuseColor.rgb * falls * (0.03 + 0.27 * net1 + 0.050 * net1 * net1) * open * ${f(shine)};
   vec3 warm = vec3(0.0);
   for (int i = 0; i < ${lamps.length}; i++) {
@@ -464,7 +464,7 @@ void main() {
     vec3 toLamp = normalize(spaceSun.xyz * spaceSun.w + spaceBody.xyz * spaceBody.w * 0.5 + vec3(0.0, 0.05, 0.0));
     float back = pow(clamp(dot(-v, normalize(toLamp + n * 0.6)) * 0.5 + 0.5, 0.0, 1.0), 2.0);
     float high = smoothstep(-0.005, 0.085, s.x);
-    under += vec3(0.02, 0.42, 0.40) * high * (0.12 + 0.60 * back) * (0.35 + 0.65 * (1.0 - facing));
+    under += vec3(0.02, 0.40, 0.52) * high * (0.12 + 0.60 * back) * (0.35 + 0.65 * (1.0 - facing));
     vec3 way = reflect(-v, n);
     float rough = clamp(length(fwidth(g)) * 5.0, 0.0, 1.0);
     vec3 shown = hallAt(vAt, way, 0.4 + 3.2 * rough);
@@ -491,7 +491,7 @@ void main() {
     lace = max(lace, 1.0 - abs(noise(q * 2.3 - uTime * 0.2) * 2.0 - 1.0) * 1.15);
     float foam = smoothstep(1.0 - 0.75 * s.w, 1.06 - 0.35 * s.w, lace) * smoothstep(0.03, 0.22, s.w);
     float bead = (1.0 - smoothstep(0.0, 0.014, rim)) * 0.35 + (1.0 - smoothstep(0.0, 0.05, abs(rim - 0.03 - 0.02 * noise(vAt.xz * 6.0 + uTime * 0.4)))) * 0.10 * smoothstep(-0.01, 0.03, s.x);
-    color = mix(color, vec3(0.80, 0.95, 0.92) * (0.55 + 0.45 * n.y), clamp(foam * 0.85 + bead, 0.0, 0.92));
+    color = mix(color, vec3(0.82, 0.94, 0.98) * (0.55 + 0.45 * n.y), clamp(foam * 0.85 + bead, 0.0, 0.92));
   } else {
     // From below: over the head a window with the whole hall in it, and beyond its rim a mirror.
     vec3 nd = -n;
@@ -513,7 +513,7 @@ void main() {
     vec2 fine2 = fwidth(tile * 16.0);
     float thin = clamp(max(fine2.x, fine2.y), 0.0, 1.0);
     float grout = smoothstep(0.45 - 0.03 - thin, 0.45 + 0.03 + thin, max(grid.x, grid.y)) * exp(-t * 0.5) * (1.0 - smoothstep(0.10, 0.34, thin));
-    vec3 told = mix(vec3(0.30, 0.52, 0.50), vec3(0.10, 0.22, 0.23), grout) * exp(-vec3(0.20, 0.045, 0.04) * hd) * (0.16 + 0.55 * lightAt(h.xz, hd, 1.5)) * (t == ty ? 1.0 : 0.7);
+    vec3 told = mix(vec3(0.30, 0.50, 0.57), vec3(0.10, 0.21, 0.26), grout) * exp(-vec3(0.20, 0.045, 0.04) * hd) * (0.16 + 0.55 * lightAt(h.xz, hd, 1.5)) * (t == ty ? 1.0 : 0.7);
     // Whoever swims under it hangs from it, head down.
     vec4 me = met(vAt, reflect(-v, normalize(vec3(g.x * 0.6, -1.0, g.y * 0.6))), 0.5);
     float gone = distance(vAt.xz, selfStood.xy);
@@ -527,10 +527,10 @@ void main() {
       vec3 above = hallAt(vAt, way, 0.5) * 1.9 + vec3(0.02, 0.05, 0.05);
       color = mix(above, mirror, fresnel);
       clearer = 1.0 - fresnel;
-      color += vec3(0.30, 0.58, 0.54) * exp(-pow((c2 - 0.14) / 0.11, 2.0)) * 0.40;   // the window's rim, where all the horizon is pressed together
+      color += vec3(0.30, 0.55, 0.62) * exp(-pow((c2 - 0.14) / 0.11, 2.0)) * 0.40;   // the window's rim, where all the horizon is pressed together
     }
-    color += vec3(0.35, 0.8, 0.75) * max(0.0, netAt(vAt.xz, 0.0, 1.0) - 1.0) * 0.05;
-    color = mix(color, vec3(0.62, 0.86, 0.84), smoothstep(0.12, 0.8, s.w) * 0.6);
+    color += vec3(0.35, 0.76, 0.86) * max(0.0, netAt(vAt.xz, 0.0, 1.0) - 1.0) * 0.05;
+    color = mix(color, vec3(0.63, 0.85, 0.91), smoothstep(0.12, 0.8, s.w) * 0.6);
     color = through(color, far * mix(0.55, 0.34, clearer), 0.5 * (uLevel - cameraPosition.y)) + lampGlow(cameraPosition, -v, far);
   }
   color += vec3(0.5, 0.02, 0.0) * uBell * 0.10;
@@ -552,8 +552,8 @@ void main() {
   // yet or not. Its shader does not read this.
   face.opacity = 0.5;
   // Whoever is by it, or under it, stands before them in it (self.js), as in all the ship's water.
-  const stood = { sky: '#D8C8A4', side: '#7E6A46', ground: '#5E6A56', strong: 1.2 };      // the hall's lamps over them and the water's own light under
-  const sunkIn = { sky: '#BFF2EA', side: '#4F9A98', ground: '#1C5A60', strong: 1.3 };
+  const stood = { sky: '#C4D4E4', side: '#62768C', ground: '#566E7E', strong: 1.2 };      // the hall's lamps over them and the water's own light under
+  const sunkIn = { sky: '#BFE8F6', side: '#4F8EAC', ground: '#1C5270', strong: 1.3 };
   Object.assign(face.uniforms, glimpse(top, { normal: [0, 1, 0], at: [(rect.x0 + rect.x1) / 2, level, (rect.z0 + rect.z1) / 2], reach: 5, px: 640, ahead: onWater(top, { under: true }), light: (eye) => (eye.y > level ? stood : sunkIn) }).uniforms);
 
   ///////////////
@@ -599,7 +599,7 @@ void main() {
   vec2 p = gl_PointCoord * 2.0 - 1.0;
   float r = dot(p, p);
   if (r > 1.0) discard;
-  gl_FragColor = vec4(vec3(0.72, 1.0, 0.94) * vLit * (1.0 - r), 1.0);
+  gl_FragColor = vec4(vec3(0.74, 0.97, 1.0) * vLit * (1.0 - r), 1.0);
 }`);
   {
     const seed = motes.geometry.attributes.aSeed.array;
@@ -640,7 +640,7 @@ void main() {
   float rim = smoothstep(0.62, 0.97, r) * (1.0 - smoothstep(0.97, 1.0, r));
   float crown = 1.0 - smoothstep(0.10, 0.30, length(p - vec2(-0.22, -0.46)));
   float foot = (1.0 - smoothstep(0.05, 0.34, length((p - vec2(0.15, 0.62)) * vec2(0.6, 1.4)))) * 0.45;
-  gl_FragColor = vec4((vec3(0.50, 0.86, 0.84) * rim * 0.75 + vec3(0.95, 1.0, 0.98) * (crown * 0.85 + foot) + vec3(0.03, 0.09, 0.09)) * vShow, 1.0);
+  gl_FragColor = vec4((vec3(0.50, 0.82, 0.92) * rim * 0.75 + vec3(0.95, 1.0, 0.98) * (crown * 0.85 + foot) + vec3(0.03, 0.09, 0.09)) * vShow, 1.0);
 }`);
   bubbles.layers.enable(SUNK);                      // seen through the surface as well
   // Spray: thrown up and falling back.
@@ -776,13 +776,13 @@ void main() {
       t += step1;
     }
     float up = 0.55 + 0.9 * smoothstep(-0.3, 0.9, rd.y);
-    c += uFall * vec3(0.34, 0.60, 0.52) * (1.0 - exp(-sum * 0.55)) * up * under * (1.0 - 0.6 * c);
+    c += uFall * vec3(0.34, 0.58, 0.62) * (1.0 - exp(-sum * 0.55)) * up * under * (1.0 - 0.6 * c);
     c = max(vec3(0.0), mix(vec3(dot(c, vec3(0.28, 0.58, 0.14))), c, 1.0 + 0.30 * under));
     c *= 1.0 - 0.28 * under * smoothstep(0.35, 1.1, length((vUv - 0.5) * vec2(1.6, 1.4)));
   }
   // The edge itself: a dark line where the light is thrown aside, a bright one above it.
-  c = mix(c, vec3(0.02, 0.20, 0.22), exp(-pow((over + 0.0011) / 0.0010, 2.0)) * 0.55 * uNear);
-  c += vec3(0.55, 0.85, 0.82) * exp(-pow((over - 0.0004) / 0.0005, 2.0)) * 0.55 * uNear;
+  c = mix(c, vec3(0.02, 0.18, 0.26), exp(-pow((over + 0.0011) / 0.0010, 2.0)) * 0.55 * uNear);
+  c += vec3(0.57, 0.83, 0.90) * exp(-pow((over - 0.0004) / 0.0005, 2.0)) * 0.55 * uNear;
   gl_FragColor = vec4(c, 1.0);
 }`,
     transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
