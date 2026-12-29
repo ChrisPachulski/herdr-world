@@ -65,7 +65,7 @@ const edge = (deep) => sheet(COLS, 1, (u, v) => { const k = Math.round(u * COLS)
 
 // Irregular patches of horn, raised grains and pits, matched in colour and relief.
 function leather(pen, w, h, height) {
-  pen.fillStyle = height ? '#696969' : '#352D20';
+  pen.fillStyle = height ? '#696969' : '#7A6C5B';
   pen.fillRect(0, 0, w, h);
   const layer = (count, size, light, dark, depth) => {
     for (let i = 1; i <= count; i += 1) {
@@ -87,9 +87,9 @@ function leather(pen, w, h, height) {
       pen.fill();
     }
   };
-  layer(205, 45, '88,84,55', '20,14,11', 0.51);
-  layer(3900, 7, '119,97,76', '24,16,12', 0.43);
-  layer(6400, 2.2, '166,145,124', '15,10,5', 0.56);
+  layer(205, 45, '146,132,108', '66,54,42', 0.5);
+  layer(3900, 7, '178,160,136', '58,46,36', 0.45);
+  layer(6400, 2.2, '222,208,186', '46,36,28', 0.56);
 }
 
 export default {
@@ -138,10 +138,10 @@ export default {
     // The egg, rocking on its foot.
     const egg = group(g, [0, 0.0038, 0], [-0.05, 0, 0.045]);
     const uniforms = { uWarm: { value: 0 }, uTurn: { value: 0 }, uFace: { value: 0 }, uShape: { value: 0 } };
-    const skinMat = mat('#FFFFFF', {
+    const skinMat = mat('#A3978A', {
       map: canvasTex(640, 640, (pen, w, h) => leather(pen, w, h, false)),
-      relief: reliefOf(640, 640, (pen, w, h) => leather(pen, w, h, true), 3.4),
-      rough: 0.48, shine: 0.4,
+      relief: reliefOf(640, 640, (pen, w, h) => leather(pen, w, h, true), 3.8),
+      rough: 0.38, shine: 0.75,
     });
     // Light from inside it, and against the light the one who lives there, curled up.
     skinMat.onBeforeCompile = (shader) => {
@@ -184,7 +184,7 @@ export default {
 
     // Feelers arch away from separate roots. The tips trail behind the
     // bends, so sway is weighted by distance along the stem, not by height.
-    const flesh = mat('#482D26', { rough: 0.37, shine: 0.46 });
+    const flesh = mat('#FFFFFF', { rough: 0.37, shine: 0.6, tinted: true });
     const tufts = [];
     const roots = [];
     const curls = [
@@ -207,6 +207,9 @@ export default {
       }
     });
     const weed = put(egg, weld(tufts), flesh);
+    // One of the four is pale, as if it had grown last.
+    const inks = ['#5A392D', '#643F32', '#DDB296', '#543529'].map((ink) => new THREE.Color(ink).toArray());
+    weed.geometry.setAttribute('color', new THREE.Float32BufferAttribute(roots.flatMap(([, , k]) => inks[k]), 3));
     const sea = weed.geometry.attributes.position;
     sea.setUsage(THREE.DynamicDrawUsage);
     const dry = Float32Array.from(sea.array);

@@ -1,5 +1,5 @@
-// A heavy envelope of dark blue paper folded from one sheet, its loose edges deckled, sealed in red wax
-// with a circle of script. First click: the wax strains and cracks, the flap falls open on its gilded
+// A heavy envelope of plain dark blue paper folded from one sheet, its loose edges deckled, a small number
+// on its middle, held shut by a drop of wax of the paper's own blue. First click: the wax strains and cracks, the flap falls open on its gilded
 // lining, a cream card slides out over it, and the flap props it up like an easel: it says where
 // something still unfound is. Second: the card turns over to a map, and a trail walks across it to a
 // small cross. Third: the card goes home, the flap comes down, the crumbs hop back and the wax melts
@@ -37,7 +37,7 @@ function leafOf(rows, tall, torn, across = 18) {
       if (torn[side] && near < 2) x += (hash(j * 7.3 + side * 31) - 0.5) * Math.min(0.0007, wide * 0.1);
       at.push(x, y, tall(x, y) - (near ? 0 : 0.0004));
       uv.push(x / X / 2 + 0.5, y / Y / 2 + 0.5);
-      const pale = torn[side] && near < 2 ? 7 : 1;
+      const pale = torn[side] && near < 2 ? 2.6 : 1;
       tint.push(pale, pale, pale);
       if (j && i) { const c = j * n + i; faces.push(c - n - 1, c - n, c, c - n - 1, c, c - 1); }
     }
@@ -54,6 +54,7 @@ const steps = (n, f) => Array.from({ length: n + 1 }, (_, k) => f(k / n));
 
 // The wax: a poured puddle, no two sides of it alike, with a stamp pressed into its middle.
 const DIE = 0.0091;
+const DROP = 0.55;                                  // how much of that size it is poured
 const RINGS = [[0, 0, 0.0083], [-0.0015, 0.001, 0.0036], [0.0032, -0.0022, 0.0025], [0.0024, 0.0036, 0.0016], [-0.0032, -0.0046, 0.0013], [-0.0015, 0.001, 0.0014]];
 const spill = (a) => 0.0122 * (1 + 0.05 * Math.sin(3 * a + 1) + 0.035 * Math.sin(5 * a + 0.4) + 0.045 * Math.sin(2 * a + 2));
 function waxTall(x, y) {
@@ -92,7 +93,7 @@ function waxHalf(side) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(faces);
-  return g;
+  return g.scale(DROP, DROP, DROP);
 }
 
 export default {
@@ -105,23 +106,17 @@ export default {
     shade(g, X * 1.02, Y * 1.06, 0.8);
     const flat = group(g, [0, 0.0014, 0], [-Math.PI / 2, 0, 0]);   // x along it, y up it, z off the table
 
-    // The paper: laid lines and a few short fibres in the blue, a number on it in silver ink.
+    // The paper: a plain even blue, its laid lines barely to be seen, a number on it in silver ink.
     const [pw, ph] = [512, 354];
     const [topAt, tailAt] = [pointed(FLAP, 0.01), pointed(TAIL, 0.012)];
     const weave = (p, w, h) => {
-      p.fillStyle = '#0A1C4A'; p.fillRect(0, 0, w, h);
-      cloud(p, w, h, 26, 'rgba(50,90,180,', 0.16, 3);
-      cloud(p, w, h, 20, 'rgba(2,6,24,', 0.22, 9);
+      p.fillStyle = '#070C3A'; p.fillRect(0, 0, w, h);
+      cloud(p, w, h, 26, 'rgba(46,56,140,', 0.1, 3);
+      cloud(p, w, h, 20, 'rgba(4,5,24,', 0.16, 9);
       p.lineWidth = 1;
-      for (let k = 0; k < h; k += 3) { p.strokeStyle = 'rgba(120,160,240,' + (0.035 + 0.05 * hash(k)) + ')'; p.beginPath(); p.moveTo(0, k); p.lineTo(w, k); p.stroke(); }
-      for (let k = 0; k < 240; k += 1) {
-        const [x, y, a] = [hash(k * 1.7) * w, hash(k * 3.3) * h, hash(k * 5.9) * TAU];
-        p.lineWidth = 0.6; p.strokeStyle = 'rgba(150,185,250,' + 0.3 * hash(k * 2.3) + ')';
-        p.beginPath(); p.moveTo(x, y); p.quadraticCurveTo(x + Math.cos(a) * 4, y + Math.sin(a) * 4, x + Math.cos(a + 0.7) * 7, y + Math.sin(a + 0.7) * 7); p.stroke();
-      }
-    };
+      for (let k = 0; k < h; k += 3) { p.strokeStyle = 'rgba(110,120,210,' + (0.015 + 0.025 * hash(k)) + ')'; p.beginPath(); p.moveTo(0, k); p.lineTo(w, k); p.stroke(); }    };
     let pen = null;
-    const number = () => {
+    const number = (n = 1 + Math.floor(chance() * 12)) => {
       const [px, py] = [(x) => (x / X / 2 + 0.5) * pw, (y) => (0.5 - y / Y / 2) * ph];
       weave(pen, pw, ph);
       // The shade the bottom flap throws on the two at its sides.
@@ -132,13 +127,12 @@ export default {
       pen.clip('evenodd');
       for (const wide of [16, 10, 5]) { pen.strokeStyle = 'rgba(0,2,14,0.3)'; pen.lineWidth = wide; pen.beginPath(); edge.forEach(([x, y]) => pen.lineTo(px(-x), py(y))); pen.stroke(); pen.beginPath(); edge.forEach(([x, y]) => pen.lineTo(px(x), py(y))); pen.stroke(); }
       pen.restore();
-      pen.fillStyle = '#DCE4F4'; pen.strokeStyle = '#DCE4F4'; pen.font = 'italic 44px ' + HAND; pen.textAlign = 'center';
-      pen.fillText('No. ' + (1 + Math.floor(chance() * 12)), 392, 314);
-      pen.lineWidth = 1.6; pen.beginPath(); pen.moveTo(336, 328); pen.bezierCurveTo(370, 320, 410, 336, 450, 324); pen.stroke();
+      pen.fillStyle = '#626884'; pen.font = '300 58px "Gill Sans", Optima, "Trebuchet MS", sans-serif'; pen.textAlign = 'center';
+      pen.fillText(String(n), px(0), py(-0.039));
       blue.needsUpdate = true;
     };
     const blue = canvasTex(pw, ph, (p, w, h) => { pen = p; weave(p, w, h); });
-    number();
+    number(3);
     // Its lining: midnight, with the ship's own roundels in gold.
     const gilt = canvasTex(384, 266, (p, w, h) => {
       p.fillStyle = '#060E2A'; p.fillRect(0, 0, w, h);
@@ -149,12 +143,12 @@ export default {
         p.fillStyle = '#D9B45C'; p.beginPath(); p.arc(x, y, 2.6, 0, TAU); p.fill();
       }
     });
-    const cover = { rough: 0.72, shine: 0.75, tinted: true };
+    const cover = { rough: 0.78, shine: 0.55, tinted: true };
     const paper = mat('#FFFFFF', { ...cover, map: blue, side: THREE.DoubleSide });
     const top = mat('#FFFFFF', { ...cover, map: canvasTex(256, 177, weave) });
     const lining = mat('#FFFFFF', { rough: 0.5, shine: 0.9, map: gilt, side: THREE.BackSide });
     const inside = mat('#FFFFFF', { rough: 0.5, shine: 0.9, map: gilt });
-    put(flat, cut(roundRect(X * 2, Y * 2, 0.0012), 0.0005, 0.0002), mat('#0A1C4A', { rough: 0.75, shine: 0.8 }), [0, 0, -0.0002]);
+    put(flat, cut(roundRect(X * 2, Y * 2, 0.0012), 0.0005, 0.0002), mat('#070C3A', { rough: 0.75, shine: 0.8 }), [0, 0, -0.0002]);
     put(flat, leafOf(steps(2, (k) => [mix(-Y, Y, k) * 0.985, -X * 0.985, X * 0.985]), () => 0.0004, [0, 0], 4), inside);
     // Two sides folded in, then the bottom folded up over them.
     const wing = (y) => mix(-X, -0.003, y < -0.004 ? (y + Y) / (Y - 0.004) : (Y - y) / (Y + 0.004));
@@ -172,18 +166,18 @@ export default {
 
     // The wax, its script pressed into it, and the crumbs that fly when it breaks.
     const stamp = canvasTex(256, 256, (p, w) => {
-      p.fillStyle = '#6E080C'; p.fillRect(0, 0, w, w);
-      for (const [wide, ink] of [[11, '#430307'], [4, '#B02A26']]) for (const [cx, cy, r] of RINGS) { p.strokeStyle = ink; p.lineWidth = wide; p.beginPath(); p.arc(w / 2 + (cx / DIE) * w / 2, w / 2 - (cy / DIE) * w / 2, (r / DIE) * w / 2, 0, TAU); p.stroke(); }
+      p.fillStyle = '#070A2A'; p.fillRect(0, 0, w, w);
+      for (const [wide, ink] of [[11, '#080B2C'], [4, '#11163F']]) for (const [cx, cy, r] of RINGS) { p.strokeStyle = ink; p.lineWidth = wide; p.beginPath(); p.arc(w / 2 + (cx / DIE) * w / 2, w / 2 - (cy / DIE) * w / 2, (r / DIE) * w / 2, 0, TAU); p.stroke(); }
     });
-    const wax = mat('#FFFFFF', { rough: 0.3, map: stamp, shine: 0.8, side: THREE.DoubleSide, glow: '#FF4A14', power: 0 });
+    const wax = mat('#FFFFFF', { rough: 0.3, map: stamp, shine: 0.8, side: THREE.DoubleSide, glow: '#4A5CFF', power: 0 });
     const high = full(0, Y - SEAL) + 0.0011;
     const upper = group(flap);
     const lower = group(flat, [0, Y - SEAL, high]);
     put(upper, waxHalf(1), wax);
     put(lower, waxHalf(-1), wax);
-    const warm = halo(flat, '#FF7A38', 0.07, [0, Y - SEAL, 0.012], 0);
+    const warm = halo(flat, '#6A7CFF', 0.05, [0, Y - SEAL, 0.012], 0);
     const crumbs = [0, 1, 2, 3, 4, 5].map((k) => {
-      const m = put(flat, new THREE.IcosahedronGeometry(0.0006 + 0.0006 * hash(k * 3.1), 0), wax, [0, 0, 0], [k, k * 2, 0]);
+      const m = put(flat, new THREE.IcosahedronGeometry(0.0004 + 0.0004 * hash(k * 3.1), 0), wax, [0, 0, 0], [k, k * 2, 0]);
       const a = -Math.PI * (0.08 + 0.17 * k);
       const [x, y] = [Math.cos(a) * (0.017 + 0.012 * hash(k * 5)), Y - SEAL + Math.sin(a) * (0.015 + 0.012 * hash(k * 7))];
       m.userData.lands = [x, y, full(x, y) + 0.0008];
@@ -329,10 +323,8 @@ export default {
       },
       frame(t) {
         play.tick(t);
-        // At rest a breath of warmth goes through the wax now and then: it was sealed not long ago.
-        const ember = step === 0 ? 0.1 * Math.max(0, Math.sin(t * 0.9)) ** 6 : 0;
-        wax.emissiveIntensity = Math.max(glow * 0.5, ember);
-        warm.material.opacity = Math.max(glow * 0.5, ember);
+        // The wax lights only while it melts whole.
+        wax.emissiveIntensity = warm.material.opacity = glow * 0.5;
       },
     };
   },
