@@ -14,7 +14,7 @@
 //
 // Where there is no page to load maps in (Node, for the tests and the checks, even with a stand-in
 // window or document), wear() leaves the material as it is; at the lowest graphics level
-// (graphics.js) it leaves the wear off and only works the lamps out the cheaper way (cheaperLamps),
+// (graphics.js) it leaves the wear off, keeps the fill and works the lamps out the cheaper way (cheaperLamps),
 // which every standard material of the rooms takes as well.
 import { THREE } from '../rig.js';
 
@@ -87,7 +87,7 @@ function uniforms(ship = 'falcon') {
   if (ships[ship]) return ships[ship];
   const own = FILLS[ship] ?? FILL;
   ships[ship] = {
-    ...maps(),
+    ...(LEVEL === 'low' ? {} : maps()),
     fillSky: { value: own.sky.clone() },
     fillGround: { value: own.ground.clone() },
     fillAhead: { value: own.ahead.clone() },
@@ -578,9 +578,18 @@ export function relief(canvas, { strength = 2.2, wrap = false } = {}) {
 export function wear(material, how = {}) {
   const { scale = 1, grime = 0.7, chips = 0.02, relief: bumps = 0.35, bare = '#8E8F8F', spread = 0.35, bareRough = 0.32, bareMetal = 0.8, fill: share = 1, dirt = '#3A2C20', contrast = 1, mirror = 0, room = 'cockpit', tint = '#FFFFFF', ahead = 1, low = 0, under = 1.2, ship = 'falcon', set = null, setScale = 1, setStrength = [1, 1, 1] } = how;
   if (typeof globalThis.document?.createElementNS !== 'function') return material;
-  // At the lowest graphics level the wear is left off: the plain colours cost far less a pixel.
-  // Its lamps are still worked out the cheaper way (cheaperLamps), which draws the same light.
-  if (LEVEL === 'low') return cheaperLamps(material);
+  // At the lowest graphics level the wear is left off: the plain colours cost far less a pixel. The
+  // fill's sky and ground stay, or what no lamp reaches would be black; its lamps are cheaperLamps'.
+  if (LEVEL === 'low') {
+    const own = { fillSky: uniforms(ship).fillSky, fillGround: uniforms(ship).fillGround, lowFill: { value: new THREE.Color(tint).multiplyScalar(share) } };
+    material.userData.wearWith = { ...how };
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, own);
+      const f = before(after(shader.fragmentShader, 'common', 'uniform vec3 fillSky, fillGround, lowFill;'), 'lights_fragment_end', 'irradiance += mix( fillGround, fillSky, 0.5 + 0.5 * dot( normal, viewMatrix[ 1 ].xyz ) ) * lowFill;\nradiance += fillSky * 0.6 * lowFill;');
+      shader.fragmentShader = f.replace('#include <lights_fragment_begin>', (line) => lightsBegin(shader.numPointLights, shader.numPointLightShadows) ?? line);
+    };
+    return Object.assign(material, { customProgramCacheKey: () => 'wear-low' });
+  }
   const own = {
     wearTune: { value: new THREE.Vector4(scale, grime, chips, bumps) },
     wearFinish: { value: new THREE.Vector4(spread, bareRough, bareMetal, share) },
