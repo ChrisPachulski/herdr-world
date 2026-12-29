@@ -136,9 +136,27 @@ function paints(skins, livery, glass) {
 // for. It is laid here and not given as the plating's own picture because hullglb.js holds one set of
 // pictures for a model, and this model flies in two liveries.
 function chipped(root, skins) {
-  root.traverse(({ isMesh, material, userData }) => {
-    if (isMesh && material.userData.plated) material.map = scaled(skins[userData.surface.paint]).map;
+  root.traverse(({ isMesh, material, userData, geometry }) => {
+    if (!isMesh || !material.userData.plated) return;
+    material.map = scaled(skins[userData.surface.paint]).map;
+    if (userData.surface.node === 'body' && userData.surface.paint === 'body') unpatched(geometry);
   });
+}
+
+// The model's two plates high on the dome's front (blender/body.py plates()) lie half sunk in it, a
+// centimetre proud at most along their fore edges, and on plated metal that edge shines as a torn
+// white line in flight. The dome is whole under them and has sheets of its own, so they are not
+// drawn. Where those faces are not the plates (taken out already, or the model made anew) nothing is.
+const PATCHES = { from: 2172, faces: 48, z: [7.39, 8.61] };
+function unpatched(geometry) {
+  const { index, attributes: { position } } = geometry;
+  const [first, last] = [PATCHES.from * 3, (PATCHES.from + PATCHES.faces) * 3];
+  if (!index || index.count < last) return;
+  for (let i = first; i < last; i += 1) {
+    const z = position.getZ(index.getX(i));
+    if (z < PATCHES.z[0] || z > PATCHES.z[1]) return;
+  }
+  geometry.setIndex([...index.array.subarray(0, first), ...index.array.subarray(last)]);
 }
 
 // The model's glass is the pane: see-through, the hangar's pass drawn in it from inside, and
