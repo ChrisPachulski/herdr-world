@@ -24,7 +24,7 @@ const lane = process.env.LANE || path.resolve(import.meta.dirname, '../..');
 const rig = process.env.ROCI_RIG || path.resolve(lane, '..', 'rig');
 const rigModule = (file) => import(pathToFileURL(path.join(rig, file)).href);
 const { until, key, board, closePanel } = await rigModule('common.mjs');
-const { DECKS, HELM, inOps, inCockpit, inGalley, inMedbay } = await import(path.join(lane, 'world/ships/rocinante/plan.js'));
+const { DECKS, HELM, inOps, inCockpit, inGalley, inCabins, inMedbay } = await import(path.join(lane, 'world/ships/rocinante/plan.js'));
 
 // The walk's own page-only berth, which makes room in a full bay.
 const { docked } = await import('./w-rocinante.mjs');
@@ -304,10 +304,6 @@ export default async ({ page, wait, press, stand, evalIn }) => {
     }
   }
 
-  const C = D.cabins;
-  await inRoom('40', { feet: 'cabins', at: [-2.26, C + 1.45, 0.56], look: [-0.86, C + 1.37, 1.72], fov: 70 });
-  await inRoom('41', { feet: 'cabins', at: [-0.68, C + 1.51, 0.56], look: [-1.94, C + 1.31, 1.59], fov: 72 });
-  await inRoom('42', { feet: 'cabins', at: [-2.73, C + 1.07, -0.23], look: [-0.04, C + 1.50, -1.65], fov: 74 });
   // Ops: the cameras the model was built through (blender/ops.py), in the model's own metres.
   for (const [nn, eye, dir, fov] of [
     ['23', [-0.79, 1.41, 4.28], [-0.17, -0.04, 0.98], 33.5],
@@ -322,6 +318,15 @@ export default async ({ page, wait, press, stand, evalIn }) => {
   await deckShot('35', 'galley', inGalley, [1.440, 1.680, 1.170], [1.3404, 1.6094, 2.1625], 33.525, -0.24);
   await deckShot('36', 'galley', inGalley, [-2.006, 1.237, 3.460], [-1.9496, 1.2200, 4.4583], 32.963, 0.02);
   await deckShot('37', 'galley', inGalley, [-1.524, 1.1245, 3.128], [-2.4004, 1.3542, 3.5513], 30.682, 2.431);
+  if (want('40')) {                                        // Holden's door is shut in 40
+    await stand('cabins', null);
+    await press('cabins-holden');
+  }
+  // The show's camera stood 1.9 m behind the cabin's wall, which its set had taken away: here just inside it, and wider.
+  await deckShot('40', 'cabins', inCabins, [3.792, 1.255, 6.108], [2.545, 1.233, 7.798], 58, -0.925, 0.05);
+  if (want('40')) await press('cabins-holden');
+  await deckShot('41', 'cabins', inCabins, [1.564, 1.486, 4.829], [3.239, 1.105, 8.441], 30.409, -1.92, 1.69);
+  await deckShot('42', 'cabins', inCabins, [-0.707, 0.541, 0.224], [-0.367, 1.247, 4.147], 40.179, 1.342, 0.045);
   await deckShot('39', 'medbay', inMedbay, [0.8, 1.25, 8.13], [0.6874, 1.257, 7.1364], 29, -0.23, 1.38);
   await deckShot('43', 'medbay', inMedbay, [-2.11, 1.226, 0.435], [-1.2641, 1.2999, 0.9632], 24.88, 1.2, 0.05);
   // The panes of glass before the pilot are up in 34.

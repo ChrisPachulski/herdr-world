@@ -21,8 +21,8 @@ import { vent } from './rocinante/drive.js';
 import * as spine from './rocinante/spine.js';
 import * as hatch from './rocinante/hatch.js';
 import * as lower from './rocinante/lower.js';
-import * as mid from './rocinante/mid.js';
 import * as galley from './rocinante/galley.js';
+import * as cabins from './rocinante/cabins.js';
 import * as medbay from './rocinante/medbay.js';
 import * as cockpit from './rocinante/cockpit.js';
 import * as ops from './rocinante/ops.js';
@@ -36,7 +36,7 @@ const inside = rooms([
   ['hatch', hatch],
   ['lower', lower],
   ['galley', galley],
-  ['mid', mid],
+  ['cabins', cabins],
   ['medbay', medbay],
   ['ops', ops],
   ['cockpit', cockpit],
@@ -98,7 +98,7 @@ export default {
         hatch.doors(lock.inner, room.hatch, 'inner');
         return lock.outer;
       },
-      allows: (room, x, y, z) => airlock.allows(room.hatch.lock, x, y, z),
+      allows: (room, x, y, z) => airlock.allows(room.hatch.lock, x, y, z) && cabins.allows(room.cabins, x, y, z),
     },
     doors(ajar, parts, room) {
       doors(ajar, parts);

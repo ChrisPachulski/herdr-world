@@ -24,7 +24,7 @@ const { kit } = await import('../../../storyboard/shipkit.js');
 const { standAt, walkStep, within, doorwayOf, hullMap } = await import('../../floorplan.js');
 const { missedJoins } = await import('../testkit.mjs');
 const { default: rocinante } = await import('../rocinante.js');
-const { DECKS, ORDER, LAYOUT, MODELLED, GALLEY, OPS, inGalley, inOps, SCREEN } = await import('./plan.js');
+const { DECKS, ORDER, LAYOUT, MODELLED, GALLEY, CABINS, OPS, inGalley, inCabins, inOps, SCREEN } = await import('./plan.js');
 const { create: flightScene, stage } = await import('./burn.js');
 const { doors: roomDoors } = await import('./hatch.js');
 const { GANTRY } = await import('./hull.js');
@@ -362,15 +362,12 @@ test("Rocinante's galley, crew deck and medical bay join their spawns to every f
   const from = (id) => plan.areas.find((area) => area.id === id).spawn.at;
   const row = (label, id, to) => [label, plan, from(id)[1], [from(id)[0], from(id)[2]], [to[0], to[2]]];
   const stand = (id) => controls.find((c) => c.id === id).seat.stand;
-  const door = [LAYOUT.holden.door[0] / 2 + LAYOUT.holden.door[1] / 2, DECKS.cabins, LAYOUT.hall.z[0] / 2 + LAYOUT.hall.z[1] / 2];  // the hall before Holden's door
-  const inside = (label, to) => [label, plan, DECKS.cabins, [door[0], door[2]], [to[0], to[2]]];
   assert.deepEqual(missedJoins([
     ...legs('galley round the table to the coffee machine', DECKS.galley, [...[[0, 1.0], [-2.4, 3.0], [-2.4, 5.6], [-2.1, 6.6]].map(([x, z]) => inGalley([x, 0, z])), anchor('galley', 'coffee')]),
     row('galley to the table', 'galley', anchor('galley', 'table')),
     row('galley to where the table stands the owner up', 'galley', stand('galley-table')),
-    row("crew deck along the hall to Holden's door", 'cabins', door),
-    inside("through Holden's door into his cabin", anchor('cabins', 'holden')),
-    inside('through the door to where the bunk stands the owner up', stand('cabins-bunk')),
+    ...legs("crew deck through Holden's door into the cabin", DECKS.cabins, [CABINS.stand.at, inCabins([0.9, 0, 7.5]), inCabins([2.0, 0, 7.5]), anchor('cabins', 'holden'), stand('cabins-bunk')]),
+    ...legs('crew deck past the ladder to the head and the lift', DECKS.cabins, [CABINS.stand.at, inCabins([-0.75, 0, 7.3]), inCabins([-0.75, 0, 9.0]), anchor('cabins', 'head'), CABINS.lift.at]),
     row("crew deck to Kamal's door", 'cabins', anchor('cabins', 'kamal')),
     row("crew deck to Burton's door", 'cabins', anchor('cabins', 'burton')),
     row('medical bay to the autodoc', 'medbay', anchor('medbay', 'autodoc')),
@@ -381,7 +378,7 @@ test("Rocinante's galley, crew deck and medical bay join their spawns to every f
 test("Rocinante's galley, crew deck and medical bay controls each name a part in their own deck", () => {
   const scene = new THREE.Scene();
   rocinante.interior.build(scene, {});
-  const decks = { galley: ['galley-coffee', 'galley-comms', 'galley-table', 'galley-cargo'], cargo: ['cargo-out', 'cargo-hatch'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
+  const decks = { galley: ['galley-coffee', 'galley-comms', 'galley-table', 'galley-cargo'], cargo: ['cargo-out', 'cargo-hatch'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-holden', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
   for (const [zone, ids] of Object.entries(decks)) {
     for (const id of ids) {
       const control = controls.find((c) => c.id === id);
@@ -393,15 +390,23 @@ test("Rocinante's galley, crew deck and medical bay controls each name a part in
 
 test("Rocinante's cabin doors slide open on one click and back shut on the next", () => {
   const room = rocinante.interior.build(new THREE.Scene(), {});
+  const { allows } = rocinante.interior.airlock;
+  const slid = (name) => Math.abs(room.cabins.doors[name].leaf.position.z);
+  const press = (name, on) => controls.find((c) => c.id === `cabins-${name}`).move(1, room, { on, count: 1 });
   for (const name of ['kamal', 'burton', 'head']) {
-    const leaf = room.mid.doors[name];
-    const rest = leaf.userData.rest;
-    const control = controls.find((c) => c.id === `cabins-${name}`);
-    control.move(1, room, { on: true, count: 1 });
-    assert.ok(Math.abs(Math.abs(leaf.position.x - rest) - 0.8) < 1e-9, `${name} opens 0.8 m`);
-    control.move(1, room, { on: false, count: 2 });
-    assert.equal(leaf.position.x, rest, `${name} shuts`);
+    assert.equal(slid(name), 0);
+    press(name, true);
+    assert.ok(slid(name) > 0.9, `${name} opens the whole width of its doorway`);
+    press(name, false);
+    assert.equal(slid(name), 0, `${name} shuts`);
   }
+  // Holden's stands open until it is shut, and is not walked through while it is.
+  const sill = inCabins([1.45, 0, 7.5]);
+  assert.ok(slid('holden') > 0.9 && allows(room, ...sill));
+  press('holden', true);
+  assert.ok(slid('holden') === 0 && !allows(room, ...sill));
+  press('holden', false);
+  assert.ok(allows(room, ...sill));
 });
 
 test("Rocinante's coffee machine pours into the cup and leaves it full, the stream run dry", () => {

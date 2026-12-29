@@ -1,6 +1,8 @@
 // The ship's trunk, as a modelled deck opens onto it where its own model has no ladder: a recess
 // behind the deck's entry with the ladder on its back wall, through a hatch in its floor and one in
 // its ceiling, lit from its corners; and the lift's two leaves, which slide shut across its mouth.
+// The same recess without a ladder is what lies behind a door that is looked through and not walked
+// through, and a bulkhead closes the end of a deck its model leaves open.
 import { THREE, basic, std } from '../../../storyboard/rig.js';
 import { bin, cube, mesh, quad, rod, hitBox } from './kit.js';
 
@@ -14,16 +16,14 @@ const paints = () => (made ??= {
   red: std('#5E1A22', { rough: 0.5, metal: 0.1 }),
 });
 
-// The trunk behind an opening `half` either side of `at` [x, y, z] and `high` to its head, whose
-// back is `deep` off, facing `turn` (0 toward +z), in `zone`, named for `deck`. Gives the lift's
-// leaves, as spine.js slides them.
-export function trunk(zone, deck, { at, turn = 0, half, high, deep = 1.15 }) {
-  const root = new THREE.Group();
-  root.position.set(...at);
-  root.rotation.y = turn;
-  zone.add(root);
-  const bins = Object.fromEntries(Object.keys(paints()).map((name) => [name, bin()]));
-  const [side, back] = [half + 0.12, -deep];
+// Everything in `bins` as meshes in `parent`, each in its paint.
+function paintIn(parent, bins, name) {
+  for (const [key, into] of Object.entries(bins)) if (into.position.length) mesh(parent, into, paints()[key], name && `${name}-${key}`);
+}
+
+// The recess's walls, deck and ceiling into `bins`: `side` either side, `high`, back to `back`.
+function recess(bins, side, high, back) {
+  const deep = -back;
   quad(bins.wall, [[-side, 0, back], [side, 0, back], [side, high, back], [-side, high, back]], [0, 0, 1]);
   for (const s of [-1, 1]) {
     quad(bins.wall, [[s * side, 0, back], [s * side, 0, 0], [s * side, high, 0], [s * side, high, back]], [-s, 0, 0]);
@@ -35,6 +35,56 @@ export function trunk(zone, deck, { at, turn = 0, half, high, deep = 1.15 }) {
   }
   quad(bins.dark, [[-side, 0, 0], [side, 0, 0], [side, 0, back], [-side, 0, back]], [0, 1, 0]);
   quad(bins.dark, [[-side, high, 0], [side, high, 0], [side, high, back], [-side, high, back]], [0, -1, 0]);
+}
+
+// Two raised panels in their red lines, one over the other, `w` wide on a face at `z` about `x`.
+function panels(plates, x, w, high, z) {
+  for (const [y, tall] of [[high * 0.29, high * 0.42], [high * 0.74, high * 0.36]]) {
+    cube(plates.red, w * 0.76, tall, 0.012, x, y, z + 0.004);
+    cube(plates.wall, w * 0.72, tall - 0.03, 0.02, x, y, z + 0.006);
+  }
+}
+
+function stood(parent, at, turn) {
+  const root = new THREE.Group();
+  root.position.set(...at);
+  root.rotation.y = turn;
+  parent.add(root);
+  return root;
+}
+const heaps = () => Object.fromEntries(Object.keys(paints()).map((name) => [name, bin()]));
+
+// What is seen through a door the feet do not go through: the recess alone, a panelled wall at its back.
+export function alcove(parent, { at, turn = 0, half, high, deep = 0.9 }) {
+  const bins = heaps();
+  recess(bins, half + 0.04, high, -deep);
+  panels(bins, 0, half * 1.7, high, -deep + 0.004);
+  paintIn(stood(parent, at, turn), bins);
+}
+
+// A bulkhead across the end of a deck, `half` either side of `at` and `high`: two shut leaves in
+// their frame between plain plates, a lit strip either side.
+export function bulkhead(parent, { at, turn = 0, half, high }) {
+  const bins = heaps();
+  quad(bins.wall, [[-half, 0, 0], [half, 0, 0], [half, high, 0], [-half, high, 0]], [0, 0, 1]);
+  for (const s of [-1, 1]) {
+    cube(bins.frame, 0.58, 2.08, 0.05, s * 0.3, 1.05, 0.03);
+    panels(bins, s * 0.3, 0.56, 2.1, 0.056);
+    cube(bins.frame, 0.11, 2.26, 0.1, s * 0.66, 1.13, 0.05);
+    cube(bins.strip, 0.035, 1.1, 0.02, s * 0.95, 1.15, 0.012);
+  }
+  cube(bins.frame, 1.43, 0.11, 0.1, 0, 2.2, 0.05);
+  paintIn(stood(parent, at, turn), bins);
+}
+
+// The trunk behind an opening `half` either side of `at` [x, y, z] and `high` to its head, whose
+// back is `deep` off, facing `turn` (0 toward +z), in `zone`, named for `deck`. Gives the lift's
+// leaves, as spine.js slides them.
+export function trunk(zone, deck, { at, turn = 0, half, high, deep = 1.15 }) {
+  const root = stood(zone, at, turn);
+  const bins = heaps();
+  const [side, back] = [half + 0.12, -deep];
+  recess(bins, side, high, back);
   // The hatches round the ladder, and the ladder through them.
   const [w, z0, z1] = [0.36, back + 0.04, back + 0.72];
   for (const y of [0.012, high - 0.012]) {
@@ -47,7 +97,7 @@ export function trunk(zone, deck, { at, turn = 0, half, high, deep = 1.15 }) {
     for (const y of [0.35, high - 0.35]) cube(bins.steel, 0.03, 0.03, 0.16, s * 0.24, y, back + 0.08);
   }
   for (let y = 0.24; y < high - 0.05; y += 0.27) rod(bins.steel, [-0.24, y, face], [0.24, y, face], 0.014, 6);
-  for (const [name, into] of Object.entries(bins)) mesh(root, into, paints()[name], `roci-trunk-${name}`);
+  paintIn(root, bins, 'roci-trunk');
 
   // The lift's leaves, kept either side of the mouth behind the deck's own wall.
   const leaves = [-1, 1].map((s) => {
@@ -55,11 +105,8 @@ export function trunk(zone, deck, { at, turn = 0, half, high, deep = 1.15 }) {
     leaf.position.set(s * (side + half / 2 + 0.02), 0, -0.03);
     const plates = { frame: bin(), wall: bin(), red: bin() };
     cube(plates.frame, half, high, 0.04, 0, high / 2, 0);
-    for (const [y, tall] of [[high * 0.29, high * 0.42], [high * 0.74, high * 0.36]]) {
-      cube(plates.red, half * 0.76, tall, 0.012, 0, y, 0.024);
-      cube(plates.wall, half * 0.72, tall - 0.03, 0.02, 0, y, 0.026);
-    }
-    for (const [name, into] of Object.entries(plates)) mesh(leaf, into, paints()[name]);
+    panels(plates, 0, half, high, 0.02);
+    paintIn(leaf, plates);
     Object.assign(leaf.userData, { rest: leaf.position.x, side: -s, travel: side + 0.02 });
     root.add(leaf);
     return leaf;

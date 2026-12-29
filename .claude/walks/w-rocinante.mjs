@@ -20,12 +20,12 @@ const rig = process.env.ROCI_RIG || path.resolve(LANE, '..', 'rig');
 const rigModule = (file) => import(pathToFileURL(path.join(rig, file)).href);
 const { reacher } = await rigModule('reach.mjs');
 const { rep, walkTo, route, until, key, legs, fps, board, face } = await rigModule('common.mjs');
-const { PORCH, REBUILD_LAYOUT, COCKPIT, inOps, inGalley, inMedbay } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
+const { PORCH, REBUILD_LAYOUT, COCKPIT, inOps, inGalley, inCabins, inMedbay } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
 const { GANTRY, SILL } = await import(path.join(LANE, 'world/ships/rocinante/hull.js'));
 const STAIR_SHOP = REBUILD_LAYOUT.shop.stairs;
 const SHOP_X = (STAIR_SHOP.x[0] + STAIR_SHOP.x[1]) / 2;
 
-const PARTS = ['roci-shop-down', 'roci-shop-up', 'roci-engineering-down', 'roci-engineering-up', 'roci-ladder-up-ops', 'roci-ladder-down-cockpit', 'roci-locker-holden', 'roci-locker-nagata', 'roci-locker-kamal', 'roci-locker-burton', 'roci-gun-locker', 'roci-cycle', 'roci-airlock-inner-open', 'roci-airlock-inner-close', 'roci-airlock-outer-open', 'roci-airlock-outer-close', 'roci-shop-diagnostics', 'roci-reactor-status', 'roci-cargo-hatch', 'roci-cargo-out', 'roci-galley-cargo', 'roci-coffee', 'roci-galley-comms', 'roci-table', 'roci-door-kamal', 'roci-door-burton', 'roci-door-head', 'roci-bunk', 'roci-autodoc-display', 'roci-autodoc-bed', 'roci-couch-command', 'roci-couch-station', 'roci-couch-tactical', 'roci-couch-nav', 'roci-door-stores', 'roci-ladder-up-gantry', 'roci-ladder-down-gantry', 'roci-ladder-down-ops', 'roci-lift-ops', 'roci-pdc-panel', 'roci-plot', 'roci-nav', 'roci-couch-copilot', 'roci-touch-toggle', 'roci-comms', 'roci-pilot', 'roci-throttle', 'roci-nav-cockpit'];
+const PARTS = ['roci-shop-down', 'roci-shop-up', 'roci-engineering-down', 'roci-engineering-up', 'roci-ladder-up-ops', 'roci-ladder-down-cockpit', 'roci-locker-holden', 'roci-locker-nagata', 'roci-locker-kamal', 'roci-locker-burton', 'roci-gun-locker', 'roci-cycle', 'roci-airlock-inner-open', 'roci-airlock-inner-close', 'roci-airlock-outer-open', 'roci-airlock-outer-close', 'roci-shop-diagnostics', 'roci-reactor-status', 'roci-cargo-hatch', 'roci-cargo-out', 'roci-galley-cargo', 'roci-coffee', 'roci-galley-comms', 'roci-table', 'roci-door-kamal', 'roci-door-burton', 'roci-door-head', 'roci-door-holden', 'roci-bunk', 'roci-autodoc-display', 'roci-autodoc-bed', 'roci-couch-command', 'roci-couch-station', 'roci-couch-tactical', 'roci-couch-nav', 'roci-door-stores', 'roci-ladder-up-gantry', 'roci-ladder-down-gantry', 'roci-ladder-down-ops', 'roci-lift-ops', 'roci-pdc-panel', 'roci-plot', 'roci-nav', 'roci-couch-copilot', 'roci-touch-toggle', 'roci-comms', 'roci-pilot', 'roci-throttle', 'roci-nav-cockpit'];
 const STAIR = (GANTRY.x[0] + GANTRY.x[1]) / 2;
 // The stair is walked square on, off its foot and onto it a step out on the deck: a newel post
 // stands at each corner of the foot (plan.js PORCH.blocks), and the straight line between the
@@ -404,17 +404,23 @@ export default async ({ page, wait, shot, press, point }) => {
   await to('back up the passage', mess(2.85, 1.6), 'galley');
   await to('back to the ladder', mess(0, 1.0), 'galley');
   await climb('climb up to the crew deck', 'galley-up', 'cabins');
-  await to('along the hall to Kamal\'s door', [1.05, -0.4], 'cabins');
+  const crew = (x, z) => { const at = inCabins([x, 0, z]); return [at[0], at[2]]; };   // the crew deck's own metres
+  await to('along the corridor to Kamal\'s and Burton\'s doors', crew(0, 5.0), 'cabins');
   await work('cabins-kamal', 'roci-door-kamal');
-  await to('along the hall to the head', [2.2, -0.4], 'cabins');
-  await work('cabins-head', 'roci-door-head');
-  await to('back along the hall to the port end', [-1.85, -0.4], 'cabins');
   await work('cabins-burton', 'roci-door-burton');
-  await to('into Holden and Naomi\'s cabin', [-1.55, 1.1], 'cabins');
-  await sit('lain back in the crash-couch bunk', 'cabins-bunk', 'roci-bunk');
-  await shot('rocinante-9-bunk');
-  await stand('stood up from the bunk');
-  await to('out of the cabin to the ladder', [-0.1, -0.5], 'cabins');
+  await to('to the corridor\'s near end', crew(0, 1.0), 'cabins');
+  await to('back to the ladder', crew(-0.7, 7.2), 'cabins');
+  await to('past it to the head', crew(-0.5, 9.9), 'cabins');
+  await work('cabins-head', 'roci-door-head');
+  await to('to the lift at the far end', crew(0, 11.6), 'cabins');
+  await to('back past the ladder', crew(0.72, 9.2), 'cabins');
+  await to('into Holden and Naomi\'s cabin', crew(2.6, 8.0), 'cabins');
+  await work('cabins-holden', 'roci-door-holden');
+  await work('cabins-holden', 'roci-door-holden');
+  await sit('lain back in the lower berth', 'cabins-bunk', 'roci-bunk');
+  await shot('rocinante-9-cabin');
+  await stand('stood up from the berth');
+  await to('out of the cabin to the ladder', crew(0, 6.8), 'cabins');
   await climb('climb up to the medical bay', 'cabins-up', 'medbay');
   const bay = (x, z) => { const at = inMedbay([x, 0, z]); return [at[0], at[2]]; };   // the medical bay's own metres
   await to('to the autodoc', bay(-1.2, 2.1), 'medbay');

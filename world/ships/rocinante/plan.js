@@ -43,7 +43,7 @@ export const DECKS = {
   airlock: 0, galley: 3.5, cabins: 7.0, medbay: 10.9, ops: 14.72, gantry: 17.67, cockpit: 20.5,
 };
 export const ORDER = ['airlock', 'galley', 'cabins', 'medbay', 'ops', 'cockpit'];
-export const MODELLED = ['galley', 'medbay', 'ops', 'cockpit'];         // the decks that are a Blender model whole
+export const MODELLED = ['galley', 'cabins', 'medbay', 'ops', 'cockpit'];         // the decks that are a Blender model whole
 export const NAMES = { airlock: 'the airlock deck', galley: 'the galley', cabins: 'the crew deck', medbay: 'the medical bay', ops: 'ops', cockpit: 'the cockpit' };
 export const HEADROOM = 3.0;                        // floor to ceiling on the decks built here; a deck modelled in Blender has its own roof
 export const CEILING = { airlockChamber: 3.25 };    // the airlock chamber's ceiling, raised over its doorway
@@ -144,34 +144,20 @@ export const LAYOUT = {
   lockers: { x: [-1.6, 2.4], z: 2.9, names: ['HOLDEN', 'NAGATA', 'KAMAL', 'BURTON'] },  // four vac-suit lockers on the dorsal wall, 0.9 x 2.1 each
   gunLocker: { x: 3.85, z: [-0.4, 1.2] },                    // on the starboard wall
   floorHatch: [2.4, 0, -1.9],                                // the sealed hatch down to the machine shop and engineering
-  // mid.js: the crew deck.
-  hall: { z: [-1.1, 0.2] },                                  // the hall across the deck, between the cabin fronts
-  holden: { x: [-3.2, -0.1], z: [0.2, 2.6], door: [-2.2, -0.9] },  // Holden and Naomi's cabin, walk-in, its door open
-  kamal: { x: [-0.1, 3.2], z: [0.2, 2.6], door: [0.6, 1.5] },      // look in only
-  burton: { x: [-3.2, -0.6], z: [-2.6, -1.1], door: [-2.3, -1.4] },
-  head: { x: [1.85, 3.2], z: [-2.6, -1.1], door: [2.1, 2.9] },
-  bunk: { x: [-3.15, -2.35], z: [0.7, 2.5] },                // Holden's crash-couch bunk along the hull wall
-  foldedSeats: { x: [-1.90, -1.28], z: 2.24 },
   lamps: {},                                                 // each deck's lamps, [x, z] under the ceiling
   gratings: {},                                              // each deck's grating, [x0, x1, z0, z1]
 };
 
-// Each deck's lamps, let into the ceiling between its beams over where its crew are: the airlock's
-// first over the chamber; the galley's over the counter, the table and the hall; the crew deck's
-// over the hall and in two cabins. The modelled decks have their own.
+// The airlock deck's lamps, let into the ceiling between its beams, the first over the chamber. The
+// modelled decks have their own.
 LAYOUT.lamps = {
   airlock: [[-3.1, 0], [0.4, 1.3], [2.4, -0.2], [-0.9, -0.3]],
-  cabins: [[0.9, -0.45], [-1.6, -0.45], [-1.65, 1.45], [1.65, 1.45]],
 };
-// A grating apron at the head of every ladder, and through the airlock chamber.
-for (const deck of ORDER.filter((name) => !MODELLED.includes(name))) LAYOUT.gratings[deck] = deck === 'airlock' ? [[-3.75, -2.45, -0.55, 0.55]] : [[-0.62, 0.42, -0.79, -0.25]];
+LAYOUT.gratings.airlock = [[-3.75, -2.45, -0.55, 0.55]];     // through the airlock chamber
 
 ///////////////
-// Seats
+// The modelled decks
 ///////////////
-
-// Where each seat puts the owner's eye in the room, what it looks at, and where it stands them up.
-export const BUNK = { eye: [-2.45, DECKS.cabins + 0.9, 1.6], look: [2.0, DECKS.cabins + 1.6, 1.6] };
 
 // Points of a deck modelled in Blender, given in the model's own metres, carried into the room:
 // `at` is where the model's origin is there, and the model is turned as it was modelled.
@@ -194,6 +180,21 @@ export const GALLEY = {
   stand: { at: inGalley([0, 0, 1.0]), facing: PI },
   toCargo: { at: [1.15 + CARGO_SHIFT[0], DECKS.galley, 1.85 + CARGO_SHIFT[2]], facing: PI, seconds: 1.4, how: 'dip' },
   fromCargo: { at: inGalley([2.88, 0, 5.2]), facing: 0, seconds: 1.4, how: 'dip' },
+};
+
+///////////////
+// The crew deck
+///////////////
+
+// The crew deck as blender/cabins.py models it, its origin on the floor at the corridor's near end
+// and its length along +z; the ladder stands in the corridor, over the galley's.
+const CABINS_AT = [-0.1, DECKS.cabins, -9.75];
+export const inCabins = placedAt(CABINS_AT);
+export const CABINS = {
+  at: CABINS_AT,
+  berth: { eye: inCabins([4.3, 1.0, 8.2]), look: inCabins([2.7, 1.05, 6.6]), stand: inCabins([3.3, 0, 7.8]) },
+  stand: { at: inCabins([0, 0, 6.6]), facing: PI },          // before the ladder, looking down the corridor past it
+  lift: { at: inCabins([0, 0, 11.7]), facing: 0 },
 };
 
 ///////////////
@@ -280,6 +281,7 @@ export const OPS = {
 // to the deck it goes to.
 const LANDINGS = {
   galley: { ladder: GALLEY.stand, lift: GALLEY.stand },
+  cabins: { ladder: CABINS.stand, lift: CABINS.lift },
   medbay: { ladder: MEDBAY.stand, lift: MEDBAY.stand },
   ops: { ladder: { at: inOps([0, 0, 3.62]), facing: PI }, lift: OPS.lift },
 };
@@ -303,21 +305,13 @@ function pierced(x0, x1, z0, z1, [ex, ez], g = 0.06) {
   return [rect(x0, x1, z0, ez - g), rect(x0, x1, ez + g, z1), rect(x0, ex - g, ez - g, ez + g), rect(ex + g, x1, ez - g, ez + g)];
 }
 
-// What stands on every deck from the airlock to ops: the lift shaft in the keel, with its door frame
-// and call panel standing proud of it; the rungs on the well's keel face; and on every deck over the
-// airlock, the well's guard rails either side of it and the ladder's rails behind it. Each block
-// reaches far enough past what it stands for that the eye stays clear of it.
-const WELL = rect(LAYOUT.well.x[0], LAYOUT.well.x[1], LAYOUT.well.z[0], LAYOUT.well.z[1]);
+// What stands on the airlock deck: the lift shaft in the keel, with its door frame and call panel
+// standing proud of it, and the rungs on the well's keel face. Each block reaches far enough past
+// what it stands for that the eye stays clear of it.
 const SHAFT = rect(F.x[0] - 0.33, F.x[1] + 0.25, F.z[0] - 0.5, F.z[1] + 0.3);
 const RUNGS = rect(LAYOUT.well.x[0] - 0.25, LAYOUT.well.x[1] + 0.25, -3.0, L.rungs + 0.23);
-const GUARD = rect(LAYOUT.well.x[0] - 0.25, LAYOUT.well.x[1] + 0.25, -3.0, LAYOUT.well.z[1] + 0.03);
-
-// A deck's floor across the hull, the well cut from it unless it is the ladder's foot.
-const deckFloor = (deck, holes = []) => ({ kind: 'poly', points: deckOutline(DECKS[deck]), y: DECKS[deck],
-  holes: deck === 'airlock' ? holes : [WELL, ...holes] });
 
 const C = LAYOUT.chamber;
-const { holden: HO, kamal: KA, burton: BU, head: HD } = LAYOUT;
 
 // A shape in a modelled deck's own metres, carried into the room, its origin there `at`.
 const rectIn = (at) => (x0, x1, z0, z1) => rect(x0 + at[0], x1 + at[0], z0 + at[2], z1 + at[2]);
@@ -333,6 +327,15 @@ const GALLEY_FLOORS = [
     [-1.4, 3.4], [-1.8, 4.6], [-1.8, 5.1], [-1.4, 5.6], [-0.6, 5.88], [0.2, 5.88], [0.32, 6.1], [0.53, 6.12], [0.38, 7.1], [-0.2, 7.12], [-0.5, 7.4], [-0.6, 8.25], [-1.5, 8.25], [-2.25, 7.45], [-2.4, 6.2], [-2.58, 5.8],
     [-2.66, 5.5], [-2.7, 4.5], [-3.1, 4.4]]), y: DECKS.galley },
   under(GALLEY.seat.eye, DECKS.galley),
+];
+
+// The crew deck's floor: the corridor round the ladder, and Holden and Naomi's cabin through its
+// door between the seats, the berths and the desk.
+const CABINS_FLOORS = [
+  { ...polyIn(CABINS_AT)([[-0.8, 0.32], [0.8, 0.32], [0.8, 6.5], [1.0, 6.6], [1.0, 7.26], [2.6, 7.26], [2.9, 7.0], [3.2, 6.7], [3.2, 6.25], [3.6, 6.25], [3.6, 9.0], [1.78, 9.0], [1.78, 7.75], [1.0, 7.75],
+    [1.0, 8.5], [0.8, 8.6], [0.8, 12.1], [-0.8, 12.1], [-0.8, 8.6], [-1.0, 8.5], [-1.0, 6.6], [-0.8, 6.5]]), y: DECKS.cabins,
+  holes: [rectIn(CABINS_AT)(-0.56, 0.56, 7.5, 8.7)] },
+  under(CABINS.berth.eye, DECKS.cabins),
 ];
 
 // The medical bay's floor: the hatch, the length of the room before the chairs, and the bays between them.
@@ -420,41 +423,6 @@ export const AREAS = {
       },
     },
   ],
-  mid: [
-    {
-      id: 'cabins',
-      name: 'The crew deck',
-      zone: 'cabins',
-      budget: 50000,
-      lights: 4,
-      spawn: { at: [-0.1, DECKS.cabins, -0.5], facing: PI },
-      // The hall across the deck and Holden's cabin through its open door; the other cabins and the
-      // head are cut out of the floor, looked into and not walked into.
-      shapes: [deckFloor('cabins', [
-        rect(KA.x[0] - OFF, 3.6, HO.z[0] - OFF, 3.2),
-        rect(-3.6, BU.x[1] + OFF, -3.2, BU.z[1] + OFF),
-        rect(HD.x[0] - OFF, 3.6, -3.2, HD.z[1] + OFF),
-      ])],
-      blocks: [
-        SHAFT,
-        GUARD,
-        rect(-3.6, HO.door[0] + OFF, HO.z[0] - OFF, HO.z[0] + OFF),                                                                              // Holden's cabin's front wall, either side of its door
-        rect(HO.door[1] - OFF, HO.x[1] + OFF, HO.z[0] - OFF, HO.z[0] + OFF),
-        ...pierced(LAYOUT.bunk.x[0] - 0.1, LAYOUT.bunk.x[1] + 0.1, LAYOUT.bunk.z[0] - 0.3, LAYOUT.bunk.z[1] + 0.2, [BUNK.eye[0], BUNK.eye[2]]),  // the bunk, round where it is lain on
-        rect(-0.95, HO.x[1] + OFF, 2.05, 3.2),                                                                                                   // the cabin's locker and desk screen at its dorsal end
-        rect(LAYOUT.foldedSeats.x[0] - 0.47, LAYOUT.foldedSeats.x[1] + 0.35, LAYOUT.foldedSeats.z - 0.31, 2.60),                                   // the two folded restraint seats
-        rect(-3.62, -2.76, -1.25, 0.40),
-        rect(-3.47, -2.01, 0.44, 0.68),
-        rect(-1.10, -0.33, 0.44, 0.68),
-        rect(-2.35, -2.16, 0.45, 2.22),
-      ],
-      anchors: {
-        holden: { at: [-1.55, DECKS.cabins, 1.1], facing: PI },
-        kamal: { at: [1.05, DECKS.cabins, -0.4], facing: PI },
-        burton: { at: [-1.85, DECKS.cabins, -0.6], facing: 0 },
-      },
-    },
-  ],
   galley: [
     {
       id: 'galley',
@@ -469,6 +437,24 @@ export const AREAS = {
         coffee: { at: inGalley([-1.3, 0, 7.9]), facing: PI * 0.75 },
         table: { at: GALLEY.seat.stand, facing: PI },
         comms: { at: inGalley([-2.3, 0, 3.6]), facing: PI / 2 },
+      },
+    },
+  ],
+  cabins: [
+    {
+      id: 'cabins',
+      name: 'The crew deck',
+      zone: 'cabins',
+      budget: 52000,
+      lights: 10,
+      spawn: CABINS.stand,
+      shapes: CABINS_FLOORS,
+      blocks: [],
+      anchors: {
+        holden: { at: inCabins([2.4, 0, 8.2]), facing: PI },
+        kamal: { at: inCabins([0.6, 0, 4.9]), facing: -PI / 2 },
+        burton: { at: inCabins([-0.6, 0, 4.9]), facing: PI / 2 },
+        head: { at: inCabins([-0.6, 0, 10.13]), facing: PI / 2 },
       },
     },
   ],
@@ -531,8 +517,8 @@ export const DOORWAYS = {
       between: way.between.map((id) => id === 'suits' ? suitDeck : id),
     }));
   },
-  mid: [],
   galley: [],
+  cabins: [],
   medbay: [],
   ops: [],
   cockpit: [],
@@ -625,8 +611,8 @@ export const BUDGET = {
   spine: 63000,    // every deck's shell but ops' and its dressing, floor, coffered ceiling, ladder, lift and lamps
   hatch: 6900,     // the airlock chamber and its doors
   lower: 30600,    // the locker room
-  mid: 50000,      // the crew deck
   galley: 50000,   // the galley: its Blender model is 31,010 of them, and 45,000 at the most
+  cabins: 52000,   // the crew deck: its Blender model is 44,662 of them
   medbay: 50000,   // the medical bay: its Blender model is 43,016 of them
   ops: 57000,      // ops: its Blender model is 47,727 of them
   cockpit: 50000,  // the cockpit: its Blender model is 30,956 of them, and 45,000 at the most
@@ -658,7 +644,6 @@ export const REBUILD_LAYOUT = {
   cargo: { entry: cargoEntry, floor: { ...cargoFloor, y: DECKS.galley }, shift: CARGO_SHIFT },
   shop: { decks: serviceDecks, stairs: shopStair, landing, hatch: serviceHatch, bench: [0.63, serviceDecks.shop + 0.94, 1.43] },
   engineering: { reactor, ladder: [reactorHatch.at[0], serviceDecks.engineering, -1.72], hatch: reactorHatch },
-  cabins: { corridor: { z: [-1.10, 0.25], x: [-2.35, 2.45] }, ends: [-2.35, 2.45], bunk: LAYOUT.bunk },
 };
 
 const targetArea = (id, name, budget, lights, spawn, shapes, blocks = [], zone = id) => ({
