@@ -613,7 +613,8 @@ export function livery(parts, season) {
   const paint = parts?.paint;
   if (!paint) return;
   const pale = season === 2;
-  paint.skin.map = paint.skin.emissiveMap = pale ? finishMaps.s2 : finishMaps.s4;
+  paint.skin.map = pale ? finishMaps.s2 : finishMaps.s4;
+  if (!paint.skin.userData.plated) paint.skin.emissiveMap = paint.skin.map;   // plated armour is lit by nothing of its own
   paint.pale.visible = pale;
   paint.dark.visible = !pale;
 }
@@ -690,6 +691,20 @@ export function doors(ajar, parts) {
   parts.opened.visible = ajar > 0.005;
 }
 
+// The armour as worn plate (hullglb.js, "Plating"). Its atlas draws every plate and its relief sinks
+// the joints between them and gives each a shine of its own, so no sheets are laid over it: the one
+// material goes on all eight faces. The atlas and its relief are the ones the plain armour wears, 45 MB
+// of pictures: more than the 20 a ship's plating may draw, but the plating adds none of its own to them. The frame between them is dark worn plate in sheets.
+function armoured(made, m) {
+  let armour = null;
+  made.root.traverse((child) => {
+    if (!child.isMesh || !child.material.userData.plated || !child.userData.surface.paint.startsWith('skin_')) return;
+    armour ??= Object.assign(child.material, { bumpMap: m.skin.bumpMap, bumpScale: m.skin.bumpScale, roughnessMap: m.skin.roughnessMap, metalnessMap: m.skin.roughnessMap });
+    child.material = armour;
+  });
+  return armour ?? m.skin;
+}
+
 export function build(parent) {
   const m = finishes();
   m.skin.vertexColors = true;                        // the shade Blender baked, under the atlas
@@ -697,14 +712,15 @@ export function build(parent) {
   const lip = m.edge.clone();
   const plainEdge = std('#636E76', { rough: 0.56, metal: 0.46, emissive: '#2B343A', ei: 0.16 });  // edge, toned down where the model lays it over large faces
   const paints = {
-    frame: m.frame, edge: plainEdge, tread: m.tread, void: m.void, alloy: m.alloy, red: m.red, warning: m.warning,
+    frame: { plain: m.frame, plated: { finish: 'weathered', sheet: 0.7, nodes: ['body'] } }, edge: plainEdge, tread: m.tread, void: m.void, alloy: m.alloy, red: m.red, warning: m.warning,
     plate: std(PAINT.plate, { rough: PAINT.rough, metal: PAINT.metal }),
     seam: { color: '#14181C', rough: 0.8, metal: 0.2 },
     lamp_blue: m.blue, lamp_white: m.white, lamp_mark: m.mark,
     lip, ignition: core,
     other: m.frame,
   };
-  for (let face = 0; face < 8; face += 1) paints['skin_' + face] = m.skin;
+  const armour = { plain: m.skin, plated: { finish: 'weathered', layout: false, map: false, color: '#E2E7F0', rough: 0.85, metal: 0.45, tint: 0.9 } };
+  for (let face = 0; face < 8; face += 1) paints['skin_' + face] = armour;
   const names = [];
   const made = hull(parent, BYTES, noting(paints, names));
   made.root.updateMatrixWorld(true);
@@ -716,7 +732,7 @@ export function build(parent) {
     const name = names[i++];
     const face = /^skin_(\d)$/.exec(name ?? '');
     if (face) atlasUV(child, Number(face[1]), toShip.clone().multiply(child.matrixWorld));
-    if (WORN_FINISHES.has(name)) {
+    if (WORN_FINISHES.has(name) && !child.material.userData.plated) {
       worldUV(child, toShip.clone().multiply(child.matrixWorld));
       wearOn(child.material);
     }
@@ -729,7 +745,7 @@ export function build(parent) {
   const crossing = nodes.lock_shut ? [nodes.lock_shut] : [box(parent, 0.035, DOOR.y1 - DOOR.y0 - 0.034, DOOR.half * 2, m.void, SILL[0] + 0.20, (DOOR.y0 + DOOR.y1) / 2, 0, false)];
   const launcher = fitting(parent, VENTRAL, 15.09, 0.48, 0.21);
   const shot = torpedo(launcher, m);
-  const paint = { skin: m.skin, ...markings(parent) };
+  const paint = { skin: armoured(made, m), ...markings(parent) };
   signs(parent);
   cagePools(parent);
   const drive = driveAt(parent, { at: [0, 0.225, 0], radius: 1.86, core, lip: drawnLip ?? lip });
