@@ -29,23 +29,34 @@ varying vec4 vTrait;
 varying vec3 vTint;
 float number(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float mist(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(number(i), number(i + vec2(1.0, 0.0)), f.x), mix(number(i + vec2(0.0, 1.0)), number(i + 1.0), f.x), f.y); }
-// Light gathered into narrow folds by the hammered glass. The outer bevel
-// and the panes share the same ripples, measured in the room's metres.
+// What is crowded together in the bed under the glass: round and oblong parts in two sizes,
+// and loose wires lying over them. 1 where the light comes through, near 0 behind a part.
+float clutter(vec2 p) {
+  float clear_ = 1.0;
+  p += 0.016 * vec2(mist(p * 38.0), mist(p * 38.0 + 11.0)) + 0.005 * vec2(mist(p * 130.0), mist(p * 130.0 + 5.0));
+  for (int i = 0; i < 2; i++) {
+    vec2 g = p * (i == 0 ? 16.0 : 33.0) + float(i) * 7.3, c = floor(g), f = fract(g) - 0.5;
+    float id = number(c), a = id * 40.0;
+    f -= 0.36 * (vec2(number(c + 3.1), number(c + 8.7)) - 0.5);
+    f = mat2(cos(a), -sin(a), sin(a), cos(a)) * f;
+    float d = id > 0.55 ? length(f) - 0.23 : max(abs(f.x) - 0.28, abs(f.y) - 0.07 - 0.13 * fract(id * 17.0));
+    clear_ *= 1.0 - 0.84 * smoothstep(0.09, -0.07, d) * step(0.42, fract(id * 31.7));
+  }
+  clear_ *= 1.0 - 0.8 * smoothstep(0.03, 0.012, abs(mist(p * 9.0 + 3.0) - 0.5));
+  return clear_ * (1.0 - 0.7 * smoothstep(0.03, 0.014, abs(mist(p * 14.0 + 21.0) - 0.46)));
+}
+// Light from under crushed glass: bright patches with dark gaps between them, broken by the parts in
+// the bed. The outer bevel and the panes share the same light, measured in the room's metres.
 vec3 water(vec2 p, float pulse) {
-  float t = time * 0.065;
-  vec2 q = p * vec2(18.0, 28.0);
-  vec2 bend = vec2(mist(q * 0.52 + t), mist(q * 0.73 - t + 8.3));
-  q += 2.8 * bend;
-  float wave = mist(q + t);
-  float fine = mist(q * 3.3 - t + 5.1);
-  float crest = abs(wave + 0.44 * fine - 0.72);
-  float line = 1.0 - smoothstep(0.0, 0.085, crest);
+  float t = time * 0.05;
+  vec2 bend = vec2(mist(p * 9.0 + t), mist(p * 13.0 - t + 8.3));
+  vec2 q = p * vec2(20.0, 25.0) + 2.0 * bend;
+  float patch_ = smoothstep(0.36, 0.7, mist(q) * 0.64 + 0.36 * mist(q * 2.7 - t + 5.1));
   float fleck = mist(p * 148.0 + bend * 4.0);
-  float pool = smoothstep(0.18, 0.8, bend.x * 0.6 + bend.y * 0.4);
-  float power = (0.16 + 1.24 * pool) * (0.17 + 1.34 * fine * fine + 0.78 * wave);
-  vec3 light = vec3(0.004, 1.65, 1.0) * power * (0.35 + 1.5 * fleck);
-  light += vec3(0.85, 1.9, 1.72) * line * (0.2 + fine);
-  light += vec3(1.7, 2.1, 2.0) * smoothstep(0.82, 0.99, fleck);
+  float chip = smoothstep(0.52, 0.86, mist(p * 63.0 + bend * 3.0));
+  vec3 light = vec3(0.004, 1.3, 0.76) * (0.09 + 0.95 * patch_) * (0.42 + 1.05 * fleck);
+  light += vec3(0.85, 1.75, 1.6) * patch_ * chip;
+  light *= clutter(p);
   return light * (1.0 + pulse) + vec3(1.15, 2.5, 2.2) * pulse;
 }
 vec3 backlit(vec3 light, float level) {
@@ -256,6 +267,8 @@ void main() {
   bool bevel = kind == 0.0 && abs(vTrait.w - 0.48) < 0.001;
   bool enamel = kind == 0.0 && abs(vTrait.w - 0.12) < 0.001;
   bool porcelain = kind == 0.0 && abs(vTrait.w - 0.3) < 0.001;
+  // The six straps' copper: below nothing, by how far it is rubbed bright.
+  bool copper = kind == 0.0 && vTrait.w < 0.0;
   if (kind < 0.5) base *= vTint;
   if (kind == 2.0) {
     got = base * vTint;
@@ -352,6 +365,8 @@ void main() {
       rib = cos(ph) * 0.95 * fine;
       open *= 1.0 - 0.45 * fine * (0.5 - 0.5 * sin(ph));
     }
+    vec3 press = vec3(0.0);                          // how the face leans at the wall of a pressed slot
+    float lipped = 0.0;
     #ifdef CORAL
       base *= 0.52 + 0.96 * marks.r;
       base = mix(base, base * vec3(0.6, 0.44, 0.28), marks.b * 0.75);
@@ -363,34 +378,48 @@ void main() {
         // Cream paint, nine hundred years old: crazed in two sizes, lifted at the cracks, grimed, gone to bronze at its worst.
         vec2 warp = vLaid + 0.012 * vec2(mist(vLaid * 34.0), mist(vLaid * 34.0 + 9.0));
         if (enamel) warp += 0.004 * vec2(mist(vLaid * 118.0), mist(vLaid * 101.0));
-        vec3 big = crazed(warp * 24.0), small = crazed(warp * 62.0 + 4.0);
+        vec3 big = crazed(warp * (enamel ? 19.0 : 24.0)), small = crazed(warp * (enamel ? 47.0 : 62.0) + 4.0);
         vec2 px = fwidth(vLaid); float pw = min(px.x + px.y, 0.004); float w1 = 0.016 + pw * 14.0, w2 = 0.02 + pw * 36.0;
         float c1 = (1.0 - smoothstep(0.0, w1, big.x)) * (0.55 + 0.45 * mist(vLaid * 31.0)), c2 = 1.0 - smoothstep(0.0, w2, small.x);
         float fade = clamp(1.3 - far * 0.24, 0.0, 1.0);
         float dirt = mist(vLaid * 5.0) * 0.55 + 0.45 * mist(vLaid * 19.0 + 7.0);
         float gone = smoothstep(0.74, 0.8, mist(vLaid * 14.0 + 31.0) * 0.55 + 0.5 * big.z * mist(vLaid * 5.5 + 2.0) + (1.0 - open) * 0.12);
-        base *= enamel ? 0.91 + 0.12 * marks.r : 0.86 + 0.2 * big.z;
+        float deep1 = 0.82, deep2 = 0.24 * clamp(1.9 - far * 1.5, 0.0, 1.0);
+        base *= enamel ? 0.86 + 0.2 * marks.r : 0.86 + 0.2 * big.z;
         if (enamel) {
-          // The thumb marks in the roll collect grime. Only the lips polish bright.
-          float lip = smoothstep(0.52, 0.8, open);
-          float dent = smoothstep(0.823, 0.835, vAt.y) * (1.0 - lip);
-          base *= vec3(1.26, 1.14, 1.41) * (1.23 - 0.84 * dent);
-          open += 0.13 * (1.0 - open);
-          float chip = smoothstep(0.38, 0.84, mist(vLaid * 19.0 + 32.0));
-          c1 *= (0.24 + 0.64 * chip) * smoothstep(0.6, 1.0, open);
-          // A split follows the grain just below the row of dents.
-          float split = vAt.y - 0.798 + 0.01 * mist(vLaid * 18.0) + 0.005 * mist(vLaid * 130.0);
-          c1 = max(c1, (1.0 - smoothstep(0.0, 0.0028, abs(split))) * (0.58 + 0.42 * chip));
-          fade *= 1.0 - smoothstep(1.25, 2.7, far);
-          dirt *= 0.76;
-          gone *= 0.22;
+          // The slots pressed in its brow, 168 of them round it: upright, round ended, with a lip that catches the light.
+          float turn = (vLaid.x / 1.05 - 0.5235988) / 6.2831853 * 168.0;
+          vec2 s = vec2((fract(turn) - 0.5) * 0.0397, vAt.y - 0.861);
+          vec2 way_ = vec2(s.x, sign(s.y) * max(abs(s.y) - 0.0175, 0.0));
+          float d = length(way_) - 0.0102, soft_ = max(0.0022, pw * 1.3);
+          way_ /= max(length(way_), 1e-5);
+          float in_ = 1.0 - smoothstep(-soft_, 0.4 * soft_, d);
+          vec3 about = vec3(vAt.z, 0.0, -vAt.x) / max(out_, 1e-3), rise = normalize(cross(N, about));
+          rise *= sign(rise.y + 1e-5);
+          press = -(way_.x * about + way_.y * rise) * (1.0 - smoothstep(0.0, 1.5 * soft_, abs(d + 0.8 * soft_))) * 1.15;
+          lipped = (1.0 - smoothstep(0.0, 1.2 * soft_, abs(d - 0.5 * soft_))) * smoothstep(0.1, 1.0, 0.3 - way_.x * 0.55 - way_.y * 0.6);
+          base *= 1.0 - in_ * (0.42 + 0.3 * smoothstep(-0.012, 0.024, s.y));
+          // Old paint split right through: wide black cracks that come and go along their way, each with finer ones off it.
+          float some = smoothstep(0.42, 0.66, mist(vLaid * 8.0 + 4.0));
+          float wide = mix(0.012, 0.07, mist(vLaid * 27.0) * mist(vLaid * 71.0 + 3.0) * 1.7) * (0.35 + 0.65 * some) + pw * 5.0;
+          c1 = (1.0 - smoothstep(0.35 * wide, wide, big.x)) * smoothstep(0.42, 0.56, mist(vLaid * 17.0 + 32.0) + 0.26 * some);
+          c2 = (1.0 - smoothstep(0.0, 0.055 + pw * 14.0, small.x)) * (1.0 - smoothstep(0.1, 0.36, big.x)) * some;
+          deep1 = 0.95; deep2 = 0.8;
+          // A split follows the grain just below the row of slots.
+          float split = vAt.y - 0.802 + 0.02 * mist(vLaid * 11.0) + 0.007 * mist(vLaid * 90.0);
+          c1 = max(c1, (1.0 - smoothstep(0.0006, 0.0021 + pw, abs(split))) * smoothstep(0.42, 0.56, mist(vec2(vLaid.x * 7.0, 3.0))));
+          c1 *= 1.0 - 0.8 * in_;
+          c2 *= 1.0 - in_;
+          fade = 1.0 - 0.75 * smoothstep(1.3, 3.2, far);
+          gone *= 0.4;
         }
-        base = mix(base, base * vec3(0.66, 0.5, 0.33), smoothstep(0.35, 0.85, dirt + (1.0 - open) * 0.45) * 0.8);
-        base = mix(base, vec3(0.05, 0.032, 0.018), max(c1 * 0.82, c2 * 0.24 * clamp(1.9 - far * 1.5, 0.0, 1.0)) * fade);
+        base = mix(base, base * (enamel ? vec3(0.6, 0.57, 0.4) : vec3(0.66, 0.5, 0.33)), smoothstep(0.35, 0.85, dirt + (1.0 - open) * 0.45) * 0.8);
+        base = mix(base, vec3(0.05, 0.032, 0.018) * (enamel ? 0.6 : 1.0), max(c1 * deep1, c2 * deep2) * fade);
         base = mix(base, vec3(0.2, 0.13, 0.07), gone * 0.85);
-        gloss = mix((enamel ? 0.76 : 0.5) - 0.3 * dirt, 0.4, gone);
+        gloss = mix((enamel ? 0.68 : 0.5) - 0.3 * dirt, 0.4, gone);
         metal = gone * 0.5;
         lean.xy = mix(lean.xy * 0.35, vec2(dFdx(big.x), dFdy(big.x)) * 3.0 * fade, c1 * 0.4);
+        if (enamel) lean.xy *= 0.5;
       } else if (kind == 0.0) {
         float dirt = clamp(marks.g * 0.6 + (1.0 - open) * 0.55, 0.0, 1.0);
         float green = smoothstep(0.3, 0.9, marks.r * 0.8 + (1.0 - open) * 0.3) * smoothstep(0.45, 0.8, metal) * (1.0 - smoothstep(0.7, 0.9, gloss));
@@ -398,6 +427,32 @@ void main() {
         base = mix(base, vec3(0.03, 0.021, 0.014), dirt * mix(0.66, 0.09, smoothstep(0.45, 0.85, gloss)));
         base = mix(base, base * 1.6 + 0.02, marks.b * mix(0.45, 0.08, smoothstep(0.55, 0.85, gloss)) * open);
         metal *= 1.0 - 0.4 * dirt - 0.3 * green;
+        if (copper) {
+          // Copper handled for centuries: brown blotches, streaks rubbed bright down its length, and a dark crust toward the drum.
+          vec2 rub_ = mat2(0.8, -0.6, 0.6, 0.8) * vLaid + 0.05 * vec2(mist(vLaid * 17.0), mist(vLaid * 17.0 + 5.0));
+          float blot = mist(rub_ * 13.0) * 0.5 + 0.3 * mist(rub_ * 37.0 + 9.0) + 0.2 * mist(rub_ * 97.0);
+          float streak = mist(vec2(vLaid.x * 85.0, vLaid.y * 6.0)) * 0.6 + 0.4 * mist(vec2(vLaid.x * 210.0, vLaid.y * 19.0));
+          float crust = smoothstep(1.09, 0.9, out_) * step(0.8, vAt.y);
+          float pit = mist(vLaid * 120.0) * 0.5 + 0.5 * mist(vLaid * 260.0);
+          base *= mix(vec3(1.3), vec3(0.42, 0.38, 0.36), smoothstep(0.3, 0.8, blot) * (0.95 + 0.25 * vTrait.w));
+          base += base * smoothstep(0.5, 0.85, streak) * (0.22 - 0.3 * vTrait.w);
+          base = mix(base, vec3(0.075, 0.05, 0.032) * (0.4 + 1.7 * pit * pit), crust * (0.55 + 0.45 * smoothstep(0.2, 0.7, blot)));
+          gloss += 0.12 * smoothstep(0.5, 0.8, streak) - 0.3 * crust - 0.16 * smoothstep(0.42, 0.72, blot);
+          metal *= 1.0 - 0.6 * crust;
+        }
+        if (porcelain) {
+          // Painted metal, scuffed round and stained outward from the glass, chipped to the dark along its thin edge.
+          float a = atan(vAt.x, vAt.z);
+          float stain = mist(vAt.xz * 13.0) * 0.6 + 0.4 * mist(vAt.xz * 41.0 + 7.0);
+          float scuff = mist(vec2(a * 5.0 + 3.0, out_ * 230.0)) * mist(vAt.xz * 24.0 + 2.0);
+          float seam = abs(fract(a * 0.9549 + 0.21) - 0.5) * out_ * 1.0472;
+          base *= 0.74 + 0.4 * stain;
+          base = mix(base, base * vec3(0.5, 0.47, 0.4), 0.7 * smoothstep(0.52, 0.82, stain * 0.7 + 0.3 * mist(vAt.xz * 74.0)));
+          base *= 1.0 - 0.3 * smoothstep(0.36, 0.7, scuff);
+          base *= 1.0 - 0.75 * (1.0 - smoothstep(0.0006, 0.0022, seam));
+          base = mix(base, vec3(0.035, 0.03, 0.024), smoothstep(0.55, 0.7, mist(vec2(a * 55.0, vAt.y * 160.0))) * (1.0 - smoothstep(0.25, 0.6, abs(N.y))) * smoothstep(0.8, 0.95, open) * 0.7);
+          gloss -= 0.25 * stain;
+        }
         gloss = clamp(gloss + 0.04 * marks.b - 0.28 * dirt * max(0.0, 1.06 - gloss) * 1.6 - 0.2 * green, 0.04, 0.97);
       } else {
         float dirt = clamp(marks.g * 0.6 + (1.0 - open) * 0.4, 0.0, 1.0);
@@ -411,7 +466,7 @@ void main() {
     #endif
     lean.xy *= clamp(5.0 / far, 0.0, 1.0);
     vec3 G = N;
-    N = normalize(T * lean.x + B * (lean.y + rib) + N * max(lean.z, 0.2));
+    N = normalize(T * lean.x + B * (lean.y + rib) + N * max(lean.z, 0.2) + press);
     vec3 body = base * (1.0 - 0.82 * metal);
     vec3 shine = mix(vec3(0.045), base, metal);
     float power = exp2(2.0 + 8.0 * gloss), hard = 0.2 + 3.0 * gloss * gloss;
@@ -451,10 +506,10 @@ void main() {
     // Up through the glass, on whatever hangs over it.
     vec3 U = facing(vAt);
     float up = dot(N, U);
-    // Cool reflected light wraps the sides of the fittings, strongest under a lip.
-    vec3 pale = under * vec3(1.0, 1.0, 1.72);
-    got *= 1.0 - glowing * mix(vec3(0.72, 0.28, 0.18), vec3(0.12, 0.42, 0.48), alarm);
-    got += pale * glowing * (1.25 - 0.76 * up) * (body * 3.2 + shine * 1.05) * (1.0 + 2.5 * pulse);
+    // The glass lights what leans over it: the undersides and lips, a little of the sides, hardly the tops.
+    vec3 pale = under * vec3(1.0, 1.0, 1.15);
+    got *= 1.0 - glowing * mix(vec3(0.16, 0.08, 0.08), vec3(0.12, 0.42, 0.48), alarm);
+    got += pale * glowing * (0.08 + 0.23 * (1.0 - up)) * (body * 2.2 + shine * 0.6) * (1.0 + 2.5 * pulse);
     // What it mirrors.
     vec3 R = reflect(-V, N);
     float skim = pow(1.0 - max(dot(N, V), 0.0), 5.0), blur = (1.0 - gloss) * 0.55;
@@ -465,29 +520,28 @@ void main() {
       vec3 h = vAt + R * (max(high, 0.0) / max(dn, 0.05));
       float at = length(h.xz), soft2 = 0.03 + blur * 0.4;
       float pat = mist(h.xz * 19.0) * 0.65 + mist(h.xz * 47.0) * 0.35;
-      vec3 there = mix(pale * (0.55 + 4.0 * mix(pat * pat, 0.25, clamp(blur * 2.0, 0.0, 1.0))), vec3(0.8, 0.68, 0.48) * (lamps * 0.8 + walls * 0.1), max(smoothstep(0.95 - soft2, 0.95 + soft2, at), smoothstep(0.47 + soft2, 0.47 - soft2, at)) * 0.75);
+      vec3 there = mix(pale * (0.25 + 2.0 * mix(pat * pat, 0.25, clamp(blur * 2.0, 0.0, 1.0))), vec3(0.8, 0.68, 0.48) * (lamps * 0.8 + walls * 0.1), max(smoothstep(0.95 - soft2, 0.95 + soft2, at), smoothstep(0.47 + soft2, 0.47 - soft2, at)) * 0.75);
       seen = mix(seen, there * exp(-max(high, 0.0) * 1.6), smoothstep(0.0, 0.2, dn));
     } }
     got += seen * sheen * mix(open, 1.0, 0.15) * (0.3 + 1.7 * gloss);
-    // Light comes through on both sides of the narrow frame next to the bevel.
+    // The narrow frame next to the bevel is brown with dirt, and a little light comes round it.
     float frame = glowing * metal * smoothstep(0.875, 0.924, out_);
-    got = mix(got, got * 0.43 + pale * (0.32 + 0.45 * gloss), frame);
+    got = mix(got, got * vec3(0.34, 0.31, 0.3) + pale * base * 0.25, frame);
     // What has a light of its own on it: a face with a lamp behind it, or a thing in a lit jar.
-    if (kind == 0.0 && vTrait.w > 0.0 && vTrait.w < 0.5) glowOwn = vTrait.w * 3.0;
+    if (kind == 0.0 && vTrait.w > 0.0 && vTrait.w < 0.5 && !porcelain && !enamel) glowOwn = vTrait.w * 3.0;
     got += base * glowOwn * (under * 0.2 + 0.16);
-    if (porcelain) got += pale * base * (0.08 + 1.65 * (1.0 - smoothstep(0.29, 0.46, out_)));
+    // The column stands on it: its light lies on the top close by, and fades outward.
+    if (porcelain) got += rotor * base * max(G.y, 0.0) * (0.16 + 1.0 * (1.0 - smoothstep(0.29, 0.47, out_)));
     if (enamel) {
-      // Grazing streaks on the rolled edge and the sides of the pressed slots.
-      float side = dot(N.xz, vec2(-off.y, off.x));
-      float slot = smoothstep(0.16, 0.42, side) * smoothstep(0.56, 0.86, open);
-      got += (lamps + 0.35 * rotor) * (0.41 * slot + 0.26 * pow(max(0.0, N.y), 6.0)) * open;
+      // The lip of each slot is rubbed bright, most on the side away from the shade.
+      got += (lamps * vec3(0.5, 0.42, 0.3) + 0.12 * rotor) * lipped * 0.34 * open;
     }
   }
   gl_FragColor = vec4(misted(max(got, vec3(0.0))), 1.0);
   #endif
   #include <tonemapping_fragment>
   #ifndef CLEAR
-    if (bevel || porcelain) gl_FragColor.rgb = turquoise(gl_FragColor.rgb);
+    if (bevel) gl_FragColor.rgb = turquoise(gl_FragColor.rgb);
   #endif
   #include <colorspace_fragment>
 }`;
