@@ -1,6 +1,6 @@
 // Under the grating: the stairs down from the pit, and the space beneath the console room. The
 // underside of the platform with the rotor's glass column coming down through it into a cage of
-// coral roots round the engine's golden heart; the grating overhead on its joists, the console
+// coral roots round the engine's sea-green heart; the grating overhead on its joists, the console
 // room seen up through it and the lamps that light it from below; cables everywhere; the
 // Doctor's workbench, his tool chest and shelves of spare parts; a hammock slung between two
 // struts; and a mechanic's creeper left by the roots.
@@ -199,77 +199,41 @@ function sheet(w, h, draw, across, along, strength = 3, size = 1) {
   return out;
 }
 
-// Deck plates underfoot, four by four to a tile: dark steel cast with raised rings, seams between
-// them, bolts at their corners, oil dried in sheens over them, and here and there a grille lit from below.
-const GRILLES = [[1, 2], [3, 0]];
+// The floor underfoot: pale sculpted stone, smooth as if poured, risen and sunk in long soft swells, worn
+// and stained a little, and here and there a round well let into it with a lamp burning low inside.
+const WELLS = [[1.5, 2.5, 0.34], [3.4, 0.6, 0.24]];
 function drawPlates(part) {
   return (pen, w, h) => {
-    const n = 4;
-    const s = w / n;
-    const flat = { map: '#14110E', high: '#202020', rough: '#D8D8D8', glow: '#000000' }[part];
-    pen.fillStyle = flat;
+    const s = w / 4;
+    pen.fillStyle = { map: '#B9A888', high: '#808080', rough: '#A4A4A4', glow: '#000000' }[part];
     pen.fillRect(0, 0, w, h);
-    for (let i = 0; i < n; i += 1) {
-      for (let j = 0; j < n; j += 1) {
-        const [x, y] = [i * s, j * s];
-        const grille = GRILLES.some(([p, q]) => p === i && q === j);
-        if (grille) {
-          const wide = (s - 28) / 7;
-          for (let k = 0; k < 7; k += 1) {
-            const at = x + 14 + k * wide;
-            if (part === 'glow') {
-              const hot = pen.createLinearGradient(0, y + 14, 0, y + s - 14);
-              hot.addColorStop(0, '#4A1E04');
-              hot.addColorStop(0.5, '#F2A048');
-              hot.addColorStop(1, '#4A1E04');
-              pen.fillStyle = hot;
-              pen.fillRect(at + wide * 0.32, y + 14, wide * 0.52, s - 28);
-            } else {
-              pen.fillStyle = { map: '#6A5C4A', high: '#C0C0C0', rough: '#707070' }[part];
-              pen.fillRect(at - wide * 0.16, y + 10, wide * 0.42, s - 20);
-            }
-          }
-          continue;
-        }
-        if (part === 'glow') continue;
-        const tone = Math.round(66 + jit(i, j) * 22);
-        pen.fillStyle = part === 'map' ? `rgb(${tone + 6},${tone},${tone - 9})` : part === 'high' ? '#808080' : '#8C8C8C';
-        pen.fillRect(x + 4, y + 4, s - 8, s - 8);
-        if (part === 'map') {                       // the plate's edges rubbed pale by boots
-          pen.strokeStyle = 'rgba(190,168,132,0.34)';
-          pen.lineWidth = 2.5;
-          pen.strokeRect(x + 6, y + 6, s - 12, s - 12);
-        }
-        // The rings cast on it: one great ring with smaller ones about it, each plate its own.
-        const kind = Math.floor(jit(i * 3 + 1, j + 5) * 4);
-        const circles = [
-          [[0.5, 0.5, 0.36], [0.5, 0.5, 0.28], [0.36, 0.42, 0.1], [0.62, 0.6, 0.07]],
-          [[0.42, 0.56, 0.3], [0.42, 0.56, 0.12], [0.72, 0.26, 0.14]],
-          [[0.54, 0.46, 0.34], [0.54, 0.46, 0.2], [0.54, 0.46, 0.06]],
-          [[0.32, 0.34, 0.2], [0.66, 0.64, 0.24], [0.66, 0.64, 0.14]],
-        ][kind];
-        for (const [cx, cy, r] of circles) {
-          if (part === 'map') {
-            pen.strokeStyle = 'rgba(12,8,5,0.5)';
-            pen.lineWidth = 9;
-            ring(pen, x + cx * s, y + cy * s, r * s);
-            pen.strokeStyle = 'rgba(176,154,118,0.5)';
-            pen.lineWidth = 3;
-            ring(pen, x + cx * s, y + cy * s, r * s);
-          } else {
-            pen.strokeStyle = part === 'high' ? '#C8C8C8' : '#5C5C5C';
-            pen.lineWidth = 7;
-            ring(pen, x + cx * s, y + cy * s, r * s);
-          }
-        }
-        for (const [rx, ry] of [[18, 18], [s - 18, 18], [18, s - 18], [s - 18, s - 18]]) rivet(pen, part, x + rx, y + ry, 5);
+    if (part === 'map') {
+      stains(pen, w, h, 60, 31, 40, 190, (k) => ['150,128,94,0.24', '214,200,170,0.3', '122,102,74,0.16'][k % 3]);
+      stains(pen, w, h, 24, 37, 6, 40, () => '92,74,50,0.16');
+    }
+    if (part === 'high') stains(pen, w, h, 40, 33, 90, 260, (k) => (k % 2 ? '64,64,64,0.3' : '196,196,196,0.3'));
+    if (part === 'rough') stains(pen, w, h, 26, 51, 30, 130, (k) => (k % 2 ? '96,96,96,0.5' : '200,200,200,0.4'));
+    for (const [i, j, wide] of WELLS) {
+      const [x, y, r] = [i * s, j * s, wide * s];
+      if (part === 'glow') {
+        const hot = pen.createRadialGradient(x, y, 0, x, y, r * 0.8);
+        for (const [at, ink] of [[0, '#E88A34'], [0.55, '#A8501A'], [1, '#2A0E02']]) hot.addColorStop(at, ink);
+        pen.fillStyle = hot;
+        disc(pen, x, y, r * 0.8);
+        continue;
       }
+      // Its lip, eased into the stone round it, and the dark of its side.
+      const lip = pen.createRadialGradient(x, y, r * 0.8, x, y, r * 1.35);
+      for (const [at, ink] of { map: [[0, 'rgba(58,42,26,0.95)'], [0.25, 'rgba(226,212,182,0.7)'], [1, 'rgba(200,184,152,0)']], high: [[0, 'rgba(20,20,20,1)'], [0.3, 'rgba(214,214,214,0.9)'], [1, 'rgba(128,128,128,0)']], rough: [[0, 'rgba(200,200,200,0.6)'], [1, 'rgba(160,160,160,0)']] }[part]) lip.addColorStop(at, ink);
+      pen.fillStyle = lip;
+      disc(pen, x, y, r * 1.35);
+      pen.fillStyle = { map: '#2A1C10', high: '#141414', rough: '#C0C0C0' }[part];
+      disc(pen, x, y, r * 0.8);
     }
     if (part === 'map') {
-      stains(pen, w, h, 44, 31, 20, 120, (k) => (k % 3 ? '12,8,5,0.42' : '120,74,34,0.16'));
-      pen.strokeStyle = 'rgba(200,184,150,0.09)';
+      pen.strokeStyle = 'rgba(96,78,54,0.12)';
       pen.lineWidth = 1.2;
-      for (let k = 0; k < 70; k += 1) {             // scuffs
+      for (let k = 0; k < 40; k += 1) {             // scuffs
         const [x, y] = [jit(k, 41) * w, jit(k, 42) * h];
         pen.beginPath();
         pen.moveTo(x, y);
@@ -277,7 +241,6 @@ function drawPlates(part) {
         pen.stroke();
       }
     }
-    if (part === 'rough') stains(pen, w, h, 26, 51, 30, 130, (k) => (k % 2 ? '30,30,30,0.8' : '220,220,220,0.4'));  // oil's sheen, and dust
   };
 }
 
@@ -397,18 +360,18 @@ function drawPaint(part) {
   };
 }
 
-// Bone: ochre and tan, finely ridged along the limb, with small dark pits in it all over, longer than
-// they are wide the way the limb runs, thick in some drifts and thin in others.
+// Bone: pale sand, smooth, finely ridged along the limb, with a few small pits in it, longer than
+// they are wide the way the limb runs.
 function drawBone(part) {
   return (pen, w, h) => {
     const map = part === 'map';
-    pen.fillStyle = { map: '#B69A6E', high: '#B0B0B0', rough: '#A8A8A8' }[part];
+    pen.fillStyle = { map: '#CBB48E', high: '#B0B0B0', rough: '#A8A8A8' }[part];
     pen.fillRect(0, 0, w, h);
     if (part === 'rough') {
       stains(pen, w, h, 24, 111, 30, 100, () => '120,120,120,0.5');
       return;
     }
-    stains(pen, w, h, 60, 113, 20, 130, (k) => (map ? ['116,80,42,0.34', '206,168,112,0.3', '92,62,32,0.26'][k % 3] : k % 2 ? '130,130,130,0.4' : '196,196,196,0.4'));
+    stains(pen, w, h, 60, 113, 20, 130, (k) => (map ? ['168,134,92,0.24', '224,200,158,0.3', '150,118,78,0.16'][k % 3] : k % 2 ? '130,130,130,0.4' : '196,196,196,0.4'));
     pen.lineCap = 'round';
     for (let k = 0; k < 1500; k += 1) {              // the ridges
       const [x, y] = [jit(k, 121) * w, jit(k, 122) * h];
@@ -425,7 +388,7 @@ function drawBone(part) {
         pen.stroke();
       }
     }
-    for (let k = 0; k < 1500; k += 1) {              // the pits
+    for (let k = 0; k < 130; k += 1) {               // the pits
       const [x, y] = [jit(k, 131) * w, jit(k, 132) * h];
       const drift = 0.5 + 0.5 * Math.sin((x / w) * TAU + 1.3) * Math.cos((y / h) * TAU * 2 + 0.6);
       if (jit(k, 136) > 0.35 + 0.65 * drift) continue;
@@ -439,7 +402,7 @@ function drawBone(part) {
         pen.scale(1, 1.5 + 1.5 * jit(k, 135));
         const pit = pen.createRadialGradient(0, 0, 0, 0, 0, r * 1.35);
         for (const [at, tint] of map
-          ? [[0, 'rgba(30,14,6,0.95)'], [0.55, 'rgba(44,22,9,0.86)'], [0.8, 'rgba(84,50,22,0.4)'], [1, 'rgba(110,72,36,0)']]
+          ? [[0, 'rgba(96,66,38,0.6)'], [0.55, 'rgba(112,80,48,0.5)'], [0.8, 'rgba(140,106,68,0.25)'], [1, 'rgba(150,116,78,0)']]
           : [[0, 'rgba(8,8,8,1)'], [0.55, 'rgba(40,40,40,0.9)'], [1, 'rgba(150,150,150,0)']]) pit.addColorStop(at, tint);
         pen.fillStyle = pit;
         disc(pen, 0, 0, r * 1.35);
@@ -467,9 +430,9 @@ function drawPlan(part) {
       pen.fillStyle = pool;
       pen.fillRect(x - r * px, y - r * px, 2 * r * px, 2 * r * px);
     };
-    if (part === 'floor') spot([w / 2, h / 2], 3.6, '255,176,84');
+    if (part === 'floor') spot([w / 2, h / 2], 3.8, '186,226,206');
     for (let k = 0; k < PANELS; k += 1) spot(at(((k + 0.5) / PANELS) * TAU, ROOM - 0.2), part === 'floor' ? 1.1 : 0.8, part === 'floor' ? '78,42,15' : '120,66,24');
-    for (const { a, r0, r1 } of strips) for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) spot(at(a, r0 + (r1 - r0) * u), part === 'floor' ? 1.0 : 0.42, part === 'floor' ? '40,25,12' : '150,102,50');
+    for (const { a, r0, r1 } of strips) for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) spot(at(a, r0 + (r1 - r0) * u), part === 'floor' ? 1.0 : 0.42, part === 'floor' ? '34,38,34' : '78,128,122');
     pen.globalCompositeOperation = 'source-over';
   };
 }
@@ -479,7 +442,7 @@ function drawPlan(part) {
 function drawHub(part) {
   return (pen, w, h) => {
     const m = w / 2;
-    pen.fillStyle = { map: '#6E644E', high: '#909090', rough: '#8A8A8A' }[part];
+    pen.fillStyle = { map: '#4C5656', high: '#909090', rough: '#8A8A8A' }[part];
     pen.fillRect(0, 0, w, h);
     if (part !== 'rough') {
       for (const [r0, r1, n, k0] of [[0.44, 0.66, 9, 3], [0.66, 1.02, 14, 17]]) {
@@ -506,19 +469,19 @@ function drawHub(part) {
         ring(pen, m, m, r0 * m);
       }
     }
-    stains(pen, w, h, 50, 221, 10, 80, (k) => (part === 'map' ? ['18,11,6,0.5', '146,96,48,0.24', '196,170,124,0.2'][k % 3] : k % 2 ? '90,90,90,0.25' : '180,180,180,0.25'));
+    stains(pen, w, h, 50, 221, 10, 80, (k) => (part === 'map' ? ['10,14,14,0.5', '96,92,78,0.2', '150,166,160,0.16'][k % 3] : k % 2 ? '90,90,90,0.25' : '180,180,180,0.25'));
   };
 }
 
 // A light panel's diffuser: two long tubes behind milky glass, brightest in the middle of its
-// length, falling to amber at its ends and its edges.
+// length, falling to sea-green at its ends and its edges.
 function drawDiffuser(pen, w, h) {
   const along = pen.createLinearGradient(0, 0, 0, h);
-  for (const [at, ink] of [[0, '#C0701E'], [0.05, '#F4B45E'], [0.16, '#FFE6B4'], [0.5, '#FFF8E8'], [0.84, '#FFE6B4'], [0.95, '#F4B45E'], [1, '#C0701E']]) along.addColorStop(at, ink);
+  for (const [at, ink] of [[0, '#1E8C88'], [0.05, '#5ED8CE'], [0.16, '#BCFFF6'], [0.5, '#EEFFFC'], [0.84, '#BCFFF6'], [0.95, '#5ED8CE'], [1, '#1E8C88']]) along.addColorStop(at, ink);
   pen.fillStyle = along;
   pen.fillRect(0, 0, w, h);
   const over = pen.createLinearGradient(0, 0, w, 0);
-  for (const [at, ink] of [[0, 'rgba(196,112,34,0.75)'], [0.12, 'rgba(250,196,120,0.4)'], [0.3, 'rgba(255,252,240,0.6)'], [0.5, 'rgba(250,214,156,0.35)'], [0.7, 'rgba(255,252,240,0.6)'], [0.88, 'rgba(250,196,120,0.4)'], [1, 'rgba(196,112,34,0.75)']]) over.addColorStop(at, ink);
+  for (const [at, ink] of [[0, 'rgba(14,92,92,0.75)'], [0.12, 'rgba(90,214,204,0.4)'], [0.3, 'rgba(240,255,252,0.6)'], [0.5, 'rgba(120,222,212,0.4)'], [0.7, 'rgba(240,255,252,0.6)'], [0.88, 'rgba(90,214,204,0.4)'], [1, 'rgba(14,92,92,0.75)']]) over.addColorStop(at, ink);
   pen.fillStyle = over;
   pen.fillRect(0, 0, w, h);
 }
@@ -656,7 +619,7 @@ function drawBlueprint(pen, w, h) {
 function drawDish(part) {
   return (pen, w, h) => {
     const lit = part === 'glow';
-    pen.fillStyle = { glow: '#000000', map: '#6E583C', high: '#909090', rough: '#8A8A8A' }[part];
+    pen.fillStyle = { glow: '#000000', map: '#4A5252', high: '#909090', rough: '#8A8A8A' }[part];
     pen.fillRect(0, 0, w, h);
     if (!lit) {
       stains(pen, w, h, 50, 191, 10, 70, (k) => (part === 'map' ? ['20,12,6,0.45', '150,98,50,0.25', '186,150,100,0.2'][k % 3] : k % 2 ? '70,70,70,0.3' : '180,180,180,0.25'));
@@ -1798,18 +1761,18 @@ function strutRoots(pile, look) {
 ///////////////
 
 // The rotor's roots: its glass column coming down from the platform into a cage of coral that
-// grips the floor, and at the bottom of it the engine's golden heart, turning in brass rings.
+// grips the floor, and at the bottom of it the engine's sea-green heart, turning in rings of dark steel.
 function roots(room, mats, pile, look) {
   const top = PIT - 0.6;
   const base = UNDER + 1.1;
-  // The collar over the glass and the dish it stands in, turned brass.
-  pile.put(mats.brass, turned([[0.44, -0.2], [0.6, -0.2], [0.63, -0.185], [0.62, -0.16], [0.66, -0.145], [0.7, -0.09], [0.7, -0.06], [0.74, -0.045], [0.74, -0.01], [0.7, 0]].map(([r, y]) => [r, y]), 40), [0, top, 0]);
-  pile.put(mats.brass, turned([[0.3, 0], [0.5, 0], [0.56, 0.03], [0.6, 0.075], [0.66, 0.09], [0.67, 0.115], [0.64, 0.14], [0.5, 0.145], [0.42, 0.12], [0.3, 0.12]], 40), [0, base, 0]);
-  for (const y of [top - 0.45, top - 0.95, base + 0.35]) pile.put(look.copper, new THREE.TorusGeometry(0.47, 0.026, 9, 40).rotateX(Math.PI / 2), [0, y, 0]);
+  // The collar over the glass and the dish it stands in, turned steel.
+  pile.put(look.cage, turned([[0.44, -0.2], [0.6, -0.2], [0.63, -0.185], [0.62, -0.16], [0.66, -0.145], [0.7, -0.09], [0.7, -0.06], [0.74, -0.045], [0.74, -0.01], [0.7, 0]].map(([r, y]) => [r, y]), 40), [0, top, 0]);
+  pile.put(look.cage, turned([[0.3, 0], [0.5, 0], [0.56, 0.03], [0.6, 0.075], [0.66, 0.09], [0.67, 0.115], [0.64, 0.14], [0.5, 0.145], [0.42, 0.12], [0.3, 0.12]], 40), [0, base, 0]);
+  for (const y of [top - 0.45, top - 0.95, base + 0.35]) pile.put(look.cage, new THREE.TorusGeometry(0.47, 0.026, 9, 40).rotateX(Math.PI / 2), [0, y, 0]);
   for (let k = 0; k < 8; k += 1) {
     const a = (k / 8) * TAU;
-    pile.bar(k % 2 ? look.copper : mats.brass, polar(a, 0.47, base + 0.14), polar(a, 0.47, top - 0.18), 0.016, 9);
-    for (const y of [top - 0.45, top - 0.95, base + 0.35]) pile.put(mats.brass, new THREE.SphereGeometry(0.032, 8, 5), polar(a, 0.475, y));
+    pile.bar(k % 2 ? look.cage : look.cage, polar(a, 0.47, base + 0.14), polar(a, 0.47, top - 0.18), 0.016, 9);
+    for (const y of [top - 0.45, top - 0.95, base + 0.35]) pile.put(look.cage, new THREE.SphereGeometry(0.032, 8, 5), polar(a, 0.475, y));
   }
   const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, top - base - 0.32, 40, 1, true), look.glass);
   glass.position.y = (top + base) / 2 - 0.02;
@@ -1826,7 +1789,7 @@ function roots(room, mats, pile, look) {
     }
   }
   merge(crystals, bits, look.shard);
-  // The heart: a ball of golden light inside a cradle of brass, three rings turning round it.
+  // The heart: a ball of sea-green light inside a cradle of dark steel, three rings turning round it.
   const heart = new THREE.Group();
   heart.position.y = (UNDER + 0.16 + base) / 2;
   room.add(heart);
@@ -1834,25 +1797,25 @@ function roots(room, mats, pile, look) {
   heart.add(core);
   const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 2), look.aura);
   heart.add(shell);
-  const halo = glow(heart, '#FFB450', 2.4, 0, 0, 0, 0.9);
+  const halo = glow(heart, '#4FE0D0', 2.4, 0, 0, 0, 0.9);
   const spark = glow(heart, '#FFFFFF', 0.9, 0, 0, 0, 1);
   const gyro = [0.35, 0.4, 0.45].map((r, i) => {
     const hoop = new THREE.Group();
     heart.add(hoop);
-    const band = new THREE.Mesh(new THREE.TorusGeometry(r, 0.019, 7, 40), i === 1 ? look.copper : mats.brass);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(r, 0.019, 7, 40), i === 1 ? look.cage : look.cage);
     band.rotation.x = i === 0 ? Math.PI / 2 : 0;
     band.rotation.y = i === 2 ? Math.PI / 2 : 0;
     hoop.add(band);
     return hoop;
   });
   pile.put(look.beam, turned([[1.17, 0], [1.17, 0.04], [1.12, 0.055], [1.02, 0.1], [0.98, 0.13], [0.94, 0.16], [0.0, 0.16]], 48), [0, UNDER, 0]);
-  pile.put(mats.brass, new THREE.TorusGeometry(0.92, 0.03, 8, 48).rotateX(Math.PI / 2), [0, UNDER + 0.165, 0]);
-  pile.put(look.copper, new THREE.TorusGeometry(0.6, 0.014, 6, 40).rotateX(Math.PI / 2), [0, UNDER + 0.165, 0]);
-  for (let k = 0; k < 12; k += 1) pile.put(mats.brass, new THREE.SphereGeometry(0.022, 8, 5), polar((k / 12) * TAU, 1.07, UNDER + 0.085));
+  pile.put(look.cage, new THREE.TorusGeometry(0.92, 0.03, 8, 48).rotateX(Math.PI / 2), [0, UNDER + 0.165, 0]);
+  pile.put(look.cage, new THREE.TorusGeometry(0.6, 0.014, 6, 40).rotateX(Math.PI / 2), [0, UNDER + 0.165, 0]);
+  for (let k = 0; k < 12; k += 1) pile.put(look.cage, new THREE.SphereGeometry(0.022, 8, 5), polar((k / 12) * TAU, 1.07, UNDER + 0.085));
   for (let k = 0; k < 4; k += 1) {
     const a = (k / 4) * TAU + 0.4;
-    pile.bar(mats.brass, polar(a, 0.85, UNDER + 0.16), polar(a, 0.6, base + 0.04), 0.026, 12);
-    pile.put(mats.brass, new THREE.SphereGeometry(0.045, 12, 8), polar(a, 0.845, UNDER + 0.18));
+    pile.bar(look.cage, polar(a, 0.85, UNDER + 0.16), polar(a, 0.6, base + 0.04), 0.026, 12);
+    pile.put(look.cage, new THREE.SphereGeometry(0.045, 12, 8), polar(a, 0.845, UNDER + 0.18));
   }
   // The cage of coral: roots from the dish, swelling out round the heart and gripping the floor,
   // then running off across it.
@@ -2643,7 +2606,7 @@ function dust(room) {
 ///////////////
 
 // What this room's metal mirrors: its own lamps on its own dark, so that gloss reads as gloss: the
-// long warm panels overhead, the ring of amber lamps round the wall, the heart's gold low in the
+// long warm panels overhead, the ring of amber lamps round the wall, the heart's sea-green low in the
 // middle, a brown dusk between. Drawn once as a small map of the whole round in light, not colour,
 // and blurred by three for each roughness. `seen` is 'room', or the same round as the stair's handrails
 // ('left', 'right') and their posts ('post') show it to one at its foot, one line of light down the length of each. Null where nothing is worn (Node, the lowest level).
@@ -2677,7 +2640,7 @@ function around(seen = 'room') {
         const side = Math.cos(lat) * Math.sin(a - STAIR);
         if (seen === 'post') {                      // the heart behind one at the stair's foot, tall in the posts
           const heart = out < 0 ? 30 * Math.exp(-(((side - 0.1) / 0.08) ** 2) - (((lat + 0.05) / 0.6) ** 2)) + 1.6 * Math.exp(-((side / 0.45) ** 2)) : 0;
-          [1, 0.72, 0.42].forEach((v, c) => { rgb[c] += v * heart; });
+          [0.5, 1, 0.9].forEach((v, c) => { rgb[c] += v * heart; });
         } else {                                    // the panels overhead, down the length of the rail
           const off = 0.59 * out - 0.52 * Math.sin(lat) + 0.62 * (seen === 'left' ? -1 : 1) * side;
           const toward = -0.47 * out + 0.42 * Math.sin(lat) - 0.777 * (seen === 'left' ? 1 : -1) * side;  // back past the one who looks
@@ -2913,12 +2876,14 @@ function looks() {
     return maps;
   };
   const floorMaps = sheet(1024, 1024, drawPlates, 6, 6, 3.2);
-  const floor = dressed(floorMaps, { metal: 0.35, bump: 0.9 }, { scale: 2, grime: 0.55, chips: 0.02, relief: 0.15, bare: '#A08E72' }, 0.9);
+  const floor = dressed(floorMaps, { metal: 0, bump: 0.9 }, { scale: 2, grime: 0.3, chips: 0, relief: 0.06, dirt: '#6A5638' }, 0.35);
   floor.emissive.set('#FFFFFF');
   floor.emissiveMap = tiled(512, 512, drawPlates('glow'), 6, 6);
   floor.emissiveIntensity = 0.9;
   const wear = { scale: 3, grime: 0.6, chips: 0.02, relief: 0.2 };
-  const glass = pane('#9CF8E0', 0.07, 0.6);
+  const glass = pane('#5CF0E0', 0.3, 1.0);
+  // The stair's drawn steel, cooled to the blue-grey of the platform over it.
+  const cooled = (material, tint = '#8CA6AC') => { (material.emissiveMap ? material.emissive : material.color).set(tint); return material; };
   return {
     ...rails(),
     wall: lamplit(dressed(sheet(1024, 512, drawBulkhead, PANELS / 3, 1, 2, 0.5), { metal: 0.35, side: THREE.BackSide }, { scale: 2, grime: 0.4, chips: 0.012, relief: 0.18, bare: '#B09468' }, 0.6), wallLight, 6.5),
@@ -2944,11 +2909,11 @@ function looks() {
     rust: worked('#5A3A22', 0.62, 0.25, 0.3, { bare: '#7A5030', grime: 0.6 }),
     trim: selfLit(canvasTex(1024, 128, drawTrim), 0),
     coaming: Object.assign(selfLit(canvasTex(1024, 192, drawCoaming), 0), { toneMapped: false }),
-    edge: selfLit(canvasTex(2048, 512, drawEdges), 0.3, 0.4),
-    barTop: selfLit(canvasTex(2048, 512, drawTread), 0.6, 0.35),
+    edge: cooled(selfLit(canvasTex(2048, 512, drawEdges), 0.3, 0.4)),
+    barTop: cooled(selfLit(canvasTex(2048, 512, drawTread), 0.6, 0.35)),
     barSide: basic('#24150A'),
-    cells: (() => { const m = basic('#FFFFFF'); m.map = canvasTex(2048, 256, drawCells); return m; })(),
-    riser: selfLit(canvasTex(1024, 2048, drawRisers), 0),
+    cells: (() => { const m = basic('#FFFFFF'); m.map = canvasTex(2048, 256, drawCells); return cooled(m); })(),
+    riser: cooled(selfLit(canvasTex(1024, 2048, drawRisers), 0)),
     lining: (() => { const m = basic('#FFFFFF', { fog: false }); m.map = canvasTex(256, 512, drawLining); return m; })(),
     // Darkens what is behind it to its own colour's share.
     veil: (() => { const m = basic('#FFFFFF', { opacity: 1, depthWrite: false, fog: false }); m.toneMapped = false; m.blending = THREE.CustomBlending; m.blendSrc = THREE.ZeroFactor; m.blendDst = THREE.SrcColorFactor; return m; })(),
@@ -2962,11 +2927,12 @@ function looks() {
       }
       const how = { scale: 1.5, grime: 0.3, chips: 0, relief: 0.1, dirt: '#4A3218' };
       return {
-        bone: dressed(maps, { metal: 0, color: '#F2EADA', glow: '#4A3C2A' }, how, 0.7),
-        root: dressed(finer, { metal: 0, color: '#E4DAC2', glow: '#2C2216' }, how, 0.45),  // the cage's and the floor's, close round the heart
+        bone: dressed(maps, { metal: 0, color: '#F6EEDE', glow: '#4A4232' }, how, 0.7),
+        root: dressed(finer, { metal: 0, color: '#EFE8D6', glow: '#2A2C24' }, how, 0.45),  // the cage's and the floor's, close round the heart
       };
     })(),
-    shard: pane('#3CD8B0', 0.42, 1.3),
+    shard: pane('#2CE6D2', 1.0, 1.5),                 // the column's tubes, lit
+    cage: worked('#39423F', 0.34, 0.7, 1.1, { bare: '#8FA8A0', grime: 0.5 }),
     stored: mirrors(std('#2C8C82', { rough: 0.08, metal: 0.4, emissive: '#0A3834', opacity: 0.86 }), 3.4),  // the same, cold on their shelf
     seam: basic('#B8682A'),
     dish: (() => {
@@ -2980,8 +2946,8 @@ function looks() {
     rotor: basic('#46D8AC', { fog: false }),
     glass,
     glassClear: basic('#CFEFFF', { opacity: 0.25, additive: true, side: THREE.DoubleSide }),
-    heart: ember('#FFF4CC', '#F08A20'),
-    aura: ember('#FFB040', '#C04A08', true),
+    heart: ember('#D4FFF4', '#1C8478'),
+    aura: ember('#3CC8B8', '#0A4A46', true),
     bulb: basic('#FFF2D0'),
     dimBulb: basic('#6A5A40'),
     dark: std('#120D09', { rough: 0.9, flat: false }),
@@ -3079,7 +3045,7 @@ export function build({ zones, mats: shared }) {
   const bed = hammock(room, mats, pile, look);
   const board = creeper(room, mats, look);
   pile.done();
-  const heartLight = new THREE.PointLight('#FFC060', 2.0, 10, 1);
+  const heartLight = new THREE.PointLight('#8CF4E4', 2.0, 10, 1);
   heartLight.position.y = UNDER + 0.7;
   room.add(heartLight);
   const work = hangingLamp(room, mats, look);

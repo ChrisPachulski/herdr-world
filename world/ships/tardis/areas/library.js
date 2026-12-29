@@ -59,7 +59,7 @@ const POST = new THREE.CylinderGeometry(1, 1, 1, 8);
 const BALL = new THREE.SphereGeometry(1, 8, 6);
 const SLIM = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);                // a slim baluster, open at its ends
 const turnedOn = (points, sides) => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), sides);
-const VASE = turnedOn([[0.02, 0], [0.011, 0.07], [0.027, 0.25], [0.011, 0.47], [0.02, 0.74]], 5);   // a turned brass baluster, 74 cm tall
+const VASE = turnedOn([[0.02, 0], [0.011, 0.07], [0.027, 0.25], [0.011, 0.47], [0.02, 0.74]], 5);   // a turned iron baluster, 74 cm tall
 const NEWEL = turnedOn([[0.05, 0.2], [0.034, 0.26], [0.055, 0.42], [0.03, 0.72], [0.05, 0.8], [0.05, 0.98]], 6);   // a turned post between them, on a square foot
 const DISC = new THREE.CircleGeometry(1, 16);                        // a round lamp's face, facing +z
 const OCTAGON = turnedOn([[1.16, 0], [1, 0.16], [0.84, 0]], 8).rotateX(Math.PI / 2);              // an octagon of moulding round it
@@ -146,9 +146,9 @@ function drawBoards(pen, w, h) {
       const long = w * (0.3 + rand() * 0.4);
       const tone = 24 + Math.floor(rand() * 44);
       const draw = (at) => {
-        // Dark polished boards, each a little redder or browner (the target), some much lighter
+        // Dark polished boards, each a little paler or browner, some much lighter
         // than their neighbours, with a darker streaked grain.
-        pen.fillStyle = `rgb(${tone + 28}, ${Math.floor(tone * 0.84)}, ${Math.floor(tone * 0.46)})`;
+        pen.fillStyle = `rgb(${tone + 20}, ${Math.floor(tone * 0.92) + 4}, ${Math.floor(tone * 0.66)})`;
         pen.fillRect(at, r * course, long, course);
         pen.lineWidth = 2;
         for (let g = 0; g < 12; g += 1) {
@@ -487,7 +487,7 @@ function strut(pile, material, a, b, w, d, shape = CUBE) {
   pile.put(material, shape, from.clone().lerp(to, 0.5).toArray(), [turn.x, turn.y, turn.z], [w, from.distanceTo(to), d]);
 }
 
-// Turned brass in a corner no lamp reaches: what it gives back is laid on it as a room's lights lie
+// Turned iron in a corner no lamp reaches: what it gives back is laid on it as a room's lights lie
 // on a polished round, a long bright line down one side, a slighter one down the other and shade
 // between, or it reads as painted wood.
 function burnished(material) {
@@ -517,13 +517,13 @@ function edged(long, k) {
 // edged in gilt, over each bay.
 const REED = turnGrain(new THREE.CylinderGeometry(0.026, 0.026, 1, 3, 1, true, -Math.PI / 2, Math.PI));
 const HEAD = 0.24;                                  // how far the arches reach down from the cornice
-// One bay's arched head: carved mahogany over a round arch, a gilt line round it, leaves in the
+// One bay's arched head: carved stone over a round arch, a pale moulding round it, leaves in the
 // spandrels and a gilt keystone; nothing under the arch.
 function drawHead(pen, w, h) {
   pen.clearRect(0, 0, w, h);
   const wood = pen.createLinearGradient(0, 0, 0, h);
-  wood.addColorStop(0, '#54290F');
-  wood.addColorStop(1, '#8E5229');
+  wood.addColorStop(0, '#6E6655');
+  wood.addColorStop(1, '#AA9F89');
   pen.fillStyle = wood;
   const arch = (drop) => { pen.moveTo(0, h); pen.bezierCurveTo(w * 0.05, h * (0.22 + drop), w * 0.25, h * (0.17 + drop), w * 0.5, h * (0.17 + drop)); pen.bezierCurveTo(w * 0.75, h * (0.17 + drop), w * 0.95, h * (0.22 + drop), w, h); };
   pen.beginPath();
@@ -532,7 +532,7 @@ function drawHead(pen, w, h) {
   pen.lineTo(0, 0);
   pen.closePath();
   pen.fill();
-  for (const [ink, wide, drop] of [['#1C0A04', h * 0.1, -0.07], ['#E2B258', h * 0.075, 0]]) {
+  for (const [ink, wide, drop] of [['#1C0A04', h * 0.1, -0.07], ['#C9BDA2', h * 0.075, 0]]) {
     pen.strokeStyle = ink;
     pen.lineWidth = wide;
     pen.beginPath();
@@ -540,7 +540,7 @@ function drawHead(pen, w, h) {
     pen.stroke();
   }
   for (const side of [-1, 1]) {
-    for (const [shift, ink] of [[h * 0.02, '#1C0A04'], [0, '#D09C48']]) {
+    for (const [shift, ink] of [[h * 0.02, '#1C0A04'], [0, '#BFB398']]) {
       pen.fillStyle = ink;
       for (const [u, v, long, turn] of [[0.045, 0.2, 0.2, 1.2], [0.085, 0.13, 0.18, 0.5], [0.15, 0.09, 0.2, 0.12], [0.03, 0.42, 0.18, 1.45]]) {
         pen.beginPath();
@@ -807,7 +807,7 @@ function shell(room, pile, books, m) {
   // A cornice where the walls meet the vault.
   for (const run of Object.values(WALLS)) {
     const t = [run.n[1], -run.n[0]];
-    pile.put(m.case, CUBE, [run.at[0] + t[0] * run.length / 2 + run.n[0] * 0.25, TOP - 0.15, run.at[1] + t[1] * run.length / 2 + run.n[1] * 0.25], [0, Math.atan2(run.n[0], run.n[1]), 0], [run.length, 0.3, 0.5]);
+    pile.put(m.trim, CUBE, [run.at[0] + t[0] * run.length / 2 + run.n[0] * 0.25, TOP - 0.15, run.at[1] + t[1] * run.length / 2 + run.n[1] * 0.25], [0, Math.atan2(run.n[0], run.n[1]), 0], [run.length, 0.3, 0.5]);
     pile.put(m.gilt, CUBE, [run.at[0] + t[0] * run.length / 2 + run.n[0] * 0.5, TOP - 0.32, run.at[1] + t[1] * run.length / 2 + run.n[1] * 0.5], [0, Math.atan2(run.n[0], run.n[1]), 0], [run.length, 0.05, 0.06]);
   }
   const openings = [[WALLS.west, doorAt, ENTRY.half, ENTRY.spring], [WALLS.south, archAt, PASS.half, PASS.spring], [WALLS.east, farAt, FAR.half, FAR.spring]];
@@ -820,16 +820,16 @@ function shell(room, pile, books, m) {
     const spot = (u, off, y) => [run.at[0] + t[0] * u + run.n[0] * off, y, run.at[1] + t[1] * u + run.n[1] * off];
     const wide = half + 0.16;
     const face = spot(mid - wide, DEEP, 0);
-    pile.put(m.case, arched({ at: [face[0], face[2]], n: run.n, length: wide * 2 }, DECK - 0.16 - LEVEL, [[wide, half, spring]]), [0, 0, 0]);
+    pile.put(m.trim, arched({ at: [face[0], face[2]], n: run.n, length: wide * 2 }, DECK - 0.16 - LEVEL, [[wide, half, spring]]), [0, 0, 0]);
     for (const side of [-1, 1]) pile.put(m.reveal, CUBE, spot(mid + side * (half + 0.005), DEEP / 2, LEVEL + spring / 2), [0, turn, 0], [0.01, spring, DEEP]);
     pile.put(m.reveal, new THREE.CylinderGeometry(half, half, DEEP, 16, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2), spot(mid, DEEP / 2, LEVEL + spring), [0, turn, 0]);
   }
 }
 
 // A gallery round the walls at `deck`: its floor, the brackets under it, a balustrade along its
-// edge with a wooden rail, and round lamps set in its underside. The lowest (walked) has brass
+// edge with a wooden rail, and round lamps set in its underside. The lowest (walked) has iron
 // balusters, is open where the stair comes up onto the west gallery, and carries the rail the
-// ladder hangs from; the one over it (`upper`) has a balustrade of cast brass panels. Both are open
+// ladder hangs from; the one over it (`upper`) has a balustrade of cast iron panels. Both are open
 // where the spiral stair's landings meet them.
 // A bracket from the shelves out to the gallery's edge: a pierced spandrel whose foot curves up
 // from the wall, x out from the shelves and y down from the boards, with a gilt line along its curve.
@@ -868,7 +868,7 @@ function boarded(pile, material, at, long, turn = 0) {
   for (let i = 0; i < uv.count; i += 1) uv.setX(i, uv.getX(i) * Math.round(long / LEDGE));
   pile.put(material, face, at);
 }
-// The upper gallery's balustrade: cast brass panels, PANEL metres long each, one to a bay between two
+// The upper gallery's balustrade: cast iron panels, PANEL metres long each, one to a bay between two
 // posts. `bays` parts a stretch of its edge into them, a post on every one of the vault's columns.
 const PANEL = 1.9;
 function bays(from, to, along) {
@@ -955,10 +955,10 @@ function gallery(pile, m, deck = DECK, upper = false, room = null) {
   const inner = { x0: X0 + LEDGE, x1: X1 - LEDGE, z0: Z0 + LEDGE, z1: Z1 - LEDGE };
   const thick = 0.16;
   const y = deck - thick / 2;
-  pile.put(m.case, CUBE, [CX, y, Z1 - LEDGE / 2], [0, 0, 0], [X1 - X0, thick, LEDGE]);
-  pile.put(m.case, CUBE, [CX, y, Z0 + LEDGE / 2], [0, 0, 0], [X1 - X0, thick, LEDGE]);
-  pile.put(m.case, CUBE, [X1 - LEDGE / 2, y, CZ], [0, 0, 0], [LEDGE, thick, inner.z1 - inner.z0]);
-  pile.put(m.case, CUBE, [X0 + LEDGE / 2, y, CZ], [0, 0, 0], [LEDGE, thick, inner.z1 - inner.z0]);
+  pile.put(m.trim, CUBE, [CX, y, Z1 - LEDGE / 2], [0, 0, 0], [X1 - X0, thick, LEDGE]);
+  pile.put(m.trim, CUBE, [CX, y, Z0 + LEDGE / 2], [0, 0, 0], [X1 - X0, thick, LEDGE]);
+  pile.put(m.trim, CUBE, [X1 - LEDGE / 2, y, CZ], [0, 0, 0], [LEDGE, thick, inner.z1 - inner.z0]);
+  pile.put(m.trim, CUBE, [X0 + LEDGE / 2, y, CZ], [0, 0, 0], [LEDGE, thick, inner.z1 - inner.z0]);
   // Its floor laid in the room's own boards.
   {
     const boards = (x, z, w, d) => {
@@ -970,7 +970,7 @@ function gallery(pile, m, deck = DECK, upper = false, room = null) {
     for (const z of [Z1 - LEDGE / 2, Z0 + LEDGE / 2]) boards(CX, z, X1 - X0, LEDGE);
     for (const x of [X1 - LEDGE / 2, X0 + LEDGE / 2]) boards(x, CZ, LEDGE, inner.z1 - inner.z0);
   }
-  // The underside of each lined with carved walnut panels, lit by its own lamps.
+  // The underside of each lined with carved stone panels, lit by its own lamps.
   const under = deck - thick - 0.002;
   boarded(pile, m.soffit, [CX, under, Z1 - LEDGE / 2], X1 - X0);
   boarded(pile, m.soffit, [CX, under, Z0 + LEDGE / 2], X1 - X0);
@@ -992,10 +992,10 @@ function gallery(pile, m, deck = DECK, upper = false, room = null) {
     const gate = side === 2 ? [...SPIRAL.gates[upper ? 1 : 0]].reverse().map((u) => inner.x1 - SPIRAL.at[0] - u) : null;
     const spans = gate ? [[0, gate[0]], [gate[1], long]] : [[skip, long]];
     const along = (u) => [a[0] + dir[0] * u, a[1] + dir[1] * u];
-    pile.put(m.case, CUBE, [mid[0], deck - thick - 0.02, mid[1]], turn, [long + 0.2, 0.22, 0.12]);
+    pile.put(m.trim, CUBE, [mid[0], deck - thick - 0.02, mid[1]], turn, [long + 0.2, 0.22, 0.12]);
     pile.put(m.trim, CUBE, [mid[0], deck - thick + 0.06, mid[1]], turn, [long + 0.22, 0.05, 0.16]);
     pile.put(m.gilt, CUBE, [mid[0], deck - thick - 0.1, mid[1]], turn, [long + 0.2, 0.03, 0.13]);
-    // The lowest's rail brass, as the target's, over close slim brass balusters; the one over it
+    // The lowest's rail iron, over close slim iron balusters; the one over it
     // a wooden rail on its pierced face.
     for (const [from, to] of spans) {
       const middle = along((from + to) / 2);
@@ -1048,7 +1048,7 @@ function gallery(pile, m, deck = DECK, upper = false, room = null) {
       if (!upper && side === 0 && Math.abs(at[0] - FIRE[0]) < 1.5) continue;
       const foot = [at[0] + out[0] * REACH, deck - thick, at[1] + out[1] * REACH];
       const facing = [0, Math.atan2(out[1], -out[0]), 0];
-      pile.put(m.case, BRACKET, foot, facing);
+      pile.put(m.trim, BRACKET, foot, facing);
       pile.put(m.gilt, BRACKET_LINE, foot, facing);
     }
     // Round lamps in the gallery's underside, along its middle, each in an octagon of moulding.
@@ -1892,12 +1892,12 @@ function lampLight(pen, x, y, r) {
 // Mottled madder plaster with scrolls of gold leaf over it, `m` pixels to the metre.
 function frescoed(pen, w, h, m) {
   const rand = dice(77);
-  pen.fillStyle = '#7A3420';
+  pen.fillStyle = '#5C6242';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 420; k += 1) {
     const [x, y, r] = [rand() * w, rand() * h, (0.2 + rand() * 0.7) * m];
     const blot = pen.createRadialGradient(x, y, 0, x, y, r);
-    const ink = ['150,72,38', '70,24,16', '120,46,26'][k % 3];
+    const ink = ['132,122,70', '38,50,34', '88,96,58'][k % 3];
     blot.addColorStop(0, `rgba(${ink},0.3)`);
     blot.addColorStop(1, `rgba(${ink},0)`);
     pen.fillStyle = blot;
@@ -1934,7 +1934,7 @@ function frescoed(pen, w, h, m) {
 // Mahogany: long streaked grain along the picture, dark pores and a few paler figures.
 function drawGrain(pen, w, h) {
   const rand = dice(53);
-  pen.fillStyle = '#9A5C34';
+  pen.fillStyle = '#805C42';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 170; k += 1) {
     const y = rand() * h;
@@ -1950,7 +1950,7 @@ function drawGrain(pen, w, h) {
 // bands and fine dark pores running along x, meeting itself at every edge.
 function drawFigure(pen, w, h) {
   const rand = dice(131);
-  pen.fillStyle = '#8E4C2A';
+  pen.fillStyle = '#74503A';
   pen.fillRect(0, 0, w, h);
   const wave = (y, a, b, p, q) => { for (const dy of [-h, 0, h]) { pen.beginPath(); for (let k = -1; k <= 41; k += 1) pen.lineTo((k / 40) * w, y + dy + a * Math.sin((k / 40) * TAU + p) + b * Math.sin((k / 20) * TAU + q)); pen.stroke(); } };
   for (let k = 0; k < 130; k += 1) {
@@ -1982,14 +1982,14 @@ function drawPatina(pen, w, h) {
     }
   }
 }
-// Carved walnut under the galleries, a square of it as wide as a gallery is deep: four sunk panels in
+// Carved stone under the galleries, a square of it as wide as a gallery is deep: four sunk panels in
 // gilt beads, each with a boss of leaves, their edges lit on one side and shaded on the other.
 function drawPanels(pen, w, h) {
   const rand = dice(31);
-  pen.fillStyle = '#6E4022';
+  pen.fillStyle = '#978C78';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 260; k += 1) {
-    pen.fillStyle = k % 2 ? 'rgba(38,16,6,0.2)' : 'rgba(170,104,56,0.14)';
+    pen.fillStyle = k % 2 ? 'rgba(60,54,42,0.1)' : 'rgba(214,204,182,0.12)';
     pen.fillRect(0, rand() * h, w, 1 + rand() * 3);
   }
   for (const [cx, cy] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
@@ -1997,32 +1997,32 @@ function drawPanels(pen, w, h) {
     const [x, y] = [cx * w, cy * h];
     const quad = (points, ink) => { pen.fillStyle = ink; pen.beginPath(); points.forEach(([px, py], k) => (k ? pen.lineTo(x + px, y + py) : pen.moveTo(x + px, y + py))); pen.fill(); };
     const [o, n] = [half, half * 0.82];
-    quad([[-o, -o], [o, -o], [n, -n], [-n, -n]], '#2A1208');
-    quad([[-o, -o], [-n, -n], [-n, n], [-o, o]], '#3C1C0C');
-    quad([[o, o], [-o, o], [-n, n], [n, n]], '#B27442');
-    quad([[o, o], [n, n], [n, -n], [o, -o]], '#94592E');
-    quad([[-n, -n], [n, -n], [n, n], [-n, n]], '#54301A');
+    quad([[-o, -o], [o, -o], [n, -n], [-n, -n]], '#3A352B');
+    quad([[-o, -o], [-n, -n], [-n, n], [-o, o]], '#4E483B');
+    quad([[o, o], [-o, o], [-n, n], [n, n]], '#CCC2AC');
+    quad([[o, o], [n, n], [n, -n], [o, -o]], '#B2A78F');
+    quad([[-n, -n], [n, -n], [n, n], [-n, n]], '#7E745F');
     pen.strokeStyle = '#D6A24C';
     pen.lineWidth = w * 0.007;
     pen.strokeRect(x - o, y - o, o * 2, o * 2);
     pen.strokeRect(x - n * 0.9, y - n * 0.9, n * 1.8, n * 1.8);
     // A carved rosette: a ring of beads, long acanthus leaves and a round of short ones over them,
     // each leaf shaded from its root to its lit tip.
-    pen.fillStyle = '#C8954A';
+    pen.fillStyle = '#B8AC92';
     for (let k = 0; k < 28; k += 1) {
       const a = (k / 28) * TAU;
       pen.beginPath();
       pen.arc(x + Math.cos(a) * n * 0.77, y + Math.sin(a) * n * 0.77, n * 0.026, 0, TAU);
       pen.fill();
     }
-    for (const [count, long, broad, tip, off] of [[12, 0.68, 0.13, '#A56C34', 0], [8, 0.44, 0.13, '#D6A050', 0.4]]) {
+    for (const [count, long, broad, tip, off] of [[12, 0.68, 0.13, '#A89C84', 0], [8, 0.44, 0.13, '#CFC4AA', 0.4]]) {
       for (let k = 0; k < count; k += 1) {
         pen.save();
         pen.translate(x, y);
         pen.rotate((k / count) * TAU + off);
         const leaf = pen.createLinearGradient(0, 0, n * long, 0);
         leaf.addColorStop(0, '#2A1206');
-        leaf.addColorStop(0.55, '#7A4820');
+        leaf.addColorStop(0.55, '#80765F');
         leaf.addColorStop(1, tip);
         pen.fillStyle = leaf;
         pen.strokeStyle = '#1E0C04';
@@ -2078,8 +2078,8 @@ function vault(room, pile, m) {
     pile.put(m.gilt, collar, [x, TOP - 0.36, z]);
   }
   for (const [x, z, w, d] of [[CX, WELL.z0, X1 - X0, 0.36], [CX, WELL.z1, X1 - X0, 0.36], [X0 + 0.18, CZ, 0.36, WELL.z1 - WELL.z0], [X1 - 0.18, CZ, 0.36, WELL.z1 - WELL.z0]]) {
-    pile.put(m.case, CUBE, [x, TOP + BEAM / 2, z], [0, 0, 0], [w, BEAM, d]);
-    pile.put(m.case, CUBE, [x, TOP + 0.02, z], [0, 0, 0], [w + 0.04, 0.05, d + 0.04]);
+    pile.put(m.trim, CUBE, [x, TOP + BEAM / 2, z], [0, 0, 0], [w, BEAM, d]);
+    pile.put(m.trim, CUBE, [x, TOP + 0.02, z], [0, 0, 0], [w + 0.04, 0.05, d + 0.04]);
     // Two gilt lines along its underside.
     for (const e of [-0.13, 0.13]) pile.put(m.gilt, UNDER, w > d ? [x, TOP - 0.008, z + e] : [x + e, TOP - 0.008, z], [0, 0, 0], w > d ? [w, 0.01, 0.045] : [0.045, 0.01, d]);
   }
@@ -2267,8 +2267,8 @@ function sconces(room, pile, m) {
   return seen;
 }
 
-// The spiral stair: oak treads on scrolled bronze risers, let into a turned bronze newel and into a
-// scrolled bronze string that winds round their ends; turned balusters under one mahogany handrail,
+// The spiral stair: oak treads on scrolled dark iron risers, let into a turned iron newel and into a
+// scrolled iron string that winds round their ends; turned balusters under one mahogany handrail,
 // and a lamp on the post at its foot. plan.js SPIRAL lays it out: once round from the floor to a
 // landing on the first gallery, and on from across that landing, round over it, to another on the
 // gallery above. Its bearings fall as it climbs.
@@ -3148,14 +3148,14 @@ function tiled(draw, w, h, across, down, how = {}) {
 }
 
 // One panel of the upper gallery's balustrade as it is seen from across the room: CAST's bars, each
-// a rounded brass one, lit from over the well.
+// a rounded dark iron one, lit from over the well.
 function drawLattice(pen, w, h) {
   pen.clearRect(0, 0, w, h);
   const [across, up] = [w / (CAST.half * 2), h / 0.8];
   const at = ([x, y]) => [(x + CAST.half) * across, (0.875 - y) * up];
   pen.lineCap = pen.lineJoin = 'round';
   const bar = (thick, trace) => {
-    for (const [ink, k, off] of [['#5A3812', 2.1, 0.2], ['#B07C34', 1.7, 0], ['#E8BE6E', 0.8, -0.3], ['#FFE6A8', 0.25, -0.45]]) {
+    for (const [ink, k, off] of [['#0C0A09', 2.1, 0.2], ['#2A2622', 1.7, 0], ['#4E473F', 0.8, -0.3], ['#847A6C', 0.25, -0.45]]) {
       pen.save();
       pen.translate(off * thick * up, off * thick * up);
       pen.strokeStyle = ink;
@@ -3200,14 +3200,14 @@ export function build({ scene, zones, mats }) {
   const room = zones.library;
   const m = {
     ...mats,
-    wood: std('#40291A', { rough: 0.7 }),
-    trim: std('#7A4A22', { rough: 0.5, metal: 0.1 }),
-    panel: std('#2E1A0E', { rough: 0.8, side: THREE.DoubleSide }),
+    wood: std('#2C231B', { rough: 0.7 }),
+    trim: std('#ACA18C', { rough: 0.72, emissive: '#443F35', ei: 0.5 }),   // the galleries' stone: their edges, beams, brackets and arches
+    panel: std('#2B2620', { rough: 0.8, side: THREE.DoubleSide }),
     soffit: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 256 : 768, LOW ? 256 : 768, drawPanels), roughness: 0.42 }),   // the galleries' undersides
-    case: tiled(drawGrain, LOW ? 128 : 512, LOW ? 64 : 256, 1, 1, { roughness: 0.34, color: '#B48A68', emissive: '#FFC08A', emissiveIntensity: LOW ? 0.2 : 0.1 }),   // the shelves' polished mahogany, warm in its own shade
-    rail: std('#96682A', { rough: 0.2, metal: 0.85, flat: false, emissive: '#5A3410', ei: 0.18 }),   // the balustrades' burnished brass
-    joinery: tiled(drawFigure, LOW ? 256 : 1024, LOW ? 128 : 512, 1, 1, { roughness: 0.32, color: '#A8745A', emissive: '#FFC08A', emissiveIntensity: LOW ? 0.2 : 0.11 }),   // the same wood where it is seen close: planks, panels, treads
-    edge: tiled(drawFigure, LOW ? 256 : 512, LOW ? 128 : 256, 1, 1, { roughness: 0.36, color: '#D08C5C', emissive: '#C87848', emissiveIntensity: 0.22 }),   // the shelves' front edges, rubbed paler, catching the light
+    case: tiled(drawGrain, LOW ? 128 : 512, LOW ? 64 : 256, 1, 1, { roughness: 0.34, color: '#A08C78', emissive: '#E8C8A0', emissiveIntensity: LOW ? 0.2 : 0.08 }),   // the shelves' polished walnut, warm in its own shade
+    rail: std('#2E2A26', { rough: 0.38, metal: 0.6, flat: false, emissive: '#1A1613', ei: 0.3 }),   // the balustrades' dark wrought iron
+    joinery: tiled(drawFigure, LOW ? 256 : 1024, LOW ? 128 : 512, 1, 1, { roughness: 0.32, color: '#8C7A6A', emissive: '#E8C8A0', emissiveIntensity: LOW ? 0.2 : 0.09 }),   // the same wood where it is seen close: planks, panels, treads
+    edge: tiled(drawFigure, LOW ? 256 : 512, LOW ? 128 : 256, 1, 1, { roughness: 0.36, color: '#A8947C', emissive: '#A08468', emissiveIntensity: 0.18 }),   // the shelves' front edges, rubbed paler, catching the light
     heads: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 192 : 512, LOW ? 48 : 128, drawHead), roughness: 0.4, alphaTest: 0.5 }),   // the arched heads of the shelves' bays
     lunette: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 512 : 1280, LOW ? 128 : 320, (pen, w, h) => frescoed(pen, w, h, w / (WELL.z1 - WELL.z0))), roughness: 0.6 }),
     vault: new THREE.MeshStandardMaterial({ roughness: 0.55 }),   // its painting is drawn once its ribs stand (vault())
@@ -3215,7 +3215,7 @@ export function build({ scene, zones, mats }) {
     oak: std('#7A4A26', { rough: 0.55 }),
     leather: std('#1E4A2C', { rough: 0.6 }),
     ladder: std('#8A5028', { rough: 0.34, emissive: '#5A3014', ei: 0.42 }),   // waxed oak, not black against the shelves
-    newel: std('#8A5A26', { rough: 0.24, metal: LOW ? 0.3 : 0.85, flat: false, emissive: '#6A3C10', ei: LOW ? 0.5 : 0.36 }),
+    newel: std('#322D28', { rough: 0.36, metal: LOW ? 0.3 : 0.6, flat: false, emissive: '#26211C', ei: LOW ? 0.5 : 0.36 }),
     chair: std(LOW ? '#5A1A14' : '#FFFFFF', { rough: 0.45, flat: false }),
     soot: std('#140C08', { rough: 1 }),
     gilt: std('#B8913E', { rough: 0.35, metal: 0.5 }),
@@ -3238,12 +3238,12 @@ export function build({ scene, zones, mats }) {
     sconce: basic('#FFC877'),
     coffer: new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, drawLampFace), color: '#F2B878', toneMapped: false }),
     lattice: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 384 : 1024, LOW ? 168 : 452, drawLattice), color: '#FFFFFF', roughness: 0.55, metalness: 0.4, alphaTest: 0.5, side: THREE.DoubleSide }),
-    reveal: tiled(drawGrain, LOW ? 128 : 512, LOW ? 64 : 256, 2, 1, { roughness: 0.4, color: '#9C7454', emissive: '#FFC08A', emissiveIntensity: LOW ? 0.2 : 0.12, side: THREE.DoubleSide }),   // the arches' linings
+    reveal: std('#A89D88', { rough: 0.72, flat: false, emissive: '#4A443A', ei: LOW ? 0.5 : 0.3, side: THREE.DoubleSide }),   // the arches' linings, pale stone
     polish: std('#C48A34', { rough: LOW ? 0.35 : 0.15, metal: LOW ? 0.3 : 0.95, flat: false, emissive: '#5A3208', ei: LOW ? 0.4 : 0.13 }),   // the telescope's and the cabinet's bright brass
-    baluster: std('#C08A3A', { rough: 0.24, metal: LOW ? 0.3 : 0.8, flat: false, emissive: '#8A5416', ei: 0.4 }),   // the spiral stair's turned brass, in the darkest corner of the room
-    bronze: std('#8A5C2A', { rough: 0.42, metal: LOW ? 0.3 : 0.7, flat: false, emissive: '#4A2A10', ei: 0.4 }),   // the spiral stair's
-    riser: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 256 : 1024, LOW ? 52 : 208, drawRiser), roughness: 0.36, metalness: 0.55, alphaTest: 0.45, side: THREE.DoubleSide }),
-    string: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 256 : 1024, LOW ? 128 : 512, drawString), roughness: 0.36, metalness: 0.5 }),
+    baluster: std('#3A342E', { rough: 0.36, metal: LOW ? 0.3 : 0.6, flat: false, emissive: '#3A332B', ei: 0.4 }),   // the spiral stair's turned iron, in the darkest corner of the room
+    bronze: std('#38322C', { rough: 0.42, metal: LOW ? 0.3 : 0.6, flat: false, emissive: '#221D18', ei: 0.4 }),   // the spiral stair's
+    riser: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 256 : 1024, LOW ? 52 : 208, drawRiser), color: '#6A6660', roughness: 0.42, metalness: 0.55, alphaTest: 0.45, side: THREE.DoubleSide }),
+    string: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 256 : 1024, LOW ? 128 : 512, drawString), color: '#6A6660', roughness: 0.42, metalness: 0.5 }),
     leg: tiled(drawGrain, LOW ? 128 : 512, LOW ? 64 : 256, 1, 1, { roughness: 0.3, color: '#A8714A', emissive: '#FFB070', emissiveIntensity: 0.12 }),   // the tripod's mahogany
     grip: std('#5A1C12', { rough: 0.5, flat: false, emissive: '#3A100A', ei: 0.4 }),
     eyecup: std('#1A1210', { rough: 0.4, flat: false }),
@@ -3251,17 +3251,17 @@ export function build({ scene, zones, mats }) {
     cork: std('#A87A48', { rough: 0.9, flat: false, emissive: '#5A3414', ei: 0.4 }),
     ticket: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 512 : 1024, LOW ? 256 : 512, drawTickets), roughness: 0.85 }),
     books: new THREE.MeshStandardMaterial({ roughness: 0.72, emissive: '#FFC890', emissiveIntensity: 0.42 }),      // their own colours given back as a fill, lit warm from the top shelf to the bottom
-    floor: tiled(drawBoards, 1024, 1024, (X1 - X0) / 1.6, (Z1 - Z0) / 1.6, { roughness: 0.3, color: '#C49C7A' }),
+    floor: tiled(drawBoards, 1024, 1024, (X1 - X0) / 1.6, (Z1 - Z0) / 1.6, { roughness: 0.3, color: '#C4B09A' }),
     carpet: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1640, drawPersian), roughness: 0.95 }),
   };
   m.lattice.map.anisotropy = 8;
-  if (LOW) {                                        // nothing is mirrored in it there: its brass is its own light's
+  if (LOW) {                                        // nothing is mirrored in it there: its iron is its own light's
     m.lattice.metalness = 0.1;
-    m.lattice.emissive.set('#FFD9A0');
+    m.lattice.emissive.set('#E8E0D4');
     m.lattice.emissiveMap = m.lattice.map;
     m.lattice.emissiveIntensity = 0.2;
   }
-  m.cast = std('#B4803A', { rough: 0.26, metal: 0.82, flat: false, emissive: '#7A4A16', ei: 0.3 });   // the upper balustrade's cast brass
+  m.cast = std('#322D29', { rough: 0.38, metal: 0.6, flat: false, emissive: '#1E1A16', ei: 0.3 });   // the upper balustrade's cast iron
   m.bays = [];                                      // where its panels stand (gallery())
   // The wing chairs' buttoned oxblood leather; plain at the lowest graphics level.
   if (!LOW) {
@@ -3274,14 +3274,14 @@ export function build({ scene, zones, mats }) {
   // lowest graphics level.
   if (!LOW) {
     m.soffit.emissiveMap = m.soffit.map;
-    m.soffit.emissive.set('#FFC890');
+    m.soffit.emissive.set('#EADFCB');
     m.soffit.emissiveIntensity = 0.3;
   }
   if (!LOW) {
     // Seen at a glancing angle: filtered so the boards stay sharp.
     m.floor.map.anisotropy = 8;
     // The rugs' dyes and the boards' grain keep their own colours away from the lamps.
-    for (const [material, tint, fill] of [[m.carpet, '#FFE0C8', 0.2], [m.floor, '#E8B080', 0.16]]) {
+    for (const [material, tint, fill] of [[m.carpet, '#FFE0C8', 0.2], [m.floor, '#D8C0A0', 0.16]]) {
       material.emissiveMap = material.map;
       material.emissive.set(tint);
       material.emissiveIntensity = fill;
@@ -3298,17 +3298,17 @@ export function build({ scene, zones, mats }) {
   m.soffit.map.wrapS = THREE.RepeatWrapping;
   m.heads.map.wrapS = THREE.RepeatWrapping;
   m.heads.emissiveMap = m.heads.map;
-  m.heads.emissive.set('#FFC890');
+  m.heads.emissive.set('#EADFCB');
   m.heads.emissiveIntensity = 0.28;
   if (LOW) {                                        // nothing else lights the galleries' undersides there
     m.soffit.emissiveMap = m.soffit.map;
-    m.soffit.emissive.set('#FFC890');
+    m.soffit.emissive.set('#EADFCB');
     m.soffit.emissiveIntensity = 0.3;
   }
   m.soffit.map.wrapT = THREE.RepeatWrapping;
   m.aisle = {
     books: new THREE.MeshStandardMaterial({ roughness: 0.72, emissive: '#FFC890', emissiveIntensity: LOW ? 0.4 : 0.1 }),
-    floor: tiled(drawBoards, 1024, 1024, LONG / 1.6, ((WIDE + DEEP) * 2) / 1.6, { roughness: 0.3, color: '#B48C6C' }),
+    floor: tiled(drawBoards, 1024, 1024, LONG / 1.6, ((WIDE + DEEP) * 2) / 1.6, { roughness: 0.3, color: '#B4A088' }),
     mat: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 512 : 1280, LOW ? 512 : 1280, drawRound(ROUND_RUG * 2)), roughness: 0.95 }),
     pages: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 512 : 1280, LOW ? 344 : 864, drawPages2), roughness: 0.85, emissive: '#FFE2B0', emissiveIntensity: 0.3 }),
     leaves: std('#C8AC78', { rough: 0.9, emissive: '#8A6A3A', ei: 0.3 }),
@@ -3364,7 +3364,7 @@ export function build({ scene, zones, mats }) {
   worn(m.leg, { grime: 0.2, relief: 0.1, mirror: 0.4 });
   worn(m.grip, { grime: 0.3, relief: 0.5, mirror: 0.15 });
   worn(m.lens, { grime: 0, relief: 0, mirror: 1.4 });
-  for (const [name, fill] of [['riser', 0.3], ['string', 0.3], ['ticket', 0.42]]) {
+  for (const [name, fill] of [['riser', 0.07], ['string', 0.07], ['ticket', 0.42]]) {
     m[name].emissiveMap = m[name].map;
     m[name].emissive.set('#FFC890');
     m[name].emissiveIntensity = fill;
@@ -3392,7 +3392,7 @@ export function build({ scene, zones, mats }) {
   aisled(m.aisle.hide, { grime: 0.3, relief: 0.4, mirror: 0.2, low: 0 });
 
   m.pools = pools('#FFDCAE');
-  m.warm = pools('#FF9A44');                        // the sconces' on the books: amber, or it lies on them as haze
+  m.warm = pools('#FFB468');                        // the sconces' on the books: pale amber, or it lies on them as haze
   m.lamps = [];                                     // the lowest gallery's lamps, for the boards to mirror
   const pile = heap(room);
   const books = shelves('library');
@@ -3459,7 +3459,7 @@ export function build({ scene, zones, mats }) {
   lamps[0].group.name = 'tardis-library-lamp';
 
   // Three lamps: the chandelier's, the reading lamps' and the fire's.
-  const high = new THREE.PointLight('#FFD49A', HIGH, 26, 1);
+  const high = new THREE.PointLight('#FFE0B8', HIGH, 26, 1);
   high.position.set(...hung);
   room.add(high);
   const reading = new THREE.PointLight('#FFE0A0', READING, 7, 1);

@@ -1,9 +1,9 @@
 // The swimming pool, through the arch at the end of the library's aisle: a tiled bath hall under a
-// vault that stands open on the space round the ship, live, between a frame of coffers and fine gilt
+// vault that stands open on the space round the ship, live, between a frame of coffers and fine chrome
 // ribs, with a thermal window on the same at each end,
 // water that moves and shows the vault and its lamps, light off the water rippling over the tiles
 // and the vault, a Gallifreyan seal in mosaic on the far wall and another on the pool's floor, a
-// springboard at the deep end that bows under the owner, steps down into the shallow end, brass
+// springboard at the deep end that bows under the owner, steps down into the shallow end, chrome
 // ladders, a bench and towels, palms, a life ring, and a clock whose second hand runs backwards.
 // Walk down the steps and along the floor to the deep end and the eye goes under: the water
 // turns the hall blue-green, its surface overhead shows the vault through a bright window, and the
@@ -292,19 +292,19 @@ function wetStone(material, lamps) {
   material.customProgramCacheKey = () => 'tardis-pool-wetstone';
 }
 
-// The deck's tiles: half-metre squares of warm cream stone, clouded and veined, with dark grout (the target).
+// The deck's tiles: squares of pale blue-grey stone, clouded, with dark grout.
 function drawDeck(pen, w, h) {
-  // Quarter-metre squares (four to the metre) of one even warm cream stone, mottled toward
-  // terracotta, with thin grout and a fine speckle where the wet catches the light (the target).
+  // Quarter-metre squares (four to the metre) of one even pale blue-grey stone, softly mottled,
+  // with thin grout and a fine speckle where the wet catches the light.
   const rand = dice(23);
-  pen.fillStyle = '#8A7458';
+  pen.fillStyle = '#5E7080';
   pen.fillRect(0, 0, w, h);
   const s = w / 4;
   for (let r = 0; r < 4; r += 1) {
     for (let c = 0; c < 4; c += 1) {
       const x = c * s + 1;
       const y = r * s + 1;
-      pen.fillStyle = '#E6D6BC';
+      pen.fillStyle = '#CCD8E0';
       pen.fillRect(x, y, s - 2, s - 2);
       pen.save();
       pen.beginPath();
@@ -315,7 +315,7 @@ function drawDeck(pen, w, h) {
         const cy = y + rand() * s;
         const rr = 10 + rand() * 40;
         const cloud = pen.createRadialGradient(cx, cy, 0, cx, cy, rr);
-        cloud.addColorStop(0, rand() < 0.6 ? 'rgba(190,120,80,0.14)' : 'rgba(255,246,226,0.16)');
+        cloud.addColorStop(0, rand() < 0.6 ? 'rgba(92,122,146,0.16)' : 'rgba(240,250,255,0.16)');
         cloud.addColorStop(1, 'rgba(0,0,0,0)');
         pen.fillStyle = cloud;
         pen.fillRect(cx - rr, cy - rr, 2 * rr, 2 * rr);
@@ -323,9 +323,9 @@ function drawDeck(pen, w, h) {
       pen.restore();
     }
   }
-  // A small lozenge of teal glaze with a gilt edge let in where four tiles meet, one to the metre.
+  // A small lozenge of blue glaze with a pale edge let in where four tiles meet, one to the metre.
   for (const [cx, cy] of [[0, 0], [w, 0], [0, h], [w, h]]) {
-    for (const [r, ink] of [[0.42, '#8A6A34'], [0.37, '#D8B060'], [0.31, '#1C5C60'], [0.2, '#2F8684']]) {
+    for (const [r, ink] of [[0.42, '#3E5262'], [0.37, '#B4C6D2'], [0.31, '#185A74'], [0.2, '#2A86A0']]) {
       pen.fillStyle = ink;
       pen.beginPath();
       for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) pen.lineTo(cx + dx * r * s, cy + dy * r * s);
@@ -333,18 +333,18 @@ function drawDeck(pen, w, h) {
     }
   }
   for (let k = 0; k < 1400; k += 1) {
-    pen.fillStyle = rand() < 0.55 ? `rgba(255,250,236,${(0.25 + rand() * 0.45).toFixed(2)})` : 'rgba(110,80,50,0.25)';
+    pen.fillStyle = rand() < 0.55 ? `rgba(240,250,255,${(0.25 + rand() * 0.45).toFixed(2)})` : 'rgba(60,84,104,0.25)';
     pen.fillRect(rand() * w, rand() * h, 1.2, 1.2);
   }
 }
 
-// A slab of the coping, 60 by 30 cm: pale cream stone with a grout line at its end and a
+// A slab of the coping, 60 by 30 cm: pale blue-grey stone with a grout line at its end and a
 // rounded, lit front edge.
 function drawCoping(pen, w, h) {
   const face = pen.createLinearGradient(0, 0, 0, h);
-  face.addColorStop(0, '#EADAC0');
-  face.addColorStop(0.85, '#E2D0B2');
-  face.addColorStop(1, '#F6ECD8');
+  face.addColorStop(0, '#D6E0E6');
+  face.addColorStop(0.85, '#C8D6DE');
+  face.addColorStop(1, '#EAF2F6');
   pen.fillStyle = face;
   pen.fillRect(0, 0, w, h);
   const rand = dice(29);
@@ -353,7 +353,7 @@ function drawCoping(pen, w, h) {
     const cy = rand() * h;
     const rr = 10 + rand() * 40;
     const cloud = pen.createRadialGradient(cx, cy, 0, cx, cy, rr);
-    cloud.addColorStop(0, 'rgba(170,130,90,0.14)');
+    cloud.addColorStop(0, 'rgba(90,120,146,0.14)');
     cloud.addColorStop(1, 'rgba(0,0,0,0)');
     pen.fillStyle = cloud;
     pen.fillRect(cx - rr, cy - rr, rr * 2, rr * 2);
@@ -363,7 +363,7 @@ function drawCoping(pen, w, h) {
   for (let k = 0; k < 9; k += 1) {
     let x = rand() * w;
     let y = rand() * h;
-    pen.strokeStyle = `rgba(${rand() < 0.5 ? '146,108,72' : '255,250,238'},${(0.22 + rand() * 0.28).toFixed(2)})`;
+    pen.strokeStyle = `rgba(${rand() < 0.5 ? '84,112,136' : '240,250,255'},${(0.22 + rand() * 0.28).toFixed(2)})`;
     pen.lineWidth = 0.6 + rand() * 1.4;
     pen.beginPath();
     pen.moveTo(x, y);
@@ -801,7 +801,7 @@ function hall(room, pile, glare, m, sky) {
   pile.put(m.plaster, vaulting(0), [0, 0, 0]);
   glare.put(m.caustic, vaulting(0.015), [0, 0, 0]);
   for (const x of RIBS) {
-    // The ribs polished gold (the target), finer where they cross the open sky.
+    // The ribs chrome, finer where they cross the open sky.
     const outer = x === OPEN[0] || x === OPEN[1];
     pile.put(m.polished, along(x, Z0, CZ - SKY, 0.07, 3), [0, 0, 0]);
     pile.put(m.polished, along(x, CZ - SKY, CZ + SKY, outer ? 0.07 : 0.042, 9), [0, 0, 0]);
@@ -817,8 +817,8 @@ function hall(room, pile, glare, m, sky) {
         continue;
       }
       const turn = [0, n > 0 ? 0 : Math.PI, 0];
-      // A pilaster 36 cm wide of cream marble, its flutes cut in it, on an attic base, under a capital with a shell on its
-      // neck; a gilt collar at the head and the foot of the flutes, and on it an opal globe in a brass cup.
+      // A pilaster 36 cm wide of pale blue-grey marble, its flutes cut in it, on an attic base, under a capital with a shell on its
+      // neck; a chrome collar at the head and the foot of the flutes, and on it an opal globe in a chrome cup.
       const own = (material, geometry, at = [0, 0, 0], way = [0, 0, 0]) => { const g = geometry.clone().applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...way)).setPosition(...at)); pile.put(material, g, [x, LEVEL, z], turn); };
       const top = SPRING - LEVEL;
       const [shaft, hollows] = trim.fluted(0.36, 0.16, 0.28, top - 0.33, plain);
@@ -840,7 +840,7 @@ function hall(room, pile, glare, m, sky) {
   }
   for (let k = 0; k < RIBS.length - 1; k += 1) pile.put(m.polished, along((RIBS[k] + RIBS[k + 1]) / 2, CZ - SKY, CZ + SKY, 0.016, 9, 3), [0, 0, 0]);
   const beyond = [vaultPiece(-0.1, X0, X1, -SKY - 0.6, SKY + 0.6, 18)];
-  // The thermal windows: the same space beyond, brass glazing bars in a fan.
+  // The thermal windows: the same space beyond, chrome glazing bars in a fan.
   for (const run of [east, west]) {
     const t = [run.n[1], -run.n[0]];
     const turn = [0, Math.atan2(run.n[0], run.n[1]), 0];
@@ -957,11 +957,23 @@ void main() {
   vec3 high = max(max(a, b), max(c, d));
   vec3 low = min(here, min(min(a, b), min(c, d)));
   vec3 star = max(max(here, near * 1.8 - high * 0.8) - high - 0.006, 0.0) * (1.0 - smoothstep(0.16, 0.34, max(high.r, max(high.g, high.b))));   // less the picture's own grain
-  gl_FragColor = vec4((star * 3.2 + low * 0.8 * (1.0 - smoothstep(0.14, 0.32, max(low.r, max(low.g, low.b))))) * uDark, 1.0);
+  gl_FragColor = vec4((star * 3.2 + low * 0.8 * (1.0 - smoothstep(0.14, 0.32, max(low.r, max(low.g, low.b))))) * uDark + vec3(0.02, 0.10, 0.30) * (1.0 - clamp(here, 0.0, 1.0)), 1.0);   // and the night over the bath is a deep blue one
 }`,
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -16,   // it lies on the opening itself
   });
+}
+
+// The ladders and the steps' rail, over the water and under it (depths.js), in the hall's own chrome.
+function chromed(material) {
+  material.color.set('#B4BEC6');
+  material.emissive.set('#161C22');
+  const [before, key] = [material.onBeforeCompile, `${material.customProgramCacheKey()}-chrome`];
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('vec3(0.95, 0.72, 0.34)', 'vec3(0.62, 0.76, 0.86)');
+  };
+  material.customProgramCacheKey = () => key;
 }
 
 // The springboard at the deep end: a wooden board on a pedestal and a roller, overhanging the
@@ -1132,7 +1144,7 @@ export function build({ scene, zones, mats }) {
   const space = openOnSpace(sky, { centre: [CX, LEVEL + 1.7, CZ], round: true, rim: 0.6, seen: (eye) => eye.z < Z1 + 4 });
   const leave = [sky];                              // left out of the picture the water keeps of the hall: space, which it looks up as it is now, and the thrown light
   const water = createWater({
-    rect: WATER, level: SURFACE, plain, lamps: depths.SUNK_LAMPS,
+    rect: WATER, level: SURFACE, plain, lamps: depths.SUNK_LAMPS.map((lamp) => ({ ...lamp, color: '#58D0FF', level: lamp.level * 2.4 })),   // its light is cyan
     bed: `float u = max(0.0, x - ${WATER.x0.toFixed(4)});
   float p = clamp((u - ${BATH.shelf.toFixed(4)}) / ${(BATH.foot - BATH.shelf).toFixed(4)}, 0.0, 1.0);
   float shelf = ${BATH.shallow.toFixed(4)} - ${BATH.dip.toFixed(4)} * min(1.0, u / ${BATH.shelf.toFixed(4)});
@@ -1142,11 +1154,11 @@ export function build({ scene, zones, mats }) {
   });
   const m = {
     ...mats,
-    tile: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1024, glazed(8, 8, ['#F2E8D2', '#EADDC2', '#F6EFDE', '#E2D2B4', '#EFE2C8', '#DCC8A6'], '#8E7A5C', 3)), roughness: 0.3, side: THREE.DoubleSide }),
-    dado: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1024, glazed(5, 10, ['#1F7A78', '#1A6A6C', '#268884', '#175C62', '#2C948C'], '#0C2C30', 47, true)), roughness: 0.16 }),
+    tile: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1024, glazed(8, 8, ['#E2ECF0', '#D4E2EA', '#ECF4F6', '#C6D8E2', '#DAE8EE', '#B8CCD8'], '#667E8C', 3)), roughness: 0.3, side: THREE.DoubleSide }),
+    dado: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1024, glazed(5, 10, ['#1C6E8A', '#185E7C', '#227C98', '#14506E', '#2A8AA2'], '#0A2636', 47, true)), roughness: 0.16 }),
     pictures: new THREE.MeshStandardMaterial({ map: canvasTex(plain ? 1024 : 2048, plain ? 1280 : 2560, trim.drawPictures), roughness: 0.2, metalness: 0.08 }),
     amber: new THREE.MeshStandardMaterial({ map: canvasTex(plain ? 256 : 768, plain ? 128 : 384, trim.drawGlass), roughness: 0.1 }),
-    marble: new THREE.MeshStandardMaterial({ color: '#E0D4BE', map: canvasTex(plain ? 256 : 1024, plain ? 256 : 1024, trim.drawMarble), roughness: 0.3 }),
+    marble: new THREE.MeshStandardMaterial({ color: '#A8C2DC', map: canvasTex(plain ? 256 : 1024, plain ? 256 : 1024, trim.drawMarble), roughness: 0.3 }),
     grate: new THREE.MeshStandardMaterial({ map: canvasTex(512, 72, trim.drawGrate), roughness: 0.3, metalness: 0.4 }),
     teak: new THREE.MeshStandardMaterial({ map: canvasTex(256, 512, trim.drawTeak), roughness: 0.34 }),
     tread: new THREE.MeshStandardMaterial({ map: canvasTex(256, 512, trim.drawTread), roughness: 0.7 }),
@@ -1161,15 +1173,15 @@ export function build({ scene, zones, mats }) {
     dark: std('#3A2414', { rough: 0.5, metal: 0.3, flat: false, emissive: '#120A05', ei: 1 }),
     steel: std('#16203A', { rough: 0.25, metal: 0.6, flat: false }),
     rope: std('#D2BC8C', { rough: 0.95, flat: false, emissive: '#3A3018', ei: 1 }),
-    gilt: std('#C89A4A', { rough: 0.3, metal: 0.5, emissive: '#4A3410', ei: 1 }),   // the vault's bars: gold that holds its colour where no lamp reaches
+    gilt: std('#8496A4', { rough: 0.3, metal: 0.5, emissive: '#1E2A34', ei: 1 }),   // the vault's bars: steel that holds its colour where no lamp reaches
     opal: trim.opal(),                              // the pilasters' globes
     deck: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, drawDeck), roughness: 0.5 }),
     frieze: new THREE.MeshStandardMaterial({ map: canvasTex(plain ? 640 : 1280, plain ? 85 : 170, trim.drawFaience), roughness: 0.3 }),
     stone: std('#E2D8C2', { rough: 0.5 }),
-    pilaster: std('#ECEAE6', { rough: 0.6, emissive: '#4C463C', ei: 1 }),   // pale cream stone, lit by the lamp on it (the target)
-    nose: std('#E8D8BC', { rough: 0.2, emissive: '#3A3020', ei: 1 }),
+    pilaster: std('#D6E0E6', { rough: 0.6, emissive: '#36424C', ei: 1 }),   // pale blue-grey stone, lit by the lamp on it (the target)
+    nose: std('#CCD8E0', { rough: 0.2, emissive: '#222E38', ei: 1 }),
     coping: new THREE.MeshStandardMaterial({ map: canvasTex(256, 128, drawCoping), roughness: 0.12, metalness: 0.05 }),
-    mosaic: new THREE.MeshStandardMaterial({ map: canvasTex(64, 64, tiles(2, ['#2F8C8A', '#2A7E80', '#38989A'], '#16383C', 41)), roughness: 0.12, emissive: '#1C4A4A', emissiveIntensity: 1 }),   // glazed teal, two tiles to each of the deck's quarter metres
+    mosaic: new THREE.MeshStandardMaterial({ map: canvasTex(64, 64, tiles(2, ['#2A8CA4', '#267E98', '#3498B0'], '#143644', 41)), roughness: 0.12, emissive: '#164A5C', emissiveIntensity: 1 }),   // glazed teal, two tiles to each of the deck's quarter metres
     plaster: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1024, drawCoffers), roughness: 0.45 }),   // glazed coffers
     reveal: std('#E2D8C2', { rough: 0.5, side: THREE.DoubleSide }),
     green: std('#1E5A50', { rough: 0.3, emissive: '#10403A', ei: 1 }),
@@ -1179,18 +1191,18 @@ export function build({ scene, zones, mats }) {
     trunk: std('#5A4028', { rough: 1 }),
     caustic: thrownMaterial(water),
     frond: new THREE.MeshStandardMaterial({ map: canvasTex(256, 512, drawFrond), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.7, emissive: '#4E6428', emissiveIntensity: 0.6 }),
-    // The ladders' and the handrail's polished brass: bright gold, a hard highlight along each tube (the target).
-    polished: std('#B88E44', { rough: 0.18, metal: 0.65, flat: false, emissive: '#2A200A', ei: 1 }),
+    // The ladders', the handrail's and the mouldings' chrome: pale and bright, a hard highlight along each tube.
+    polished: std('#B4BEC6', { rough: 0.16, metal: 0.7, flat: false, emissive: '#161C22', ei: 1 }),
   };
-  // Polished: the brass gives back a bright gold reflection toward its edges and a hard highlight
+  // Polished: the chrome gives back a cold bright reflection toward its edges and a hard highlight
   // down its middle where it faces the eye, as a mirror-bright tube does (the target).
   if (!plain) {
     m.polished.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  float facing = abs(dot(normalize(vNormal), normalize(vViewPosition)));\n  totalEmissiveRadiance += vec3(0.95, 0.72, 0.34) * (0.3 * pow(1.0 - facing, 2.0) + 0.6 * pow(facing, 30.0));');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  float facing = abs(dot(normalize(vNormal), normalize(vViewPosition)));\n  totalEmissiveRadiance += vec3(0.62, 0.76, 0.86) * (0.3 * pow(1.0 - facing, 2.0) + 0.6 * pow(facing, 30.0));');
     };
     m.polished.customProgramCacheKey = () => 'tardis-pool-polished';
   }
-  m.hollow = new THREE.MeshStandardMaterial({ color: '#B9AA90', map: m.marble.map, roughness: 0.5, emissive: '#2A241A' });   // the marble in the deep of its flutes
+  m.hollow = new THREE.MeshStandardMaterial({ color: '#7C9AB8', map: m.marble.map, roughness: 0.5, emissive: '#161E26' });   // the marble in the deep of its flutes
   for (const [material, per] of [[m.tile, 1], [m.deck, 1], [m.frieze, 1], [m.coping, 1], [m.mosaic, 1], [m.dado, 1], [m.plaster, 0.5], [m.marble, 0.8], [m.grate, 1], [m.teak, 2], [m.tread, 1], [m.towelA, 1], [m.towelB, 1], [m.towelC, 1], [m.canvasA, 1.8], [m.canvasB, 1.8]]) {
     material.map.wrapS = THREE.RepeatWrapping;
     material.map.wrapT = THREE.RepeatWrapping;
@@ -1201,14 +1213,14 @@ export function build({ scene, zones, mats }) {
   // grout and dry patches duller; the tiled walls and the stone a little grimed, the plaster vault
   // stained. Worn, the room's shade takes them all.
   m.deck.roughness = 0.14;
-  m.coping.color.set('#CFE0F4');                   // the coping's stone as the deck's: cream, not orange, under the warm lamps (the target)
-  m.coping.emissiveMap = m.coping.map;             // the coping's own stone as low light, so it stays cream beside the water
+  m.coping.color.set('#B8D2EC');                   // the coping's stone as the deck's
+  m.coping.emissiveMap = m.coping.map;             // the coping's own stone as low light, so it stays pale beside the water
   m.coping.emissive.set('#E8F2FF');
   m.coping.emissiveIntensity = 0.16;
-  m.deck.color.set('#D6DEEA');                     // pale cream stone (its warmth is the tiles' own)
-  metal(m.deck, { scale: 1.4, grime: 0.2, chips: 0, relief: 0, spread: 0.35, dirt: '#8A806E', mirror: 0.0, room: 'room' });   // pale cream tile, wet
+  m.deck.color.set('#AEC4DC');                     // pale blue-grey stone (what warmth it has is the tiles' own)
+  metal(m.deck, { scale: 1.4, grime: 0.2, chips: 0, relief: 0, spread: 0.35, dirt: '#66788A', mirror: 0.0, room: 'room' });   // pale tile, wet
   m.tile.roughness = 0.22;
-  m.tile.color.set('#F4F2EE');                     // cream under the warm lamps (the target)
+  m.tile.color.set('#BCD2E6');                     // pale blue-grey, the night's colour on it
   // The walls' and the vault's own colours given back as a little light, so neither goes brown or black.
   for (const [material, own] of [[m.tile, 0.2], [m.dado, 0.4], [m.marble, 0.1], [m.grate, 0.3], [m.frieze, 0.3], [m.pictures, 0.42], [m.amber, 1.05], [m.teak, 0.3], [m.tread, 0.4], [m.towelA, 0.08], [m.towelB, 0.12], [m.towelC, 0.12], [m.canvasA, 0.24], [m.canvasB, 0.24], [m.plaster, 0.5], [m.deck, 0.2]]) {
     material.emissive.set('#FFFFFF');
@@ -1225,11 +1237,13 @@ export function build({ scene, zones, mats }) {
       material.normalMap = normal;
     }
   }
+  m.grate.color.set('#7C94BC');                    // steel, not brass, in the drain round it
+  m.grate.emissive.set('#7C94BC');
   // Each tessera of the pictures set its own way.
   m.pictures.normalMap = tileRelief(16, 512, 61, 1.6);
   m.pictures.normalMap?.repeat.set((4 * trim.TESSERAE[0]) / 16, (4 * trim.TESSERAE[1]) / 16);
   m.frieze.roughness = 0.14;
-  metal(m.tile, { scale: 1.6, grime: 0.2, chips: 0, relief: 0.08, spread: 0.12, dirt: '#7A6648', mirror: 0.45, room: 'room' });
+  metal(m.tile, { scale: 1.6, grime: 0.2, chips: 0, relief: 0.08, spread: 0.12, dirt: '#566A7A', mirror: 0.45, room: 'room' });
   const heads = POSTS.map(({ x, z, n }) => new THREE.Vector3(x, SPRING + 0.005, z + n * 0.2));
   glaze(m.tile, heads);
   wetStone(m.coping, heads);
@@ -1239,6 +1253,9 @@ export function build({ scene, zones, mats }) {
   const glare = heap(room);
   hall(room, pile, glare, m, sky);
   const sunk = depths.build(room, { water, plain, tileRelief });
+  chromed(sunk.m.rail);
+  sunk.m.lens.color.set('#DCFBFF');                // its lamps burn as the water is lit: cyan
+  sunk.m.lens.emissive.set('#48D4FF');
   const board = springboard(room, pile, m);
   // The hand-built palms and bench: above the lowest graphics level each set is its own group, a
   // stand-in that goes once the modelled piece is read (furnish()); at it, they are the room's own
@@ -1266,11 +1283,11 @@ export function build({ scene, zones, mats }) {
   // (plain geometry, at every level) and the glow of it (above the lowest level).
   const lampAt = (x, z, n) => [x, SPRING + 0.005, z + n * 0.2];
   const bulbs = POSTS.map(({ x, z, n }) => new THREE.BoxGeometry(0.5, CAPITAL_TOP, 0.14).translate(x, SPRING - CAPITAL_TOP / 2 + 0.002, z + n * 0.206));   // the capital's lit top, its face just proud of the capital's (the target)
-  room.add(new THREE.Mesh(mergeGeometries(bulbs), basic('#F2D4A0')));
-  if (!plain) for (const { x, z, n } of POSTS) glow(room, '#FFD49A', 0.5, x, SPRING + 0.06, z + n * 0.3, 0.45);   // a pale warm bloom, not orange (the target)
+  room.add(new THREE.Mesh(mergeGeometries(bulbs), basic('#D4ECF6')));
+  if (!plain) for (const { x, z, n } of POSTS) glow(room, '#BCE6FF', 0.5, x, SPRING + 0.06, z + n * 0.3, 0.45);   // a pale cold bloom
   // The globes' own bright bloom, close round each.
   m.opal.toneMapped = false;
-  if (!plain) for (const { x, z, n } of POSTS) if (!(n > 0 && x === RIBS[3])) glow(room, '#FFC878', 1.1, x, LEVEL + GLOBE.high, z + n * (GLOBE.out + 0.02), 0.5);
+  if (!plain) for (const { x, z, n } of POSTS) if (!(n > 0 && x === RIBS[3])) glow(room, '#CDEBFF', 1.1, x, LEVEL + GLOBE.high, z + n * (GLOBE.out + 0.02), 0.5);
   if (!plain) {
     const washes = POSTS.map(({ x, z, n }) => new THREE.PlaneGeometry(WASH.wide, SPRING - LEVEL).rotateY(n > 0 ? 0 : Math.PI).translate(x, (SPRING + LEVEL) / 2, z + n * 0.02));
     const lit = new THREE.Mesh(mergeGeometries(washes), wallPool());
@@ -1295,10 +1312,10 @@ export function build({ scene, zones, mats }) {
   }
 
   // Three lamps: high over the water, under the water, and warm by the arch from the library.
-  const high = new THREE.PointLight('#FFE2B8', 1.9, 20, 1.2);   // warm gold at the crown (the target)
+  const high = new THREE.PointLight('#C4E0FF', 1.9, 20, 1.2);   // the blue of the sky over it
   high.position.set(CX, TOP - 0.9, POOL.water.at[1]);
   room.add(high);
-  const under = new THREE.PointLight('#5FE0FF', 3.0, 11, 1);
+  const under = new THREE.PointLight('#48DCFF', 3.0, 11, 1);
   under.position.set(POOL.water.at[0], SURFACE - 0.7, POOL.water.at[1]);
   room.add(under);
   const warm = new THREE.PointLight('#FFC890', 2.6, 11, 1.2);
@@ -1415,7 +1432,7 @@ function wetDeck(lamps) {
           lit += exp(-side * side / 0.00015) * exp(-up * up / 0.12);   // one narrow streak under each lamp, never a blot
         }
         float wet = 0.85 + 0.15 * sin(seen.x * 1.3 + seen.z * 0.7);   // even: no pattern of its own to read as a checkerboard
-        gl_FragColor = vec4(vec3(1.0, 0.8, 0.5) * lit * wet * 0.5, 1.0);   // warm gold streaks of the lamps in the wet
+        gl_FragColor = vec4(vec3(0.6, 0.88, 1.0) * lit * wet * 0.4, 1.0);   // pale blue streaks of the lamps in the wet
       }
     `,
     transparent: true,
@@ -1426,8 +1443,8 @@ function wetDeck(lamps) {
 
 // The warm wash a pilaster's lamp throws down the pilaster and the wall beside it, multiplying the
 // tiles under it.
-const WASH = { wide: 2.6, across: 0.045, down: 0.05, top: 0.12, at: 0.32, rgb: [200, 172, 128] };   // each pilaster's pool of light: metres across, its spread across and down, how far under the head it is full, and how much it adds
-const END_WASH = { down: 0.25, edge: 0.06, rgb: [15, 13, 11] };   // the end walls' warm light, strongest under the vault and soft toward the corners
+const WASH = { wide: 2.6, across: 0.045, down: 0.05, top: 0.12, at: 0.32, rgb: [150, 176, 190] };   // each pilaster's pool of light: metres across, its spread across and down, how far under the head it is full, and how much it adds
+const END_WASH = { down: 0.25, edge: 0.06, rgb: [10, 13, 16] };   // the end walls' warm light, strongest under the vault and soft toward the corners
 const CORNICE = { tall: 0.9, least: 0.62 };   // the shade under the cornice: metres down the wall, and the light left at its top
 function corniceShade() {
   const material = basic('#FFFFFF', { opacity: 1, depthWrite: false, fog: false });
@@ -1683,7 +1700,7 @@ export function idle(t, parts, drive = {}) {
   // The stars never go in: there is no air out there, so the sun over the hall leaves most of them.
   parts.stars.material.uniforms.uDark.value = 0.7 + 0.3 * dark;
   parts.water.shared.uBell.value = bell;
-  parts.under.intensity = 3.0 * (1 + 0.06 * Math.sin(t * 2.3) + 0.04 * Math.sin(t * 3.7 + 1));
+  parts.under.intensity = 4.2 * (1 + 0.06 * Math.sin(t * 2.3) + 0.04 * Math.sin(t * 3.7 + 1));
   const { hour, minute, second } = parts.hands;
   second.rotation.z = (t / 60) * TAU;
   minute.rotation.z = -((t + 1500) / 3600) * TAU;
