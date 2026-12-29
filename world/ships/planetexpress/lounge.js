@@ -4,7 +4,7 @@
 import { THREE, basic, canvasTex, glow, ball, text, fitFont } from '../../../storyboard/rig.js';
 import { roundedBox, smoothed } from '../../../storyboard/shipkit.js';
 import { SOURCE, FACE, lit, batch, barMatrix, hash, cushion, cel, rivets, roundLeaf } from './kit.js';
-import { OWN, LAYOUT, DOOR_BLOCKS, REFIT, GROW, MAIN, within } from './plan.js';
+import { OWN, LAYOUT, CLEAR_OF_WALLS, DOOR_BLOCKS, REFIT, GROW, MAIN, within } from './plan.js';
 
 const L = LAYOUT.lounge;
 const G = LAYOUT.galley;
@@ -323,6 +323,7 @@ function boardFace(pen, w, h, t, mode) {
 function tune(game, t) {
   boardFace(game.pen, game.w, game.h, t, game.channel);
   game.texture.needsUpdate = true;
+  game.monitor.material = game.channel ? game.material : game.standby;
   game.drawn = t;
   game.draws += 1;
 }
@@ -566,7 +567,9 @@ function slidingDoor(zone, M, o) {
   leaf.name = `${o.name}-leaf`;
   leaf.position.set(o.x + o.room * 0.045, 0, o.z);
   zone.add(leaf);
-  return { at: [o.x, 0, o.z], block: o.block, leaves: [{ leaf, k: o.run, base: o.z, travel: o.travel }], frame: holder, ajar: 0 };
+  const leaves = [{ leaf, k: o.run, base: o.z, travel: o.travel }];
+  const clear = o.wide + 0.03 - CLEAR_OF_WALLS + 0.01;
+  return { at: [o.x, 0, o.z], block: o.block, leaves, frame: holder, ajar: 0, clear };
 }
 
 ///////////////
@@ -619,8 +622,8 @@ function bluePassage(kit, M, x, z, half) {
     kit.add(SOFT(0.085, y, 0.09, 0.024, 3), M.pillar, x - 0.015, y / 2, pz);
     kit.add(BOX(0.013, y, 0.02), M.baseEdge, x - 0.062, y / 2, pz + s * 0.035);
     for (const level of [0.38, 1.08, 1.78]) {
-      kit.add(turned(eased([[0.036, 0], [0.036, 0.016], [0.025, 0.016], [0.022, 0.004]]), 22).scale(1, 1, 1.46), M.panelGasket, x - 0.056, level, pz, 0, 0, Math.PI / 2);
-      kit.add(dome(0.026, 0.02, 20, 5).scale(1.46, 1, 1), M.redLamp, x - 0.062, level, pz, -Math.PI / 2);
+      kit.add(turned(eased([[0.036, 0], [0.036, 0.016], [0.025, 0.016], [0.022, 0.004]]), 12).scale(1, 1, 1.46), M.panelGasket, x - 0.056, level, pz, 0, 0, Math.PI / 2);
+      kit.add(dome(0.026, 0.02, 12, 3).scale(1.46, 1, 1), M.redLamp, x - 0.062, level, pz, -Math.PI / 2);
     }
     for (const level of [0.46, 1.22, 1.94]) {
       kit.add(SOFT(0.023, 0.026, half * 2 - 0.05, 0.01), M.pillar, back - 0.043, level, z);
@@ -655,6 +658,57 @@ function portholes(zone, kit, list, x, m, name) {
     group.add(pane);
   }
   return group;
+}
+
+// The blue room's game console (54). Its deck projects over the end of the
+// forward bench, keeping the aisle by the table clear. Both faces of the same
+// game can be clicked, and only one canvas is drawn for each turn.
+function gameConsole(game, M) {
+  const cabinet = new THREE.Group();
+  cabinet.name = 'pe-game-console';
+  const [x, y, z] = L.monitor;
+  cabinet.position.set(x - BOARD.at[0], -BOARD.at[1], z - BOARD.at[2]);
+  cabinet.rotation.y = Math.PI;
+  game.group.add(cabinet);
+  const kit = batch();
+  const trim = cel('#174144');
+  const casework = cel('#536680');
+  const [wide, high] = L.screenSize;
+  kit.add(BOX(0.66, 0.82, 0.12), casework, 0, 0.41, 0.021);
+  kit.add(BOX(0.76, 0.07, 0.13), M.benchBase, 0, 0.04, 0.021);
+  const top = y - high / 2 + 0.01;
+  kit.add(CYL(0.12, 0.083, top - 0.87, 16), trim, 0, (top + 0.87) / 2, 0.024);
+  kit.add(BOX(0.024, 0.17, 0.014), M.batten, 0, 1.01, 0.136);
+  kit.add(BOX(0.024, 0.04, 0.014), M.batten, 0, 0.882, 0.136);
+  kit.add(cushion(wide, high, 0.13, 0.045, 0.021), M.benchBase, 0, y, 0);
+  kit.add(BOX(wide - 0.047, high - 0.047, 0.023), trim, 0, y, 0.067);
+  kit.add(BOX(wide - 0.094, high - 0.094, 0.012), M.panelGasket, 0, y, 0.083);
+
+  // The curved lip carries six green keys and a red start button between the arrows.
+  const desk = new THREE.Shape();
+  desk.moveTo(-0.53, 0.06).lineTo(0.53, 0.06);
+  desk.bezierCurveTo(0.52, -0.36, -0.12, -0.39, -0.53, 0.06);
+  kit.add(new THREE.ExtrudeGeometry(desk, { depth: 0.058, bevelEnabled: false, curveSegments: 16 }), trim, 0, 0.821, 0.04, 0, -Math.PI / 2);
+  for (const [dx, dz] of [[-0.32, 0.048], [-0.18, 0.048], [-0.04, 0.18], [0.17, 0.048], [0.31, 0.048], [0.36, 0.16]]) {
+    kit.add(CYL(0.048, 0.055, 0.012, 14), M.benchCap, dx, 0.885, dz);
+    kit.add(CYL(0.039, 0.039, 0.008, 14), M.switchLamp, dx, 0.895, dz);
+  }
+  for (const side of [-1, 1]) {
+    kit.add(CYL(0.046, 0.046, 0.012, 3), M.benchCap, side < 0 ? -0.18 : 0.466, 0.885, 0.149, side * Math.PI / 2);
+    kit.add(CYL(0.019, 0.029, 0.093, 8), M.benchBase, side * 0.46, 0.915, 0.071);
+    kit.add(CYL(0.029, 0.027, 0.153, 10), M.red, side * 0.46, 1.016, 0.071);
+    kit.add(CYL(0.019, 0.019, 0.015, 8), M.batten, side * 0.46, 1.1, 0.071);
+  }
+  kit.add(CYL(0.086, 0.1, 0.026, 18), M.benchCap, 0.15, 0.892, 0.209);
+  kit.add(CYL(0.052, 0.057, 0.02, 18), M.red, 0.15, 0.915, 0.209);
+  kit.done(cabinet);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(wide - 0.11, high - 0.11), lit('#193879'));
+  glass.name = 'pe-game-monitor';
+  glass.position.set(0, y, 0.091);
+  glass.onBeforeRender = game.screen.onBeforeRender;
+  cabinet.add(glass);
+  game.monitor = glass;
+  game.standby = glass.material;
 }
 
 function gameRoom(zone, M) {
@@ -715,7 +769,7 @@ function gameRoom(zone, M) {
 
   crate(kit, [1.14, 0, 3.26], [0.43, 0.37, 0.42], M.crate, M.batten);
   crate(kit, [1.13, 0.37, 3.24], [0.37, 0.25, 0.37], M.crate, M.batten);
-  const ox = 1.66;
+  const ox = 1.14;
   kit.add(SOFT(0.43, 0.3, 0.13, 0.02, 3), M.o2, ox, 1.49, z1 - 0.118);
   kit.add(SOFT(0.45, 0.035, 0.145, 0.014), M.strut, ox, 1.65, z1 - 0.118);
   kit.add(new THREE.PlaneGeometry(0.357, 0.206), M.o2Label, ox, 1.495, z1 - 0.184, Math.PI);
@@ -731,8 +785,9 @@ function gameRoom(zone, M) {
 
   kit.done(zone);
   const game = boardGame(zone, M);
+  gameConsole(game, M);
   addLight(zone, '#DBEFFF', 1.45, 5.6, [1.83, GAME.ceil - 0.22, az]);
-  const doorway = slidingDoor(zone, M, { name: 'lounge-door', x: L.x0, z: door.z, wide: door.wide, high: door.high, room: 1, run: -1, travel: 0.95, pad: 1, block: DOOR_BLOCKS.lounge });
+  const doorway = slidingDoor(zone, M, { name: 'lounge-door', x: L.x0, z: door.z, wide: door.wide, high: door.high, room: 1, run: -1, travel: 1.07, pad: 1, block: DOOR_BLOCKS.lounge });
   return { game, doorway, seat: benches[0], ports };
 }
 
@@ -826,7 +881,7 @@ function galley(zone, M) {
   }
   kit.done(zone);
   addLight(zone, '#DAFCE5', 1.22, 5.2, [1.72, ceil - 0.26, tz]);
-  const doorway = slidingDoor(zone, M, { name: 'galley-door', x: G.x0, z: door.z, wide: door.wide, high: door.high, room: 1, run: 1, travel: 0.78, pad: -1, block: DOOR_BLOCKS.galley });
+  const doorway = slidingDoor(zone, M, { name: 'galley-door', x: G.x0, z: door.z, wide: door.wide, high: door.high, room: 1, run: 1, travel: 0.88, pad: -1, block: DOOR_BLOCKS.galley });
   return { doorway, ports };
 }
 
@@ -1388,8 +1443,9 @@ function slide(doors, feet, dt) {
       want = (within && door.ajar > 0) || (far < 2.4 && toward > 0.3) ? 1 : 0;
     }
     door.ajar = Math.max(0, Math.min(1, door.ajar + Math.sign(want - door.ajar) * (dt / OPEN)));
-    door.block.low = door.ajar > 0.6 ? Infinity : -Infinity;
     const k = smooth(door.ajar);
+    // The trailing edge must pass the whole walkable sill before a stride can enter.
+    door.block.low = door.leaves.every(({ travel }) => k * travel >= door.clear) ? Infinity : -Infinity;
     for (const { leaf, k: run, base, travel } of door.leaves) leaf.position.z = base + run * travel * k;
   }
 }

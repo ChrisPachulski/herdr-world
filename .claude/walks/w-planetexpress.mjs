@@ -46,8 +46,11 @@ export const DOWN_COMPANION = [[0, 0, COMPANION.head - 0.15], [0, H, COMPANION.f
 // space (BERTH_FROM, else the first with sessions, as walk-with-berth.mjs does), so the helm has somewhere to fly. One
 // some bridge berths elsewhere is taken off its berth in this page only: the one the bridges pair
 // may hold a space with no session. Nothing is written to the bridge or its keep.
-export async function docked(page) {
+export async function docked(page, ship = SHIP) {
+  // Reload keeps earlier init scripts. Only install the berth selected for this timing pass.
+  await page.evaluate((id) => sessionStorage.setItem('pe-trial-ship', id), ship);
   await page.addInitScript((cfg) => {
+    if (sessionStorage.getItem('pe-trial-ship') !== cfg.ship) return;
     const add = (state) => {
       const bay = state?.machines?.find((m) => m.id === state.host) ?? state?.machines?.find((m) => m.source === 'local');
       if (!bay) return;
@@ -58,8 +61,15 @@ export async function docked(page) {
       const used = new Set(bay.workspaces.filter((w) => w.ship && Number.isInteger(w.slot)).map((w) => w.slot));
       const partner = (s) => (bay.slot === 'hub' ? -1 : s < 4 ? s + 4 : s - 4);
       const free = [...Array(bay.berths).keys()].filter((s) => !used.has(s));
-      const at = free.find((s) => !used.has(partner(s))) ?? free[0];
-      if (at === undefined) return;
+      let at = free.find((s) => !used.has(partner(s))) ?? free[0];
+      if (at === undefined) {
+        // Every berth of the bay is taken (the hub has four): one ship is taken off its berth, in this page only.
+        const out = bay.workspaces.filter((w) => w.ship && Number.isInteger(w.slot)).sort((a, b) => b.slot - a.slot)[0];
+        if (!out) return;
+        at = out.slot;
+        out.ship = null;
+        out.slot = null;
+      }
       bay.workspaces.push({
         id: `local${cfg.ship}`, label: `${cfg.ship} (this page)`, shells: 0, latest: lender?.latest ?? null,
         agents: (lender?.agents ?? []).map((a) => ({ ...a })), ship: cfg.ship, slot: at,
@@ -75,17 +85,26 @@ export async function docked(page) {
         const update = value.fleet.update;
         value.fleet.update = (state) => {
           add(state);
+          window.__peState = state;
           return update.call(value.fleet, state);
         };
       },
     });
-  }, { ship: SHIP, from: process.env.BERTH_FROM || '' });
+  }, { ship, from: process.env.BERTH_FROM || '' });
   await page.reload({ waitUntil: 'load' });
-  await page.waitForFunction((id) => window.herdrWorld?.sorties?.list().some((s) => s.id === id && s.state === 'docked'), SHIP, { timeout: 120000 });
+  // The page loads only the code of ships the bridge's own message holds, and this berth is added after
+  // that is read: load the ship here and hand the fleet the message again, since a quiet bridge sends no other.
+  await page.waitForFunction(() => window.__peState, null, { timeout: 60000 });
+  await page.evaluate(async (id) => {
+    const { loadShip } = await import('/world/ships/index.js');
+    await loadShip(id);
+    window.herdrWorld.fleet.update(window.__peState);
+  }, ship);
+  await page.waitForFunction((id) => window.herdrWorld?.sorties?.list().some((s) => s.id === id && s.state === 'docked'), ship, { timeout: 120000 });
   return page.evaluate((id) => {
     const s = window.herdrWorld.sorties.list().find((entry) => entry.id === id && entry.state === 'docked');
     return { key: s.key, machine: typeof s.machine === 'string' ? s.machine : s.machine?.id ?? null };
-  }, SHIP);
+  }, ship);
 }
 
 // Point at a part from where the owner is and work it. Standing, the head is turned to it; seated,
@@ -149,8 +168,8 @@ export function reacher(page, { wait, press, point }) {
         }
       }
     }
-    // Worked by its id once the hover names it, as the rig's other walks do; a hover that never
-    // named it fails the caller's leg.
+    // A missed hover leaves the control untouched so the next attempt starts in the same state.
+    if (pointing !== id) return pointing;
     await press(id);
     const view = await page.evaluate(() => { const b = document.getElementById('view').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
     await page.mouse.move(view[0], view[1]);
@@ -211,10 +230,17 @@ export default async ({ page, wait, shot, press, point }) => {
   await wait(800);
   await picture('pe-2-hold-forward');
   await fps(page, 'Planet Express: cargo hold looking forward');
+  await leg('up to the parcel', await walkTo(page, [0.25, H, 3.35], { label: 'parcel', tol: 0.25 }), 'hold');
   await worked('DO NOT OPEN package opened', 'hold-package', 'pe-do-not-open');
   await wait(2000);
+  const unwrapped = await page.evaluate(() => {
+    const { voyage, scene } = window.herdrWorld;
+    return (voyage.scene() ?? scene).getObjectByName('pe-parcel-universe')?.visible;
+  });
+  if (!unwrapped) throw new Error('The parcel stayed shut');
   await worked('package folded shut again', 'hold-package', 'pe-do-not-open');
   await wait(1800);
+  await leg('back to the companionway', await walkTo(page, [0, H, 1.74], { label: 'hold return', tol: 0.15 }), 'hold');
 
   // Up the companionway into the hatch room.
   await leg('up the companionway to the hatch room', await route(page, UP_COMPANION, { label: 'companion', tol: 0.3 }), 'hatch');
@@ -243,7 +269,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await leg('into the crew quarters', await route(page, [[-0.5, 0, -4.1], [-1.6, 0, -4.1]], { label: 'quarters', tol: 0.25 }), 'quarters');
   await leg('out of the crew quarters', await walkTo(page, [0, 0, -4.1], { label: 'quarters out', tol: 0.3 }), 'passage');
   await leg('into the engine room', await route(page, [[0, 0, -5.0], [0, 0, -5.9]], { label: 'engine', tol: 0.3 }), 'engine');
-  await route(page, [[0.6, 0, -6.1]], { label: 'engine door', tol: 0.3 });
+  await route(page, [[0, 0, -6.1]], { label: 'engine door', tol: 0.3 });
   await face(page, [-0.6, 1.0, -7.6], 0);
   await wait(800);
   await picture('pe-5-engine');
@@ -284,10 +310,12 @@ export default async ({ page, wait, shot, press, point }) => {
   await wait(800);
   await picture('pe-9-bridge');
   await fps(page, 'Planet Express: bridge from the door');
-  for (const [side, x] of [['port', 1.5], ['stbd', -1.5]]) {
-    await leg(`to the ${side} crew seat`, await route(page, [[x * 0.5, 0, 7.8], [x, 0, 8.6]], { label: side, tol: 0.25 }), 'bridge');
+  for (const [index, side] of ['port', 'stbd'].entries()) {
+    const [x, z] = LAYOUT.bridge.crew[index];
+    const stand = [x, 0, z - 0.62];
+    await leg(`to the ${side} crew seat`, await route(page, [[x * 0.5, 0, 7.8], stand], { label: side, tol: 0.25 }), 'bridge');
     await sit(`sat in the ${side} crew seat`, `bridge-seat-${side}`, `pe-seat-${side}`);
-    await leg(`back from the ${side} seat`, await route(page, [[x, 0, 8.6], [x * 0.5, 0, 7.8]], { label: `${side} back`, tol: 0.3 }), 'bridge');
+    await leg(`back from the ${side} seat`, await route(page, [stand, [x * 0.5, 0, 7.8]], { label: `${side} back`, tol: 0.3 }), 'bridge');
   }
   await leg('behind the captain\'s chair', await walkTo(page, [0, 0, 7.85], { label: 'helm', tol: 0.25 }), 'bridge');
   await worked('captain\'s chair pointed', 'bridge-helm', 'pe-captain-chair');

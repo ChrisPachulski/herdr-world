@@ -645,7 +645,7 @@ function paintsOf(m) {
     rim: cel('#ADB28D', { floor: 0.38, steps: 4 }),
     bronze: cel('#ADB28D', { floor: 0.38, steps: 4 }),
     neck: cel('#295C48', { floor: 0.4 }),
-    bay: cel('#21695F', both),
+    bay: basic('#409F6B', both),
     dark: cel('#223730', both),
     ink: basic('#234B3C', { side: THREE.DoubleSide }),
     metal,
@@ -672,9 +672,28 @@ function paintsOf(m) {
   };
 }
 
-// The hull's groups, each named so what each costs can be counted: the model, with the fins, the
-// engine, the windows and the fittings Blender built (hull.glb), the engine's light, and the way in
-// with the gear.
+// In the underside view (12) the trapezoid is flush green with a thin dark
+// joint. Recess the model's raised cream surround into the skin and bring
+// the gasket and door just clear of the facets on the long curved bottom.
+// GLB surfaces share their buffers between ships, including the far hull.
+function fitBay(mesh, paints) {
+  if (mesh.material === paints.bay) {
+    mesh.position.y -= 0.055;
+    return;
+  }
+  if (mesh.material !== paints.cream && mesh.material !== paints.dark) return;
+  const geometry = mesh.geometry.clone();
+  const p = geometry.attributes.position;
+  for (let i = 0; i < p.count; i += 1) {
+    const z = p.getZ(i);
+    if (p.getY(i) < 1.6 && z >= BAY_Z[0] - 0.04 && z <= BAY_Z[1] + 0.04 && Math.abs(p.getX(i)) < 1.45) {
+      p.setY(i, p.getY(i) + (mesh.material === paints.cream ? 0.08 : -0.04));
+    }
+  }
+  mesh.geometry = geometry;
+}
+
+// Each group is named so the hull, engine and moving gear can be counted.
 const PIECES = ['body', 'engine', 'gear'];
 
 export function build(g, m) {
@@ -693,6 +712,7 @@ export function build(g, m) {
   // Each pane and porthole spans its own picture, so the streaks and rings drawn on it show.
   made.root.traverse((child) => {
     if (!child.isMesh) return;
+    if (child.parent === made.nodes.body) fitBay(child, paints);
     if (child.material === paints.glass) fitGlass(child.geometry);
     if (child.material === paints.visor_glass) {
       fitGlass(child.geometry, true);

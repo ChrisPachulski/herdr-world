@@ -71,6 +71,21 @@ export const MAP = hullMap({ threshold: THRESHOLD });
 export const toRoom = MAP.toRoom;
 export const toShip = MAP.toShip;
 
+// The lit portion of the stair seen from the berth, in hull metres (15).
+export const BOARDING = { slide: [0, 0.55], clear: 0.6, travel: 0.58, litSteps: 4 };
+
+// Frame 42's ramp is ground equipment. Its pitch center, rails and deflector all use hull metres.
+// The engine axis hits the grate at the ignition angle. At zero pitch a saddle's top
+// is tangent to the belly at the station a little forward of the aft strut.
+export const CRADLE = {
+  pivot: PIVOT,
+  pitch: 50 * Math.PI / 180,
+  contact: 0.345,
+  radius: 4.56,
+  tracks: [-0.88, 0.88],
+  deflector: { at: [0, 0.56, -11.89], wide: 3.45, deep: 1.25, tilt: 0.65 },
+};
+
 // Outside, in the hull's coordinates. The deck; the stair's treads; and past the doors, the strip of
 // the hold's floor the feet cross while the doors are open. The deck under the stair is fenced, so
 // nobody walks in under it; the rails fence the treads; the struts' dish feet and the lower fins'
@@ -80,7 +95,7 @@ export const PORCH = {
   stand: [0, 1.7, 9.4],
   look: [0, LOW + 1.0, DOOR.z - 0.3],
   floor(x, z, open = 0) {
-    if (Math.abs(x) <= DOOR.half && z < DOOR.z && z >= DOOR.z - 0.3) return open >= 0.6 ? LOW : null;
+    if (Math.abs(x) <= DOOR.half && z < DOOR.z && z >= DOOR.z - 0.3) return open >= BOARDING.clear ? LOW : null;
     if (Math.abs(x) <= STAIR.half && z >= STAIR.head && z <= STAIR.foot) return stairY(z);
     return 0;
   },
@@ -90,6 +105,8 @@ export const PORCH = {
     // the rails, for feet on the treads
     ...[-1, 1].map((side) => ({ kind: 'rect', at: [side * (STAIR.half + 0.1), (STAIR.head + STAIR.foot) / 2], half: [0.04, (STAIR.foot - STAIR.head) / 2], low: 0.3 })),
     ...FEET.map((at) => ({ at, r: 0.7 })),          // the struts' dish feet and the lower fins' tips
+    ...CRADLE.tracks.map((x) => ({ kind: 'rect', at: [x, -3.65], half: [0.45, 1.04] })),
+    { kind: 'rect', at: [0, CRADLE.deflector.at[2]], half: [CRADLE.deflector.wide / 2 + 0.1, CRADLE.deflector.deep / 2 + 0.1] },
   ],
   via: [[-12, 1.7, 14], [-4, 1.7, 13.4]],
   away: 18,
@@ -134,8 +151,8 @@ export const LAYOUT = {
     // the two side stations, forward and outboard under the low nose: port the radar scope and
     // red key strip (20), starboard the screen, two levers and keyboard (22, 23); each a desk
     // against the lining, its seat before it, turned in toward the middle
-    stations: [{ side: 1, at: [2.1, 10.2], half: [0.4, 0.75] }, { side: -1, at: [-2.1, 10.2], half: [0.4, 0.75] }],
-    crew: [[1.55, 9.35], [-1.55, 9.35]],            // the crew seats at their stations
+    stations: [1, -1].map((side) => ({ side, at: [side * 1.65, 9.93], half: [0.7, 0.36] })),
+    crew: [[1.55, 8.99], [-1.55, 8.99]],            // the crew seats at their stations
     ledge: { z: [10.45, 12.4], top: 0.75 },         // the low ledge under the window, all the way across
     // the side windows beside the crew seats (25): the hull's first two portholes each side
     windows: [0, 1].flatMap((i) => [toRoom(portAt(i, 1)), toRoom(portAt(i, -1))]),
@@ -175,7 +192,8 @@ export const LAYOUT = {
     table: [2.05, 0, 2.36],                         // the low game table, outboard of the way in
     tableSize: [1.13, 0.96],
     benches: [[1.85, 0, 1.25], [1.85, 0, 3.12]],    // the two bench couches facing each other across it
-    tv: [1.85, 0, 3.75],                            // for the file not yet rebuilt: there is no television aboard
+    monitor: [2.04, 1.54, 3.37],                    // the game screen and its control deck (54)
+    screenSize: [1.29, 0.83],
     couch: { eye: [1.85, 1.15, 1.4], stand: [1.31, 0, 1.86] },
   },
   galley: {
@@ -192,7 +210,8 @@ export const LAYOUT = {
   engine: {
     z0: -7.85, z1: -5.2, half: 2.3,                 // the engine room (34)
     door: [0, 0, -5.2],
-    housing: [0, 0, -7.2],                          // the round engine housing on the after wall, its pilot light (35)
+    drums: [[-1.24, -6.84], [1.24, -6.84]],         // the twin housings across the after wall (55)
+    radius: 0.64,
   },
   hold: {
     floor: HOLD_Y,
@@ -257,7 +276,7 @@ export const BRIDGE = {
     DOOR_BLOCKS.bridge,
     ...seatBlocks(B.chair),                                    // the captain's chair
     { kind: 'rect', at: [0, 9.5], half: [0.8, 0.3] },          // the control column and the panels about it
-    ...B.stations.map(({ at, half }) => ({ at, half })),       // the side stations' desks
+    ...B.stations.map(({ at, half }) => ({ kind: 'rect', at, half })),       // the side stations' desks
     ...B.crew.flatMap((at) => seatBlocks(at, 0.5, 0.14)),           // the crew seats
   ],
   anchors: {
@@ -340,8 +359,10 @@ export const ENGINE = {
   shapes: [{ kind: 'poly', y: 0, points: [[-2.2, E.z1 - 0.1], [-2.0, -6.6], [-1.8, E.z0 + 0.25], [1.8, E.z0 + 0.25], [2.0, -6.6], [2.2, E.z1 - 0.1]] }],
   blocks: [
     DOOR_BLOCKS.engine,
-    { at: [E.housing[0], E.housing[2]], r: 1.05 },             // the engine's round housing
-    { at: [1.75, -6.6], half: [0.3, 0.25] },                   // the ladder up the port side
+    ...E.drums.map((at) => ({ at, r: E.radius + 0.18 })),
+    { at: [E.drums[0][0] + 0.43, E.drums[0][1] + E.radius], half: [0.17, 0.2] },          // valve and stem
+    { at: [0, E.z0 + 0.27], half: [0.33, 0.26] },                                       // ladder
+    { at: [-0.48, E.z0 + 0.26], half: [0.16, 0.14] },                                  // reel
   ],
   anchors: {
     pilot: { at: [0, 0, -5.9], facing: 0 },
@@ -363,6 +384,7 @@ export const LOUNGE = {
   ],
   blocks: [
     DOOR_BLOCKS.lounge,
+    { kind: 'rect', at: [L.monitor[0], L.monitor[2]], half: [0.67, 0.28] },
     // the bench couches, round the seat the owner sits in on the aft one
     ...seatBlocks([L.couch.eye[0], L.couch.eye[2] - 0.1], 0.75),
     { at: [L.benches[1][0], L.benches[1][2] - 0.04], half: [0.8, 0.36] },
@@ -411,6 +433,7 @@ export const QUARTERS = {
   ],
   blocks: [
     DOOR_BLOCKS.quarters,
+    { kind: 'rect', at: [-1.29, -3.36], half: [0.27, 0.30] },     // drawer unit and its overhanging desk top
     { at: [-1.35, -4.85], half: [0.28, 0.18] },                   // the ladder to the ceiling
     { kind: 'rect', at: [-2.15, -4.1], half: [0.36, 0.42], high: 0.6 },   // the bunk
     { kind: 'rect', at: [-1.8, -3.75], half: [0.15, 0.1], high: 0.6 },    // the mat beside it
@@ -559,25 +582,196 @@ export const BUDGET = {
 
 export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };
 
-// Frame 42's ramp is ground equipment. Its pitch center, rails and deflector all use hull metres.
-export const CRADLE = {
-  pivot: PIVOT,
-  pitch: 50 * Math.PI / 180,
-  contact: 0.34,
-  radius: 4.56,
-  tracks: [-0.76, 0.76],
-  deflector: { at: [0, 0.47, -9.35], wide: 3.2, deep: 2.4, tilt: -0.25 },
-};
-
-// Reference dimensions for the room builders. The existing walls and their walk joins move
-// together when the part that builds them adopts these coordinates.
+// Frame dimensions in room metres. The old builders use the matching fittings below while
+// new shells take their walls and collision plan together from DECK.
 export const REFIT = {
-  bridge: { hallReturn: 5.9, visor: [4.3, 0.6], chair: [0.85, 1.35] },
-  hatch: { well: { at: [-1.65, -1.9], r: 0.675 }, portal: { ...PASSAGE_DOOR, span: [1.45, 2.18] }, sleeve: { at: LAYOUT.hatch.airlock, radius: 1, depth: 0.75 } },
-  lounge: { recess: { at: [2.62, 0, 2.2], depth: 0.66 }, bench: [1.34, 0.76] },
+  bridge: {
+    hallReturn: 5.9, visor: [4.3, 0.6], chair: [0.85, 1.35],
+    ring: { at: [0, 2.51, 9.15], radius: 2.45 },
+    crewDesk: { reach: 0.85, top: 0.79, lip: 0.98, slope: 0.42 },
+    aisle: 1.15,
+  },
+  hatch: {
+    well: { at: [-1.65, -1.9], r: 0.675 },
+    portal: { ...PASSAGE_DOOR, span: [1.45, 2.18] },
+    sleeve: { at: LAYOUT.hatch.airlock, radius: 1, depth: 0.75 },
+  },
+  lounge: {
+    recess: { at: [2.62, 0, 2.2], depth: 0.66 }, bench: [1.34, 0.76],
+    screen: [1.72, 1.08], pedestal: [1.28, 0.94, 0.58],
+  },
   engine: { housing: [0.85, 0, -7.0], radius: 0.9 },
   hold: { tray: [0.85, 0.6], ribWeb: [0.45, 0.6] },
   quarters: { ladder: [2.2, 0.29], hammock: [1.8, 0.7, 0.26] },
+};
+
+///////////////
+// The new bulkheads
+///////////////
+
+// The shell, its floor and its door leaves have to change together. DECK keeps the
+// cuts and furniture footprints here so two builders on opposite faces of a wall
+// have the same jambs. The sill below each leaf belongs to just one of its rooms.
+const nav = (x, z, facing = 0) => ({ at: [x, 0, z], facing });
+const slab = (x0, x1, z0, z1) => ({
+  kind: 'rect', y: 0, at: [(x0 + x1) / 2, (z0 + z1) / 2], half: [(x1 - x0) / 2, (z1 - z0) / 2],
+});
+const bay = (x0, x1, z0, z1, high = 2.55) => ({ x0, x1, z0, z1, high });
+const station = (x, z, wide, deep) => ({ kind: 'rect', at: [x, z], half: [wide / 2, deep / 2] });
+const forward = Math.PI;
+const port = -Math.PI / 2;
+const starboard = Math.PI / 2;
+
+// The service hallway turns inboard at each end. The wide cross passage meets the
+// engine aisle on centre. Forward of it, the bunks and supplies occupy the two wings.
+const bulkheads = {
+  bridge: {
+    ...B, ...bay(-3.2, 3.2, 6.6, 12.4, 2.65), walk: 10.45,
+    aisle: REFIT.bridge.aisle, seat: HELM, monitor: MONITOR,
+    arch: { x: 0, z: 6.6, half: 0.7 },
+    crew: [[1.78, 8.93], [-1.78, 8.93]],
+    stations: [1, -1].map((side) => ({ side, at: [side * 1.81, 9.86], half: [0.62, 0.35] })),
+    visor: REFIT.bridge.visor, ring: REFIT.bridge.ring, crewDesk: REFIT.bridge.crewDesk,
+  },
+  corridor: {
+    ...bay(-4.05, -1.05, 0.85, 6.6), ports: H.ports,
+    return: bay(-1.05, 0.85, 5.2, 6.6),
+  },
+  lounge: {
+    ...bay(-1.05, 4.05, 0.85, 4.05), table: [1.58, 0, 2.45], tableSize: [0.88, 1.25],
+    benches: [[0.57, 0, 2.45], [2.59, 0, 2.45]], benchSize: [1.25, 0.58],
+    screenSize: REFIT.lounge.screen, pedestal: REFIT.lounge.pedestal,
+    screen: [3.97, 1.56, 2.45], console: [3.72, 0, 2.45],
+    couch: { eye: [0.62, 1.15, 2.45], stand: [0.6, 0, 1.4] },
+    passage: { x: 1.58, width: 1.3, z: 0.85, back: -0.45 },
+    portholes: L.portholes,
+  },
+  galley: {
+    ...bay(-1.05, 3.55, 4.05, 6.6), notch: bay(-1.05, 0.85, 5.2, 6.6),
+    table: [2.09, 0, 5.32], bench: [2.94, 0, 5.32], window: [3.48, 1.48, 5.32],
+    portholes: G.portholes,
+  },
+  hatch: {
+    ...bay(-3.55, 3.55, -3.05, 0.85), airlock: [-3.55, 0, AIRLOCK.z * GROW],
+    well: REFIT.hatch.well, sleeve: { radius: 1, depth: 0.75 },
+    // The companionway climbs under the open landing. Keep its eye-height cut clear.
+    landing: { at: [0, -2.69], low: -3.05, high: COMPANION.head },
+  },
+  passage: { ...bay(-1.85, 1.85, -5.4, -3.05, 2.6), half: 1.85, ribs: [-5.25, -4.57, -3.89, -3.21] },
+  quarters: { ...bay(-4.05, -1.85, -5.4, -3.05), hammocks: [-3.57, -4.22], desk: [-2.45, -3.49] },
+  closet: { ...bay(1.85, 3.92, -5.4, -3.05), shelves: 0.34 },
+  engine: {
+    ...bay(-3.12, 3.12, -7.92, -5.4, 3.55),
+    drums: [[-1.62, -6.78], [1.62, -6.78]], radius: 0.98, flange: 1.06,
+    ladder: [0, -7.68], pilot: [1.62, 0.54, -5.76],
+  },
+  hold: { ...LAYOUT.hold, ...REFIT.hold, ceiling: LAYOUT.holdCeiling },
+};
+
+// The closed door's one block is shared by the two walk areas. A closed side room
+// ends at the leaf. Both faces of the leaf and frame are drawn from the public side.
+const gates = {};
+function join(key, original, x, z, width, height) {
+  const door = { ...original, at: [x, 0, z], span: [width, height] };
+  const side = Math.abs(Math.sin(door.facing)) > 0.5;
+  const block = side ? along(x, z, width) : across(x, z, width);
+  gates[key] = block;
+  return { ...door, block, side };
+}
+const doors = {
+  bridge: join('bridge', BRIDGE_DOOR, 0, 6.6, 1.4, 2.4),
+  lounge: join('lounge', LOUNGE_DOOR, -1.05, 2.45, 1.3, 2.2),
+  galley: join('galley', GALLEY_DOOR, 0.85, 5.88, 1.05, 2.2),
+  hatch: join('hatch', HATCH_DOOR, -1.85, 0.85, 1.18, 2.2),
+  passage: join('passage', PASSAGE_DOOR, 0, -3.05, ...REFIT.hatch.portal.span),
+  quarters: join('quarters', QUARTERS_DOOR, -1.85, -4.17, 1.0, 2.15),
+  closet: join('closet', CLOSET_DOOR, 1.85, -4.17, 0.98, 2.15),
+  engine: join('engine', ENGINE_DOOR, 0, -5.4, 1.35, 2.25),
+};
+
+// The view behind the captain's chair, the ends of the two passages, and the end
+// of the game table each get a clear standing place well off the furniture.
+const rear = nav(0, 7.32, forward);
+const stations = bulkheads.bridge.stations;
+const board = bulkheads.lounge;
+const service = bulkheads.engine;
+const tableBlocks = [
+  // The occupied bench faces across x. Turn the seat cut and arm blocks with it.
+  ...seatBlocks([board.couch.eye[2], board.couch.eye[0]], board.benchSize[0] / 2).map(({ at, half }) => ({
+    kind: 'rect', at: [at[1], at[0]], half: [half[1], half[0]],
+  })),
+  station(board.benches[1][0], board.benches[1][2], board.benchSize[1] + 0.12, board.benchSize[0] + 0.12),
+  station(board.table[0], board.table[2], board.tableSize[0] + 0.1, board.tableSize[1] + 0.1),
+  station(board.console[0], board.console[2], 0.86, 1.53),
+];
+const areasById = new Map(Object.values(OWN).flatMap(({ areas }) => areas.map((area) => [area.id, area])));
+const panel = (id, spawn, shapes, blocks, anchors = {}) => {
+  const base = areasById.get(id);
+  const exits = Object.values(doors).filter((door) => door.between.includes(id));
+  const strips = exits.filter((door) => door.between[1] === id).map(({ at: [x, , z], side, span }) => {
+    const sill = side ? sillX(x, z, span[0]) : sillZ(x, z, span[0], 0.55);
+    return drawnInShape(sill, CLEAR_OF_WALLS);
+  });
+  return {
+    ...base, spawn, anchors, shapes: [...shapes, ...strips],
+    blocks: [...exits.map((door) => door.block), ...blocks],
+  };
+};
+const aft = bulkheads.passage;
+const refitAreas = {
+  bridge: panel('bridge', rear, [
+    { kind: 'poly', y: 0, points: [[-2.95, 6.9], [-2.95, 8.85], [-2.2, 10.45], [2.2, 10.45], [2.95, 8.85], [2.95, 6.9]] },
+  ], [
+    ...seatBlocks(B.chair), station(0, 9.5, 1.6, 0.6),
+    ...bulkheads.bridge.crew.flatMap((at) => seatBlocks(at, 0.46, 0.08)),
+    ...stations.map(({ at, half }) => ({ kind: 'rect', at, half })),
+  ], { door: rear, helm: BRIDGE.anchors.helm, window: nav(0, 10.2, forward) }),
+  corridor: panel('corridor', nav(-2.38, 3.6), [
+    slab(-3.7, -1.32, 1.12, 6.32), slab(-1.36, 0.61, 5.45, 6.32),
+  ], [], { ports: nav(-2.75, 3.6, starboard), bridge: nav(0, 6.0, forward), aft: nav(-1.85, 1.4) }),
+  lounge: panel('lounge', nav(-0.52, 2.45, port), [
+    slab(-0.8, 3.78, 1.1, 3.8), slab(1.18, 1.98, -0.18, 1.14),
+  ], tableBlocks, {
+    door: nav(-0.52, 2.45, port),
+    couch: { at: board.couch.stand, facing: port },
+    monitor: nav(3.12, 1.3, port),
+  }),
+  galley: panel('galley', nav(1.39, 5.88, port), [
+    slab(-0.8, 3.25, 4.3, 4.96), slab(1.1, 3.25, 4.9, 6.35),
+  ], [station(2.09, 5.32, 1.06, 1.26), station(2.94, 5.32, 0.72, 1.63)]),
+  hatch: panel('hatch', nav(-1.14, 0.17), [
+    { ...slab(-3.2, 3.28, -2.83, 0.61), holes: [WELL, { kind: 'circle', at: REFIT.hatch.well.at, r: REFIT.hatch.well.r + 0.11 }] },
+  ], [station(board.passage.x, 0.2, board.passage.width + 0.08, 1.4)], {
+    landing: nav(0, -2.69), well: nav(-1.65, -0.92), airlock: nav(-2.89, bulkheads.hatch.airlock[2], starboard),
+  }),
+  passage: panel('passage', nav(0, -3.75), [
+    slab(-aft.half + 0.3, aft.half - 0.3, aft.z0 + 0.24, aft.z1 - 0.24),
+  ], [], { engine: nav(0, -4.84), cross: nav(1.25, -4.17, starboard) }),
+  engine: panel('engine', nav(0, -6.1), [slab(-2.87, 2.87, -7.67, -5.65)], [
+    ...service.drums.map((at) => ({ at, r: service.flange + 0.06 })),
+    station(0, -7.68, 0.72, 0.52),
+  ], { pilot: nav(0.42, -6.2, port) }),
+  quarters: panel('quarters', nav(-2.55, -4.18, starboard), [slab(-3.78, -2.1, -5.15, -3.3)], [
+    station(-3.57, -4.22, 0.92, 1.98), station(-2.45, -3.49, 1, 0.65),
+  ]),
+  closet: panel('closet', nav(2.45, -4.17, port), [slab(2.1, 3.34, -4.91, -3.54)], [], {
+    shelves: nav(2.5, -4.17, port),
+  }),
+  hold: HOLD,
+};
+
+// Both sides of a join use the same doorway. A closed leaf mutates the matching
+// block in place. Ownership follows the builder of that leaf.
+const byPart = Object.fromEntries(Object.entries(OWN).map(([part, value]) => [part, {
+  areas: value.areas.map((area) => refitAreas[area.id]),
+  doorways: value.doorways.map((door) => Object.values(doors).find((cut) => cut.id === door.id) ?? door),
+}]));
+
+export const DECK = {
+  rooms: bulkheads, areas: refitAreas, doors: { ...doors, companionway: COMPANIONWAY },
+  blocks: gates, own: byPart,
+  companion: COMPANION, well: WELL, stair: BOARDING,
+  plan: { ...ROOM_PLAN, areas: Object.values(refitAreas), doorways: Object.values(byPart).flatMap((part) => part.doorways) },
 };
 
 // Seen from the seat in the hull, for the view before anyone is inside.

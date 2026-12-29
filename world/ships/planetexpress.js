@@ -16,7 +16,7 @@
 import { build as hull, doors, engine } from './planetexpress/hull.js';
 import { rooms } from './stock.js';
 import { THRESHOLD, HELM, MONITOR, HULL_SEAT, ROOM_PLAN } from './planetexpress/plan.js';
-import { HULL_PAINT, PAL } from './planetexpress/kit.js';
+import { HULL_PAINT, PAL, finishCabin } from './planetexpress/kit.js';
 import { buildLaunch, FLIGHT } from './planetexpress/flight.js';
 import { RESTS } from './planetexpress/shape.js';
 import * as stair from './planetexpress/stair.js';
@@ -51,7 +51,11 @@ export default {
   seat: { eye: HELM.eye, look: HELM.look, light: HULL_SEAT.light },
   cockpit: inside.cockpit,
   interior: {
-    build: inside.inside,
+    build(scene, mats) {
+      const parts = inside.inside(scene, mats);
+      finishCabin(scene);
+      return parts;
+    },
     entry: 'walk',
     plan: inside.plan,
     controls: inside.controls,

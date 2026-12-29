@@ -674,23 +674,22 @@ function monitor(zone, kit, m, side, name) {
 }
 // The stations make two arms of a shallow console arc, with a clear space around the helm.
 function desk(zone, m, side) {
-  const x = side * 1.65;
-  const z = 10.02;
+  const { at: [x, z] } = ROOM.stations.find((station) => station.side === side);
   const group = groupAt(zone, x, 0, z);
   group.rotation.y = side * -0.10;
-  const front = 0.78;
-  const back = 0.93;
+  const front = 0.69;
+  const back = 0.83;
   const width = 1.3;
   const depth = 0.55;
   const profile = shapeOf([[-0.23, 0], [0.24, 0], [0.29, back], [-0.26, front]]);
   const body = new THREE.ExtrudeGeometry(profile, { depth: width, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.021, bevelSegments: 3 });
   place(group, smoothed(body.translate(0, 0, -width / 2).rotateY(-Math.PI / 2), 0.7), m.desk);
-  const top = groupAt(group, 0, (front + back) / 2 + 0.018, 0.018);
+  const top = groupAt(group, 0, (front + back) / 2 + 0.028, 0.015);
+  top.name = side > 0 ? 'pe-scope-desk' : 'pe-keyboard-desk';
   top.rotation.x = -Math.atan2(back - front, depth);
   const trim = batch();
   trim.add(cushion(1.366, 0.575, 0.054, 0.043, 0.014).rotateX(Math.PI / 2), m.deskTop, 0, 0, 0);
   trim.add(cushion(1.14, 0.085, 0.028, 0.025, 0.009), m.dark, 0, 0.1, -0.265);
-  trim.add(cushion(1.15, 0.23, 0.035, 0.028, 0.012), m.inset, 0, 0.37, -0.254);
   trim.add(cushion(1.22, 0.1, 0.05, 0.03, 0.012), m.tan, 0, 0.059, 0.225);
   for (let i = 0; i < 14; i += 1) {
     trim.add(roundedBox(0.031, 0.017, 0.039, 0.006), i % 5 === 4 ? m.housing : lens('#70BF91'), (i - 6.5) * 0.078, 0.109, 0.22);
@@ -699,7 +698,12 @@ function desk(zone, m, side) {
   const returnX = -side * 0.725;
   place(group, cushion(0.27, 0.27, 0.65, 0.069, 0.007).rotateX(Math.PI / 2), m.desk, returnX, 0.329, 0.14);
   place(group, cushion(0.29, 0.281, 0.038, 0.066, 0.014).rotateX(Math.PI / 2), m.deskTop, returnX, 0.665, 0.14);
-  roundSign(group, STATION.wide, STATION.high, STATION.corner, drawFace, { y: 0.39, z: -0.278, ry: Math.PI, ppm: 960 });
+  // The switch plate belongs on the vertical skirt. Parenting it to the raked top
+  // would stand it upright between the operator's face and the instruments.
+  const skirt = groupAt(group, 0, 0.39, -0.271);
+  skirt.rotation.x = -Math.atan2(0.03, front);
+  place(skirt, cushion(1.15, 0.23, 0.035, 0.028, 0.012), m.inset);
+  roundSign(skirt, STATION.wide, STATION.high, STATION.corner, drawFace, { z: -0.019, ry: Math.PI, ppm: 960 });
   return top;
 }
 
@@ -711,12 +715,13 @@ function stationLamps(top, x, z) {
 function portStation(zone, m) {
   const top = desk(zone, m, 1);
   const parts = batch();
-  const face = groupAt(top, 0.23, 0.143, 0.064);
-  face.rotation.x = Math.PI * 0.30;
+  const face = groupAt(top, 0.23, 0.138, 0.064);
+  face.rotation.x = 0.73;
   parts.add(new THREE.CylinderGeometry(0.183, 0.186, 0.083, 40).rotateX(Math.PI / 2), m.monitor, 0, 0, 0);
   parts.add(new THREE.TorusGeometry(0.15, 0.021, 12, 40), m.bevel, 0, 0, -0.046);
   parts.done(face);
   const dial = sign(face, 0.28, 0.28, drawScope, { z: -0.047, ry: Math.PI, ppm: 640, transparent: true });
+  dial.name = 'pe-radar-face';
   dial.geometry.dispose();
   dial.geometry = new THREE.CircleGeometry(0.14, 40);
   const sweep = groupAt(face, 0, 0, -0.049);
@@ -756,8 +761,8 @@ function portStation(zone, m) {
 
 function starboardStation(zone, m) {
   const top = desk(zone, m, -1);
-  const screen = groupAt(top, 0.09, 0.184, 0.112);
-  screen.rotation.x = 0.14;
+  const screen = groupAt(top, 0.09, 0.154, 0.112);
+  screen.rotation.x = 0.55;
   const body = batch();
   body.add(cushion(0.305, 0.266, 0.144, 0.045, 0.023), m.monitor);
   body.add(cushion(0.271, 0.224, 0.024, 0.04, 0.008), m.dark, 0, 0, -0.07);
@@ -1187,7 +1192,7 @@ const crewControl = ({ id, name, at: [x, z] }) => ({
   label: 'Crew seat: sit',
   seat: {
     eye: [x + 0.03, 1.2, z + 0.04],
-    look: [x + 0.03, 1.14, z + 20],
+    look: [x, 1.2, z + 4],
     stand: [x, 0, z - 0.62],
   },
 });
@@ -1212,8 +1217,7 @@ export const controls = [
 ///////////////
 
 // The door slides open while the owner comes up to it facing it, or stands in its doorway while
-// it is open, and shuts otherwise; its block stops the feet until it is more than half open
-// (enterprise/quarters.js).
+// it is open, and shuts otherwise. The feet wait until both halves clear the arch.
 function slide(door, feet, dt) {
   let want = 0;
   if (feet && Math.abs(feet.y - door.at[1]) < 1.4) {
@@ -1225,8 +1229,8 @@ function slide(door, feet, dt) {
     want = (within && door.ajar > 0) || (far < 2.4 && toward > 0.3) ? 1 : 0;
   }
   door.ajar = Math.max(0, Math.min(1, door.ajar + Math.sign(want - door.ajar) * (dt / OPEN)));
-  door.block.low = door.ajar > 0.6 ? Infinity : -Infinity;
   const k = door.ajar * door.ajar * (3 - 2 * door.ajar);
+  door.block.low = k * TRAVEL >= ARCH.half ? Infinity : -Infinity;
   for (const { leaf, side } of door.leaves) leaf.position.x = door.at[0] + side * k * TRAVEL;
 }
 

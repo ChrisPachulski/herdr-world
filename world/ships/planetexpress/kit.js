@@ -118,19 +118,19 @@ let shared = null;
 export function surfaces() {
   if (shared) return shared;
   shared = {
-    wall: std(PAL.wall, { rough: 0.75, flat: false, side: THREE.DoubleSide }),
-    panel: std(PAL.panel, { rough: 0.7 }),
-    trim: std(PAL.trim, { rough: 0.6 }),
-    chrome: std('#C8D0D4', { rough: 0.25, metal: 0.7 }),
-    deck: std(PAL.deck, { rough: 0.85 }),
-    console: std(PAL.console, { rough: 0.6 }),
-    top: std(PAL.consoleTop, { rough: 0.55 }),
-    face: std(PAL.face, { rough: 0.7 }),
-    keypad: std(PAL.keypad, { rough: 0.5 }),
-    seat: std(PAL.chair, { rough: 0.5 }),
-    crew: std(PAL.crew, { rough: 0.7 }),
-    gray: std(PAL.gray, { rough: 0.55, metal: 0.3 }),
-    door: std('#6E9483', { rough: 0.6 }),
+    wall: finish(std(PAL.wall, { flat: false, side: THREE.DoubleSide }), 'plating'),
+    panel: finish(std(PAL.panel), 'plating'),
+    trim: finish(std(PAL.trim), 'enamel'),
+    chrome: finish(std('#C8D0D4', { metal: 0.7 }), 'metal'),
+    deck: finish(std(PAL.deck), 'tiles'),
+    console: finish(std(PAL.console), 'enamel'),
+    top: finish(std(PAL.consoleTop), 'enamel'),
+    face: finish(std(PAL.face), 'enamel'),
+    keypad: finish(std(PAL.keypad), 'enamel'),
+    seat: finish(std(PAL.chair), 'hide'),
+    crew: finish(std(PAL.crew), 'hide'),
+    gray: finish(std(PAL.gray, { metal: 0.3 }), 'metal'),
+    door: finish(std('#6E9483'), 'enamel'),
     glass: basic('#CFEFFF', { opacity: 0.12 }),
   };
   return shared;
@@ -393,9 +393,9 @@ export function bar(parent, a, b, w, h, material, grow = 0, shadow = false) {
 // `back` and `low` take the parts above and below the seat, so the back can be left out of what
 // the pointer picks.
 export function paddedChair(low, back, s, lamps) {
-  const pad = std(PAL.chair, { rough: 0.7, flat: false });
-  const seam = std(PAL.chairSeam, { rough: 0.7, flat: false });
-  const dark = std(PAL.pedestal, { rough: 0.45, metal: 0.4, flat: false });
+  const pad = finish(std(PAL.chair, { flat: false }), 'hide');
+  const seam = finish(std(PAL.chairSeam, { flat: false }), 'hide');
+  const dark = finish(std(PAL.pedestal, { metal: 0.4, flat: false }), 'metal');
   // the pedestal: a round foot, the column and the swivel under the seat
   low.add(new THREE.CylinderGeometry(0.3, 0.36, 0.07, 20), dark, 0, 0.035, 0.03);
   low.add(new THREE.CylinderGeometry(0.075, 0.11, 0.34, 14), dark, 0, 0.24, 0.03);
@@ -773,24 +773,27 @@ const OUTSIDE = new Set([
 
 // The light that fills the rooms between their lamps, in place of the glow the surfaces once had.
 palette('planetexpress', {
-  sky: new THREE.Color('#F3F6EC').multiplyScalar(1.3),
-  ground: new THREE.Color('#D9DCCB').multiplyScalar(0.8),
+  sky: new THREE.Color('#F3F6EC').multiplyScalar(1.15),
+  ground: new THREE.Color('#D9DCCB').multiplyScalar(0.66),
   ahead: new THREE.Color('#000000'),
 });
 
-// How rough or bright each kind of surface is, and the colours of the room files that are of that kind.
-// A cartoon ship: flat drawn colour, no photographed grain, no grime, no chips.
-const WORN = { ship: 'planetexpress', room: 'room', ahead: 0, dirt: '#3B3A2C', scale: 1.4, grime: 0, chips: 0, relief: 0, spread: 0, mirror: 0 };
+// The paint carries the colour. Fine grain breaks the reflection at arm's length. The
+// projection runs in metres, across adjacent panels and the bars merged into one batch.
+const WORN = {
+  ship: 'planetexpress', room: 'room', ahead: 0, dirt: '#3B3A2C',
+  scale: 1.4, grime: 0.22, chips: 0.006, relief: 0.21, spread: 0.24, mirror: 0,
+};
 const GRAINS = {
-  enamel: { rough: 0.62 },
-  plating: { rough: 0.72 },
-  metal: { rough: 0.42, mirror: 0.35 },
-  tread: { rough: 0.6 },
-  tiles: { rough: 0.75 },
-  hide: { rough: 0.6, chips: 0 },
-  cloth: { rough: 0.9, chips: 0, relief: 0 },
-  pile: { rough: 0.95, chips: 0, relief: 0 },
-  wood: { rough: 0.7, chips: 0 },
+  enamel: { rough: 0.62, set: 'painted', setScale: 1.2, setStrength: [0.18, 0.24, 0.28] },
+  plating: { rough: 0.72, set: 'plate', setScale: 1.6, setStrength: [0.26, 0.36, 0.35], low: 0.09, under: 0.45 },
+  metal: { rough: 0.42, set: 'metal', setScale: 0.8, setStrength: [0.32, 0.47, 0.5], mirror: 0.25, chips: 0 },
+  tread: { rough: 0.6, set: 'walkway', setScale: 1.1, setStrength: [0.25, 0.38, 0.4], grime: 0.36 },
+  tiles: { rough: 0.75, set: 'panels', setScale: 1.5, setStrength: [0.18, 0.3, 0.35], grime: 0.32 },
+  hide: { rough: 0.6, set: 'leather', setScale: 0.65, setStrength: [0.28, 0.55, 0.4], chips: 0 },
+  cloth: { rough: 0.9, set: 'canvas', setScale: 0.5, setStrength: [0.35, 0.6, 0.35], chips: 0, relief: 0.08 },
+  pile: { rough: 0.95, set: 'carpet', setScale: 1.3, setStrength: [0.35, 0.5, 0.3], chips: 0, relief: 0.07 },
+  wood: { rough: 0.7, set: 'veneer', setScale: 1.3, setStrength: [0.34, 0.32, 0.4], chips: 0 },
 };
 const GRAIN_OF = new Map(Object.entries({
   plating: '#FFFFFF #466955 #52745E #425C4E #4C6959 #447561 #4A4566 #49464C #6D6A86 #54526A #70847F #4F635E #6A7B74 #395B58 #3D6451 #84795C #625B49 #63392F #403C31 #827465 #4C6477 #86846A #354352 #485A65',
@@ -812,14 +815,41 @@ const steeped = (color) => {
   return new THREE.Color(1, 1, 1).lerp(own, STEEP);
 };
 
+// Give a fitted piece the same finish as its neighbours. Use this on the actual material
+// of a moving control, or a mapped surface whose seams are drawn on its own canvas.
+export function finish(material, grain = 'enamel', options = {}) {
+  const { rough, ...detail } = GRAINS[grain];
+  material.roughness = rough;
+  return wear(material, { ...WORN, ...detail, ...options });
+}
+
+// The helm has its own tints and labels. Keep the animation, maps and lamp levels on
+// those pieces while their touched surfaces use the same grain as the room around them.
+export function finishCabin(scene) {
+  const done = new Set();
+  function coat(material) {
+    if (!material?.isMeshStandardMaterial || done.has(material)) return;
+    done.add(material);
+    const own = material.userData.wearWith;
+    if (own?.set || material.transparent || material.emissive.getHex() !== 0) return;
+    const colour = '#' + material.color.getHexString().toUpperCase();
+    const grain = GRAIN_OF.get(colour) ?? (material.metalness > 0.2 ? 'metal' : 'enamel');
+    finish(material, grain, { tint: own?.tint ?? steeped(colour), fill: own?.fill ?? 0.7 });
+  }
+  scene.traverse((mesh) => {
+    if (!mesh.isMesh || mesh.userData.outside) return;
+    if (Array.isArray(mesh.material)) mesh.material.forEach(coat);
+    else coat(mesh.material);
+  });
+}
+
 // A material in one of the show's colours. Outside, it is cel-shaded: `color` in `steps` bands of
 // light, with an emissive floor of `floor` of its own colour so no face goes black. Aboard, it wears
 // its grain and gives no light: `floor` is how much of the room's fill it takes; one of floor 0 is a
 // drawing its room lights by itself, and takes little. `side` as std's.
-export function cel(color, { steps = 3, floor = 0.22, side = THREE.FrontSide } = {}) {
-  if (!OUTSIDE.has(color)) {
-    const { rough, ...grain } = GRAINS[GRAIN_OF.get(color) ?? 'enamel'];
-    return wear(std(color, { rough, flat: false, side }), { ...WORN, ...grain, tint: steeped(color), fill: floor ? 0.4 + floor * 2 : 0.2 });
+export function cel(color, { steps = 3, floor = 0.22, side = THREE.FrontSide, grain } = {}) {
+  if (!OUTSIDE.has(color) || grain) {
+    return finish(std(color, { flat: false, side }), grain ?? GRAIN_OF.get(color) ?? 'enamel', { tint: steeped(color), fill: floor ? 0.4 + floor * 2 : 0.2 });
   }
   const base = new THREE.Color(color);
   return new THREE.MeshToonMaterial({

@@ -24,12 +24,12 @@ export const SECONDS = { out: 7.0, home: 6.0 };
 export const STAGE = { flash: [0.05, 0.085, 0.12, 0.19], move: [0.105, 0.86], rise: 0.05, arrive: [0.72, 0.86], hangar: 0.45 };
 const SKY = 1500;                                   // the far stars' shell
 const STARS = 1500;
-const STREAKS = 600;                                // the stars that slide past
+const STREAKS = 360;                                // the stars that slide past
 const DEEP = 1600;                                  // how far ahead the streaks reach
 const NEAR = 6;                                     // and the nearest
 const FAR = [900, 1500];                            // a streak fades in from the second distance to the first
 const TUBE = [16, 240];                             // the streaks' distance off the line ahead
-const LONG = [40, 160];                             // each streak's length, metres: long coloured lines (the jump frames)
+const LONG = [28, 194];                             // each streak's length, metres: long coloured lines (the jump frames)
 const SPEED = 720;                                  // how fast the universe comes at the ship, m/s
 // the planet ahead: its distance, its half width at the end, how much further off it starts
 const DEST = { at: 1000, half: (13 * Math.PI) / 180, start: 30 };
@@ -133,23 +133,28 @@ attribute vec3 hue;
 uniform float travel;
 uniform float pace;
 varying float vLight;
+varying float vEdge;
 varying vec3 vHue;
 void main() {
   float ahead = mod(seed.z * ${DEEP.toFixed(1)} - travel, ${DEEP.toFixed(1)});
   float z = -(${NEAR.toFixed(1)} + ahead) - tail * (${LONG[0].toFixed(1)} + ${(LONG[1] - LONG[0]).toFixed(1)} * seed.w);
   vec2 radial = vec2(cos(seed.x), sin(seed.x));
   vec2 crossway = vec2(-radial.y, radial.x);
-  vec2 off = radial * seed.y + crossway * edge * (0.25 + 1.04 * seed.w) * (1.0 - 0.82 * tail);
+  vec2 off = radial * seed.y + crossway * edge * (0.75 + 2.45 * seed.w) * (1.0 - 0.74 * tail);
+  vEdge = edge;
   vLight = (0.6 + 0.4 * seed.w) * (1.0 - smoothstep(${FAR[0].toFixed(1)}, ${FAR[1].toFixed(1)}, ahead)) * smoothstep(8.0, 60.0, ahead) * (1.0 - 0.85 * tail) * step(0.001, pace);
-  vHue = hue;
+  vHue = hue * smoothstep(0.035, 0.115, seed.y / -z);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(off, z, 1.0);
 }`;
 
 const streakFragment = `
 varying float vLight;
+varying float vEdge;
 varying vec3 vHue;
 void main() {
-  gl_FragColor = vec4(vHue * vLight, 1.0);
+  float core = 1.0 - smoothstep(0.12, 0.42, abs(vEdge));
+  float glow = exp(-4.0 * vEdge * vEdge);
+  gl_FragColor = vec4(vHue * vLight * (core + 0.45 * glow), 1.0);
 }`;
 
 const fieldVertex = `
@@ -166,7 +171,8 @@ void main() {
   vec2 p = fieldUV;
   float orange = exp(-9.0 * length(vec2((p.x - 0.27) * 1.15, (p.y - 0.53) * 0.47)));
   float pink = exp(-8.0 * length(vec2((p.x - 0.74) * 1.20, (p.y - 0.48) * 0.52)));
-  vec3 light = vec3(1.0, 0.25, 0.044) * orange + vec3(0.60, 0.047, 0.50) * pink;
+  float centre = smoothstep(0.05, 0.22, distance(p, vec2(0.5)));
+  vec3 light = (vec3(1.0, 0.25, 0.044) * orange + vec3(0.60, 0.047, 0.50) * pink) * centre;
   gl_FragColor = vec4(light * power, 1.0);
 }`;
 
@@ -233,10 +239,6 @@ function limb(toward) {
     pen.globalCompositeOperation = 'destination-out';
     pen.fillStyle = bias;
     pen.fillRect(0, 0, w, h);
-    pen.fillStyle = '#000000';
-    pen.beginPath();
-    pen.arc(cx, cy, R * 0.985, 0, Math.PI * 2);
-    pen.fill();
     pen.globalCompositeOperation = 'source-over';
     // the crescent: the disc's lit side, cut by a second disc set off away from the sun
     pen.save();
@@ -247,16 +249,19 @@ function limb(toward) {
     lit.addColorStop(0, 'rgba(215, 225, 240, 0.85)');
     lit.addColorStop(0.5, 'rgba(150, 165, 190, 0.45)');
     lit.addColorStop(1, 'rgba(60, 70, 90, 0)');
+    pen.fillStyle = '#000000';
+    pen.fillRect(0, 0, w, h);
     pen.fillStyle = lit;
     pen.fillRect(0, 0, w, h);
-    pen.globalCompositeOperation = 'destination-out';
     const shade = pen.createRadialGradient(cx - sx * R * 0.32, cy - sy * R * 0.32, R * 0.6, cx - sx * R * 0.32, cy - sy * R * 0.32, R * 1.02);
     shade.addColorStop(0, 'rgba(0, 0, 0, 1)');
     shade.addColorStop(1, 'rgba(0, 0, 0, 0)');
     pen.fillStyle = shade;
     pen.fillRect(0, 0, w, h);
+    pen.strokeStyle = 'rgba(195, 214, 255, 0.64)';
+    pen.lineWidth = R * 0.013;
+    pen.stroke();
     pen.restore();
-    pen.globalCompositeOperation = 'source-over';
   };
 }
 
@@ -434,7 +439,7 @@ export function create({ outbound = true } = {}) {
   fields.visible = false;
   carried.add(fields);
 
-  // Thin tapered ribbons hold their colour and width across the windshield.
+  // Each streak has a hot core inside a soft halo. The middle stays dark between flashes.
   const seeds = new Float32Array(STREAKS * 4 * 4);
   const tails = new Float32Array(STREAKS * 4);
   const edges = new Float32Array(STREAKS * 4);
@@ -470,6 +475,7 @@ export function create({ outbound = true } = {}) {
   })));
   streaks.frustumCulled = false;
   streaks.renderOrder = 6;
+  streaks.name = 'pe-burn-streaks';
   carried.add(streaks);
 
   // The jump's own stars: a cloud of magenta and orange points round the way ahead, shown only
@@ -549,39 +555,22 @@ export function create({ outbound = true } = {}) {
     passing.push({ thing, ...spiral, soft: true });
   }
 
-  // Ahead, outbound: the planet, a black disc with a pale backlit rim, a crescent lit on its sun's
-  // side and the glow of its air round it, colourless on purpose so the system it turns out to be
-  // never contradicts it.
+  // The destination takes its colour from the light of the star behind it.
   const ahead = new THREE.Group();
   carried.add(ahead);
-  const disc = new THREE.Mesh(keep(new THREE.CircleGeometry(1, 64)), keep(new THREE.MeshBasicMaterial({ color: '#000000' })));
-  disc.position.set(0, -0.02 * DEST.at, -DEST.at);
-  ahead.add(disc);
-  const SIDES = 96;
-  const rimAt = new Float32Array((SIDES + 1) * 2 * 3);
-  const rimColour = new Float32Array((SIDES + 1) * 2 * 3);
-  const rimIndex = [];
+  // Paint the opaque night side and the atmosphere in a single layer. At this range the
+  // depth buffer can put a separate black fan in front of individual pieces of the crescent.
   const toward = new THREE.Vector2(SUN.x, SUN.y).normalize();
-  for (let i = 0; i <= SIDES; i += 1) {
-    const a = (i / SIDES) * Math.PI * 2;
-    const facing = 0.5 + 0.5 * (Math.cos(a) * toward.x + Math.sin(a) * toward.y);
-    const light = 0.25 + 0.75 * facing ** 3;
-    const thick = 0.006 + 0.03 * facing ** 4;
-    rimAt.set([Math.cos(a) * 0.996, Math.sin(a) * 0.996, 0, Math.cos(a) * (1 + thick), Math.sin(a) * (1 + thick), 0], i * 6);
-    rimColour.set([0.92 * light, 0.92 * light, light, 0, 0, 0], i * 6);
-    if (i < SIDES) rimIndex.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
-  }
-  const rimShape = keep(new THREE.BufferGeometry());
-  rimShape.setAttribute('position', new THREE.BufferAttribute(rimAt, 3));
-  rimShape.setAttribute('color', new THREE.BufferAttribute(rimColour, 3));
-  rimShape.setIndex(rimIndex);
-  const rim = new THREE.Mesh(rimShape, keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })));
-  rim.position.copy(disc.position);
-  rim.position.z += 1;
-  ahead.add(rim);
-  const face = new THREE.Mesh(keep(new THREE.PlaneGeometry(2 / DISC, 2 / DISC)), keep(new THREE.MeshBasicMaterial({ map: keep(canvasTex(512, 512, limb(toward))), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })));
-  face.position.copy(disc.position);
-  face.position.z += 0.5;
+  const globe = keep(new THREE.MeshBasicMaterial({
+    map: keep(canvasTex(512, 512, limb(toward))),
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+  }));
+  const face = new THREE.Mesh(keep(new THREE.PlaneGeometry(2 / DISC, 2 / DISC)), globe);
+  face.name = 'pe-arrival-disc';
+  face.position.set(0, -0.02 * DEST.at, -DEST.at);
+  face.renderOrder = 7;
   ahead.add(face);
   ahead.visible = outbound;
 
@@ -603,8 +592,9 @@ export function create({ outbound = true } = {}) {
       scene.background.copy(black).lerp(violet, 0.25 * flash(q));
       const gone = travelled(q, seconds);
       streaks.material.uniforms.travel.value = gone;
-      streaks.material.uniforms.pace.value = pace(q);
       const moving = pace(q);
+      streaks.material.uniforms.pace.value = moving;
+      streaks.visible = moving > 0;
       cloud.visible = moving > 0;
       cloud.material.opacity = moving;
       const bright = flash(q);
@@ -626,8 +616,6 @@ export function create({ outbound = true } = {}) {
       ahead.visible = out && q > STAGE.arrive[0];
       if (ahead.visible) {
         const size = DEST.at * Math.tan(discAngle(q) / 2);
-        disc.scale.setScalar(size);
-        rim.scale.setScalar(size);
         face.scale.setScalar(size);
       }
       home.visible = !out && q > STAGE.hangar;

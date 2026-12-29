@@ -30,11 +30,12 @@ const REFS = process.env.REFS || path.join(HERE, '..', '..', 'refs', SHIP);
 const PAIRS = process.env.PAIRS || path.join(HERE, '..', 'pairs');
 const partsPath = path.join(process.env.LANE, 'world', 'ships', SHIP);
 const { HOLD_Y: HY, HELM, LAYOUT } = await import(path.join(partsPath, 'plan.js'));
+const { controls } = await import(path.join(partsPath, 'bridge.js'));
 const { SECONDS, STAGE } = await import(path.join(partsPath, 'darkmatter.js'));
 const SPACE = '#020306';                                            // the sky of a frame taken in space
 const TALL = 600;                                                   // every shot's height
 // The frames' shapes: seasons 1 to 4 are 4:3 inside a 16:9 frame, season 7 is 16:9.
-const WIDE = new Set(['09', '16', '17', '30', '31', '33', '36', '38', '40', '49']);
+const WIDE = new Set(['09', '16', '17', '30', '31', '33', '36', '38', '40', '49', '51', '52', '53', '54', '55']);
 
 // Outside, docked, in the hull's coordinates. `sky` draws only the hull against that colour; `up`
 // is the camera's up, for a frame where the ship is rolled or climbing; `fly` takes it again in orbit
@@ -45,35 +46,38 @@ const OUTSIDE = [
   { n: '03', eye: [-28, -2.5, 15.5], look: [0, 4.35, -0.35], fov: 35, up: [0, 1, 0.2], sky: '#3FDCC8', fly: true },
   { n: '04', eye: [-24, -5, 5], look: [0, 4.35, -0.8], fov: 43, up: [0, 1, 0.64], sky: '#3A9AD0', fly: true },
   { n: '05', eye: [-34, 9, 0], look: [0, 5, -0.5], fov: 34, note: 'on its berth; the pad and the dome not ours' },
-  { n: '06', eye: [13, 2.2, -22], look: [0, 6.2, -3], fov: 52, note: 'on its berth in our hangar' },
+  { n: '06', eye: [9, 2.0, -15.5], look: [0, 6.0, -3], fov: 55, note: 'on its berth in our hangar' },
   { n: '07', eye: [0, 5.35, -24.5], look: [0, 4.4, -7.5], fov: 42, sky: '#3F6F78', fly: true, note: 'the full tripod from directly aft' },
   { n: '08', eye: [-15, 13, 28], look: [0, 4.8, 0], fov: 31, sky: SPACE, fly: true },
   { n: '09', eye: [-1.0, 8.9, -3.5], look: [0, 6.5, 2.5], fov: 66, sky: SPACE, note: 'the spine: vent, finned panel, red band, top hatch' },
   { n: '10', eye: [-2.15, 8.15, 3.5], look: [0, 6.60, 1.44], fov: 36, sky: '#7FC8E8', note: 'the open bubble hatch' },
   { n: '11', eye: [-18, 4, 4], look: [0, 7, 3], fov: 42, sky: '#173A4A', fly: true },
   { n: '12', eye: [-4.1, 0.6, 4.75], look: [0, 2, -0.2], fov: 65, note: 'trapezoid bay, inspection plates and landing gear' },
-  { n: '13', eye: [-3.2, 7.6, 5.8], look: [0, 5.1, 9.6], fov: 44, sky: '#4FD6C8', note: 'the window strip on the nose' },
+  { n: '13', eye: [-9.5, 7.0, 9.0], look: [0, 5.2, 9.0], fov: 36, sky: '#4FD6C8', note: 'the window strip on the nose' },
   { n: '15', eye: [4.6, 0.95, 14.9], look: [0, 2.55, 7.9], fov: 52, note: 'nose, boarding slot and stair' },
   { n: '46', eye: [-14, 9, 19], look: [0, 5.5, 3], fov: 36, note: 'on its berth; the pad not ours' },
   { n: '47', eye: [14, 1.8, -14], look: [0, 5.5, -8], fov: 46, note: 'on its berth, from low behind' },
-  { n: '48', eye: [-6, 5.2, -0.5], look: [0, 5.1, -0.3], fov: 30, note: 'the nearest: the cream hatch panel in its rounded door outline, aft of the portholes' },
+  { n: '48', eye: [-6, 5.2, -0.5], look: [0, 5.1, -0.3], fov: 30, note: 'the side door' },
   { n: '49', eye: [1.7, 5.45, -12.9], look: [0, 4.0, -8.35], fov: 47, sky: SPACE, note: 'the cold engine face and pilot bore' },
-  { n: '50', eye: [-4.5, 3.1, 15.9], look: [0, 3.65, 9.35], fov: 51, sky: '#7FD0E0', note: 'the windshield and full nose lip' },
+  { n: '50', eye: [-8, 1.6, 13.5], look: [0, 4.3, 8.4], fov: 46, sky: '#7FD0E0', note: 'the windshield and full nose lip' },
   { n: '41', eye: [-14, 40, -30], look: [0, 4, 0], fov: 45, note: 'our hangar: the shared bay, not the Planet Express shed' },
   { n: '44', eye: [-6.3, 4.55, -11.1], look: [0, 4.2, -7.7], fov: 48, sky: SPACE, fly: true },
+  { n: '51', eye: [7, 6.2, 58], look: [0, 6, 0], fov: 24, sky: SPACE, fly: true },
 ];
-const LAUNCH = { n: '42', eye: [27, 4.6, 1.0], look: [0, 7.1, -1.3], fov: 48 };
+// Look inboard from just below the near fin. Include the toothed sector and the
+// floor under the deflector with enough height for release.
+const LAUNCH = { n: '42', eye: [28, 2.1, -12.1], look: [0, 7.55, -2.65], fov: 50 };
 
 // Inside, in the room's coordinates. `stand` is where the feet are put (so the zone the frame was
 // taken in is drawn). `part` with `off` looks at a named part from that offset, in place of `eye`
 // and `look`.
 const INSIDE = [
   { n: '16', stand: [-0.65, 0, 3.65], eye: [-0.45, 1.66, 3.95], look: [-1.48, 1.3, 0.85], fov: 66, note: 'hall toward the windowed hatch-room door' },
-  { n: '17', stand: [-0.6, 0, LAYOUT.hatch.airlock[2]], eye: [0.4, 1.6, LAYOUT.hatch.airlock[2]], look: [-2.45, 1.2, LAYOUT.hatch.airlock[2]], fov: 62, note: 'the airlock door in the hatch room' },
+  { n: '17', stand: [-1.5, 0, LAYOUT.hatch.airlock[2]], eye: [0.4, 1.6, LAYOUT.hatch.airlock[2]], look: [-2.45, 1.2, LAYOUT.hatch.airlock[2]], fov: 62, note: 'the airlock door in the hatch room' },
   { n: '18', stand: [0, 0, -2.63], facing: 0, eye: [-1.44, 1.93, 0.31], look: [0.12, 1.0, -2.35], fov: 70, note: 'hatch room, open portal and service well' },
   { n: '19', stand: [0, 0, -3.45], facing: 0, eye: [0, 1.5, -3.38], look: [0, 1.44, -6.0], fov: 71, note: 'lit passage from inside its threshold' },
   { n: '20', stand: [0, 0, 7.85], eye: [0, 1.79, 7.70], look: [0, 1.17, 10.72], fov: 78 },
-  { n: '21', stand: [0.9, 0, 9.6], eye: [0.9, 1.55, 9.75], look: [-1.3, 1.3, 6.6], fov: 62 },
+  { n: '21', stand: [0.8, 0, 7.9], eye: [0.9, 1.55, 9.75], look: [-1.3, 1.3, 6.6], fov: 62 },
   { n: '22', stand: [-0.7, 0, 7.9], eye: [-0.7, 1.45, 7.95], look: [0.1, 1.2, 11.5], fov: 62, note: 'the captain\'s chair and the window' },
   { n: '23', stand: [0, 0, 7.85], eye: [-0.49, 1.53, 7.71], look: [0.38, 1.02, 10.8], fov: 73 },
   { n: '24', stand: [-0.2, 0, 9.4], eye: [0.2, 1.6, 9.9], look: [0.65, 1.27, 7.3], fov: 61 },
@@ -85,19 +89,24 @@ const INSIDE = [
   { n: '32', stand: [-1.5, 0, -3.5], eye: [-1.38, 1.44, -3.3], look: [-1.92, 1.35, -4.96], fov: 78, note: 'the hammocks and ladder into the ceiling hatch' },
   { n: '32', as: '32desk', stand: [-1.6, 0, -4.0], eye: [-1.95, 1.51, -4.7], look: [-1.38, 0.95, -3.35], fov: 68, note: 'the writing desk by the quarters door' },
   { n: '33', stand: [1.55, 0, -4.1], eye: [1.035, 1.38, -4.0], look: [2.3, 1.1, -4.19], fov: 70, press: 'closet-door', note: 'the supply closet from its doorway' },
-  { n: '34', stand: [0, 0, -5.5], eye: [0, 1.7, -5.1], look: [0.3, 1.0, -7.6], fov: 85, note: 'the engine room' },
+  { n: '34', stand: [0, 0, -5.9], eye: [0, 1.7, -5.45], look: [0.3, 1.0, -7.6], fov: 85, note: 'the engine room' },
   { n: '36', stand: [0, HY, 3.0], eye: [0.65, HY + 1.57, 3.48], look: [1.95, HY + 1.33, 3.53], fov: 60, note: 'hold ribs, dome lamp and stacked crates' },
   { n: '37', stand: [0, HY, 3.0], eye: [0, HY + 1.2, 2.6], look: [-1.25, HY + 0.2, 3.2], fov: 55 },
   { n: '38', stand: [1.25, 0, 2.5], eye: [0.93, 1.75, 2.5], look: [3.0, 0.7, 2.5], fov: 74, note: 'the game room' },
   { n: '39', stand: [1.25, 0, 5.25], eye: [0.91, 1.42, 5.53], look: [2.78, 1.1, 4.91], fov: 73, note: 'galley table and bench under the hull\'s two portholes' },
   { n: '40', stand: [1.25, 0, 2.5], eye: [0.86, 1.36, 2.22], look: [3.1, 1.02, 2.22], fov: 82, note: 'blue panel banks, table and central passage' },
+  // Round 3's frames.
+  { n: '52', stand: [-0.3, 0, -3.45], facing: 0, eye: [-0.4, 1.45, -3.25], look: [0.2, 1.35, -5.2], fov: 72, note: 'the lit passage, the closet door to the right' },
+  { n: '53', stand: [-1.2, 0, -1.1], eye: [-0.9, 1.35, -1.1], look: [2.45, 1.2, -1.1], fov: 58, note: 'the nearest flat wall: the hatch room, port side' },
+  { n: '54', stand: [1.16, 0, 1.82], eye: [1.16, 1.55, 1.82], look: [2.04, 1.37, 3.37], fov: 64, note: 'the blue monitor, twin grips and game controls' },
+  { n: '55', stand: [0, 0, -5.5], eye: [0, 1.45, -5.38], look: [0, 1.25, -7.4], fov: 103, note: 'the two furnaces and the hatch ladder between them' },
 ];
 
-for (const [index, side] of ['port', 'stbd'].entries()) {
-  const [x, z] = LAYOUT.bridge.crew[index];
+for (const side of ['port', 'stbd']) {
+  const { seat } = controls.find((c) => c.id === `bridge-seat-${side}`);
   INSIDE.push({
-    n: '25', as: `25${side}`, stand: [x, 0, z - 0.62], sit: `bridge-seat-${side}`,
-    eye: [x + 0.03, 1.2, z + 0.04], look: [x * 1.18, 1.0, z + 1.8], fov: 74,
+    n: '25', as: `25${side}`, stand: seat.stand, sit: `bridge-seat-${side}`,
+    eye: seat.eye, look: seat.look, fov: 74,
     note: `${side === 'port' ? 'port' : 'starboard'} station from its seat`,
   });
 }
@@ -346,6 +355,9 @@ export default async ({ page, wait, press, point, evalIn }) => {
   const dir = path.resolve(process.argv[4] || path.join(HERE, '..', 'ours'));    // run.mjs's <outdir>
   const keep = (view, file, extra = {}) => made.set(extra.as ?? view.n, [file, { missing: view.missing ?? null, note: extra.note ?? view.note ?? null }]);
   const reach = reacher(page, { wait, press, point });
+  // Every ship drawn in full: a docked ship far off is otherwise drawn as its far version, outside the
+  // hull's own group, which the sky frames leave out and the hangar frames hide (hangar.js, ?far=0).
+  await page.evaluate(() => history.replaceState(null, '', '?far=0'));
   console.log('berthed in this page', JSON.stringify(await docked(page)));
   await wait(2500);
   await page.click('#enter-go').catch(() => {});
@@ -387,7 +399,9 @@ export default async ({ page, wait, press, point, evalIn }) => {
   }
   for (const view of inside) {
     await pin(page, null);
-    const went = await evalIn(([at, facing]) => window.herdrWorld.voyage.goTo(at, facing), [view.stand, view.facing ?? Math.PI]);
+    const went = await evalIn(([at, facing]) => window.herdrWorld.voyage.goTo(at, facing), [view.stand, view.facing
+      // The feet face the way the camera looks, so the doors and the rooms drawn are those the owner would have.
+      ?? (view.eye && view.look ? Math.atan2(view.eye[0] - view.look[0], view.eye[2] - view.look[2]) : Math.PI)]);
     await wait(700);
     if (view.press) {
       await press(view.press);
@@ -408,7 +422,8 @@ export default async ({ page, wait, press, point, evalIn }) => {
       }, view.part);
       eye = look.map((v, i) => v + view.off[i]);
     }
-    await pin(page, { eye, look, fov: view.fov });
+    // A view from a seat is the seat's own camera, as the owner has it sitting there.
+    await pin(page, view.sit ? null : { eye, look, fov: view.fov });
     await closePanel(page);
     await bare(page);
     await wait(1300);
@@ -441,9 +456,9 @@ export default async ({ page, wait, press, point, evalIn }) => {
       await bare(page);
       for (const [as, state, time, note] of [
         ['42a', 'winding', 0.52, 'loaded on the cradle, gear stowing'],
-        ['42b', 'winding', 1.85, 'gear up, cradle starting to pitch'],
+        ['42b', 'winding', 2.26, 'gear up, shoes carrying the belly through pitch'],
         ['42', 'winding', 3.77, 'ignition on the pitched cradle'],
-        ['42c', 'lifting', 1.14, 'upward release above the cradle'],
+        ['42c', 'lifting', 0.73, 'airborne, shoes clear of the belly'],
       ]) {
         await page.waitForFunction(([phase, after]) => {
           const w = window.herdrWorld;
@@ -463,7 +478,7 @@ export default async ({ page, wait, press, point, evalIn }) => {
       for (const [as, at, note] of [
         ['28a', STAGE.flash[2] - 0.01, 'ignition from the captain’s seat'],
         ['28', 0.43, 'sustained jump from the captain’s seat'],
-        ['28b', 0.94, 'destination from the captain’s seat'],
+        ['28b', 0.94, 'late burn, approaching orbit from the captain’s seat'],
       ]) {
         await page.waitForFunction((after) => window.herdrWorld.voyage.drive().t >= after, start + at * SECONDS.out, { timeout: 12000 });
         keep(burn, await snap(page, dir, as), { as, note });
@@ -473,6 +488,12 @@ export default async ({ page, wait, press, point, evalIn }) => {
     const up = await until(page, (r) => r.phase === 'orbit', 150000);
     console.log('orbit', up.phase);
     await wait(2500);
+    if (burn) {
+      await pin(page, burn);
+      await bare(page);
+      keep(burn, await snap(page, dir, '28c'), { as: '28c', note: 'settled orbit from the captain’s seat' });
+      await pin(page, null);
+    }
     if (fly.length) {
       await closePanel(page);
       await key(page, 'KeyV');
