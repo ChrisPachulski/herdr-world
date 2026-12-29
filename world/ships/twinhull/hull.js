@@ -736,6 +736,29 @@ function unlined(mesh, toShip) {
   if (kept.length !== index.length) geometry.setIndex(kept);
 }
 
+// The plating (hullglb.js, "Plating"): painted sheets, joined where the painted skins draw their
+// seams, so a drawn seam is a cut one. The flanks' and the pod's from the side, [z, y]; the decks'
+// from above, [x, z].
+const BUTT = 1.5;                                   // metres between two butts, as the painters draw them
+function sheetRows(a, rows, butts) {
+  const [sheets, lines] = [[], []];
+  rows.slice(0, -1).forEach((y0, b) => {
+    const y1 = rows[b + 1];
+    const cuts = [a[0], ...butts(b).filter((z) => z > a[0] + 0.05 && z < a[1] - 0.05), a[1]];
+    cuts.slice(0, -1).forEach((z0, i) => {
+      sheets.push({ k: b * 31 + i * 7 + 3, points: [[z0, y0], [cuts[i + 1], y0], [cuts[i + 1], y1], [z0, y1]] });
+      if (i) lines.push([[z0, y0], [z0, y1]]);
+    });
+    if (b) lines.push([[a[0], y0], [a[1], y0]]);
+  });
+  return { a, b: [rows[0], rows.at(-1)], sheets, lines };
+}
+const every = (from, count) => Array.from({ length: count }, (_, i) => from + i * BUTT);
+const FLANK_SHEETS = sheetRows([-8.3, 9.3], [0.6, BOOT, ...SEAMS, 5.6], (b) => every(-8.3 - 0.55 * Math.max(0, b - 1), 13));
+const POD_SHEETS = sheetRows([-2.1, 6.6], [5.4, 7.7], () => [-1.6, -0.55, 0.8, 1.9]);
+const DECK_SHEETS = sheetRows([-5.4, 5.4], [-8.4, ...every(-8.2, 12), 9.4], () => [-3.8, -1.2, 0, 1.2, 3.8]);
+const COWLS = [-1, 1].flatMap((side) => [ENGINES.hull, ENGINES.bridge].map(({ at, r }) => [side * at[0], at[1], r]));
+
 export function build(g, m) {
   const T = textures();
   // The painted sheets, each times the shade Blender baked onto the model's vertices.
@@ -778,17 +801,18 @@ export function build(g, m) {
       return target[key];
     },
   });
+  const plated = (plain, more) => ({ plain, plated: { finish: 'painted', ...more } });
   const made = hull(g, BYTES, named({
-    flank: look.flank,
-    boot: look.flank,
-    inner: look.inner,
-    deck: look.deck,
+    flank: plated(look.flank, { map: T.flank, layout: FLANK_SHEETS, from: 'side' }),
+    boot: plated(look.flank, { map: T.flank, layout: FLANK_SHEETS, from: 'side', nodes: ['body'] }),
+    inner: plated(look.inner, { map: T.flank, layout: FLANK_SHEETS, from: 'side' }),
+    deck: plated(look.deck, { map: T.deck, layout: DECK_SHEETS }),
     tunnel: look.tunnel,
-    pod: look.pod,
-    fin: look.fin,
+    pod: plated(look.pod, { map: T.pod, layout: POD_SHEETS, from: 'side' }),
+    fin: plated(look.fin, { map: T.fin, layout: false }),
     stripe: m.accent,
     pin: std(COLOURS.stripeDark, { rough: 0.5 }),
-    cowl: m.plate,
+    cowl: plated(m.plate, { sheet: 0.7, from: 'round', about: COWLS }),
     door: std(COLOURS.hull, { rough: 0.5, metal: 0.15 }),
     seam: { color: '#' + seam.getHexString(), rough: 0.7, metal: 0 },
     glare: std(COLOURS.glare, { rough: 0.55, metal: 0.2 }),
@@ -813,7 +837,7 @@ export function build(g, m) {
     rail: std('#9EA4A8', { rough: 0.4, metal: 0.55 }),
     lamp_belly: lit('#FFE7B8'),
     lamp_strip: lit('#CFE4EA'),
-  }));
+  }), { plating: { budget: 34 } });                 // over the usual 20: 27 of it is the painted skins the ship has always had, the rest their joints and shine
   g.updateMatrixWorld(true);
   const fromWorld = new THREE.Matrix4().copy(g.matrixWorld).invert();
   const skins = [];
