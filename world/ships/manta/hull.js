@@ -17,6 +17,7 @@
 // Everything is in the hull's coordinates (plan.js).
 import { THREE, std, basic, glow, canvasTex } from '../../../storyboard/rig.js';
 import { read, hull } from '../hullglb.js';
+import { wear } from '../../../storyboard/shipkit.js';
 import { doorFace } from './gear.js';
 import { NOSE, TAIL, TIP, TIP_LE, TIP_TE, CANOPY, ENGINES, INTAKES, LAMPS, RAMP, HOLD, COCKPIT, DECK, WELL, STEP_Y, SEAT_PAN, le, te, chord, yle, skinTop, skinBottom, canopyHalf, rampTurn } from './plan.js';
 import { PAL, COCKPIT as DESK, HOLD as CARGO, STENCIL, houseMark, hash, bin, quad, cube, block, rod, bar, mesh, unit } from './kit.js';
@@ -922,7 +923,7 @@ export function build(g, m) {
     tyre: { color: '#18191A', kind: 'dark', rough: 0.9 },
     bay_lining: { color: '#C9CDC8', rough: 0.75, metal: 0.1 },
     red: { color: PAL.red, rough: 0.6, metal: 0.05 },
-    frame: { color: PAL.frame, rough: 0.55, metal: 0.3 },
+    frame: { color: PAL.frame, rough: FRAME_ROUGH, metal: 0.55, mirror: 0.8, glow: 0 },
     frame_in: { color: PAL.frameIn, rough: 0.7, metal: 0.05 },
     seal: { color: '#5A6971', rough: 0.5, metal: 0.25 },
     chock: { color: '#E3B522', rough: 0.8, metal: 0 },
@@ -934,6 +935,7 @@ export function build(g, m) {
   });
   charted(made, paint);
   glazed(made);
+  framed(made);
   litTips(made);
   fans(g);
 
@@ -1039,6 +1041,23 @@ function charted(made, paint) {
 function glazed(made) {
   made.nodes.canopy.traverse((child) => {
     if (child.isMesh && child.material.userData.kind === 'glass') child.material.side = THREE.FrontSide;
+  });
+}
+
+// The canopy's frame and the collar round the windscreen's foot in dark enamel over steel: a
+// photographed scuffed steel laid on the paint in place of the drawn specks, worn through to the
+// metal here and there, under the hangar's own fill of light. At the lowest graphics level, and
+// under node, the plain paint is left.
+const FRAME_ROUGH = 0.45;
+const ENAMEL = { ship: 'hangar', ahead: 0, mirror: 0, dirt: '#15181D', bare: '#8A929C', spread: 0.2, fill: 1.5, set: 'steel', setScale: 0.45, setStrength: [1, 0.8, 1.2], scale: 1.4, grime: 0.35, chips: 0.012, relief: 0.2 };
+
+function framed(made) {
+  made.root.traverse((child) => {
+    if (child.userData.surface?.paint !== 'frame') return;
+    const { material } = child;
+    if (material.userData.wear || !wear(material, ENAMEL).userData.wear) return;
+    Object.assign(material, { map: null, roughnessMap: null, roughness: FRAME_ROUGH });   // the drawn wear comes off it
+    material.userData.worn = false;
   });
 }
 
