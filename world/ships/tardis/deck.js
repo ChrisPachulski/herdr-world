@@ -695,7 +695,8 @@ function handrail(iron, a, b) {
 }
 
 // On the rising section the top pipe overhangs its posts. The slim bar
-// between them falls away from it toward the landing.
+// between them falls away from it toward the landing. Along the landing's open side the rail runs on down to a
+// low post by the wall, under the roundels beside the doors.
 function walkwayRails(iron, side) {
   const end = HEAD + 0.54;
   const out = side * (LAND - 0.03);
@@ -704,16 +705,18 @@ function walkwayRails(iron, side) {
   const posts = [FOOT + 0.18, HEAD + 0.06];
   const nose = FOOT + 0.1;                          // clear of the flared walk onto the platform
   handrail(iron, [x(nose), top(nose), nose], [out, top(end), end]);
-  handrail(iron, [out, LANDING + GUARD, end + 0.2], [out, LANDING + GUARD, FACE_Z - 0.08]);
+  const fall = (z) => LANDING + GUARD - 0.31 * (z - end - 0.2);
+  handrail(iron, [out, fall(end + 0.2), end + 0.2], [out, fall(FACE_Z - 0.08), FACE_Z - 0.08]);
   iron.metal(FLAT, (c) => {
     for (const z of posts) boxPost(c, x(z), -z, rampY(z), top(z), 0.041);
     const landing = [end + 0.29, FACE_Z - 0.15];
     const lower = posts.map((z) => [x(z), -z, 0.805 - 0.018 * (z - FOOT)]);
     c.pipe(lower, 0.016, M.hand, 9);
     c.pipe(posts.map((z) => [x(z), -z, 0.514 - 0.108 * (z - FOOT)]), 0.012, M.oxide, 8);
-    c.pipe([lower[1], [out, -landing[0], LANDING + RAIL.mid]], 0.016, M.hand, 9);
-    for (const z of landing) boxPost(c, out, -z, LANDING, LANDING + GUARD, 0.033);
-    c.pipe(landing.map((z) => [out, -z, LANDING + RAIL.mid]), 0.016, M.hand, 9);
+    const mid = landing.map((z) => [out, -z, LANDING + 0.455 * (fall(z) - LANDING)]);   // under it, as far down everywhere
+    c.pipe([lower[1], mid[0]], 0.016, M.hand, 9);
+    for (const z of landing) boxPost(c, out, -z, LANDING, fall(z), 0.033);
+    c.pipe(mid, 0.016, M.hand, 9);
   });
 }
 
@@ -938,27 +941,31 @@ const BLACK_IRON = look('#211F27', 0.32, 0.38);
 const RUBBED = look('#46404A', 0.55, 0.56);
 const TREAD_BLACK = look('#0F0F12', 0.15, 0.4);
 
-// Open flight around the wall: broad black treads, a skin of fine wire closing the gaps between them, held in
-// two heavy round stringers that follow its curve.
+// Open flight around the wall: narrow black treads as thin as a plate, the gaps between them closed with a wide net of
+// thin wire that the wall behind shows through, held in two slender round stringers that follow its curve.
 function stairAndGallery(iron) {
   const run = (CLIMB.head - CLIMB.foot) / TREADS;
   const slope = (a) => climbY(Math.sin(a), Math.cos(a));
   const span = (u, v, n) => Array.from({ length: n }, (_, i) => u + ((v - u) * i) / (n - 1));
   const flight = span(CLIMB.foot, CLIMB.head, TREADS + 1);
-  const wire = look('#1B1A22', 0.25, 0.33, 1);
+  const net = look('#1B1A22', 0.25, 0.33, 2);
   for (let k = 0; k < TREADS; k += 1) {
     const a = flight[k] + run / 2;
     const frame = sector(a, 0, slope(a));
-    iron.grate(frame, slice(run / 2, CLIMB.r0, CLIMB.r1), { m: wire, glow: 0, open: 0.6 });   // a skin of fine wire closes the gaps
+    const lift = (slope(flight[k + 1]) - slope(flight[k])) / 2;
+    iron.put('grate', frame, (c) => {                // the net runs with the slope the feet walk, just under it
+      const ids = slice(run / 2, CLIMB.r0, CLIMB.r1).map(([x, y]) => c.vertex([x, y, -0.016 - Math.sign(x) * lift], [0, 0, 1], [x, y], net, 0.6));
+      for (let i = 1; i < ids.length - 1; i += 1) c.tri(ids[0], ids[i], ids[i + 1]);
+    });
     iron.metal(frame, (c) => {
-      const board = slice(run * 0.38, CLIMB.r0 - 0.01, CLIMB.r1 + 0.01);
-      c.slab(board, -0.06, 0.003, TREAD_BLACK, 0.006, BLACK_IRON);
-      soffit(c, board, -0.06, 0, TREAD_BLACK);
+      const board = slice(run * 0.16, CLIMB.r0 - 0.01, CLIMB.r1 + 0.01);
+      c.slab(board, -0.026, 0.003, TREAD_BLACK, 0.005, RUBBED);
+      soffit(c, board, -0.026, 0, BLACK_IRON);
     });
   }
   iron.metal(FLAT, (c) => {
     for (const r of [CLIMB.r0 - 0.018, CLIMB.r1 + 0.018]) {
-      c.pipe(flight.map((a) => P(a, r, slope(a) - 0.05)), 0.056, BLACK_IRON, plain ? 8 : 14, 28);
+      c.pipe(flight.map((a) => P(a, r, slope(a) - 0.034)), 0.034, BLACK_IRON, plain ? 8 : 14, 28);
     }
     // Loose tails of the lamp wiring, slung from one rung to another.
     for (const [start, end, r, sag] of [[0, 2, 5.13, 0.31], [2, 6, 6.86, 0.28], [5, 8, 4.82, 0.32], [5, 8, 4.91, 0.27]]) {
