@@ -129,9 +129,10 @@ function drapes() {
     const [b, r, q] = [a + 1.1 + 0.5 * hash(i * 7.3), 5.0 + 0.5 * hash(i * 6.1), 4.9];
     clearOf((turn) => bundle(onDome(a + turn, r), onDome(b + turn, q), 1.1 + 0.6 * hash(i * 8.7), 0.062, 2, i * 5 + 40, true, [outOf(a + turn, r), outOf(b + turn, q)]));
   }
-  // Across the struts: from one strut's limb to the next one's, tied round each.
-  paths.forEach((path, i) => {
-    const [here, next] = [path.limbs[1], paths[(i + 1) % paths.length].limbs[0]];
+  // Across the struts: from one strut's limb to the next one's, tied round each. None from the last to
+  // the first: that pair crosses over the walkway, where a cable would meet the head of one who jumps.
+  paths.slice(0, -1).forEach((path, i) => {
+    const [here, next] = [path.limbs[1], paths[i + 1].limbs[0]];
     const [mine, yours] = [here, next].map((points) => new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))));
     hung.push(...bundle(mine.getPointAt(0.34 + 0.1 * hash(i * 4.1)).toArray(), yours.getPointAt(0.34 + 0.1 * hash(i * 9.7)).toArray(), 0.5 + 0.4 * hash(i * 1.9), 0.04, 2, i * 7 + 90, i % 2 === 0));
   });

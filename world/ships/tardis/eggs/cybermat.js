@@ -65,10 +65,10 @@ export default {
   build() {
     const g = new THREE.Group();
     const play = clockwork();
-    const silver = worn('#484755', 0.46, 0.86, 3);
-    silver.envMapIntensity = 0.58;
-    const steel = worn('#61616B', 0.47, 0.84, 3.1);
-    steel.envMapIntensity = 0.66;
+    const silver = worn('#5E5E62', 0.42, 0.86, 3);
+    silver.envMapIntensity = 0.72;
+    const steel = worn('#85868A', 0.36, 0.88, 3);
+    steel.envMapIntensity = 0.82;
     const dark = mat('#14171B', { rough: 0.5, metal: 0.4, shine: 0.9 });
 
     const mover = group(g, [0, 0, 0], [0, REST, 0]);
@@ -142,13 +142,14 @@ export default {
     helmet(steel, [
       [55, 32, 45, 6], [57, 38, 49, 5], [63, 40, 51, 4], [65, 40, 51, 4],
       [66, 38, 49, 5], [69, 38, 49, 5], [70, 41, 54, 4], [80, 42, 56, 3],
-      [92, 41, 55, 3, 2], [104, 37, 51, 3, 6], [111, 34, 48, 3, 9],
-      [113, 33, 47, 3, 10], [113, 30, 44, 5, 10],
+      [92, 42, 55, 2, 2], [104, 40.5, 51, 1.5, 6], [111, 38.5, 48, 1, 9],
+      [113, 37.5, 47, 1, 10], [113, 34, 44, 3.5, 10],
     ]);
-    // A second casting overhangs the mouth, with a dark reveal and a raised crest.
-    helmet(dark, [[78, 42, 56, 5], [100, 40, 53, 3, 5], [111, 35, 49, 3, 10]], 0, Math.PI);
+    // A second casting sweeps over the first and hangs before the mouth as a heavy brow, dark beneath.
+    helmet(dark, [[78, 42, 56, 5], [100, 41.5, 53, 3, 5], [111, 39, 49, 2, 10]], 0, Math.PI);
     helmet(steel, [[70, 39, 54, 3], [72, 43, 58, 3], [83, 44, 60, 3],
-      [96, 43, 58, 3, 3], [108, 38, 54, 3, 8], [112, 36, 52, 3, 10], [111, 34, 48, 3, 10]], 0.16, Math.PI - 0.32);
+      [96, 44, 59, 3, 2], [105, 43.5, 57.5, 3, 3], [107, 45.5, 60, 3, 3], [114, 44.5, 57.5, 3, 4], [116, 43, 55, 3, 4],
+      [115, 40, 51, 3, 4], [106, 38.5, 48.5, 3, 5]], 0.16, Math.PI - 0.32);
     // The crest is folded back over a recessed, dark neck.
     // Close the sides of the overhang, turning its edge down into the casting.
     const crest = [[50, 8, 60, 54], [52, 10, 63, 54], [57, 13, 65, 53],
@@ -162,8 +163,8 @@ export default {
     }));
     pile.put(dark, new THREE.BoxGeometry(0.016, 0.005, 0.003), H(0, 56.4, 51));
     for (const side of [-1, 1]) {
-      pile.put(dark, bar([H(41 * side, 33, 75), H(42 * side, 33, 86), H(40 * side, 32, 98),
-        H(36 * side, 31, 108)], (v) => 0.0007 + 0.0016 * Math.sin(Math.PI * v), 9, 5));
+      pile.put(dark, bar([H(41 * side, 33, 75), H(42.5 * side, 33, 86), H(42 * side, 32, 98),
+        H(39.5 * side, 31, 108)], (v) => 0.0007 + 0.0016 * Math.sin(Math.PI * v), 9, 5));
     }
     const gum = lit('#FFFFFF', 1, { map: canvasTex(128, 64, (pen, w, h) => {
       const depth = pen.createLinearGradient(0, 0, 0, h);
@@ -178,23 +179,24 @@ export default {
         pen.fillRect(k * 16, 0, 6, h);
       }
     }) });
-    const enamel = mat('#A99D88', { rough: 0.29, shine: 0.38, metal: 0.41, tinted: true });
-    helmet(gum, [[113, 30, 44, 5, 10], [114, 28, 43, 6, 10], [111, 26, 40, 8, 10],
-      [103, 23, 37, 11, 10], [101, 20, 36, 12, 10], [99, 16, 34, 14, 8]]);
+    const enamel = mat('#C6B798', { rough: 0.27, shine: 0.55, metal: 0.08, tinted: true });
+    helmet(gum, [[113, 34, 44, 3.5, 10], [114, 32, 43, 4.5, 10], [111, 30, 40, 7, 10],
+      [103, 26, 37, 10, 10], [101, 22, 36, 12, 10], [99, 16, 34, 14, 8]]);
     helmet(lit('#0B070D', 1), [[99, 16, 34, 14, 8], [98, 0, 24, 24]]);
     // The two banks of lower teeth twitch independently.
     const jaws = [-1, 1].map((side) => {
       const base = group(head, H(0, 9, 119));
       const teeth = crew(base);
       for (const upper of [true, false]) for (let i = 0; i < 4; i += 1) {
-        const a = 0.14 + i * 0.31 + (upper ? 0.02 : 0) + (hash(i + 8 * side) - 0.5) * 0.05;
+        const a = 0.14 + i * 0.31 + (upper ? 0.02 : 0) + (hash(i + 8 * side + (upper ? 0 : 40)) - 0.5) * 0.2;
         const sign = upper ? 1 : -1;
-        const x = side * 27 * Math.sin(a);
+        const x = side * 31 * Math.sin(a);
         const y = 24 + sign * 18 * Math.cos(a);
         const z = 111 - sign * 9 * Math.cos(a);
-        const len = (upper ? 12 : 10) + (i === 1 ? 3 : 0) - i * 1.2 + 3 * hash(side + i * 4);
+        // Long and short by turns, no two sides alike.
+        const len = (upper ? [13, 21, 9, 15] : [8, 17, 13, 7])[i] + 4 * (hash(side * 3 + i * 4) - 0.5);
         const fang = bar([H(x, y, z), H(x * 0.95, y - sign * len * 0.42, z + (upper ? 3 : 0)),
-          H(x * 0.8 - side * 1.3, y - sign * len, z + (upper ? 1 : -5))], (v) => 0.00265 * (1 - v ** 1.8) + 0.00008, 7, 8);
+          H(x * 0.8 - side * 1.3 + 5 * (hash(i * 9 + side + sign) - 0.5), y - sign * len, z + (upper ? 1 : -5))], (v) => 0.0029 * (1 - v ** 1.7) + 0.00008, 7, 8);
         // Shadow from the lip across the root of each tooth.
         const colors = [];
         for (let j = 0; j <= 7; j += 1) for (let k = 0; k <= 8; k += 1) {

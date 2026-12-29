@@ -193,8 +193,9 @@ export function finishes(light, plain) {
     brass: made('#D9A652', { map: dull, rough: 0.17, metal: 1, own: '#0A0502' }),
     worn: made('#A9793C', { map: dull, rough: 0.34, metal: 1, own: '#080402' }),
     bronze: made('#7A4E2E', { map: dull, rough: 0.3, metal: 0.9, own: '#060302' }),
+    barrel: made('#35282A', { map: dull, rough: 0.3, metal: 0.55 }),   // the telescope's tube, dark between its brass bands
     iron: made('#2E3036', { map: dull, rough: 0.42, metal: 0.75 }),
-    enamel: made('#223C38', { map: coat, rough: 0.16 }),
+    enamel: made('#322C22', { map: coat, rough: 0.16 }),
     lime: made('#4A7078', { map: lime, bump: 0.08, rough: 0.94, sheen: true, dim: 0.35 }),
     night: made('#1C2C62', { map: lime, rough: 0.6 }),
     hide: made('#D8CCC0', { map: dull, rough: 0.52 }),

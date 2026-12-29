@@ -32,13 +32,13 @@ export const M = {
   nickel: look('#787E90', 0.77, 0.7),
   mesh: look('#323746', 0.72, 0.54, 1),              // fine wire on the platform and walkway
   white: look('#FFF8F9', 0, 0, 3),
-  diffuser: look('#FFF8F9', 0, 0, 4),
+  diffuser: look('#FFEBD6', 0, 0, 4),
   slat: look('#6C675C', 0.6, 0.45),
   foam: look('#FFF2AE', 0, 0.1),
   string: look('#655033', 0, 0.12),
   lagging: look('#758CBD', 0, 0.18),
   tape: look('#C8D4E7', 0.7, 0.82),
-  hand: look('#777D9C', 0.79, 0.74, -3),
+  hand: look('#67636A', 0.76, 0.66, -3),
   oxide: look('#674D4B', 0.64, 0.45),
   strap: look('#4A2C18', 0, 0.36),
   red: look('#8E2A16', 0.25, 0.5),
@@ -272,8 +272,8 @@ void main() {
   if (glass > 3.5) {
     // Frosted covers over the lamps. Falloff toward the frame, green in flight.
     vec2 uv = abs(vLaid);
-    float core = (1.0 - smoothstep(0.3, 1.1, uv.y)) * (1.0 - smoothstep(0.72, 1.06, uv.x));
-    got = vInk.rgb * mix(vec3(1.0), GREEN, 0.65 * airWash) * (0.4 + 3.2 * core) * airShine;
+    float core = 1.0 - smoothstep(0.12, 0.98, length(uv));
+    got = vInk.rgb * mix(vec3(1.0), GREEN, 0.65 * airWash) * (0.05 + 10.0 * core * core) * airShine;
   } else if (glass > 2.5) {
     got = mix(vInk.rgb * vInk.rgb, vInk.rgb * GREEN, 0.7 * airWash) * 1.5 * mix(1.0, airShine, 0.7);
   } else if (glass > 0.5) {
@@ -293,9 +293,22 @@ void main() {
       vec3 marks = mix(vec3(0.0, 0.25, 0.1), texture2D(wear, vLaid / 1.6).rgb, worn);
       vec3 lean = mix(vec3(0.0, 0.0, 1.0), texture2D(slope, vLaid / 1.6).xyz * 2.0 - 1.0, leant);
       float trod = G.y > 0.8 ? trodden(vAt) * (0.75 + 0.5 * marks.b) : 0.0;
-      if (glass < -2.5) {
-        // The tops of the handrails have been rubbed smooth.
+      float grime = 0.0;
+      if (glass < -3.5) {
+        // Old vinyl: soiled where the cover folds and where hands and coats rub, its colour gone in patches, creased all over.
+        vec3 stain = mix(vec3(0.0, 0.25, 0.1), texture2D(wear, vLaid * 0.9 + 0.31).rgb, worn);
+        vec3 rub = mix(vec3(0.0, 0.25, 0.1), texture2D(wear, vLaid * 3.1).rgb, worn);
+        lean = mix(vec3(0.0, 0.0, 1.0), texture2D(slope, vLaid * 1.3).xyz * 2.0 - 1.0, leant);
+        lean.xy *= 0.7;
+        trod = 0.0;
+        grime = clamp(0.75 * smoothstep(0.2, 0.75, stain.g) + 0.45 * smoothstep(0.35, 0.8, rub.g) + 0.9 * (1.0 - open), 0.0, 1.0);
+        base = mix(base, base * vec3(0.42, 0.37, 0.3), grime * 0.72);
+        base = mix(base, base * 1.15 + 0.03, rub.b * 0.5);
+        marks = vec3(0.0);
+      } else if (glass < -2.5) {
+        // The handrails have been rubbed smooth.
         lean.xy *= 0.25;
+        marks.g *= 0.6;
         trod = 0.0;
       } else if (glass < -1.5) {
         base = texture2D(print, vLaid).rgb;
@@ -321,6 +334,7 @@ void main() {
       base = mix(base, base * 1.5 + 0.02, trod * 0.5);
       float dirt = clamp(marks.g * 0.72 + (1.0 - open) * 0.5 - trod * 0.6, 0.0, 1.0);
       if (metal < 0.2) dirt *= 0.25;
+      gloss -= 0.3 * grime;
       float green = smoothstep(0.3, 0.9, marks.r * 0.8 + (1.0 - open) * 0.3) * smoothstep(0.4, 0.75, metal) * (1.0 - trod);
       base = mix(base, vec3(0.1, 0.17, 0.13), green * 0.25);
       base = mix(base, vec3(0.03, 0.021, 0.014), dirt * 0.66);
@@ -336,10 +350,15 @@ void main() {
     N = normalize(T * lean.x + B * lean.y + N * max(lean.z, 0.2));
     open *= stood(vAt, G.y);
     got = lightOn(vAt, N, G, V, base, metal, gloss, open, under(vInk.a), dirt);
-    if (glass < -2.5) {
-      // Long reflection from the white lamps along the pipe.
-      float streak = reflect(-V, N).y + 0.74;
-      got += vec3(0.061, 0.071, 0.102) * (0.11 + exp(-streak * streak * 26.0)) * airShine;
+    if (glass < -3.5) {
+      // Pale vinyl takes up the console's green on whatever is turned to it.
+      vec3 desk = vec3(0.0, 1.6, 0.0) - vAt;
+      float off = length(desk);
+      got += base * GREEN * (1.5 / (0.6 + off * off)) * max(dot(N, desk / off) + 0.1, 0.0) * open;
+    } else if (glass < -2.5) {
+      // The canopy's light, a long pale line on the upper side of the pipe.
+      float streak = reflect(-V, N).y - 0.5;
+      got += vec3(0.15, 0.139, 0.137) * exp(-streak * streak * 15.0) * airShine;
     }
   }
   gl_FragColor = vec4(max(got, vec3(0.0)), 1.0);
@@ -405,7 +424,7 @@ void main() {
   if (fine) {
     // Light scattered off the edges of the wires over the white boxes.
     float bloom = 1.0 - smoothstep(0.04, 0.37, abs(length(vAt.xz) - 2.50));
-    got += vec3(0.66, 0.6, 0.63) * bloom * bloom * vInk.a * airShine;
+    got += vec3(1.0, 0.88, 0.82) * bloom * bloom * vInk.a * airShine;
     got += vec3(0.018, 0.02, 0.03) * top * open * airShine;
   }
   gl_FragColor = vec4(max(got, vec3(0.0)), cover);

@@ -837,8 +837,8 @@ function consoleUnit(root) {
   // The helm (28): a cast grey block engraved with circular Gallifreyan, open toward the rotor, two red
   // lamps on its sloping bed, a dial in a square bezel at its front, coiled wires, and on its side the
   // lever with the black ball that takes the ship off.
-  const cast = look('#829E9B', 0.14, 0.57, 0, 0.11);
-  const pale = look('#C0CECA', 0.4, 0.74);
+  const cast = look('#8A8874', 0.16, 0.57);
+  const pale = look('#ACA88F', 0.3, 0.7);
   const engraving = faces.flightSide(book);
   const block = part(decks[0], 'tardis-flight', -0.02, Y, 0.02);
   block.rotation.y = 0.24;
@@ -846,16 +846,16 @@ function consoleUnit(root) {
   const ready = { flight: readyLamp(0, 0.098, 0.033), handbrake: readyLamp(0, -0.098, 0.186), keyboard: readyLamp(5, 0.032, 0.077) };
   const pivot = [0.1, 0.036, 0.039];
   made(block, works, (f) => {
-    // A continuous ramp between the thin raised edges. The meter follows
-    // the steeper front of the casting, below the two jewel lamps.
-    const bed = [[0, -0.113], [0, 0.115], [0.014, 0.115], [0.056, 0.022], [0.066, -0.113]];
+    // The meter lies on the steep front of the casting. Behind it the bed drops
+    // between the raised edges, with the two jewel lamps on its floor.
+    const bed = [[0, -0.113], [0, 0.115], [0.014, 0.115], [0.055, 0.025], [0.04, 0.018], [0.044, -0.113]];
     f.at(0, 0, 0, [0, 0, Math.PI / 2], 1,
       () => f.plate(rounded(bed, 0.004), -0.063, 0.063, cast, { bevel: 0.001 }));
-    f.at(0, 0.056, -0.108, null, 1,
-      () => f.block(0.13, 0.022, 0.01, cast, { bevel: 0.0015, edge: pale }));
+    f.at(0, 0.04, -0.108, null, 1,
+      () => f.block(0.13, 0.038, 0.01, cast, { bevel: 0.0015, edge: pale }));
     const outline = rounded([[0, -0.114], [0, 0.115], [0.022, 0.115], [0.056, 0.068],
       [0.073, 0.018], [0.083, -0.099], [0.079, -0.114]], 0.009, 5);
-    const enamel = look('#FFFFFF', 0.14, 0.57, KIND.face, 0.36);
+    const enamel = look('#FFFFFF', 0.14, 0.57, KIND.face, 0.02);
     for (const s of [-1, 1]) {
       f.at(s * 0.062, 0, 0, [0, 0, -s * Math.PI / 2], 1, () => {
         const wall = outline.map(([y, z]) => [-s * y, z]);
@@ -866,7 +866,7 @@ function consoleUnit(root) {
           [mixed(engraving.u0, engraving.u1, (z + 0.115) / 0.23), mixed(engraving.v0, engraving.v1, -s * x / 0.084)], enamel));
         for (let i = 2; i < ids.length; i += 1) f.tri(ids[0], ids[i - 1], ids[i]);
       });
-      f.at(s * 0.019, 0.06, -0.028, [0.074, 0, 0], 1, () => {
+      f.at(s * 0.019, 0.0425, -0.028, [0.03, 0, 0], 1, () => {
         f.turned([[0.013, -0.002], [0.013, 0.002], [0.011, 0.004, M.chrome],
           [0.011, 0.008], [0.01, 0.009, M.chrome], [0.008, 0.009]], M.black, 24);
         f.at(0, 0.009, 0, null, 1, () => f.ball(0.008, jewel('#EB100B'), 18, { low: 0, tall: 0.54 }));
@@ -876,7 +876,7 @@ function consoleUnit(root) {
       f.plate(rect(0.086, 0.081, 0.006), -0.003, 0.006, M.black, { bevel: 0.002, edge: M.iron });
       for (const u of [-1, 1]) for (const v of [-1, 1]) f.screw(u * 0.037, v * 0.034, 0.006, 0.002, M.iron);
       f.turned([[0.038, 0.006], [0.037, 0.011], [0.035, 0.013], [0.033, 0.012], [0.032, 0.009]], M.black, 44);
-      f.disc(0.0321, 0.0092, faces.flightMeter(book), { glow: 0.22, gloss: 0.48 });
+      f.disc(0.0321, 0.0092, faces.flightMeter(book), { glow: 0.05, gloss: 0.48 });
       f.turned([[0.008, 0.009], [0.007, 0.018, ribbed(M.black, 0)],
         [0.006, 0.019], [0, 0.019]], M.black, 20);
       f.screw(0, 0, 0.019, 0.003, M.plate);
@@ -906,7 +906,7 @@ function consoleUnit(root) {
     // The bar cranks out of the casting to clear the two upright levers.
     const grip = [0.071, 0.058, 0.037];
     f.pipe([[0.003, 0, 0], [0.012, 0.012, 0.009], [0.054, 0.044, 0.028], grip],
-      (u) => 0.009 - 0.004 * u, look('#6F888C', 0.24, 0.68), { segs: 12, sides: 12 });
+      (u) => 0.009 - 0.004 * u, look('#8C8C86', 0.5, 0.72), { segs: 12, sides: 12 });
     f.at(...grip, null, 1, () => f.ball(0.019, look('#1B2437', 0.04, 0.9, 0, 0.1), 28));
   });
   tag(0, 'DEMATERIALISE', 0.098, 0.062, 0.05, 0.0112, 'red');
@@ -1179,10 +1179,10 @@ function consoleUnit(root) {
   keyBed.position.y = 0.031;
   keyBed.rotation.x = 0.134;
   keys.add(keyBed);
-  const plastic = look('#92BDCA', 0.02, 0.52, 0, 0.19);
-  const edge = look('#BCD5D8', 0.06, 0.62, 0, 0.18);
+  const plastic = look('#869A92', 0.04, 0.5);
+  const edge = look('#A9B7AD', 0.08, 0.58);
   made(keys, works, (f) => {
-    f.plate(rect(0.35, 0.154, 0.009), -Y, 0.015, look('#63737C', 0, 0.48), { bevel: 0.003 });
+    f.plate(rect(0.35, 0.154, 0.009), -Y, 0.015, look('#565C55', 0, 0.48), { bevel: 0.003 });
   });
   made(keyBed, works, (f) => {
     f.plate(rect(0.354, 0.16, 0.009), -0.03, -0.007, plastic, { bevel: 0.002 });
@@ -1240,7 +1240,7 @@ function consoleUnit(root) {
 
   // A broad black lens in a stepped barrel to the right of the keypad.
   lay(5, () => spot(0.235, 0, 0.18, null, (f) => {
-    const glass = look('#236065', 0.08, 0.77, 0, 0.45);
+    const glass = look('#173436', 0.08, 0.86, 0, 0.06);
     f.turned([[0.065, 0], [0.067, 0.009], [0.064, 0.012], [0.063, 0.044, M.iron],
       [0.069, 0.049], [0.069, 0.061, ribbed(M.black, 0)], [0.066, 0.065],
       [0.058, 0.065], [0.056, 0.059], [0.054, 0.059, M.plate], [0.053, 0.055],
@@ -1390,8 +1390,8 @@ function consoleUnit(root) {
   holder.rotation.set(-0.16, FACING, 0.075);
   swivel.add(holder);
   const screen = part(holder, 'tardis-monitor');
-  const casing = look('#EBF3FE', 0.09, 0.72, 0, 0.48);
-  const silver = look('#F1F7FF', 0.29, 0.81, 0, 0.46);
+  const casing = look('#DCE3EC', 0.1, 0.66);
+  const silver = look('#E6EBF2', 0.25, 0.76);
   made(screen, works, (f) => {
     const outline = (d) => rect(W + 2 * d, H + 2 * d, 0.003 + d * 0.26, 5);
     f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => {
@@ -1411,6 +1411,9 @@ function consoleUnit(root) {
         () => f.sheet(rect(0.003, 0.018, 0.001), 0.0004, M.iron));
     });
   });
+  // The narrow ledge the screen stands on, a little wider than it is.
+  made(screen, works, (f) => f.at(0.012, -H / 2 - 0.028, 0.014, null, 1,
+    () => f.plate(rect(W + 0.075, 0.056, 0.008), 0, 0.009, casing, { bevel: 0.002, edge: silver })));
   const monitorLamp = small(screen, W / 2 - 0.012, -H / 2 - 0.011, 0.004, 0.0032);
   const shown = { phase: 'docked', screen: 'idle', sessions: [], cloister: false, flight: 0, spin: 0, blink: true, flash: { row: -1, level: 0 }, call: null, draft: null, noise: 0, resting: true };
   const display = sign(screen, SCREEN.wide, SCREEN.tall, (pen, w, h) => drawMonitor(pen, w, h, shown), { z: 0.0012, ppm: 2600, fog: false });
@@ -1452,9 +1455,9 @@ function consoleUnit(root) {
   const hanging = new THREE.Group();
   root.add(hanging);
   const upright = new THREE.Vector3(0, 1, 0);
-  const hose = look('#656E83', 0.03, 0.6, 0, 0.24);
-  const conduit = ribbed(look('#95A9CE', 0.02, 0.48), 108);
-  const sleeve = look('#323B44', 0.09, 0.61, 0, 0.17);
+  const hose = look('#23262A', 0.03, 0.62);
+  const conduit = ribbed(look('#3A4048', 0.05, 0.5), 108);
+  const sleeve = look('#14171A', 0.09, 0.55);
   const hang = (degrees, index, paired) => {
     const a = degrees * Math.PI / 180;
     const radial = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
@@ -1470,7 +1473,7 @@ function consoleUnit(root) {
     group.position.copy(top);
     hanging.add(group);
     made(group, works, (f) => {
-      const radius = 0.0135;
+      const radius = 0.0078;
       const tie = 0.738 + 0.046 * hash(index);
       // Spread the pair above the tie. Offset the crossing in depth so
       // the two lines pass each other without cutting through one another.
@@ -1616,14 +1619,16 @@ function rotorColumn(fit) {
                      + 0.42 * exp(-360.0 * (x + 0.68) * (x + 0.68))
                      + 0.2 * exp(-1500.0 * (x + 0.39) * (x + 0.39));
         float haze = 0.5 + 0.5 * sin(n.x * 8.0 + n.z * 3.0 + vOwn.y * 1.8);
-        vec3 mint = mix(vec3(0.49, 1.0, 0.81) + 0.14 * haze, vec3(0.09, 0.36, 0.29), edge);
+        // Milky, and the more so the more of it the look goes down through.
+        float steep = smoothstep(0.25, 0.8, abs(dot(v, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))));
+        vec3 mint = mix(vec3(0.72, 1.22, 1.02) + 0.18 * haze, vec3(0.2, 0.55, 0.45), edge * (1.0 - 0.7 * steep));
         mint += vec3(0.78, 0.48, 0.69) * streak;
-        gl_FragColor = vec4(mint, 0.19 + 0.42 * edge + streak * 0.74);
+        gl_FragColor = vec4(mint, min(1.0, 0.31 + 0.4 * edge + streak * 0.74 + 0.42 * steep));
       }`,
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
   });
-  // Local y ends at zero in both sizes of vessel. Let the froth break up at the
-  // waterline and carry smaller bubbles up through the cloud below it.
+  // Local y ends at zero in both sizes of vessel: a bright waterline there, and
+  // smaller bubbles carried up through the cloud below it.
   const liquid = new THREE.ShaderMaterial({
     uniforms: { time }, vertexShader: VIEW,
     fragmentShader: `
@@ -1646,13 +1651,16 @@ function rotorColumn(fit) {
         vec2 offset = vec2(seed, grain(floor(cell) + 9.0)) * 0.54 + 0.23;
         float bubble = 1.0 - smoothstep(0.04, 0.14 + 0.19 * seed, length(fract(cell) - offset));
         float head = smoothstep(-0.053, 0.0, y + wave);
-        float foam = smoothstep(-0.021, -0.003, y + wave + 0.009 * seed);
-        vec3 milk = vec3(0.47, 0.73, 0.61) * (0.42 + 0.48 * facing + 0.075 * mist);
-        milk += vec3(0.14, 0.38, 0.28) * head;
-        milk *= 0.74 + 0.25 * smoothstep(-0.18, -0.14, y);
-        milk += bubble * step(0.92 - 0.73 * head, seed) * (0.11 + 0.32 * head);
-        vec3 froth = vec3(0.61, 1.22, 1.02) + 0.46 * bubble + 0.18 * mist;
-        gl_FragColor = vec4(mix(milk, froth, foam), 0.92 + 0.08 * foam);
+        // Clear under a bright waterline, clouding to grey murk at the foot.
+        float murk = clamp(smoothstep(-0.05, -0.17, y) * (0.72 + 0.3 * mist), 0.0, 1.0);
+        vec3 milk = mix(vec3(0.27, 0.88, 0.66), vec3(0.5, 0.78, 0.62), murk) * (0.46 + 0.9 * facing * facing);
+        milk += vec3(0.1, 0.4, 0.31) * head;
+        milk += bubble * step(0.93 - 0.3 * head, seed) * 0.2;
+        float level = smoothstep(-0.0125, -0.0065, y + wave);
+        float across = length(vOwn.xz) / 0.097;
+        float top = step(-0.0031, y) * step(across, 0.955);
+        vec3 skin = mix(vec3(1.3, 2.2, 1.95), vec3(0.4, 1.35, 1.08) * (0.8 + 0.25 * mist + 0.5 * across * across), top);
+        gl_FragColor = vec4(mix(milk, skin, max(level, top)), mix(0.6 + 0.3 * murk, 1.0, max(level, top)));
       }`,
     transparent: true,
   });

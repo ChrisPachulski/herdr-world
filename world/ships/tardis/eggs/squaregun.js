@@ -1,8 +1,8 @@
 // A sonic blaster of the fifty-first century, chunky and square at the mouth, lying on its side: brushed
-// blue-grey and brass, a lit panel, a grip worn by somebody else's hand. Clicked, it whirs up and takes a
+// silver, a lit panel, a dark red grip worn by somebody else's hand. Clicked, it whirs up and takes a
 // neat square out of what it lay on, with stars at the bottom, and puts it back; clicked again it goes
 // pop and is a banana; and the banana, pointed with great conviction, goes pop and is a blaster.
-import { THREE, mat, metals, stuffs, ownSkin, skins, cut, roundRect, lathe, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, tiled, sheet, hash, mix, ease, bump, clamp, out, back, bounce, crew, weld, block, bar, TAU, lit } from './craft.js';
+import { THREE, mat, metals, ownSkin, skins, cut, roundRect, lathe, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, tiled, sheet, hash, mix, ease, bump, clamp, out, back, bounce, crew, weld, block, bar, TAU, lit } from './craft.js';
 
 const SIDE = 0.1;                                   // the square it cuts
 const HOLE = new THREE.Vector3(0.04, 0, 0.012);    // and its middle
@@ -62,14 +62,14 @@ const says = (big, small, bars) => canvasTex(256, 128, (pen, w, h) => {
   pen.fillRect(0, 0, w, h);
   pen.strokeStyle = 'rgba(88,180,255,0.16)';
   for (let k = 0; k < 16; k += 1) { pen.beginPath(); pen.moveTo(k * 16, 0); pen.lineTo(k * 16, h); pen.moveTo(0, k * 16); pen.lineTo(w, k * 16); pen.stroke(); }
-  pen.fillStyle = '#8FD6FF';
+  pen.fillStyle = '#7CB8E0';
   pen.textAlign = 'left';
   pen.font = '700 38px "Courier New", monospace';
   pen.fillText(big, 14, 48);
-  pen.fillStyle = '#FFC66A';
+  pen.fillStyle = '#5C93C8';
   pen.font = '700 25px "Courier New", monospace';
   pen.fillText(small, 14, 80);
-  for (let k = 0; k < 10; k += 1) { pen.fillStyle = k < bars ? (k > 7 ? '#FFC66A' : '#58B4FF') : 'rgba(88,180,255,0.2)'; pen.fillRect(14 + k * 23, 94, 17, 17); }
+  for (let k = 0; k < 10; k += 1) { pen.fillStyle = k < bars ? (k > 7 ? '#B4DCFF' : '#58B4FF') : 'rgba(88,180,255,0.2)'; pen.fillRect(14 + k * 23, 94, 17, 17); }
 });
 
 // A flat shape in the gun's own side view, given a thickness about its middle.
@@ -87,23 +87,26 @@ export default {
     // What is held: the blaster or the banana, both drawn from the side with the mouth toward +x.
     const hold = group(g);
     const gun = group(hold, [-0.016, 0.021, 0]);
-    const brass = metals.brass();
-    const old = metals.oldBrass();
+    const trim = mat('#7A8086', { rough: 0.3, metal: 0.9, shine: 0.8 });
+    const old = metals.pewter();
     const brushed = tiled(canvasTex(256, 256, (pen, w, h) => {
-      pen.fillStyle = '#E4E8EC';
+      pen.fillStyle = '#EEEEEC';
       pen.fillRect(0, 0, w, h);
-      for (let k = 0; k < 520; k += 1) { pen.fillStyle = (hash(k) > 0.5 ? 'rgba(255,255,255,' : 'rgba(40,56,74,') + (0.05 + 0.13 * hash(k * 3)) + ')'; pen.fillRect(hash(k * 5) * w - 60, hash(k * 7) * h, 60 + 200 * hash(k * 9), 0.6 + hash(k * 11)); }
+      for (let k = 0; k < 520; k += 1) { pen.fillStyle = (hash(k) > 0.5 ? 'rgba(255,255,255,' : 'rgba(70,72,76,') + (0.02 + 0.06 * hash(k * 3)) + ')'; pen.fillRect(hash(k * 5) * w - 60, hash(k * 7) * h, 60 + 200 * hash(k * 9), 0.6 + hash(k * 11)); }
     }));
     brushed.repeat.set(11, 11);
-    const steel = mat('#5B7590', { rough: 0.42, metal: 0.8, map: brushed, shine: 1 });
-    const dark = mat('#2A3440', { rough: 0.45, metal: 0.7, shine: 1.3 });
+    const steel = mat('#8A9199', { rough: 0.36, metal: 0.85, map: brushed, shine: 0.85 });
+    const dark = mat('#4E5358', { rough: 0.42, metal: 0.8, shine: 0.9 });
     const soot = mat('#0C1016', { rough: 0.95, shine: 0.3 });
-    const hide = ownSkin(skins.hide, { rough: 0.62, strength: 2.2, tile: 0.13 }, '#A88672');
+    const hide = ownSkin(skins.hide, { rough: 0.62, strength: 2.2, tile: 0.13 }, '#560A09');
+    hide.map = null;
+    hide.envMapIntensity = 0.4;
+    const thread = mat('#4A100E', { rough: 0.8 });
     const c = crew(gun);
     // The receiver, a step narrower above and below, and the spine along its top.
     c.put(steel, slab(poly([[-0.062, -0.012], [-0.054, -0.019], [0.04, -0.019], [0.048, -0.012], [0.048, 0.013], [0.041, 0.02], [-0.046, 0.02], [-0.062, 0.008]]), 0.03, 0.0026));
     c.put(dark, slab(poly([[-0.05, 0.018], [0.05, 0.018], [0.05, 0.023], [0.044, 0.026], [-0.036, 0.026]]), 0.017, 0.0012));
-    c.put(brass, slab(poly([[-0.03, 0.025], [0.036, 0.025], [0.033, 0.0285], [-0.025, 0.0285]]), 0.009, 0.0009));
+    c.put(trim, slab(poly([[-0.03, 0.025], [0.036, 0.025], [0.033, 0.0285], [-0.025, 0.0285]]), 0.009, 0.0009));
     // The square barrel: three collars growing to the mouth.
     const frame = (size, wall, long, soft) => cut(roundRect(size, size, soft), long, 0.001, 3).rotateY(Math.PI / 2);
     c.put(dark, frame(0.026, 0, 0.046, 0.003), [0.046, 0, 0]);
@@ -114,31 +117,31 @@ export default {
     c.put(steel, cut(mouth, 0.019, 0.0016, 4).rotateY(Math.PI / 2), [0.0785, 0, 0]);
     const lip = roundRect(0.0375, 0.0375, 0.003);
     lip.holes.push(new THREE.Path(roundRect(0.0285, 0.0285, 0.0018).getPoints(5).reverse()));
-    c.put(brass, cut(lip, 0.0024, 0.0007, 3).rotateY(Math.PI / 2), [0.0968, 0, 0]);
-    // The grip: a worn leather swell on a brass strap, stitched round its edge, a cap at the foot.
+    c.put(trim, cut(lip, 0.0024, 0.0007, 3).rotateY(Math.PI / 2), [0.0968, 0, 0]);
+    // The grip: a dark red leather swell on a pewter strap, stitched round its edge, a cap at the foot.
     const gripShape = (k) => { const s = new THREE.Shape(); const p = ([x, y]) => [-0.0405 + (x + 0.0405) * k, -0.044 + (y + 0.044) * k]; s.moveTo(...p([-0.052, -0.017])); s.bezierCurveTo(...p([-0.05, -0.034]), ...p([-0.06, -0.05]), ...p([-0.063, -0.071])); s.lineTo(...p([-0.034, -0.073])); s.bezierCurveTo(...p([-0.034, -0.056]), ...p([-0.023, -0.044]), ...p([-0.02, -0.017])); s.closePath(); return s; };
     c.put(old, slab(gripShape(1), 0.019, 0.0016));
     c.put(hide, slab(gripShape(0.86), 0.028, 0.0045));
     for (const s of [-1, 1]) {
       const edge = gripShape(0.74).getSpacedPoints(30);
-      edge.slice(0, 30).forEach((p, k) => { const q = edge[k + 1]; c.put(stuffs.paper(), new THREE.CylinderGeometry(0.00034, 0.00034, 0.0024, 5, 1, true), [(p.x + q.x) / 2, (p.y + q.y) / 2, s * 0.0141], [0, 0, Math.atan2(q.y - p.y, q.x - p.x) - Math.PI / 2]); });
-      c.put(brass, lathe([[0.0052, 0], [0.0048, 0.0009], [0.0034, 0.0016, 1], [0.003, 0.0012], [0, 0.0012]], 28, 1).rotateX(s * Math.PI / 2), [-0.0405, -0.041, s * 0.0138]);
+      edge.slice(0, 30).forEach((p, k) => { const q = edge[k + 1]; c.put(thread, new THREE.CylinderGeometry(0.00034, 0.00034, 0.0024, 5, 1, true), [(p.x + q.x) / 2, (p.y + q.y) / 2, s * 0.0141], [0, 0, Math.atan2(q.y - p.y, q.x - p.x) - Math.PI / 2]); });
+      c.put(trim, lathe([[0.0052, 0], [0.0048, 0.0009], [0.0034, 0.0016, 1], [0.003, 0.0012], [0, 0.0012]], 28, 1).rotateX(s * Math.PI / 2), [-0.0405, -0.041, s * 0.0138]);
     }
-    c.put(brass, slab(poly([[-0.0655, -0.07], [-0.0325, -0.0725], [-0.032, -0.0775], [-0.066, -0.075]]), 0.0275, 0.0014));
+    c.put(trim, slab(poly([[-0.0655, -0.07], [-0.0325, -0.0725], [-0.032, -0.0775], [-0.066, -0.075]]), 0.0275, 0.0014));
     // The guard, and the trigger in it.
-    c.put(brass, bar([[-0.02, -0.018, 0], [-0.019, -0.033, 0], [-0.009, -0.0395, 0], [0.006, -0.037, 0], [0.013, -0.027, 0], [0.014, -0.018, 0]], 0.0017, 22, 9));
-    const trigger = put(gun, bar([[0, 0.002, 0], [0.0022, -0.006, 0], [0.0005, -0.0115, 0], [0.0032, -0.0155, 0]], (v) => 0.0023 - 0.0009 * v, 14, 10), brass, [-0.0035, -0.018, 0]);
+    c.put(trim, bar([[-0.02, -0.018, 0], [-0.019, -0.033, 0], [-0.009, -0.0395, 0], [0.006, -0.037, 0], [0.013, -0.027, 0], [0.014, -0.018, 0]], 0.0017, 22, 9));
+    const trigger = put(gun, bar([[0, 0.002, 0], [0.0022, -0.006, 0], [0.0005, -0.0115, 0], [0.0032, -0.0155, 0]], (v) => 0.0023 - 0.0009 * v, 14, 10), trim, [-0.0035, -0.018, 0]);
     // The cell at its back.
-    c.put(brass, lathe([[0.0105, 0], [0.0098, 0.001], [0.0098, 0.006], [0.009, 0.0075, 1], [0.0068, 0.0085], [0.0068, 0.0105, 1], [0.005, 0.0125], [0, 0.013]], 32, 1).rotateZ(Math.PI / 2), [-0.0605, -0.002, 0]);
-    // A brass square let into each side of the mouth, its maker's whole argument.
+    c.put(trim, lathe([[0.0105, 0], [0.0098, 0.001], [0.0098, 0.006], [0.009, 0.0075, 1], [0.0068, 0.0085], [0.0068, 0.0105, 1], [0.005, 0.0125], [0, 0.013]], 32, 1).rotateZ(Math.PI / 2), [-0.0605, -0.002, 0]);
+    // A bright square let into each side of the mouth, its maker's whole argument.
     const mark = roundRect(0.0125, 0.0125, 0.0008);
     mark.holes.push(new THREE.Path(roundRect(0.0095, 0.0095, 0.0004).getPoints(2).reverse()));
-    for (const s of [-1, 1]) c.put(brass, slab(mark, 0.001, 0.0002), [0.088, 0, s * 0.0222]);
-    // Its cheeks: a brass bezel for the panel, screws, a cooling slot or five.
+    for (const s of [-1, 1]) c.put(trim, slab(mark, 0.001, 0.0002), [0.088, 0, s * 0.0222]);
+    // Its cheeks: a bright bezel for the panel, screws, a cooling slot or five.
     for (const s of [-1, 1]) {
       const bezel = roundRect(0.05, 0.0262, 0.003);
       bezel.holes.push(new THREE.Path(roundRect(0.0442, 0.0212, 0.0016).getPoints(4).reverse()));
-      c.put(brass, slab(bezel, 0.0024, 0.0007), [-0.017, 0.0005, s * 0.0153]);
+      c.put(trim, slab(bezel, 0.0024, 0.0007), [-0.017, 0.0005, s * 0.0153]);
       for (const [x, y] of [[-0.053, -0.0115], [-0.0475, 0.0125], [0.0415, 0.0135], [0.0415, -0.0125]]) {
         c.put(old, lathe([[0.0023, 0], [0.0018, 0.0009], [0, 0.0011]], 14, 1).rotateX(s * Math.PI / 2), [x, y, s * 0.0149]);
         c.put(dark, new THREE.BoxGeometry(0.0034, 0.0005, 0.0004), [x, y, s * 0.01595], [0, 0, hash(x * 90 + y * 700) * 3]);
@@ -147,7 +150,7 @@ export default {
     }
     c.done();
     const words = [says('SQUARE 1:1', 'SONIC 51C  RDY', 9), says('FLOOR: OK', 'PUT BACK NICELY', 7), says('POTASSIUM', 'TRACES FOUND', 10)];
-    const screen = lit('#FFFFFF', 1.15, { map: words[0] });
+    const screen = lit('#FFFFFF', 0.45, { map: words[0] });
     for (const s of [-1, 1]) put(gun, new THREE.PlaneGeometry(0.0446, 0.0216), screen, [-0.017, 0.0005, s * 0.0155], [0, s < 0 ? Math.PI : 0, 0]);
     // The squares of light: along the spine and round the barrel to the mouth.
     const lights = Array.from({ length: 8 }, (_, k) => {
@@ -321,7 +324,7 @@ export default {
         lights.forEach((m, i) => { const d = head - i; const on = d >= 0 ? Math.exp(-d * 0.75) : Math.exp(d * 4); m.color.set(BLUE).multiplyScalar(0.36 + whir * 0.3 + 1.5 * on); });
         eye.color.setScalar(0.55 + 1.5 * whir);
         glow.material.opacity = 0.75 * whir * (0.9 + 0.1 * Math.sin(t * 40));
-        screen.color.setScalar(1.05 + 0.1 * Math.sin(t * 3) + (ctx.waiting ? 0.35 * (Math.sin(t * 5) > 0) : 0));
+        screen.color.setScalar(0.45 + 0.05 * Math.sin(t * 3) + (ctx.waiting ? 0.35 * (Math.sin(t * 5) > 0) : 0));
         beam.visible = state.beam > 0.01;
         thin.opacity = state.beam * (0.86 + 0.14 * Math.sin(t * 47));
         film.opacity = state.beam * 0.09;
