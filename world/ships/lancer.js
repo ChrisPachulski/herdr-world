@@ -46,8 +46,11 @@ function own() {
   if (OWN) return OWN;
   const M = mats();
   const toned = (hex, k) => '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
+  // The painted skin is clean enamel on riveted sheets (hullglb.js, "Plating"); the radome is one
+  // moulded piece, with the paint and the shine but no sheets.
+  const enamel = (plain, more = {}) => ({ plain, plated: { finish: 'painted', sheet: 0.75, ...more } });
   OWN = {
-    hull: M.skin, plate: M.plate, radome: M.radome, accent: M.accent, metal: M.metal,
+    hull: enamel(M.skin), plate: enamel(M.plate), radome: enamel(M.radome, { layout: false }), accent: enamel(M.accent), metal: M.metal,
     seam: std(toned(PAL.hull, 0.6), { rough: 0.7, metal: 0.05, flat: false }),
     accent_seam: std(toned(PAL.accent, 0.6), { rough: 0.6, flat: false }),
     dark: M.dark, gear: M.gear, tyre: M.tyre, frame: M.frame, seal: M.seal, glass: M.glass,
@@ -87,8 +90,8 @@ function hullOf(g) {
   made.root.traverse((child) => {
     if (!child.isMesh) return;
     const name = names[i++];
-    const paint = paints[name];
-    if (!paint) return;
+    const paint = paints[name]?.plain ?? paints[name];
+    if (!paint || child.material.userData.plated) return;   // what is plated is hullglb.js's own
     if (!paint.isMaterial) {                       // a short description: hullglb.js's own material, seen from inside as out
       child.material.side = THREE.DoubleSide;
       return;
