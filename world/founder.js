@@ -18,22 +18,25 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const shipName = (id) => SHIPS.find((ship) => ship.id === id)?.name ?? id;
 
 // The space whose ship is to change, from the fleet picture: its machine, the ship it leaves,
-// and the other spaces on that machine that share the ship and so move with it. Null when the
-// machine is not answering or the space is gone.
+// and the other spaces on that machine that share the ship and so move with it. `dark` when the
+// machine is not answering: its ships stand dark on their berths, and can be changed all the
+// same. Null when the space is gone.
 export function swapOf(state, machineId, workspaceId) {
   const machine = state?.machines?.find((entry) => entry.id === machineId);
   const workspace = machine?.workspaces.find((entry) => entry.id === workspaceId);
-  if (!machine?.online || !workspace?.ship) return null;
+  if (!workspace?.ship) return null;
   const sharing = machine.workspaces.filter((entry) => entry !== workspace && entry.ship === workspace.ship);
-  return { machine, workspace, was: workspace.ship, sharing };
+  return { machine, workspace, was: workspace.ship, sharing, dark: !machine.online };
 }
 
-// The sheet's line in Change ship: what leaves, what comes, and what moves with it.
-export function swapLine({ machine, workspace, was, sharing }) {
+// The sheet's line in Change ship: what leaves, what comes, and what moves with it. For a machine
+// that is not answering it says so, since the new ship comes out as dark as the old one was.
+export function swapLine({ machine, workspace, was, sharing, dark }) {
   const old = shipName(was);
   const along = !sharing.length ? ''
     : sharing.length === 1 ? `, and ${sharing[0].label}, which shares it, moves with it`
       : `, and the ${plural(sharing.length, 'other space', 'other spaces')} that share it move with it`;
+  if (dark) return `${workspace.label} on ${machine.name} leaves the ${old} for the ship you pick${along}. ${machine.name} is not answering, so the new ship stands dark on the berth until it does.`;
   return `${workspace.label} on ${machine.name} leaves the ${old} for the ship you pick${along}. Droids take the ${old} back to the stores and bring the new one out to its berth.`;
 }
 
@@ -138,7 +141,7 @@ export function createFounder({ state, moving, launch, reship, saveLaunchers, re
     el('founder-ship-line').textContent = stores.length ? `${plural(stores.length, 'waits', 'wait')} in the stores; the one picked is projected` : 'Every ship holds a space. Close one, and its ship goes back to the stores.';
     // Change ship shows the ships alone: no machine, folder, name or launcher is asked for.
     el('founder-title').textContent = pick.swap ? 'Change ship' : NEW.title;
-    el('founder-line').textContent = !pick.swap ? NEW.line : swap ? swapLine(swap) : 'That space is no longer there, or its machine is not answering.';
+    el('founder-line').textContent = !pick.swap ? NEW.line : swap ? swapLine(swap) : 'That space is no longer there.';
     for (const part of ['founder-machines', 'founder-where', 'founder-launchers']) el(part).hidden = Boolean(pick.swap);
     if (pick.swap) sheet.dataset.mode = 'swap';     // world.css: the line at every height, the ships under it
     else delete sheet.dataset.mode;
