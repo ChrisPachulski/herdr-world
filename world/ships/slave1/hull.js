@@ -106,9 +106,10 @@ function scaled(material) {
 function paints(skins, livery, glass) {
   const coat = LIVERIES[livery];
   const s = (name) => scaled(skins[name]);
+  const worn = (name, sheet) => ({ plain: s(name), plated: { finish: 'weathered', metal: 0.12, mirror: 0.45, tint: 1, map: false, sheet } });  // more paint than metal: the sage and the rust keep their colour
   return {
-    fuselage: s('fuselage'), panel: s('access'), band: s('band'), housing: s('housing'),
-    body: s('body'), rim: { color: coat.rim, kind: 'paint', rough: 0.8, metal: 0.15 }, back: s('back'), wing: s('wing'), tip: s('tip'),
+    fuselage: worn('fuselage', 1.2), panel: s('access'), band: worn('band', 1.2), housing: worn('housing', 0.9),
+    body: worn('body', 1.2), rim: { color: coat.rim, kind: 'paint', rough: 0.8, metal: 0.15 }, back: s('back'), wing: worn('wing', 0.9), tip: s('tip'),
     cover: skins.cover, tread: s('tread'), dark: s('dark'), grille: s('grille'), strut: s('strut'),
     glass,
     seam_fuselage: seam(coat.sage),
@@ -129,6 +130,33 @@ function paints(skins, livery, glass) {
     lamp_window: lit(LAMP.doorway),
     lamp_yellow: lit('#E9B949'),
   };
+}
+
+// The chipped paint laid over the plated skins (hullglb.js, "Plating"), each at the scale it is drawn
+// for. It is laid here and not given as the plating's own picture because hullglb.js holds one set of
+// pictures for a model, and this model flies in two liveries.
+function chipped(root, skins) {
+  root.traverse(({ isMesh, material, userData, geometry }) => {
+    if (!isMesh || !material.userData.plated) return;
+    material.map = scaled(skins[userData.surface.paint]).map;
+    if (userData.surface.node === 'body' && userData.surface.paint === 'body') unpatched(geometry);
+  });
+}
+
+// The model's two plates high on the dome's front (blender/body.py plates()) lie half sunk in it, a
+// centimetre proud at most along their fore edges, and on plated metal that edge shines as a torn
+// white line in flight. The dome is whole under them and has sheets of its own, so they are not
+// drawn. Where those faces are not the plates (taken out already, or the model made anew) nothing is.
+const PATCHES = { from: 2172, faces: 48, z: [7.39, 8.61] };
+function unpatched(geometry) {
+  const { index, attributes: { position } } = geometry;
+  const [first, last] = [PATCHES.from * 3, (PATCHES.from + PATCHES.faces) * 3];
+  if (!index || index.count < last) return;
+  for (let i = first; i < last; i += 1) {
+    const z = position.getZ(index.getX(i));
+    if (z < PATCHES.z[0] || z > PATCHES.z[1]) return;
+  }
+  geometry.setIndex([...index.array.subarray(0, first), ...index.array.subarray(last)]);
 }
 
 // The model's glass is the pane: see-through, the hangar's pass drawn in it from inside, and
@@ -230,6 +258,7 @@ export function build(g, m) {
   const skins = hullSkins(livery, { model: true });
   const glass = paneMaterial(skins);
   const made = hull(g, BYTES, paints(skins, livery, glass));
+  chipped(made.root, skins);
   windowed(made.root, glass);
   g.userData.poseCanopy = cockpitBehindGlass(area(g, 'slave1-canopy-and-sill'));
   return { livery, skins, made };

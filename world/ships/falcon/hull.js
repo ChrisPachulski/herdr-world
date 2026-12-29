@@ -19,7 +19,9 @@
 // 11); the turrets sunk in the humps; the vents on the rear deck; a dark grille along the stern
 // that flight.js lights (44). The small parts are gathered into a few meshes, one a material.
 import { THREE, std, basic, sign, canvasTex } from '../../../storyboard/rig.js';
+import { relief } from '../../../storyboard/shipkit.js';
 import { hinge, leg } from '../stock.js';
+import { hull as model } from '../hullglb.js';
 import { hash, bin, quad, block, rod, mesh, unit, weathering } from './kit.js';
 import {
   MID, ZC, RIM, NOTCH, SLOT, AX, AY, POD_R, POD_BACK, CONE, TIP, NOSE, CANOPY_CHIN, coneTaper, YAW, DIR, ACROSS, TUBE, DISH, DRIVE, LEGS, SIDEWALL,
@@ -769,6 +771,7 @@ function materials(m) {
     under: painted(m.plate, texture('plates', 512, 512, paintPlates, true), '#5A5853'),
     collar: painted(std('#FFFFFF', { rough: 0.7, metal: 0.2 }), texture('collar', 512, 64, paintCollar, true)),
     red: painted(m.hull, texture('red', 256, 256, paintRed)),
+    plate: m.plate,
     round,
     bowl,
     machine: std('#888479', { rough: 0.75, metal: 0.14, emissive: '#2D2B26' }),
@@ -784,6 +787,91 @@ function materials(m) {
     serviceLamp: std('#8D3B29', { rough: 0.66, emissive: '#A82211', ei: 0.83 }),
     redLamp: basic('#FF3A2E', { fog: false }),
   };
+}
+
+// The skin as worn plate, by the plating every Blender-built hull has (hullglb.js, "Plating"): the
+// photographed metal, the hangar mirrored in it, and no glow. It is asked for through a card of
+// swatches, a model of one triangle a paint that is never put in the ship; the hull's own faces
+// take the paints. Each keeps its drawn picture, whose seams are cut into the metal and whose
+// plates shine by their tone, the dark ones dull. At the lowest graphics level and under node the
+// card comes back unplated and the paints stay as they are.
+const PLATED = {
+  deck: { tint: 0.92 }, belly: {}, plates: {}, skin: {}, under: {}, collar: {}, red: {}, bowl: {},
+  plate: {}, round: {}, trench: {}, services: {}, dock: {}, machine: {}, steel: {}, grime: {},
+};
+const CARD = card(Object.keys(PLATED));
+const CUTS = new Map();                             // a drawn picture -> { relief, gloss }, cut once
+
+function card(names) {
+  const list = names.map((name, i) => i);
+  let text = JSON.stringify({
+    buffers: [{ byteLength: 36 }], bufferViews: [{ buffer: 0, byteLength: 36 }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }],
+    materials: names.map((name) => ({ name })),
+    meshes: list.map((material) => ({ primitives: [{ attributes: { POSITION: 0 }, material }] })),
+    nodes: names.map((name, mesh) => ({ name, mesh })), scenes: [{ nodes: list }],
+  });
+  text += ' '.repeat(-text.length & 3);
+  const bytes = new Uint8Array(28 + text.length + 36);
+  const view = new DataView(bytes.buffer);
+  [0x46546c67, 2, bytes.length, text.length, 0x4e4f534a].forEach((v, i) => view.setUint32(i * 4, v, true));
+  bytes.set(new TextEncoder().encode(text), 20);
+  view.setUint32(20 + text.length, 36, true);
+  view.setUint32(24 + text.length, 0x004e4942, true);
+  return bytes;
+}
+
+// The relief and the shine of a drawn picture: at most 1024 pixels a side, and half the picture's
+// up to 512.
+function cuts(map) {
+  if (CUTS.has(map)) return CUTS.get(map);
+  const { width, height } = map.image;
+  const small = (most, share, over = null) => {
+    const by = Math.min(share, most / Math.max(width, height));
+    return canvasTex(width * by, height * by, (pen, w, h) => {
+      pen.drawImage(map.image, 0, 0, w, h);
+      if (over) over(pen, w, h);
+    });
+  };
+  const gloss = small(512, 0.5, (pen, w, h) => {
+    const pixels = pen.getImageData(0, 0, w, h);
+    const { data } = pixels;
+    const light = (i) => data[i] * 0.3 + data[i + 1] * 0.55 + data[i + 2] * 0.15;
+    let mean = 0;
+    for (let i = 0; i < data.length; i += 4) mean += light(i) / (w * h);
+    for (let i = 0; i < data.length; i += 4) {
+      const off = light(i) / mean - 1;
+      data[i + 1] = 200 - 420 * off;                // three's roughnessMap reads green,
+      data[i + 2] = 190 + 420 * off;                // and its metalnessMap blue
+    }
+    pen.putImageData(pixels, 0, 0);
+  });
+  gloss.colorSpace = THREE.NoColorSpace;
+  const made = { relief: relief(small(1024, 1).image, { strength: 2.4 }), gloss };
+  for (const texture of Object.values(made)) Object.assign(texture, { wrapS: map.wrapS, wrapT: map.wrapT });
+  CUTS.set(map, made);
+  return made;
+}
+
+function plated(k) {
+  const paints = Object.fromEntries(Object.entries(PLATED).map(([name, more]) => [name, {
+    plain: k[name], plated: { finish: 'weathered', tint: 1, map: k[name].map ?? false, layout: false, shade: false, ...more },
+  }]));
+  const { nodes, plated: laid } = model(new THREE.Group(), CARD, paints);
+  if (!laid) return k;
+  const made = { ...k };
+  for (const name of Object.keys(PLATED)) {
+    const { material } = nodes[name];
+    const { color, map, side } = k[name];
+    material.color.copy(color).multiplyScalar(material.userData.plated.look.tint);
+    material.side = side;
+    if (map) {
+      const { relief: normalMap, gloss } = cuts(map);
+      Object.assign(material, { normalMap, roughnessMap: gloss, metalnessMap: gloss });
+    }
+    made[name] = material;
+  }
+  return made;
 }
 
 ///////////////
@@ -1969,8 +2057,9 @@ function ramp(g, m, k) {
   return { ramp: board, well };
 }
 
-export function build(g, m) {
-  const k = materials(m);
+export function build(g, paint) {
+  const k = plated(materials(paint));
+  const m = { ...paint, plate: k.plate };
   saucer(g, m, k);
   plating(g, m, k);
   rim(g, m, k);

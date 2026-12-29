@@ -314,6 +314,8 @@ const BURN_REST = 0.3;                              // how bright the engines sh
 
 const BELLY_LAMPS = [[0.9, -0.45], [-0.9, -0.45], [1.27, -2.6], [-1.27, -2.6], [1.52, -4.64], [-1.52, -4.64]];  // the six white belly lamps the model sets in the skin (x, z)
 
+// The skin is not plated (hullglb.js, "Plating"): sheets put joints and rivets on what is one seamless
+// mirror, and the fill of light they take lies over its reflections as a flat grey.
 // A broad neutral reflection keeps the chrome's curvature legible under a dark sky.
 function addChromeFill(chrome) {
   chrome.onBeforeCompile = (shader) => {

@@ -2,7 +2,7 @@
 // The measured sill, boarding route and bridge bay come from plan.js.
 import { THREE, std, basic, ball, glow, canvasTex, text } from '../../../storyboard/rig.js';
 import { BURN } from '../../../storyboard/shipkit.js';
-import { read, hull, grounded } from '../hullglb.js';
+import { read, hull, grounded, copied } from '../hullglb.js';
 import {
   PROW, STERN, DECK, KEEL, FACE_Z, DECK_END, BEAM, DECK_HALF, BULWARK, deckHalf, beamAt, HEAD,
   GATE, SILL, DRUM, AFT, BAR, NOZZLES, FINS, NACELLES, CRANES, TURRETS, DOCK, dockY, CRADLES, THRESHOLD,
@@ -504,6 +504,8 @@ function hideInside(frame, m) {
 const BYTES = await read(new URL('./hull.glb', import.meta.url));
 const PAINTED = ['hull', 'plate', 'belly', 'head', 'belt', 'channel', 'drum', 'crane', 'turret', 'frame', 'window', 'dark',
   'red', 'orange', 'bulkhead', 'grey', 'iron', 'blade', 'lilac', 'steel', 'stand', 'rail', 'pad'];
+// The skin's paints as they are over plated metal: each a shade up from its plain one.
+const METAL = { hull: '#A08A6B', plate: '#84643F', belly: '#7A5535', head: '#CBB891', belt: '#6E634F', channel: '#D2D4D4', drum: '#7B7390', crane: '#D4D6D1' };
 const BLANK = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 BLANK.needsUpdate = true;
 const FIN_LAMPS = [[7.336, 8.02, -11.604], [7.156, 0.29, -11.604], [-7.336, 8.02, -11.604], [-7.156, 0.29, -11.604]];
@@ -569,8 +571,19 @@ export function build(g) {
     lamp_gate: basic('#FFF1D6', { fog: false }),
   };
   for (const name of [...PAINTED, ...Object.keys(by)]) paints[name] = shaded(mat[by[name] ?? name], by[name] ?? name);
+  // Her skin is worn plate (hullglb.js, "Plating"), sheets in the same paints, and over it the
+  // weathered plate's own picture, for its courses, grime and rust runs.
+  for (const [name, color] of Object.entries(METAL)) {
+    const more = { drum: { from: 'round', about: [[0, BAND.y, BAND.r]] }, plate: { mirror: 0.5, lift: 11 }, belly: { mirror: 0.5, lift: 11 } };  // the keel keeps its brown over the blue deck
+    paints[name] = { plain: paints[name], plated: { finish: 'weathered', color, sheet: 1, bumps: 1.5, lean: 4, map: false, ...more[name] } };
+  }
   const model = hull(g, BYTES, paints);
   const { nodes } = model;
+  model.root.traverse(({ isMesh, material, userData }) => {
+    if (!isMesh || !material.userData.plated) return;
+    material.map = plateMap();
+    own.set(material, userData.surface.paint);
+  });
   const { dock, cradles } = grounded(model, ['dock', 'cradles']);
   dock.name = 'bebop-dock';
   cradles.name = 'bebop-cradles';
@@ -623,7 +636,7 @@ export function build(g) {
   nodes.head.traverse((o) => {
     if (!o.isMesh) return;
     if (!headCopies.has(o.material)) {
-      const copy = o.material.clone();
+      const copy = o.material.userData.plated ? copied(o.material) : o.material.clone();
       if (own.has(o.material)) own.set(copy, own.get(o.material));
       headCopies.set(o.material, copy);
     }
@@ -892,7 +905,7 @@ export function build(g) {
   // ORBIT name the hull is drawn with, the model's copies and the head's included.
   const toned = new Set([planks, mat.lilac]);
   for (const [copy, name] of own) if (name in ORBIT) toned.add(copy);
-  const tint = [...toned].map((m) => ({ m, base: m.color.clone(), emit: m.emissive.clone(), lift: m.emissiveIntensity,
+  const tint = [...toned].map((m) => ({ m, base: m.color.clone(), emit: m.emissive.clone(), lift: m.userData.plated ? 0 : m.emissiveIntensity,  // plate has no light of its own
     orbit: new THREE.Color(ORBIT[m === planks ? 'planks' : own.get(m) ?? 'lilac']) }));
 
   // Triangles by what they are: the model's own parts, and what the page still draws round them.

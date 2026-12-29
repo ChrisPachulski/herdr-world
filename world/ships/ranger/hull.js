@@ -281,6 +281,11 @@ function mainFlame(g, { at: [x, y, z], width, height }) {
 }
 
 
+// The skins in sheets (hullglb.js, "Plating"): the pale ones clean enamel over large sheets, the
+// woven band, its weave kept, and the dark swept edges worn plate. At the lowest graphics level the plain paint is drawn.
+const SHEET = 0.9;                                  // metres of a usual sheet
+const sheets = (plain, finish, color, more) => ({ plain, plated: { finish, color, sheet: SHEET, ...more } });
+
 // The paint of every material name in hull.glb: today's worked materials, laid on the model's uv
 // in metres. The skins take the shade Blender baked onto their vertices.
 function paintsOf(m) {
@@ -292,7 +297,9 @@ function paintsOf(m) {
   const seamDark = { color: '#222527', kind: 'paint', rough: 0.8 };
   for (const material of [m.skin, hull2, m.belly, m.weave, m.edge, m.flank]) material.vertexColors = true;
   return {
-    hull: m.skin, hull2, belly: m.belly, weave: m.weave, edge: m.edge, flank: m.flank,
+    hull: sheets(m.skin, 'painted', '#CDC3B1'), hull2: sheets(hull2, 'painted', '#C0B7A6'),
+    belly: sheets(m.belly, 'painted', '#B4BBBF'), weave: sheets(m.weave, 'weathered', '#8C8F87', { map: false, tint: 1 }),
+    edge: sheets(m.edge, 'weathered', '#383E41'), flank: sheets(m.flank, 'weathered', '#454B4E'),
     frame: m.frame, glass: { kind: 'glass', color: '#172327' }, fastener: m.fastener, rubber: m.rubber,
     throat: m.throat, recess: m.recess, ribs: m.ribs, wrap: m.wrap, trim: m.trim, steel: m.steel,
     handle: m.handle, lamp_warm: m.warm, lamp_amber: m.amber,
@@ -577,6 +584,7 @@ export function build(g) {
       child.material = m.glass;                     // today's mirrored dark glass, as it is
       child.castShadow = child.receiveShadow = false;
     }
+    if (child.userData.surface?.paint === 'weave' && child.material.userData.plated) child.material.map = m.weave.map;
   });
   windowFrames(made, m);
   const exterior = new THREE.Group();

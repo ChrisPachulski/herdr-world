@@ -16,7 +16,8 @@
 //
 // Everything is in the hull's coordinates (plan.js).
 import { THREE, std, basic, glow, canvasTex } from '../../../storyboard/rig.js';
-import { read, hull } from '../hullglb.js';
+import { read, hull, gathered } from '../hullglb.js';
+import { wear } from '../../../storyboard/shipkit.js';
 import { doorFace } from './gear.js';
 import { NOSE, TAIL, TIP, TIP_LE, TIP_TE, CANOPY, ENGINES, INTAKES, LAMPS, RAMP, HOLD, COCKPIT, DECK, WELL, STEP_Y, SEAT_PAN, le, te, chord, yle, skinTop, skinBottom, canopyHalf, rampTurn } from './plan.js';
 import { PAL, COCKPIT as DESK, HOLD as CARGO, STENCIL, houseMark, hash, bin, quad, cube, block, rod, bar, mesh, unit } from './kit.js';
@@ -245,9 +246,86 @@ const DARK_PLATES = mirrored([
 ]);
 const PALE_PLATES = mirrored([[4.2, 4.9, -1.4, -3.0], [6.0, 6.5, 0.3, -0.7], [0.08, 0.4, -5.4, -6.6], [3.9, 4.6, 2.2, 1.0]]);
 const ELEVONS = [[4.6, 7.3], [7.5, 9.9]];          // the elevons along the outer trailing edge, [x0, x1]
+const RIBS = [1.6, 2.45, 3.9, 5.4, 6.9, 8.4, 9.7];  // the wing's ribs, |x|
+const UNDER_RIBS = [1.25, 2.45, 3.9, 5.4, 6.9, 8.4]; // and the belly's
+const FRAMES = [2.8, 0.2, -1.4, -3.2, -5.2];        // the centre body's cross seams, z
 
-function paintBack(pen, w, h) {
+// The drawn panel lines, each handed to `line` as [x, z] points: the leading edge's skin, the spars,
+// the ribs, the elevons, the centre body's seams.
+function panelLines(line) {
+  for (const side of [-1, 1]) {
+    line(spanwise(side * 1.25, side * TIP, 0.85));
+    line(spanwise(side * 3.9, side * TIP, 1.25, true));
+    for (const x of RIBS) line([[side * x, le(x) - 0.85], [side * x, te(x) + (x > 3.9 ? 1.25 : 0.1)]]);
+    for (const [a, b] of ELEVONS) line([[side * a, te(a)], ...spanwise(side * a, side * b, 0.9, true, 6), [side * b, te(b)]]);
+    line([[side * 0.62, 2.8], [side * 0.62, TAIL + 0.15]]);
+    line([[side * 1.25, 6.0], [side * 1.25, CUT]]);
+  }
+  for (const z of FRAMES) line([[-1.25, z], [1.25, z]]);
+}
+// And the nose's, seen close from the seat: across it, down its middle, and round the avionics hatch.
+function noseLines(line) {
+  for (const z0 of [7.3, 6.6, 5.9]) {
+    let reach = 0;
+    while (le(reach + 0.02) >= z0) reach += 0.02;
+    line([...Array(25).keys()].map((i) => [mix(-reach, reach, i / 24), z0 - 0.06 * (1 - ((i / 12) - 1) ** 2)]));
+  }
+  line([[0, 7.3], [0, 5.0]]);
+  line(rect([-0.42, 0.42, 6.55, 5.95]), true);
+}
+
+// The belly's: the leading edge, the spars, the ribs, the nacelles' doors.
+function underLines(line) {
+  for (const side of [-1, 1]) {
+    line(spanwise(side * 1.25, side * TIP, 0.7));
+    line(spanwise(side * 3.9, side * TIP, 1.25, true));
+    for (const x of UNDER_RIBS) line([[side * x, le(x) - 0.7], [side * x, te(x) + (x > 3.9 ? 1.25 : 0.1)]]);
+    for (const xe of PIPES) line([[side * (xe - 0.4), NACELLE], [side * (xe - 0.4), CUT], [side * (xe + 0.4), CUT], [side * (xe + 0.4), NACELLE]]);
+  }
+}
+
+// The skin's sheets of metal for hullglb.js's plating, between the drawn lines of the back or the
+// belly. `cuts` are the cross seams of the columns down the middle, `bays` the ribs outside them,
+// `edge` how deep the leading edge's skin is. The long bays between two ribs are laid in shorter
+// sheets, their joints staggered from bay to bay (`joints`: lines of their own, not drawn on the
+// plain skin). Both sides of the ship are laid alike.
+function sheetsOf({ middle, cuts, joined, bays, edge }) {
+  const [sheets, joints] = [[], []];
+  for (const side of [-1, 1]) {
+    let k = 0;
+    const sheet = (x0, x1, fore, aft, joint = false) => {
+      const xs = [0, 0.25, 0.5, 0.75, 1].map((t) => mix(x0, x1, t));
+      sheets.push({ k: (k += 1), points: [...xs.map((x) => [side * x, fore(x)]), ...xs.reverse().map((x) => [side * x, aft(x)])] });
+      if (joint) joints.push([[side * x0, aft(x0)], [side * x1, aft(x1)]]);
+    };
+    middle.slice(0, -1).forEach((x0, i) => {
+      for (let n = 0; n < cuts.length - 1; n += 1) sheet(x0, middle[i + 1], (x) => Math.min(le(x), cuts[n]), (x) => Math.min(le(x), cuts[n + 1]), joined && n < cuts.length - 2);
+    });
+    bays.slice(0, -1).forEach((x0, i) => {
+      const x1 = bays[i + 1];
+      const [fore, aft] = [(x) => le(x) - edge, (x) => te(x) + (x0 >= 3.9 ? 1.25 : 0)];
+      sheet(x0, x1, le, fore);
+      const count = Math.max(1, Math.round((fore((x0 + x1) / 2) - aft((x0 + x1) / 2)) / 1.7));
+      const at = (n) => (n <= 0 ? 0 : n >= count ? 1 : (n + (i % 2 ? 0.22 : -0.18)) / count);
+      for (let n = 0; n < count; n += 1) sheet(x0, x1, (x) => mix(fore(x), aft(x), at(n)), (x) => mix(fore(x), aft(x), at(n + 1)), n < count - 1);
+      if (x0 >= 3.9) sheet(x0, x1, aft, te);
+    });
+  }
+  return { sheets, joints };
+}
+
+// The wings' markings, [x, z] and how large: the registration on both, the house mark on the starboard.
+const NUMBERS = [{ at: [5.9, -0.9], tall: 1.05 }, { at: [-5.9, -2.75], tall: 0.85 }];
+const MARK = { at: [-5.9, -0.6], wide: 1.5 };
+
+// The back as it is painted. `laid` is given where it is plated (hullglb.js, "Plating"): then its
+// sheets are laid under the plates and its lines cut as dark joints, where the plain skin has pale lines.
+function paintBack(pen, w, h, laid = null) {
   const c = chart(w, false);
+  const line = (points, close = false) => {
+    trace(pen, c, points, close);
+    pen.stroke();
+  };
   pen.fillStyle = PAL.hull;
   pen.fillRect(0, 0, w, h);
   // Sun-faded slate along the leading edge, softer further back.
@@ -267,11 +345,12 @@ function paintBack(pen, w, h) {
   pen.filter = `blur(${Math.round(c.m * 0.22)}px)`;
   for (const side of [-1, 1]) {
     trace(pen, c, [[1.9, 3.4], [2.7, 4.3], [3.6, 3.9], [5.2, 2.2], [5.7, 1.1], [4.4, 0.9], [3.1, 1.7], [2.1, 2.5]].map(([x, z]) => [side * x, z]));
-    pen.globalAlpha = 0.42;
+    pen.globalAlpha = laid ? 0.62 : 0.42;                               // the metal's sheets and shine take some of it away
     pen.fillStyle = PAL.patch;
     pen.fill();
   }
   pen.restore();
+  laid?.sheets();
   // Plates.
   for (const [list, color, alpha] of [[DARK_PLATES, PAL.plate, 0.85], [PALE_PLATES, PAL.faded, 0.5]]) {
     for (const r of list) {
@@ -285,32 +364,11 @@ function paintBack(pen, w, h) {
       pen.stroke();
     }
   }
-  // Panel lines: the leading edge's skin, the spars, the ribs, the elevons, the centre body's seams.
   pen.globalAlpha = 0.5;
   pen.strokeStyle = PAL.line;
   pen.lineWidth = 1.3;
-  for (const side of [-1, 1]) {
-    trace(pen, c, spanwise(side * 1.25, side * TIP, 0.85), false);
-    pen.stroke();
-    trace(pen, c, spanwise(side * 3.9, side * TIP, 1.25, true), false);
-    pen.stroke();
-    for (const x of [1.6, 2.45, 3.9, 5.4, 6.9, 8.4, 9.7]) {
-      trace(pen, c, [[side * x, le(x) - 0.85], [side * x, te(x) + (x > 3.9 ? 1.25 : 0.1)]], false);
-      pen.stroke();
-    }
-    for (const [a, b] of ELEVONS) {
-      trace(pen, c, [[side * a, te(a)], ...spanwise(side * a, side * b, 0.9, true, 6), [side * b, te(b)]], false);
-      pen.stroke();
-    }
-    trace(pen, c, [[side * 0.62, 2.8], [side * 0.62, TAIL + 0.15]], false);
-    pen.stroke();
-    trace(pen, c, [[side * 1.25, 6.0], [side * 1.25, CUT]], false);
-    pen.stroke();
-  }
-  for (const z of [2.8, 0.2, -1.4, -3.2, -5.2]) {
-    trace(pen, c, [[-1.25, z], [1.25, z]], false);
-    pen.stroke();
-  }
+  if (laid) laid.joints();
+  else panelLines(line);
   // Rivet rows along the spars.
   pen.globalAlpha = 0.3;
   pen.fillStyle = PAL.line;
@@ -336,7 +394,8 @@ function paintBack(pen, w, h) {
   // A fine mint line along the canopy's sill.
   pen.globalAlpha = 0.9;
   pen.strokeStyle = PAL.accent;
-  pen.lineWidth = Math.max(2, c.m * 0.022);
+  pen.lineWidth = laid ? c.m * 0.029 : Math.max(2, c.m * 0.022);
+  if (laid) pen.filter = 'blur(0.6px)';             // three pixels wide and soft at the edge, it climbs the hump's side without steps
   for (const side of [-1, 1]) {
     const line = [...Array(21).keys()].map((i) => {
       const z = mix(CANOPY.hinge[2] + 0.04, CANOPY.fore - 0.02, i / 20);
@@ -345,20 +404,12 @@ function paintBack(pen, w, h) {
     trace(pen, c, line, false);
     pen.stroke();
   }
+  if (laid) pen.filter = 'none';
   // The nose, seen close from the seat: panel seams across it, the avionics hatch, the name.
   pen.globalAlpha = 0.7;
   pen.strokeStyle = PAL.line;
   pen.lineWidth = Math.max(1.5, c.m * 0.012);
-  for (const z0 of [7.3, 6.6, 5.9]) {
-    let reach = 0;
-    while (le(reach + 0.02) >= z0) reach += 0.02;
-    trace(pen, c, [...Array(25).keys()].map((i) => [mix(-reach, reach, i / 24), z0 - 0.06 * (1 - ((i / 12) - 1) ** 2)]), false);
-    pen.stroke();
-  }
-  trace(pen, c, [[0, 7.3], [0, 5.0]], false);
-  pen.stroke();
-  trace(pen, c, rect([-0.42, 0.42, 6.55, 5.95]));
-  pen.stroke();
+  if (!laid) noseLines(line);
   words(pen, c, 'MANTA', 0, 7.0, 0.34, PAL.stencil, 0.85);   // big enough to read from above and from the walkway
   words(pen, c, 'AVIONICS', 0, 5.7, 0.1, PAL.stencil, 0.7);
   // The flush antenna strip along the spine.
@@ -366,10 +417,9 @@ function paintBack(pen, w, h) {
   pen.fillStyle = '#1B2126';
   pen.fill();
   // The registration on both wings, the house mark ahead of it on the starboard, all a little worn.
-  words(pen, c, 'MT-18', 5.9, -0.9, 1.05, PAL.stencil, 0.86);
-  words(pen, c, 'MT-18', -5.9, -2.75, 0.85, PAL.stencil, 0.86);
-  const [hx, hy] = c.at(-5.9, -0.6);
-  const size = 1.5 * c.m;
+  for (const { at, tall } of NUMBERS) words(pen, c, 'MT-18', ...at, tall, PAL.stencil, 0.86);
+  const [hx, hy] = c.at(...MARK.at);
+  const size = MARK.wide * c.m;
   pen.save();
   pen.globalAlpha = 0.9;
   pen.translate(hx - size / 2, hy - size / 2);
@@ -379,16 +429,22 @@ function paintBack(pen, w, h) {
   pen.globalAlpha = 1;
 }
 
-function paintBelly(pen, w, h) {
+// What the belly's plates are, a shade either side of its pale.
+const UNDER_PLATES = [
+  ...mirrored([[0.1, 0.9, 3.6, 1.2], [0.1, 0.9, 0.6, -2.2], [1.5, 2.2, -3.4, -5.6], [2.8, 3.5, -3.6, -5.6], [4.6, 5.6, 0.8, -1.2], [6.6, 7.5, -1.2, -2.6]]).map((r) => [r, '#ADB2B0']),
+  ...mirrored([[1.2, 1.9, 2.6, 0.4], [5.8, 6.4, 1.4, 0.4], [8.0, 8.8, -1.6, -2.6]]).map((r) => [r, '#C6CAC8']),
+];
+
+function paintBelly(pen, w, h, laid = null) {
   const c = chart(w, true);
+  const line = (points, close = false) => {
+    trace(pen, c, points, close);
+    pen.stroke();
+  };
   pen.fillStyle = PAL.under;
   pen.fillRect(0, 0, w, h);
-  // Plates a shade either side of the pale.
-  const plates = [
-    ...mirrored([[0.1, 0.9, 3.6, 1.2], [0.1, 0.9, 0.6, -2.2], [1.5, 2.2, -3.4, -5.6], [2.8, 3.5, -3.6, -5.6], [4.6, 5.6, 0.8, -1.2], [6.6, 7.5, -1.2, -2.6]]).map((r) => [r, '#ADB2B0']),
-    ...mirrored([[1.2, 1.9, 2.6, 0.4], [5.8, 6.4, 1.4, 0.4], [8.0, 8.8, -1.6, -2.6]]).map((r) => [r, '#C6CAC8']),
-  ];
-  for (const [r, color] of plates) {
+  laid?.sheets();
+  for (const [r, color] of UNDER_PLATES) {
     trace(pen, c, rect(r));
     pen.globalAlpha = 0.8;
     pen.fillStyle = color;
@@ -398,24 +454,11 @@ function paintBelly(pen, w, h) {
     pen.lineWidth = 1;
     pen.stroke();
   }
-  // Panel lines: the leading edge, the spars, the ribs, the nacelles' doors, the elevons.
   pen.globalAlpha = 0.65;
   pen.strokeStyle = PAL.lineUnder;
   pen.lineWidth = 1;
-  for (const side of [-1, 1]) {
-    trace(pen, c, spanwise(side * 1.25, side * TIP, 0.7), false);
-    pen.stroke();
-    trace(pen, c, spanwise(side * 3.9, side * TIP, 1.25, true), false);
-    pen.stroke();
-    for (const x of [1.25, 2.45, 3.9, 5.4, 6.9, 8.4]) {
-      trace(pen, c, [[side * x, le(x) - 0.7], [side * x, te(x) + (x > 3.9 ? 1.25 : 0.1)]], false);
-      pen.stroke();
-    }
-    for (const xe of PIPES) {
-      trace(pen, c, [[side * (xe - 0.4), NACELLE], [side * (xe - 0.4), CUT], [side * (xe + 0.4), CUT], [side * (xe + 0.4), NACELLE]], false);
-      pen.stroke();
-    }
-  }
+  if (laid) laid.joints();
+  else underLines(line);
   // The gear's doors, shut, as they lie flush once the legs are folded away: the long nose door on
   // the centreline edged red at its front, and a door each side over the mains.
   pen.globalAlpha = 0.9;
@@ -449,7 +492,7 @@ function paintBelly(pen, w, h) {
     soot(pen, c, side * 1.05, TAIL + 0.35, 0.5, 0.35, 1.8);
   }
   // The registration under the port wing.
-  words(pen, c, 'MT-18', 5.9, -0.9, 1.05, PAL.ink, 0.82);
+  words(pen, c, 'MT-18', 5.9, -0.9, 1.05, laid ? '#0C1012' : PAL.ink, laid ? 1 : 0.82);
   pen.globalAlpha = 1;
 }
 
@@ -463,7 +506,11 @@ const CELLS = {
   danger: [0, 160, 384, 96],
   ports: [384, 160, 128, 64],
   ramp: [512, 256, 256, 96],
+  number: [0, 272, 512, 240],
+  mark: [768, 256, 256, 256],
 };
+const GROUND = '#0F1417';                           // the dark paint behind the plated wings' markings
+const NUMBER = 150;                                 // the letters' height in the number's cell, in pixels
 const cellUV = (name) => {
   const [x, y, w, h] = CELLS[name];
   return [x / SHEET[0], 1 - (y + h) / SHEET[1], (x + w) / SHEET[0], 1 - y / SHEET[1]];
@@ -484,6 +531,23 @@ function paintStencils(pen, w, h) {
     pen.closePath();
     pen.fill();
   };
+  // The registration and the house mark on grounds of dark paint, for the plated wings.
+  {
+    const [x, y, cw, ch] = CELLS.number;
+    const [pw, ph] = [NUMBER * 2.5, NUMBER * 1.3];
+    pen.fillStyle = GROUND;
+    pen.fillRect(x + (cw - pw) / 2, y + (ch - ph) / 2, pw, ph);
+    label('MT-18', x + cw / 2, y + ch / 2, NUMBER, PAL.stencil);
+    const [mx, my, mw, mh] = CELLS.mark;
+    pen.fillStyle = GROUND;
+    pen.beginPath();
+    pen.arc(mx + mw / 2, my + mh / 2, mw * 0.48, 0, TAU);
+    pen.fill();
+    pen.save();
+    pen.translate(mx, my);
+    houseMark(pen, mw, mh);
+    pen.restore();
+  }
   // NO STEP in a thin box.
   {
     const [x, y, cw, ch] = CELLS.nostep;
@@ -885,11 +949,8 @@ function drawn(draw, size, o = {}) {
 
 export function build(g, m) {
   const paint = {
-    back: drawn(paintBack, [2048, 1536]),
-    belly: drawn(paintBelly, [1024, 768], { rough: 0.7, metal: 0.1, glow: 0.2 }),
     stencils: drawn(paintStencils, SHEET, { rough: 0.7, decal: true }),
     tubes: drawn(paintTubes, [512, 256], { rough: 0.45, metal: 0.6 }),
-    tail: drawn(paintTail, [512, 576], { rough: 0.8, metal: 0.05, glow: 0.38 }),
     tread: drawn(paintTread, [128, 256], { rough: 0.8, metal: 0.25 }),
   };
   const lamp = (color, bright = 1) => {
@@ -903,14 +964,14 @@ export function build(g, m) {
   // drawn back and belly, tail, tread and tubes of the code-built hull laid on its skin, the
   // ship's own slate, plates and trim, and the kit's colours for the rest.
   const made = hull(g, BYTES, {
-    back: paint.back,
-    belly: paint.belly,
-    tail: paint.tail,
+    back: { plain: () => drawn((pen, w, h) => paintBack(pen, w, h), [2048, 1536]), plated: PLATED.back },
+    belly: { plain: () => drawn((pen, w, h) => paintBelly(pen, w, h), [1024, 768], { rough: 0.7, metal: 0.1, glow: 0.2 }), plated: PLATED.belly },
+    tail: { plain: () => drawn(paintTail, [512, 576], { rough: 0.8, metal: 0.05, glow: 0.38 }), plated: PLATED.tail },
     tread: paint.tread,
     pipe: paint.tubes,
     door: doorFace(),
-    hull: platingOf(PAL.hull, 11),
-    plate: platingOf(PAL.plate, 37),
+    hull: rims(PAL.hull, 11),
+    plate: rims(PAL.plate, 37),
     dark: m.dark,
     accent: m.accent,
     seam: { color: seam(PAL.hull), rough: 0.7 },
@@ -922,7 +983,7 @@ export function build(g, m) {
     tyre: { color: '#18191A', kind: 'dark', rough: 0.9 },
     bay_lining: { color: '#C9CDC8', rough: 0.75, metal: 0.1 },
     red: { color: PAL.red, rough: 0.6, metal: 0.05 },
-    frame: { color: PAL.frame, rough: 0.55, metal: 0.3 },
+    frame: { color: PAL.frame, rough: FRAME_ROUGH, metal: 0.55, mirror: 0.8, glow: 0 },
     frame_in: { color: PAL.frameIn, rough: 0.7, metal: 0.05 },
     seal: { color: '#5A6971', rough: 0.5, metal: 0.25 },
     chock: { color: '#E3B522', rough: 0.8, metal: 0 },
@@ -932,8 +993,9 @@ export function build(g, m) {
     lamp_starboard: lamp(LAMPS.starboard.color, 1.7),
     lamp_white: lamp(LAMPS.tail.color),
   });
-  charted(made, paint);
+  charted(made);
   glazed(made);
+  framed(made);
   litTips(made);
   fans(g);
 
@@ -986,6 +1048,13 @@ export function build(g, m) {
     onto(marks, side * 3.3, -1.25, 0.4, 0.2, fore, cellUV('jack'), { under: true });
   }
   onto(marks, ...FUEL, 0.6, 0.6, fore, cellUV('hatch'), { nv: 2 });
+  // The sun's glare on the plated wings is as pale as the markings painted in their skin, so there
+  // the same markings are laid over them in matt paint, on a dark ground.
+  if (made.plated) {
+    const [, , cw, ch] = CELLS.number;
+    for (const { at, tall } of NUMBERS) onto(marks, ...at, tall * cw / NUMBER, tall * ch / NUMBER, fore, cellUV('number'), { nu: 8, nv: 4, lift: 0.012 });
+    onto(marks, ...MARK.at, MARK.wide, MARK.wide, fore, cellUV('mark'), { nu: 4, nv: 4, lift: 0.012 });
+  }
   onto(marks, 0, 4.55, 0.4, 0.2, fore, cellUV('jack'), { under: true });
   mesh(g, marks, paint.stencils, 'stencils');
 
@@ -1006,12 +1075,12 @@ export function build(g, m) {
 // The model's uvs are in metres; the drawn paints want their own charts. The back and belly by
 // where each point falls on the planform, as the code-built skin had them; the beaver tail and the
 // ramp's tread across the leaf and up it from the hinge; the jet pipes' tubes round each pipe.
-function charted(made, paint) {
+function charted(made) {
   made.root.updateMatrixWorld(true);
   const into = new THREE.Matrix4().copy(made.root.matrixWorld).invert();
   const p = new THREE.Vector3();
-  const each = (material, fn) => made.root.traverse((child) => {
-    if (!child.isMesh || child.material !== material) return;
+  const each = (name, fn) => made.root.traverse((child) => {
+    if (child.userData.surface?.paint !== name) return;
     const position = child.geometry.attributes.position;
     const uv = child.geometry.attributes.uv;
     const local = new THREE.Matrix4().multiplyMatrices(into, child.matrixWorld);
@@ -1023,12 +1092,12 @@ function charted(made, paint) {
     uv.needsUpdate = true;
   });
   const v = (z) => (z - TAIL) / (NOSE - TAIL);
-  each(paint.back, (w) => [(TIP - w.x) / (2 * TIP), v(w.z)]);
-  each(paint.belly, (w) => [(w.x + TIP) / (2 * TIP), v(w.z)]);
+  each('back', (w) => [(TIP - w.x) / (2 * TIP), v(w.z)]);
+  each('belly', (w) => [(w.x + TIP) / (2 * TIP), v(w.z)]);
   const up = (q) => Math.max(0, q.y) / Math.cos(RAMP.shut) / RAMP.long;  // along the leaf from its hinge
-  each(paint.tail, (w, q, box) => [(box.max.x - q.x) / (box.max.x - box.min.x), up(q)]);
-  each(paint.tread, (w, q, box) => [(q.x - box.min.x) / (box.max.x - box.min.x), up(q)]);
-  each(paint.tubes, (w, q) => {
+  each('tail', (w, q, box) => [(box.max.x - q.x) / (box.max.x - box.min.x), up(q)]);
+  each('tread', (w, q, box) => [(q.x - box.min.x) / (box.max.x - box.min.x), up(q)]);
+  each('pipe', (w, q) => {
     const [x, y] = ENGINES.map(({ at }) => at).reduce((best, at) => (Math.hypot(at[0] - w.x, at[1] - w.y) < Math.hypot(best[0] - w.x, best[1] - w.y) ? at : best));
     return [Math.atan2(w.y - y, w.x - x) / TAU + 0.5, Math.min(1, Math.max(0, (w.z - (TAIL - 0.12)) / TUBE_HEAT))];
   });
@@ -1039,6 +1108,52 @@ function charted(made, paint) {
 function glazed(made) {
   made.nodes.canopy.traverse((child) => {
     if (child.isMesh && child.material.userData.kind === 'glass') child.material.side = THREE.FrontSide;
+  });
+}
+
+// The plating's layouts (hullglb.js), from above in [x, z]: the back's sheets and the belly's,
+// between the lines their pictures draw.
+const outlines = (list) => list.map(rect);
+const planform = { a: [-TIP, TIP], b: [TAIL, NOSE], mirrored: true, dull: [-1, 1].flatMap((side) => PIPES.map((xe) => [side * xe, CUT + 0.15, 1.1])) };
+const ABOVE = {
+  ...planform,
+  ...sheetsOf({ middle: [0, 0.62, 1.25], cuts: [NOSE, 6.6, 5.9, ...FRAMES, TAIL], joined: false, bays: [1.25, ...RIBS, TIP], edge: 0.85 }),
+  lines: gathered(panelLines, noseLines),
+  raised: outlines([...DARK_PLATES, ...PALE_PLATES]),
+  rivets: [-1, 1].flatMap((side) => [0.95, 3.2].flatMap((back) => [...Array(Math.ceil((TIP - 1.6) / 0.16)).keys()].map((i) => [side * (1.4 + i * 0.16), le(1.4 + i * 0.16) - back]))),
+};
+const BELOW = {
+  ...planform,
+  ...sheetsOf({ middle: [0, 1.25], cuts: [NOSE, 6.5, 4.4, 2.5, 0.6, -1.3, -3.2, -5.1, TAIL], joined: true, bays: [...UNDER_RIBS, TIP], edge: 0.7 }),
+  lines: gathered(underLines),
+  raised: outlines(UNDER_PLATES.map(([r]) => r)),
+};
+const PALE = { tint: 1.35, tones: 0.24, lift: 9, photo: { setStrength: [0.16, 0, 0.3] } };  // the underside kept the paler
+const PLATED = {
+  back: { layout: ABOVE, picture: { size: [2048, 1536], draw: paintBack, flip: true } },
+  belly: { ...PALE, layout: BELOW, picture: { size: [1024, 768], sharp: 1.25, draw: paintBelly } },
+  tail: { ...PALE, picture: { size: [512, 576], draw: paintTail }, layout: false, rough: 0.43, metal: 0.24 },
+};
+// The legs' and the ramp's own small pieces of the hull's plating keep the plain paint.
+const rims = (hex, seed) => {
+  const plain = platingOf(hex, seed);
+  return { plain, plated: { nodes: ['body'], map: plain.map, layout: false, shade: false, rough: 0.43, metal: 0.24 } };
+};
+
+// The canopy's frame and the collar round the windscreen's foot in dark enamel over steel: a
+// photographed scuffed steel laid on the paint in place of the drawn specks, worn through to the
+// metal here and there, under the hangar's own fill of light. At the lowest graphics level, and
+// under node, the plain paint is left.
+const FRAME_ROUGH = 0.45;
+const ENAMEL = { ship: 'hangar', ahead: 0, mirror: 0, dirt: '#15181D', bare: '#8A929C', spread: 0.2, fill: 1.5, set: 'steel', setScale: 0.45, setStrength: [1, 0.8, 1.2], scale: 1.4, grime: 0.35, chips: 0.012, relief: 0.2 };
+
+function framed(made) {
+  made.root.traverse((child) => {
+    if (child.userData.surface?.paint !== 'frame') return;
+    const { material } = child;
+    if (material.userData.wear || !wear(material, ENAMEL).userData.wear) return;
+    Object.assign(material, { map: null, roughnessMap: null, roughness: FRAME_ROUGH });   // the drawn wear comes off it
+    material.userData.worn = false;
   });
 }
 
