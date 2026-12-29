@@ -1,13 +1,13 @@
-// The corridors out of the console room: long hexagons of deep cast bronze panels between thick ribs,
-// their roundels glass at the bottom of worn brass dishes, coral grown up out of the deck beside the
+// The corridors out of the console room: long hexagons of deep cast panels, dark grey-green, between thick
+// ribs, their roundels yellow-green glass at the bottom of worn dishes, coral grown up out of the deck beside the
 // ribs and over the vault (halls/), in the measure of "The Doctor's Wife" (frames 46-52), running from
 // the arch across from the doors to the wardrobe, the library and the zero room. They branch at
 // vaulted crossings held up by coral, loop round a shaft that drops out of sight below and climbs
 // out of sight above, and pass doors to rooms that are not there: the observatory, the squash
 // court, the cloister room. Two of them end where the corridor plainly goes on: up a stair through
 // an open gate, and behind the cloister room's door; a third at a glass door, its room seen through it. The light changes
-// along the way: amber by the console room, ember on the west loop, green on the east, teal at the
-// glass door, pale toward the zero room. A slow swell runs out along every wall from the console,
+// a little along the way, all of it under the same grey-green: warmer by the console room and on the west
+// loop, greener on the east, teal at the glass door, pale toward the zero room. A slow swell runs out along every wall from the console,
 // and runs harder while the TARDIS flies; while a session waits on the owner the cloister bell
 // tolls red out along every wall and lamp. Brass plates over each crossing's mouths say what lies
 // that way, and a chart at the hub shows the whole of it. The doors are locked.
@@ -94,10 +94,10 @@ export function tintAt(x, z, out = new THREE.Color()) {
     out.g += glow.color.g * k;
     out.b += glow.color.b * k;
   }
-  // A little of each colour given up to grey of the same weight: the show's corridors are tinted,
-  // not dyed (46 to 52).
+  // Most of each colour given up to a grey-green of the same weight: the show's corridors are tinted,
+  // not dyed.
   const grey = 0.3 * out.r + 0.55 * out.g + 0.15 * out.b;
-  return out.lerp(TINTLESS.setRGB(grey, grey, grey), 0.18).multiplyScalar(1.18);
+  return out.lerp(TINTLESS.setRGB(grey * 0.82, grey * 1.04, grey * 0.9), 0.66);
 }
 const TINTLESS = new THREE.Color();
 
@@ -302,6 +302,27 @@ function seals() {
   return material;
 }
 
+// The corridors' own colours laid over the finishes their pieces share with the console room's coral
+// (halls/light.js): every metal and the coral a dark grey-green, the roundels yellow-green and low, the
+// lamps overhead a pale cold white.
+const GREENED = [
+  ['const vec3 AMBER = vec3(1.0, 0.5, 0.15);', 'const vec3 AMBER = vec3(0.40, 0.72, 0.14);'],
+  ['mix(mix(tone, vec3(1.0, 0.84, 0.62), 0.5)', 'mix(mix(tone, vec3(0.84, 1.0, 0.92), 0.7)'],
+  ['own < 0.09 ? 0.07 : (0.5 + 0.62 * own)', 'own < 0.5 ? 0.07 : (0.3 + 0.62 * own)'],   // most of the roundels out
+  ['got = vInk.rgb * vInk.rgb * 1.5 * beat;', 'got = mix(vInk.rgb * vInk.rgb, vec3(0.30, 0.62, 0.16), 0.85) * 0.8 * beat;'],
+  ['mix(vec3(0.42, 0.27, 0.12), base,', 'mix(vec3(0.20, 0.27, 0.22), base,'],
+  ['vec3 base = vInk.rgb;', `float weight = dot(vInk.rgb, vec3(0.3, 0.55, 0.15));
+    #ifdef CORAL
+      vec3 base = mix(vInk.rgb, weight * vec3(0.80, 1.04, 0.90), 0.85) * 0.32;
+    #else
+      vec3 base = mix(vInk.rgb, weight * vec3(0.76, 1.08, 0.90), 0.9) * 0.56;
+    #endif`],
+];
+function greened(made) {
+  for (const material of [made.metal, made.deck, made.coral, ...Object.values(made.turning)]) for (const [was, now] of GREENED) material.fragmentShader = material.fragmentShader.replace(was, () => now);
+  return made;
+}
+
 // Everything the corridors share: their pieces, made once (halls/shapes.js), and what they are drawn in.
 function surfaces() {
   let looks = null;
@@ -311,12 +332,12 @@ function surfaces() {
     eyes: () => (looks ??= sight(crossings)),
     made: pieces({ foot: FLOOR, waist: WAIST, roof: ROOF, low: plain }),
     plainer: pieces({ foot: FLOOR, waist: WAIST, roof: ROOF, far: true }),
-    finish: finishes(hum, plain),
+    finish: greened(finishes(hum, plain)),
     dark: basic('#0A0604'),
     glass: basic('#FFFFFF', { toneMapped: false }),
     iron: std('#1E1A18', { rough: 0.5, metal: 0.4 }),
     bronze: metal(std('#8A6236', { rough: 0.4, metal: 0.5, emissive: '#2A1A0C', ei: 0.6, side: THREE.DoubleSide, flat: false })),
-    cone: coneOf('#FFDCA8'),
+    cone: coneOf('#D6EEE2'),
     plates: plates(),
     seals: seals(),
   };
