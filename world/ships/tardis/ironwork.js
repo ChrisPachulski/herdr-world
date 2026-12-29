@@ -399,9 +399,11 @@ void main() {
   float steep = max(abs(dot(V, N)), 0.02);
   vec2 slant = -vec2(dot(V, T), dot(V, B)) / steep;
   // Shallow welded wire stays open at an angle where deep stair grating closes up.
+  // The stair's net is thinner and wider still, so from under it the wall behind shows through.
   bool fine = vTrait.z > 0.5;
-  vec3 along = fine ? vec3(0.022, 0.0036, 0.005) : vec3(0.046, 0.0095, 0.036);
-  vec3 across = fine ? vec3(0.068, 0.004, 0.003) : vec3(0.138, 0.0105, 0.014);
+  bool net = vTrait.z > 1.5;
+  vec3 along = net ? vec3(0.05, 0.0024, 0.0016) : fine ? vec3(0.022, 0.0036, 0.005) : vec3(0.046, 0.0095, 0.036);
+  vec3 across = net ? vec3(0.1, 0.0024, 0.0016) : fine ? vec3(0.068, 0.004, 0.003) : vec3(0.138, 0.0105, 0.014);
   vec3 u = barred(vLaid.x, slant.x, along.x, along.y, along.z);
   vec3 v = barred(vLaid.y, slant.y, across.x, across.y, across.z);
   float top = max(u.x, v.x);
