@@ -20,6 +20,7 @@ import { THRESHOLD, HELM, MONITOR, HULL_SEAT, ROOM_PLAN } from './planetexpress/
 import { HULL_PAINT, PAL } from './planetexpress/kit.js';
 import { buildLaunch, FLIGHT } from './planetexpress/flight.js';
 import { RESTS } from './planetexpress/shape.js';
+import { lookouts } from './planetexpress/lookout.js';
 import * as hold from './planetexpress/hold.js';
 import * as stair from './planetexpress/stair.js';
 import * as hatch from './planetexpress/hatch.js';
@@ -46,6 +47,7 @@ const inside = rooms([
   ['quarters', quarters],
   ['engine', engineRoom],
 ], ROOM_PLAN);
+let look = null;                                    // draws what the rooms' windows show, once there are rooms
 
 export default {
   id: 'planetexpress',
@@ -65,8 +67,11 @@ export default {
     build(scene, mats) {
       // The rooms are drawn in flat colour and take no light: this is for whoever walks about in them.
       scene.add(new THREE.HemisphereLight('#F3F6EC', '#8D917F', 2.2));
-      return inside.inside(scene, mats);
+      const parts = inside.inside(scene, mats);
+      look = lookouts(scene);
+      return parts;
     },
+    prepareWindows: (outside, drive) => look?.(outside, drive),
     entry: 'walk',
     plan: inside.plan,
     controls: inside.controls,
