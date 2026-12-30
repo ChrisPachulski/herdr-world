@@ -36,13 +36,13 @@ const ease = (a, b, x) => {
 const bump = (a, peak, b, x) => (x < peak ? ease(a, peak, x) : 1 - ease(peak, b, x));
 
 // The lamps that light the room, at the model's own fittings: the strips in the mess's ceiling and
-// the passage's, the table's glass, the two plant windows, the kitchen's shelves, the white strip at
-// the arch, and the strip over the landing.
+// the passage's either side of its arch, the table's glass, the two plant windows, the kitchen's
+// shelves, the white strip at the arch, and the strip over the landing.
 const ROOM_LAMPS = [
   { at: [-0.8, 1.9, 2.4], color: '#BFD6EA', power: 3.6, reach: 6 },
   { at: [0.0, 1.45, 4.7], color: '#DCEBEC', power: 2.6, reach: 4.5 },
-  { at: [2.35, 1.9, 1.2], color: '#BFD6EA', power: 2.6, reach: 4.5 },
-  { at: [2.35, 1.9, 4.4], color: '#BFD6EA', power: 2.6, reach: 4.5 },
+  { at: [2.35, 1.9, 2.8], color: '#BFD6EA', power: 4.0, reach: 6 },
+  { at: [2.3, 1.75, 6.5], color: '#BFD6EA', power: 3.8, reach: 4.6 },
   { at: [-1.15, 1.54, 8.4], color: '#E6F6FA', power: 1.8, reach: 4 },
   { at: [-2.5, 1.54, 6.8], color: '#E6F6FA', power: 1.6, reach: 3.5 },
   { at: [-1.1, 1.9, 7.0], color: '#C3DAEC', power: 1.8, reach: 4.5 },
@@ -251,9 +251,9 @@ function buildCup(root) {
 
 export function build({ zones, parts }) {
   const zone = zones.galley;
-  const model = deckModel(zone, BYTES, { at: GALLEY.at, gain: { lampStrip: 1.25, lampTable: 0.62, lampBelt: 0.65, lampRack: 0.45, lampNiche: 0.8, lampShelf: 0.85, lampHerb: 0.78, lampWash: 0.9 }, falloff: /^lamp(Table|Wash)$/ });
+  const model = deckModel(zone, BYTES, { at: GALLEY.at, gain: { lampStrip: 1.25, lampTable: 0.8, lampApron: 1.25, lampBelt: 1.3, lampRack: 0.45, lampNiche: 0.8, lampShelf: 0.85, lampHerb: 0.78, lampWash: 0.9 }, falloff: /^lamp(Table|Wash|Apron)$/, emits: /^lamp(Table|Rim|Apron|Frost)$/ });
   const { root, nodes, materials } = model;
-  materials.lampTable.color.multiply(new THREE.Color().setRGB(0.76, 1, 1.06));   // the table's light is cold in the stills
+  materials.lampTable.color.multiply(new THREE.Color().setRGB(0.85, 1, 1.1));   // the table's light is cold in the stills
   const own = {
     model, now: 0, burnAt: null, relayAt: 0, news: false,
     lights: roomLamps(zone, GALLEY.at, ROOM_LAMPS),

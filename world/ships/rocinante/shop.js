@@ -27,10 +27,10 @@ const BYTES = await read(new URL('./shop.glb', import.meta.url));
 // own light and the honeycomb, the red over the stores, the grow lights among their plants, the wash on the
 // platform from either side, the fans of lamps over the machine hall and the mezzanine, and the spot over the milling machine.
 const ROOM_LAMPS = [
-  { at: [-2.9, 2.0, 3.3], color: '#DCE8FF', power: 1.4, reach: 4.5 },
-  { at: [-2.1, 1.35, 2.4], color: '#CFE0FF', power: 0.9, reach: 2.6 },
+  { at: [-2.9, 2.0, 3.3], color: '#DCE8FF', power: 2.7, reach: 4.5 },
+  { at: [-2.1, 1.35, 2.4], color: '#CFE0FF', power: 1.9, reach: 2.6 },
   { at: [-3.4, 1.9, 0.95], color: '#FF2A48', power: 2.1, reach: 4.2 },
-  { at: [-3.5, 1.5, 0.75], color: '#C4E8F4', power: 1.1, reach: 2.2 },
+  { at: [-3.5, 1.5, 0.75], color: '#C4E8F4', power: 0.45, reach: 2.2 },
   { at: [1.2, 3.7, 4.9], color: '#BCD0D8', power: 5.0, reach: 8 },
   { at: [-2.5, 4.0, 6.4], color: '#B4D4E2', power: 4.4, reach: 6 },
   { at: [0, 4.7, 9.9], color: '#7CC8EC', power: 9.0, reach: 8 },
@@ -40,15 +40,17 @@ const ROOM_LAMPS = [
 ];
 const WHITE = [0, 1, 2, 3, 9];                         // the bench's, the stores' and the machine's, which stay as they are at battle stations
 const BATTLE = /^lamp(Ice|Blue)/;
-// The plants, paler than the file has them, so their own lights show them.
-const PAINT = { leaf: { color: '#4F7C56' }, green: { color: '#3A7371' } };
+// The wall's upper liner takes no shine from the lamps.
+const PAINT = { graphite: { color: '#171D22', finish: [0.97, 0] } };
+// The honeycomb over the bench, from its middle out.
+const HEX = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`lampHex${i}`, 3.2]));
 
 // The repair display's glass, on the wall by the bench: `u` across it from the reader's left, `v` up it.
 const GLASS = { point: (u, v) => [-3.63, 0.864 + 1.056 * v, 2.195 - 0.416 * u], out: [1, 0, 0], columns: 1 };
 
 export function build({ zones, parts }) {
   const zone = zones.shop;
-  const model = deckModel(zone, BYTES, { at: SHOP.at, paint: PAINT });
+  const model = deckModel(zone, BYTES, { at: SHOP.at, paint: PAINT, gain: HEX });
   const { root, materials } = model;
   const own = { model, burnAt: null, lights: roomLamps(zone, SHOP.at, ROOM_LAMPS), glows: glowing(materials, BATTLE) };
   parts.spine.lights.shop = own.lights;             // spine.js's idle gives them the ship's cast with every other deck's

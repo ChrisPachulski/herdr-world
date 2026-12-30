@@ -30,6 +30,8 @@ const BYTES = await read(new URL('./cockpit.glb', import.meta.url));
 
 const TINTS = { panel_map: '#36455B', plate_map: '#45576A' };  // the paint under the baked pictures, as blender/cockpit.py has it
 
+const PAINT = { pearl: { color: '#3E4E70' } };       // the couches' shells, darker than the file has them, as they stand against the displays
+
 const PI = Math.PI;
 
 // The lamps that light the room, at the model's own fittings: the cyan frame round the displays, the
@@ -38,10 +40,10 @@ const PI = Math.PI;
 const both = (x, y, z, rest) => [{ at: [x, y, z], ...rest }, { at: [-x, y, z], ...rest }];
 const ROOM_LAMPS = [
   { at: [0, 2.26, 3.2], color: '#D6DCF2', power: 1.6, reach: 4 },
-  { at: [0, 1.5, 4.0], color: '#7CC0EE', power: 1.3, reach: 4 },
-  { at: [0, 1.95, 0.95], color: '#3EA4E0', power: 3.2, reach: 5 },
+  { at: [0, 1.5, 4.0], color: '#7CC0EE', power: 1.0, reach: 4 },
+  { at: [0, 1.95, 0.95], color: '#3EA4E0', power: 2.8, reach: 5 },
   ...both(1.0, 1.9, 4.3, { color: '#36A0DE', power: 1.7, reach: 4 }),
-  ...both(0.87, 1.4, 2.13, { color: '#36A0DE', power: 1.6, reach: 4 }),
+  ...both(0.87, 1.4, 2.13, { color: '#36A0DE', power: 1.2, reach: 4 }),
   ...both(1.72, 1.1, 3.3, { color: '#FF1A48', power: 1.6, reach: 2.8 }),
 ];
 const WHITE = 2;                                    // the first of them, the white glass overhead and the displays' own light, which stay as they are at battle stations
@@ -53,12 +55,14 @@ const BATTLE = /^lamp_(blue|ice|green)/;
 ///////////////
 
 // Where each display's pictures are on its glass, as fractions across it from the left and up it,
-// and the hull camera in each: with no name, the forward telescope's.
+// and the hull camera in each: with no name, the forward telescope's. The model draws eight pictures in
+// colour there. On the berth only the telescope's is live, in the first of its display's three, and the
+// other seven are the model's; away from it the named cameras' live pictures lie over theirs.
 const THIRDS = [[0.048, 0.349], [0.349, 0.648], [0.648, 0.952]];
 const PICTURES = {
-  screen_1: { up: [0.46, 0.89], views: [['port', THIRDS[0]], ['nadir', THIRDS[1]], ['starboard', THIRDS[2]]] },
-  screen_4: { up: [0.46, 0.89], views: [[null, [0.048, 0.648]]] },
-  screen_5: { up: [0.036, 0.685], views: [['landing', [0.048, 0.5]], ['port', [0.5, 0.952]]] },
+  screen_1: { up: [0.47, 0.86], views: [['port', THIRDS[0]], ['nadir', THIRDS[1]], ['starboard', THIRDS[2]]] },
+  screen_4: { up: [0.47, 0.86], views: [[null, THIRDS[0]]] },
+  screen_5: { up: [0.04, 0.68], views: [['landing', [0.048, 0.5]], ['port', [0.5, 0.952]]] },
 };
 
 // The bracket the ship puts on the planet in orbit, over the telescope's picture.
@@ -111,6 +115,21 @@ const redrawFlight = (own) => redraw(own.flightFace, flightFace(own));
 // Building
 ///////////////
 
+// Takes away the fixed faces before a display's glass from v0 to v1 up it, the pictures' width across:
+// those lying wholly within 4 cm of it.
+function unlouvre(nodes, glass, [v0, v1]) {
+  const corners = [glass.point(THIRDS[0][0], v0), glass.point(THIRDS[2][1], v1)];
+  const [low, high] = [Math.min, Math.max].map((least, k) => [0, 1, 2].map((d) => least(corners[0][d], corners[1][d]) + (k ? 1 : -1) * (d === 2 ? 0.04 : 0.004)));
+  for (const { geometry } of nodes.cockpit.children) {
+    const { position } = geometry.attributes;
+    const before = (i) => ['getX', 'getY', 'getZ'].every((get, d) => position[get](i) > low[d] && position[get](i) < high[d]);
+    const kept = [];
+    const { array } = geometry.index;
+    for (let i = 0; i < array.length; i += 3) if (![0, 1, 2].every((k) => before(array[i + k]))) kept.push(array[i], array[i + 1], array[i + 2]);
+    if (kept.length < array.length) geometry.setIndex(kept);
+  }
+}
+
 // The throttle, on its quadrant outboard of the pilot's left arm: a lever with a red band round its grip.
 function buildThrottle(root) {
   const steel = std('#7F8C96', { rough: 0.38, metal: 0.55 });
@@ -137,7 +156,7 @@ function buildThrottle(root) {
 
 export function build({ zones, parts }) {
   const zone = zones.cockpit;
-  const model = deckModel(zone, BYTES, { at: COCKPIT.at, tints: TINTS, gain: { screen_holo: 0.6, screen_glass: 1.25 } });
+  const model = deckModel(zone, BYTES, { at: COCKPIT.at, tints: TINTS, paint: PAINT, gain: { lamp_blue: 0.75, screen_holo: 0.6, screen_glass: 0.8 } });
   const { root, nodes, materials } = model;
   const own = {
     model, couches: {}, sat: null, satAt: -Infinity, now: 0, burnAt: null, navLit: 0, g: 1, juice: false,
@@ -159,14 +178,20 @@ export function build({ zones, parts }) {
     own.couches[key] = { couch, box: hitBox(zone, name, 0.7, 1.1, 0.9, eye[0], eye[1] - 0.45, eye[2] + 0.1) };
   }
 
-  // The hull cameras' pictures, over the ones the model's displays are drawn with.
+  // The hull cameras' pictures, over the ones the model's displays are drawn with, and the louvres the
+  // model has before the upper ones taken off: they stripe the pictures.
+  for (const name of ['screen_1', 'screen_4']) unlouvre(nodes, flatGlass(nodes[name], 'screen_glass'), [0.33, PICTURES[name].up[1]]);
+  own.away = [];
   for (const [name, { up: [v0, v1], views }] of Object.entries(PICTURES)) {
     const glass = flatGlass(nodes[name], 'screen_glass');
     for (const [view, [u0, u1]] of views) {
       const picture = pane(root, glass, basic('#101C29', { fog: false }), { u0, u1, v0, v1, off: 0.003 });
       picture.userData.outside = 'screen';
-      if (view) picture.userData.view = view;
-      else {
+      if (view) {
+        picture.userData.view = view;
+        picture.visible = false;
+        own.away.push(picture);
+      } else {
         picture.name = 'roci-scope';
         own.bracket = livePane(root, glass, bracketFace, { u0, u1, v0, v1, off: 0.005, ppm: 900, transparent: true });
         own.bracket.visible = false;
@@ -312,5 +337,6 @@ export function idle(t, own, drive = {}) {
   }
   own.projection.visible = !!drive.seated && own.sat === 'pilot' && !own.panes[0].visible;
   own.bracket.visible = phase === 'orbit';
+  for (const picture of own.away) picture.visible = (drive.outside ?? 'hangar') !== 'hangar';
   own.commsLamp.visible = t % 1.6 < 0.8;
 }

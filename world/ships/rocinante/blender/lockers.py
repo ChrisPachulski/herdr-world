@@ -29,6 +29,12 @@ def save(name, rgb):
     im.save(quality=94)
     bpy.data.images.remove(im)
 
+# View 22 rectified onto the steel receiver. Positive V points at the
+# camera (decreasing room X). Opposite ends have different terminations.
+DECK=[(.798,[(-.864,-.36),(-.318,.21),(.281,.816),(.995,1.536)]),
+      (.033,[(-.694,-.186),(-.032,.257),(.322,.784),(1.014,1.545)]),
+      (-.528,[(-.721,-.283),(-.236,.168),(.268,.819),(.966,1.519)])]
+
 def tiles():
     # Millimetre relief on repeatable metre squares. Cavity darkening at two radii.
     y,x = (np.mgrid[:1024,:1024].astype('f')+.5)/1024
@@ -65,18 +71,92 @@ def tiles():
                 value-=.00016*cutline
                 albedo+=.095*cutline
         if name=='lens':
-            # Elongated wells, offset alternate columns by half a pitch.
-            u=(x*25)%1-.5
-            v=(y*24+.5*(np.floor(x*25)%2))%1-.5
-            d=np.hypot(u*1.306,v*.826)
-            value-=.003*cut((.355-d)*14)
-            albedo=.06+.012*haze+.98*cut((.295-d)*32)
+            # A metric 3.56 x 1.90 m illuminated tread below a separate
+            # 1 x .46 m repeating chamber insert in the upper quarter.
+            u=(x-.5)*3.56+.90
+            v=((y-.025)/.69-.5)*1.9
+            wash=np.zeros_like(u)
+            holes=np.zeros_like(u)
+            wells=np.zeros_like(u)
+            for cy,spans in DECK:
+                for col,(start,end) in enumerate(spans):
+                    cx=(start+end)/2
+                    width=end-start
+                    across=(u-cx)/width
+                    long=v-cy
+                    # Each cassette has its own pressed pitch and a stepped blank
+                    # at its plug end. The centre course is wired in two banks.
+                    pitch=.043 if cy<0 else .0445
+                    # Column offset and switch-box notch measured in the
+                    # projected grid. The near bank ends in the outer seam.
+                    step=(long-.004*(col-1))/pitch
+                    row=np.floor(step)
+                    columns=round(width/.056)
+                    across_slot=across*columns+.5*(row%2)
+                    # Two staggered sub-arrays. A shadow land splits the
+                    # service row where a terminal block takes two places.
+                    phase=(col+2*int(cy<0))%4
+                    along_edge=across+.038*(row%2)
+                    notch=(row==phase-2)&(along_edge<-.23)
+                    tab=(row>=1)&(row<3)&(along_edge>.34)
+                    du=(across_slot%1-.5)
+                    dv=step-row-.5
+                    dist=np.hypot(du*1.52,np.maximum(0,abs(dv)-.211))
+                    active=(abs(across_slot-du)<columns/2)&(abs(row+.5)<4)
+                    if col in (1,3):
+                        # Diagonal breaks on the termination strips.
+                        active &= (abs(across+.34*long) < .46) | (row%3!=0)
+                    active &= ~(notch | tab)
+                    if abs(cy)<.1:
+                        active &= row!=-1
+                    if col==3:
+                        active &= (across<.39)|(row%2==0)
+                    # A steel blank retains its dark rubber insert after the
+                    # last illuminated column of each cassette.
+                    end_column=columns/2+.5
+                    terminal=(abs(across_slot-du-end_column)<.01)&(row%2==0)&(abs(row+.5)<4)
+                    wells=np.maximum(wells,terminal*cut((.336-dist)*19))
+                    wells=np.maximum(wells,active*cut((.353-dist)*17))
+                    holes=np.maximum(holes,active*cut((.3-dist)*22))
+                    wash+=np.exp(-((across/.69)**2+(long/.33)**2))
+            # Brushed receiver, reflected bay light and the cyan kick at the sill.
+            teal=.46*wash+.63*np.exp(-((v-.907)/.119)**2-((u-1.54)/1.04)**2)
+            silver=np.exp(-((v+.572)/.243)**2-((u-.633)/1.232)**2)
+            grain_line=.012*brush+.008*haze
+            rgb=np.stack([.022+.009*teal+.207*silver+grain_line,
+                          .082+.114*teal+.179*silver+grain_line,
+                          .099+.133*teal+.144*silver+grain_line],2)
+            reflection=np.exp(-((u-1.748)/.226)**2-((v-.05)/.59)**2)
+            rim=np.exp(-((v-.925)/.065)**2-((u-1.1)/1.32)**2)
+            rgb+=(reflection+.82*rim)[:,:,None]*np.array([.014,.122,.128])
+            # Reflected uprights across the brushed steel.
+            blade=np.exp(-((v+.568)/.245)**2)
+            glints=sum(np.exp(-((u-t)/.054)**2) for t in (.248,.312,.636,.794,.947,1.243,1.361))
+            rgb+=(blade*glints)[:,:,None]*np.array([.117,.106,.096])
+            # A long cyan reflection at the foot of the vertical wall lamp,
+            # with a narrow hot core and brushed halo beyond its centre.
+            foot=np.exp(-((u-1.701)/.154)**2-((v-.114)/.832)**2)
+            rgb+=foot[:,:,None]*np.array([.066,.214,.197])
+            # A turned end ring catches the reflection along one side
+            # of each terminal pocket, including the unused positions.
+            lip=np.maximum(0,np.roll(wells,2,axis=1)-wells)
+            rgb+=lip[:,:,None]*np.array([.115,.145,.141])
+            rgb*=1-.73*wells[:,:,None]
+            rgb+=holes[:,:,None]*np.array([1,1,1])
+            value-=.0032*wells
+            # Preserve the higher frequency of the through-lock rows.
+            pitch=(y-.75)*4
+            q=x*16
+            d=np.hypot((q%1-.5)*1.25,((pitch*8+.5*(np.floor(q)%2))%1-.5)*.86)
+            zone=(y>.75)&(y<.989)
+            rgb[zone]=(.041+.955*cut((.365-d[zone])*32))[:,None]*np.array([.86,.98,1])
+            value[zone]-=.003*cut((.355-d[zone])*14)
         size=1/1024
         dx,dy=[(np.roll(value,1,a)-np.roll(value,-1,a))/(2*size) for a in (1,0)]
         normal=np.stack([dx,dy,np.ones_like(x)],2)
         shade=sum(np.maximum(0,np.roll(value,k,a)-value)/abs(k) for k in (-7,-2,2,7) for a in (0,1))
         color=albedo*np.exp(-shade*170)
-        save(name+'-color',color[:,:,None]*np.array([.83,.96,1.]))
+        save(name+'-color',rgb if name=='lens' else color[:,:,None]*np.array([.83,.96,1.]))
         save(name+'-normal',.5+.5*normal/np.linalg.norm(normal,axis=2,keepdims=True))
 
 # Compact block alphabet for the engraved legends and pressure display.
@@ -86,10 +166,10 @@ glyphs=dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/%.:",
 def graphic():
     # Drawn in Blender from the controls and readings of 18. Bottom-to-top scanlines.
     pic=np.zeros((1024,512,3),'f')
-    base=(.043,.172,.243)
+    base=(.058,.19,.274)
     white=(.76,1,1)
-    pink=(.88,.44,.621)
-    dim=(.67,.25,.436)
+    pink=(.82,.462,.648)
+    dim=(.572,.244,.411)
     lime=(.68,.84,.56)
     def fill(x,y,w,h,c):
         pic[1024-y-h:1024-y,x:x+w]=c
@@ -103,30 +183,32 @@ def graphic():
                     if int(row,16)&(8>>k):
                         fill(int(x+(j*5+k-len(t)*2.5)*n),int(y+i*n),math.ceil(n),math.ceil(n),c)
     fill(0,0,512,1024,base)
-    for v,word in [(35,'INNER'),(777,'OUTER')]:
-        printat('AIRLOCK '+word+' DOORS',256,v,3.52)
+    for v,word in [(59,'INNER'),(804,'OUTER')]:
+        printat('AIRLOCK '+word+' DOORS',256,v,3.44)
         for i,t in enumerate(['OPEN','CLOSE']):
-            x=37+i*281
+            x=35+i*292
             outline(x,v+39,140,136,pink)
             fill(x+3,v+42,134,130,dim)
             printat(t,x+70,v+89,4.4)
             for dy in (55,152): fill(x+49,v+dy,42,2,white)
             for j in range(6):
-                fill(19+i*470+abs(j-3)*3,v+34+j*25,5,26,pink)
-            fill(502,v+54,6,138,white)
+                fill(17+i*461+abs(j-3)*3,v+30+j*25,5,26,pink)
+            if i:fill(492,v+36,7,166,(.096,.48,.62))
         for j in range(9):
-            a,b=191+44*(j%3),v+39+47*(j//3)
+            a,b=188+47*(j%3),v+39+47*(j//3)
             outline(a,b,39,41,lime,2)
             if j%2:fill(a+1,b+1,37,39,pink)
             printat('R'+str(j+1),a+20,b+15,1.8)
-    printat('AIRLOCK INNER DOORS STATUS',256,230,3.02)
-    outline(34,275,442,134,lime,4)
-    fill(42,283,426,118,pink)
-    printat('LOCKED',252,322,7.48)
-    for y,label,result,f in [(467,'OXYGEN/CO2','0.8 ATMOSPHERE',.8),(606,'PRESSURE','0.85% EQUALIZED',.92)]:
+    printat('AIRLOCK INNER DOORS STATUS',249,264,2.78)
+    outline(51,316,422,129,lime,4)
+    fill(59,324,406,113,pink)
+    printat('LOCKED',274,346,5.77)
+    for y,label,result,f in [(493,'OXYGEN/CO2','0.8 ATMOSPHERE',.8),(618,'PRESSURE','0.85% EQUALIZED',.92)]:
         printat(label,90,y,2.2,lime)
         fill(30,y+22,450,3,pink)
         fill(30,y+18,183,4,lime)
+        fill(209,y+10,4,11,white)
+        printat('01' if y<510 else '02',464,y,2.1,lime)
         for j in range(64):fill(30+j*7,y+28,2,4+5*(j%5==0),lime)
         outline(30,y+47,450,65,pink)
         fill(35,y+51,int(440*f),57,dim)
@@ -145,11 +227,11 @@ if 'maps' in args:
     print('tiles saved')
     sys.exit(0)
 
-colors=dict(panel_map='425566',plate_map='76bfc8',steel='7e939d',gun='304353',edge='627887',
+colors=dict(panel_map='516778',plate_map='92cfd4',steel='899fa5',gun='3b5161',edge='627887',
     black='090f19',gap='101c28',rubber='16212a',shell='293741',armor='344659',trim='4d6273',
-    locker_glazing='305863',glass='061220',chrome='93acb2',ivory='677989',red='932235',yellow='e7b43e',gold='959145',
-    paper='adcbd2',tape='626d48',wine='48152c',moss='393f30',blue='15314a',
-    lamp_bay='f3fff8',lamp_strip='9ceaff',lamp_deck='dbfaff',lamp_red='fa123f',lamp_pin='2cdeff',
+    locker_glazing='305863',glass='061220',chrome='93acb2',ivory='677989',red='ae3042',yellow='e7b43e',gold='959145',
+    paper='adcbd2',tape='626d48',wine='8b102e',moss='393f30',blue='15314a',
+    lamp_bay='effff9',lamp_strip='f2fcff',lamp_deck='dbfaff',lamp_red='fa123f',lamp_pin='2cdeff',
     screen_status='ffffff',screen_pad='e03764',screen_ink='98eafb',screen_green='a8e272')
 def lin(rgb):
     return tuple((int(rgb[k:k+2],16)/255)**2.2 for k in (0,2,4))
@@ -172,7 +254,7 @@ for k,m in model.mats.items():
         m.use_backface_culling=True
     if k.startswith(('lamp','screen')):
         bs.inputs['Emission Color'].default_value=(*lin(colors[k]),1)
-        bs.inputs['Emission Strength'].default_value=dict(screen_pad=.48,screen_green=.75,lamp_strip=2.59,lamp_deck=8.36,lamp_bay=1.03,screen_status=8.7).get(k,1.7)
+        bs.inputs['Emission Strength'].default_value=dict(screen_pad=.48,screen_green=.75,lamp_strip=3.02,lamp_deck=6.9,lamp_bay=1.89,screen_status=8.7).get(k,1.7)
     if k in ('plate_map','panel_map','lamp_deck','screen_status'):
         name={'plate_map':'plate','panel_map':'panel','lamp_deck':'lens','screen_status':'status'}[k]
         def tex(suffix):
@@ -306,26 +388,12 @@ def floor_lights(x,z,w,d,ys):
     box('plate_map',x,-.022,z,w,.038,d)
     with local((x,.001,z),-90,axis='X'):
         if w>3:
-            # Backprojected groups in 22. Coordinates follow the seat and run toward the eye.
-            for b,spans in [(.487,[(-.668,-.071),(.05,.642),(1.012,1.582),(1.703,2.29)]),
-                            (-.149,[(-.693,-.092),(.166,.717),(1.105,1.687),(1.783,2.283)]),
-                            (-.805,[(-.55,-.017),(.082,.58),(1.111,1.66),(1.734,2.285)])]:
-                rect('gun',0,b,.002,w-.004,.616)
+            # Run the same brushed substrate through the spaces between
+            # lights. Each removable half plate has a continuous falloff.
+            for b in (.633,0,-.633):
+                rect('gun',0,b,.002,w-.004,.633)
                 for u in (-w/4,w/4):
-                    # Interior samples for the cyan return on the deck. Same
-                    # footprint and UV density as the original two quadrangles.
-                    for j in range(7):
-                        for k in range(4):
-                            a=(w/2-.007)/7
-                            d=.609/4
-                            rect('plate_map',u+(j-3)*a,b+(k-1.5)*d,.003,a,d)
-                for a,end in spans:
-                    for j in range(2):
-                        cx=(a+end)/2-x
-                        y=b+(.077 if b<0 else .09)+(j-.5)*.224
-                        loop=octo(cx,y,end-a,.232,.013)
-                        ring('gun',loop,.004,0,.002)
-                        poly('lamp_deck',[(cx+(u-cx)*.996,y+(v-y)*.982) for u,v in loop],.0045)
+                    rect('lamp_deck',u,b,.003,w/2-.007,.626)
             return
         groups=2
         pitch=(w-.36)/groups
@@ -430,7 +498,7 @@ def plate_group(side):
     pin('rubber',0,1.725,0,.093,.098,'y',8)
     # Offset just the head on its neck ring. Feet and body keep the moving
     # suit's datum, shoulder clearance and original maximum crown height.
-    lean=(-.034,.032,.003,-.03,.049)[side+2]
+    lean=(-.096,.032,.003,-.03,.089)[side+2]
     with local((lean,0,0)):
         skin('shell',[(1.735,0,.02,.068,.088),(1.78,0,.018,.104,.137),(1.855,0,0,.123,.139),
                       (1.948,0,-.01,.125,.126),(2.025,0,0,.091,.103),(2.051,0,0,.043,.061)],15)
@@ -444,6 +512,10 @@ def plate_group(side):
             path('gun',[(0,1.854,.183),(i*.076,1.871,.163),(i*.124,1.912,.112)],.011,5,1)
         box('steel',0,1.791,.186,.026,.048,.012)
         rect('chrome',.035,1.951,.19,.021,.009)
+        # The two cool highlights sit inside the projected visor edge.
+        for j in (-1,1):
+            bar('steel',(j*.061,1.951,.174),(j*.036,1.982,.176),.006,.004)
+            rect('chrome',j*.069,1.937,.173,.012,.006)
         for k in (-1,1):
             # Locking dogs and arcs of reflected cabinet light.
             bar('edge',(k*.106,1.924,.146),(k*.098,1.972,.149),.006)
@@ -725,10 +797,10 @@ def door_face(outer,s):
             (.83,1.926),(.18,1.926),(.18,1.858),(.56,1.608),(.56,1.508)]
     if not outer:
         window=[(.465,1.401),(.564,1.409),(1.063,1.557),(1.063,1.693),
-                (.822,1.813),(.117,1.813),(.117,1.787),(.465,1.556),(.465,1.452)]
+                (.822,1.813),(.137,1.813),(.137,1.787),(.465,1.556),(.465,1.452)]
         if s<0:
-            window=[(.482,1.335),(.547,1.335),(1.06,1.52),(1.06,1.693),
-                    (.84,1.798),(.171,1.798),(.171,1.732),(.482,1.469),(.482,1.411)]
+            window=[(.434,1.334),(.507,1.327),(1.06,1.481),(1.06,1.693),
+                    (.84,1.798),(.171,1.798),(.171,1.732),(.424,1.456),(.424,1.391)]
     if outer:
         poly('ivory',pts,0,.105)
     else:
@@ -773,7 +845,7 @@ def door_face(outer,s):
         if outer:
             lower=[(.12,.98),(.616,1.114),(.646,1.066),(.646,.875),(.423,.728),(.32,.728),(.12,.866)]
         if not outer and s<0:
-            lower=[(.14,1.113),(.941,1.355),(1.073,1.282),(1.073,1.083),(.645,.874),(.563,.874),(.181,1.048)]
+            lower=[(.119,1.069),(.941,1.355),(1.073,1.282),(1.073,1.083),(.645,.874),(.563,.874),(.146,1.013)]
         poly('gap',lower,z+.011*t)
         ring('red',lower,z+.013*t,0,.032)
         ring('steel',lower,z+.014*t,0,.005)
@@ -781,7 +853,7 @@ def door_face(outer,s):
         rect('red',.62,.594,z+.012*t,1.224,.096)
         if not outer and s>0 and t<0:
             with local((.495,.003,z-.024),180):
-                label('36-A',-.024,1.105,0,.063,stretch=1.41)
+                label('36-A',-.049,1.101,0,.062,stretch=1.38)
         rect('gap',.048,1.583,z+.014*t,.091,1.084)
         rect('gap',.048,.273,z+.014*t,.09,.546)
         for j in range(16):
@@ -799,10 +871,10 @@ def door_face(outer,s):
                 label('C3',.179,1.067,0,.071)
 
         if not outer and t<0 and s<0:
-            with local((.475,.001,.085)):
-                label('MCRN',-.083,1.078,0,.033,stretch=1.75)
-                label('TACHI',-.083,1.04,0,.03,stretch=1.49)
-                label('C3',.079,1.059,0,.067,stretch=1.48)
+            with local((.49,-.008,.085)):
+                label('MCRN',-.062,1.074,0,.026,stretch=1.48)
+                label('TACHI',-.062,1.042,0,.024,stretch=1.24)
+                label('C3',.092,1.054,0,.058,stretch=1.48)
         if not outer and t<0:
             # Recessed crown, continuous meeting-edge gasket and pressure shoulder.
             poly('gun',[(0,2.027),(.764,2.027),(.881,2.139),(1.24,2.139),(1.24,2.26),(0,2.26)],-.079,.026)
@@ -817,7 +889,7 @@ def door_face(outer,s):
                     h=1.194+j*.049
                     poly('gap',[(.112,h),(.342-.046*j,h+.038),(.342-.046*j,h+.055),(.112,h+.017)],-.091)
                 # The angled pressure flange carries a dark sliding seal.
-                seal=[(.009,1.059),(.009,1.562),(.138,1.839),(.14,1.957),(.038,2.234)]
+                seal=[(.009,1.059),(.009,1.562),(.068,1.839),(.066,1.957),(.033,2.234)]
                 poly('gun',[(0,1.059),(0,2.234)]+seal[::-1],.132,.077)
                 skin=[(.004,1.018),(.005,1.523),(.04,1.834),(.04,1.954),(.018,2.197)]
                 poly('gun',skin+[(.126,2.197),(.105,1.849),(.124,1.56),(.132,1.157)],.172,.017)
@@ -827,8 +899,8 @@ def door_face(outer,s):
                 for i in range(5):
                     y=1.233+i*.044
                     b=.298-.04*i
-                    poly('gap',[(.111,y),(b,y+.025),(b,y+.039),(.111,y+.014)],.191)
-                for base,w,d,m in [(0,.042,.196,'wine'),(.043,.087,.184,'steel'),(.131,.031,.187,'gap')]:
+                    poly('gap',[(.111,y),(b,y+.025),(b,y+.039),(.111,y+.014)],.229)
+                for base,w,d,m in [(0,.042,.196,'wine'),(.043,.052,.184,'steel'),(.095,.013,.187,'gap')]:
                     poly(m,[(x+base,y) for x,y in skin]+[(x+base+w,y) for x,y in reversed(skin)],d,.011)
                 pin('black',.286,1.843,.193,.018,.018,'z',8)
             else:
@@ -847,13 +919,16 @@ def door_face(outer,s):
             if s<0:
                 # Broad black return and contoured pressure seal on the blind leaf.
                 poly('black',[(.003,1.041),(.124,1.26),(.127,2.206),(.003,2.206)],.218,.032)
-                pts=[(.04,2.205),(.078,1.976),(.1,1.906),(.146,1.797),(.147,1.708),(.01,1.022)]
-                for offset,width,m,d in [(-.041,.024,'edge',.245),(-.004,.061,'wine',.25),(.062,.076,'steel',.258),(.109,.012,'gap',.251)]:
+                pts=[(.051,2.205),(.093,1.976),(.13,1.906),(.139,1.797),(.116,1.708),(.01,1.022)]
+                for offset,width,m,d in [(-.041,.024,'edge',.245),(-.004,.061,'wine',.25),(.042,.029,'edge',.258),(.06,.009,'gap',.251)]:
                     # Mitre the ends without breaks in the gasket.
                     # Terminate inside the leaf. The parked clear span also applies at the toe.
                     first=[(max(.001,x+offset-width/2),y) for x,y in pts]
                     last=[(max(.002,x+offset+width/2),y) for x,y in reversed(pts)]
                     poly(m,first+last,d,.025)
+                for i in range(4):
+                    h=1.212+i*.039
+                    poly('black',[(.151,h),(.333-.043*i,h+.033),(.333-.043*i,h+.047),(.151,h+.014)],.227)
                 # Three ceramic telltales recessed into the bevel below the port.
                 box('gap',.032,1.447,.26,.061,.166,.039)
                 for j in range(3):
@@ -875,11 +950,53 @@ def door_face(outer,s):
                 poly('lamp_red',[(.003,2.212),(.068,2.212),(.069,2.222),(.003,2.222)],.296)
                 poly('wine',[(.004,1.765),(.089,1.843),(.096,1.871),(.004,1.815)],.296)
                 poly('edge',[(.002,1.59),(.064,1.704),(.119,1.857),(.111,1.92),(.069,1.825),(.002,1.713)],.295)
+                # Rounded toe on the light trap turns back under the header.
+                seat=[(.002,2.219),(.097,2.219),(.124,1.963),(.135,1.881),
+                      (.128,1.820),(.107,1.753),(.013,1.526)]
+                poly('wine',seat,.297)
+                poly('lamp_red',[(.003,2.209),(.097,2.209),(.097,2.217),(.003,2.217)],.299)
+                for a,b in zip(seat[2:-1],seat[3:]):
+                    bar('red',(*a,.295),(*b,.295),.012,.007)
+                poly('rubber',[(.094,2.216),(.165,2.216),(.188,1.93),(.191,1.851),
+                               (.179,1.778),(.014,1.449),(.013,1.512),(.139,1.82),(.123,1.913)],.2995)
+                # The replaceable gasket tapers toward the lower stop. Its
+                # leading flange conceals the closed-door caution strip.
+                poly('rubber',[(.105,2.211),(.158,2.211),(.161,1.836),(.114,1.412),
+                               (.084,1.121),(.025,1.105),(.066,1.48),(.116,1.848)],.2993)
+                # Narrow pressure edge, under the rail on the shut leaf.
+                poly('wine',[(.004,2.197),(.092,2.197),(.117,1.934),(.139,1.807),
+                             (.004,1.559)],.299)
+                poly('wine',[(.004,1.649),(.106,1.813),(.097,1.741),(.013,1.532)],.2994)
+                poly('rubber',[(.001,1.65),(.125,1.83),(.125,1.815),(.001,1.625)],.29945)
+                bar('red',(.092,2.194,.297),(.087,1.943,.297),.006,.004)
+                # Two narrow ruby prisms at the knee, sharing the interlock
+                # feed above. Keep the moving assembly inside the shoe.
+                poly('lamp_red',[(.007,1.599),(.112,1.789),(.109,1.773),(.008,1.582)],.29948)
+                poly('wine',[(.005,1.692),(.094,1.817),(.117,1.873),(.012,1.801)],.29943)
+                poly('rubber',[(.119,1.831),(.116,1.844),(.004,1.653),(.004,1.638)],.29947)
+                # Stepped stainless guide down the exposed reveal.
+                bar('edge',(.218,1.84,.294),(.166,1.182,.294),.011,.007)
+                # Keep the blind well behind the vent bank and above the stencil.
+                poly('rubber',[(.125,2.169),(.157,2.169),(.182,1.972),(.191,1.554),
+                               (.161,1.44),(.143,1.553),(.118,1.638)],.111)
+                # Continuous bevel below the blind port. The return stops
+                # above the lettering so the body number stays exposed.
+                rect('gap',.234,1.185,.205,.192,.013)
                 # The front rubber return bears the matching caution stripe.
-                for j in range(7):
-                    h=1.176+j*.136
-                    t0=.017
-                    poly('yellow',[(t0,h),(t0+.048,h-.029),(t0+.048,h+.024),(t0,h+.062)],.235)
+                for j in range(9):
+                    h=1.134+j*.116
+                    t0=.033+min(.071,max(0,(h-1.35)*.28))
+                    # The yellow tabs sit on an oblique inner reveal. The
+                    # continuous lip hides their ends from the opposite side.
+                    with local((t0,h,.253),-29):
+                        poly('yellow',[(0,0),(.067,-.029),(.067,.023),(0,.062)],0)
+                poly('gun',[(.146,2.198),(.205,2.198),(.216,1.84),(.207,1.659),
+                            (.133,1.179),(.094,1.139),(.12,1.798)],.299)
+                # Folded edge on the locking shoe and its replaceable spline.
+                for height in (1.612,1.785,2.048):
+                    pin('black',.146 if height>1.7 else .10,height,.297,.009,.005)
+                poly('wine',[(.007,1.712),(.088,1.817),(.103,1.838),(.004,1.564)],.299)
+                bar('red',(.016,1.714,.296),(.084,1.844,.296),.006,.004)
             if s>0:
                 for j in range(8,16):
                     h=j*.135-.037
@@ -1022,28 +1139,47 @@ def shell():
                 box('black',x,.356,.178,.201,.712,.254)
                 pts=[(x,.035,.191),(x,1.08,.191),(x,1.425,.295),(x,1.90,.194),(x,2.314,.194),(x,2.593,.52),(x,2.593,1.62)]
                 for a,b in zip(pts,pts[1:]):bar('edge',a,b,.177,.24)
-                pin('gun',x,2.36 if x<.5 else 2.346,.455,.09,.076,'z',12)
-                pin('steel',x,2.36 if x<.5 else 2.346,.5,.068,.023,'z',12)
-                pin('black',x,2.36 if x<.5 else 2.346,.519,.039,.018,'z',10)
+                pin('gun',x,2.36 if x<.5 else 2.331,.455,.09,.076,'z',12)
+                pin('steel',x,2.36 if x<.5 else 2.331,.5,.068,.023,'z',12)
+                pin('black',x,2.36 if x<.5 else 2.331,.519,.039,.018,'z',10)
+                if side>0 and x<.5:
+                    pin('steel',x-.095,2.329,.452,.073,.035,'z',18)
+                    pin('black',x-.095,2.329,.473,.036,.011,'z',12)
                 # Recessed pivot on the web facing the chamber.
-                if side>0:
-                    axle=x+.017 if x>.5 else x+.011
+                if side>0 and x>.5:
+                    axle=x+.041
                     if x>.5:
                         # Tangent support behind the outboard bearing.
                         box('gun',x-.003,2.403,.246,.252,.189,.13,.013)
                         rect('edge',x-.013,2.305,.34,.154,.017)
-                    pin('gap',axle,2.404,.342,.08,.097,'z',16)
-                    pin('chrome',axle,2.404,.395,.05,.016,'z',20)
-                    pin('black',axle,2.404,.406,.025,.013,'z',12)
+                    pin('gap',axle,2.36,.342,.08,.097,'z',16)
+                    pin('steel',axle,2.36,.395,.056,.016,'z',20)
+                    pin('black',axle,2.36,.406,.031,.013,'z',12)
+                    pin('chrome',axle,2.36,.414,.014,.005,'z',10)
+                if side>0 and x>.5:
+                    # Folded support under the bearing. Its lip belongs behind
+                    # the stem of the diffuser, not across the lens.
+                    for step in (-1,1):
+                        bar('steel',(x+.08*step,2.315,.344),(x+.08*step,2.262,.337),.024,.018)
+                        bar('edge',(x+.08*step,2.262,.337),(x+.08*step,2.195,.366),.024,.018)
                 for j in range(3):
-                    rect('gap',x,1.686+j*.167,.414-j*.042,.114,.114)
+                    h=1.686+j*.167
+                    rect('gap',x,h,.414-j*.042,.106,.116)
+                    if side>0:
+                        for dy in (-.033,0,.033):
+                            rect('gun',x,h+dy,.415-j*.042,.104,.008)
+                if side>0:
+                    for y in (1.546,2.146):
+                        rect('steel',x,y,.349,.133,.021)
+                        for dx in (-.048,.048):
+                            pin('black',x+dx,y,.357,.006,.01)
                 for y in (.314,1.096,2.29):
                     for j in (-1,1):pin('gap',x+j*.056,y,.342,.01,.014)
                 for j in (-1,1):
                     bar('steel',(x+j*.067,1.15,.219),(x+j*.067,1.428,.319),.018)
                     bar('gun',(x+j*.067,1.428,.319),(x+j*.067,2.291,.23),.018)
                 if side>0 and x<0:
-                    poly('lamp_strip',[(x-.055,.08),(x+.058,.08),(x+.059,1.109),(x+.022,1.405),(x-.064,1.36)],.361,.022)
+                    poly('lamp_strip',[(x-.055,.08),(x+.058,.08),(x+.059,1.13),(x+.024,1.546),(x-.064,1.424)],.361,.022)
                 else:
                     box('lamp_strip',x,.671,.359,.096,1.206,.025)
                 for i in (-1,1):bar('trim',(x+i*.069,.166,.329),(x+i*.069,1.317,.329),.024)
@@ -1078,16 +1214,16 @@ def shell():
     arch(.138,1.445,2.764,.39,.366,.024,.094,.129,'edge')
     # Canted duplex feed and scalloped hatch carry the paired overhead slots of 19.
     for s in (-1,1):
-        for z,x in ((.949,.99),(2.318,1.334)):
+        for z,x in ((.951,.99),(2.318,1.334)):
             box('black',s*x,2.587,z,.232,.079,.804)
-            with local((s*x,2.52 if z<1.5 else 2.535,z),10*s):
-                box('lamp_strip',0,0,0,.081,.014,.64 if z<1.5 else .704)
+            with local((s*x,2.513 if z<1.5 else 2.552,z),9*s):
+                box('lamp_strip',0,0,0,.078,.014,.706 if z<1.5 else .748)
                 for edge in (-1,1):
-                    box('steel',.052*edge,0,0,.014,.026,.698 if z<1.5 else .792)
-                    box('gun',0,-.004,edge*.374,.128,.029,.019)
+                    box('steel',.052*edge,0,0,.014,.026,.724 if z<1.5 else .792)
+                    box('gun',0,-.004,edge*(.364 if z<1.5 else .374),.128,.029,.019)
                     for u in (-.048,.048):
-                        pin('gap',u,-.021,edge*.374,.007,.007,'y')
-                for h in (-.278,.278) if z<1.5 else (-.36,.36):
+                        pin('gap',u,-.021,edge*(.364 if z<1.5 else .374),.007,.007,'y')
+                for h in (-.315,.315) if z<1.5 else (-.37,.37):
                     box('trim',0,-.009,h,.086,.007,.006)
         # Three-section pressure hoop flanking the station, including the step in 20
         with local((0,0,2.772)):
@@ -1173,11 +1309,16 @@ def collar():
         arch(z-.084,1.587,2.604,.762,.551,.024,.059,.042,'steel')
     box('plate_map',0,-.037,-.53,3.18,.073,1.07)
     for sign in (-1,1):
+        # Captive flanges either side of the concertina.
+        for h in (.601,1.803):
+            rect('steel',sign*1.513,h,-1.175,.029,.429)
+            for end in (-1,1):
+                rect('gap',sign*1.513,h+end*.189,-1.18,.033,.013)
         # Fluted blue return and captive clamp plates inside the docking rail.
         box('edge',sign*1.968,1.279,-1.112,.743,2.486,.028)
         box('edge',sign*1.649,1.269,-1.145,.038,2.33,.038)
         for yy in (.717,1.297,1.972):
-            box('gun',sign*1.679,yy,-1.17,.102,.071,.031)
+            box('gun',sign*1.679,yy,-1.17,.064,.048,.031)
             pin('chrome',sign*1.679,yy,-1.196,.012,.026,'z',8)
         for i in range(3):
             x=sign*(1.71+i*.277)
@@ -1202,17 +1343,26 @@ def collar():
             box('gun',sign*2.632,y,-1.097,.714,.023,.087)
     with local((0,0,-1.158),180):
         for s in (-1,1):
-            for y,ye in [(1.653,1.745),(.88,.287)]:
-                a,b=(s*1.16,y,.018),(s*2.81,ye,.018)
-                box('gap',s*1.213,y,.029,.123,.152,.076)
+            for y,ye in [(1.657,1.749),(.882,.247)]:
+                a,b=(s*1.412,y,.018),(s*2.81,ye,.018)
+                box('gap',s*1.412,y,.029,.123,.152,.076)
                 for dy in (-.051,.051):
-                    rect('steel',s*1.213,y+dy,.072,.104,.008)
-                    for dd in (-1,1):pin('gun',s*1.213+.038*dd,y+dy,.079,.008,.006)
-                bar('steel',a,b,.122,.105)
-                bar('red',(a[0],y,.077),(b[0],ye,.077),.047,.012)
+                    rect('steel',s*1.412,y+dy,.072,.104,.008)
+                    for dd in (-1,1):pin('gun',s*1.409+.038*dd,y+dy,.079,.008,.006)
+                bar('steel',a,b,.111,.105)
+                # Retaining straps across the socket and its replaceable runner.
+                for step in (0,.38):
+                    h=y+(ye-y)*step
+                    u=s*(1.412+(2.81-1.412)*step)
+                    rect('chrome',u,h,.081,.019,.107)
+                    for dy in (-.037,.037):
+                        pin('black',u,h+dy,.081,.006,.005)
+                bar('red',(a[0],y,.077),(b[0],ye,.077),.042,.012)
+                bar('steel',(a[0],y-.041,.078),(b[0],ye-.041,.078),.012,.009)
+                bar('gap',(a[0],y+.036,.074),(b[0],ye+.036,.074),.009,.007)
                 for k in range(5):
                     for offset in (-.043,.043):
-                        pin('gap',s*(1.544+.212*k),y+offset+(ye-y)*(.04+.16*k),.08,.009,.009)
+                        pin('gap',s*(1.544+.212*k),y+offset+(ye-y)*(.08+.15*k),.08,.009,.009)
     arch(-1.04,1.66,2.843,.814,.761,.021,.142,.09,'steel')
     arch(-1.119,1.66,2.843,.814,.761,.022,.032,.069,'edge')
     for t in (-1,1):
@@ -1232,12 +1382,12 @@ def collar():
     box('black',0,2.603,-1.153,1.556,.26,.054)
     box('plate_map',0,2.589,-1.184,1.397,.18,.022)
     box('red',0,2.589,-1.196,.033,.185,.009)
-    box('gun',0,2.335,-.123,1.938,.041,.043)
+    box('gun',0,2.404,-.123,1.938,.041,.043)
     for s in (-1,1):
         for m,y in [('black',2.224),('steel',2.245)]:
-            a=[(0,y),(.664,y),(.735,y-.067),(1.343,y-.067),(1.52,y-.214)]
+            a=[(0,y+.118),(.664,y+.118),(.735,y+.051),(1.343,y-.067),(1.52,y-.214)]
             for p,q in zip(a,a[1:]):bar(m,(p[0]*s,p[1],-.168),(q[0]*s,q[1],-.168),.017,.022)
-    rect('steel',0,2.27,-.147,1.267,.012)
+    rect('steel',0,2.388,-.147,1.267,.012)
     for s in (-1,1):
         box('edge',s*1.649,1.6,-1.068,.116,2.616,.162)
         box('edge',s*1.359,1.242,-.141,.085,1.604,.087)
@@ -1264,17 +1414,33 @@ def collar():
 store_room()
 # Outboard bench light, flared lens and folded sheet return. In room
 # coordinates so the housing registers to the lip of the illuminated deck.
-box('gun',-.407,1.185,7.751,.311,2.372,.208)
+box('gun',-.407,1.453,7.751,.311,1.836,.208)
+for h in (1.144,1.969):
+    box('black',-.564,h,7.733,.025,.051,.185)
+    box('steel',-.577,h,7.733,.011,.019,.184)
+# Inset bezel and paired clips. Keep them behind the diffuser.
+for sign in (-1,1):
+    box('edge',-.564,1.54,7.751+.085*sign,.022,.894,.021)
+    for y in (1.21,1.89):
+        pin('gun',-.579,y,7.751+.084*sign,.011,.012,'x')
 box('edge',-.569,1.514,7.741,.027,1.114,.161)
 with local((-.587,0,7.738),-90):
-    poly('lamp_strip',[(-.057,1.1),(.015,1.1),(.065,1.997),(-.007,1.997)],.006,.009)
+    poly('lamp_strip',[(-.048,1.114),(.024,1.114),(.074,1.997),(.002,1.997)],.006,.009)
     for side in (-1,1):
         bar('edge',(.048*side-.021,1.077,.008),(.048*side+.04,1.994,.008),.009)
     for h in (.977,2.059):
         rect('steel',0,h,.008,.156,.023)
         for i in (-1,1):pin('black',i*.059,h,.013,.007,.006)
-box('gun',-.419,.389,7.73,.356,.756,.221)
-box('steel',-.602,.39,7.73,.032,.02,.241)
+# Undercut foot: the upright folds back into a stainless toe shoe, leaving
+# the last cells visible. The concealed marker lights the outer margin.
+box('gun',-.359,.222,7.797,.175,.427,.121)
+box('steel',-.457,.207,7.802,.028,.018,.141)
+box('lamp_strip',-.414,.071,7.753,.045,.014,.056)
+with local((-.458,0,7.73),-90):
+    poly('edge',[(.012,.12),(.105,.135),(.105,.534),(-.065,.894),(-.069,.771),(.012,.47)],.006,.017)
+    for h in (.167,.412):
+        pin('black',.066,h,.017,.01,.012)
+
 box('edge',-.566,1.519,7.65,.031,1.22,.035)
 box('gun',-.303,1.36,7.916,.177,2.282,.108)
 box('edge',-.405,1.37,7.904,.03,2.294,.037)
@@ -1284,41 +1450,47 @@ collar()
 with local((0,0,-1.19),180):
     for side in (-1,1):
         for a,b in [((1.336,1.688),(1.99,2.47)),((1.39,.626),(1.846,.108))]:
-            bar('lamp_strip',(side*a[0],a[1],-.098),(side*b[0],b[1],-.098),.008,.009)
+            bar('edge',(side*a[0],a[1],-.098),(side*b[0],b[1],-.098),.016,.009)
         # Inner collar cheeks, with a stepped bearing and two horizontal keys.
         # The thin panels sit outboard of the slider and behind the docking bars.
-        rect('gun',side*1.23,1.1875,.012,.209,1.095)
+        rect('gun',side*1.27,1.1875,.012,.209,1.095)
         for y0 in (1.056,1.178):
-            rect('gap',side*1.23,y0,.017,.209,.027)
-            rect('edge',side*1.23,y0+.015,.018,.209,.005)
+            rect('gap',side*1.27,y0,.017,.209,.027)
+            rect('edge',side*1.27,y0+.015,.018,.209,.005)
         poly('gun',[(side*u,v) for u,v in [(1.237,1.679),(1.876,2.451),(.847,2.451),(.717,2.328),(1.241,2.328)]],.006)
         rect('gun',side*1.349,2.131,.008,.38,.49)
         poly('gap',[(side*u,v) for u,v in [(1.157,1.666),(1.699,2.31),(1.172,2.31),(1.128,2.226)]],.013)
         for y0 in (1.249,1.41,1.571):
             rect('gap',side*1.137,y0,.023,.033,.028)
         # Return leading into the upper and lower chamfer.
-        for a,b,h in [((1.173,1.651),(1.808,2.385),.124),((1.173,.752),(1.671,.206),.125)]:
+        for a,b,h in [((1.173,1.651),(1.808,2.385),.124),((1.173,.749),(1.671,.201),.125)]:
             bar('gun',(side*a[0],a[1],-.046),(side*b[0],b[1],-.046),h,.097)
         for paint,radius,z0 in [('gap',.067,-.032),('edge',.042,-.019),('black',.027,-.007)]:
             pin(paint,side*1.41,2.282,z0+.045,radius,.014,'z',8)
         # Inboard mitre on the other face of the joint. A docking bar
         # terminates between two inclined webs at each cheek.
-        for u,v,x1,y1 in [(1.177,1.654,.72,2.226),(1.177,.801,.762,.317)]:
-            bar('gun',(side*u,v,-.051),(side*x1,y1,-.051),.149,.083)
-            bar('edge',(side*u,v,-.002),(side*x1,y1,-.002),.094,.019)
-            bar('lamp_strip',(side*(u+.037),v+.005,.015),(side*(x1+.037),y1,.015),.009,.009)
+        for u,v,x1,y1 in [(1.465,1.654,.956,2.265),(1.469,.833,.937,.274)]:
+            bar('gun',(side*u,v,-.051),(side*x1,y1,-.051),.099,.078)
+            bar('edge',(side*u,v,-.002),(side*x1,y1,-.002),.067,.019)
+            # Polished folds on the paired channels.
+            bar('chrome',(side*(u-.035),v,.025),(side*(x1-.035),y1,.025),.014,.007)
+            bar('steel',(side*(u+.037),v+.005,.015),(side*(x1+.037),y1,.015),.014,.009)
             bar('gap',(side*(u-.035),v,-.002),(side*(x1-.035),y1,-.002),.013,.009)
+        for h in (1.541,.923):
+            rect('rubber',side*1.48,h,.021,.098,.066)
+            rect('steel',side*1.48,h+.022,.022,.089,.008)
         # Removable diagonal stiffeners with folded flanges and two end saddles.
-        for x,y,dx,dy in [(1.197,1.691,.622,.74),(1.213,.798,.574,-.586)]:
+        for x,y,dx,dy in [(1.461,1.697,.622,.74),(1.465,.827,.574,-.586)]:
             with local((side*x,y,.024),-side*math.degrees(math.atan2(dx,dy)),axis='Z'):
                 length=math.hypot(dx,dy)
-                box('edge',0,length/2,0,.191,length,.029)
+                rect('steel',.028,length/2,.019,.007,length)
+                box('edge',0,length/2,0,.141,length,.029)
                 rect('gap',0,length/2,.016,.081,length)
-                rect('chrome',-.081,length/2,.017,.014,length)
-                for u in (-.09,.09):
+                rect('chrome',-.064,length/2,.017,.014,length)
+                for u in (-.072,.072):
                     rect('steel',u,length/2,.016,.009,length)
                 for v in (.09,length-.09):
-                    box('edge',0,v,.016,.154,.044,.014)
+                    box('edge',0,v,.016,.127,.036,.014)
                     for u in (-.048,.048):
                         pin('black',u,v,.025,.009,.006)
 for (part,material),parts in pieces.items():
@@ -1345,9 +1517,9 @@ for ob in model.made.values():
             left=max(xs)
             right=min(xs)
         for k in face.loop_indices:
-            s=1 if m.name.startswith(('lamp','screen')) else .21+.79*data[k].color[0]
+            s=1 if m.name.startswith(('lamp','screen')) else .29+.71*data[k].color[0]
             color=(s,s,s,1.)
-            if m.name in ('plate_map','gun','rubber','steel','edge','trim','panel_map','chrome'):
+            if m.name in ('plate_map','gun','rubber','steel','edge','trim','panel_map','chrome','red'):
                 x,depth,y=mesh.vertices[mesh.loops[k].vertex_index].co
                 z=-depth
                 if z>3.55 and y<2.45:
@@ -1362,23 +1534,38 @@ for ob in model.made.values():
                         glow=min(1,rail+1.24*math.exp(-dx*dx/.69-dz*dz/.24))
                         # Soft falloff across the bright rim at the bench rail.
                         apron=math.exp(-((x+.475)/.55)**2-((z-6.83)/1.49)**2)
-                        s=min(1,s*(1+.68*glow+.64*apron))
+                        s=min(1,s*(1+.78*glow+.64*apron))
                     color=(s*(1-.67*glow),min(1,s*(1+.43*glow)),min(1,s*(1+.78*glow)),1.)
+                if y<.012 and 4.97<z<7.16 and -1.15<x<1.67:
+                    color=(s*.19,min(1,s*2.13),min(1,s*2.3),1.)
                 if -1.243 <= z < -.25:
                     color=(max(.31,s*.68),max(.72,s),max(.89,s),1.)
+                if m.name in ('red','steel','chrome') and -1.243<=z<-1.08 and abs(x)>1.38:
+                    color=(.93,.83,.865,1.)
+            if m.name=='wine' and ob.name=='door_inner_R':
+                color=(max(.86,s),.35,.52,1.)
             if m.name=='yellow' and ob.name.startswith('door_inner'):
                 color=(s*.96,s*.85,s*.645,1.)
             if m.name=='ivory' and ob.name.startswith('door_inner'):
                 color=(s*.287,s*.801,s,1.)
+            if ob.name.startswith('suit_') and m.name in ('shell','glass','chrome','edge','steel'):
+                s*=.69
+            if ob.name.startswith('suit_') and m.name in ('armor','shell','gun','edge','steel','trim'):
+                color=(.22*s,.38*s,.46*s,1.)
             data[k].color=color
             if m.name=='lamp_deck':
                 a=mesh.vertices[mesh.loops[k].vertex_index].co
-                uv[k].uv=((a.y*.69,a.x*.711) if -a.y>3.55 else (a.x,a.y*.925))
+                if -a.y>3.55:
+                    uv[k].uv=((.90+(-a.y-6.05))/3.56,.025+.69*(.5+(2.65-a.x)/1.9))
+                else:
+                    # Wrap at the centre of a dark land between adjacent wells.
+                    cy=face.center.y
+                    uv[k].uv=(a.x,.75+.25*((a.y-cy)/.46+.5))
             if m.name=='screen_status':
                 pos=mesh.vertices[mesh.loops[k].vertex_index].co
                 v=(pos.z-1.192)/.848
                 u=float(pos.x<(left+right)*.5)
-                uv[k].uv=(.001+.998*u-.025*(1-v)**3,.019+.978*v-.004*math.sin(pi*v))
+                uv[k].uv=(.008+.978*u-.005*(1-v)**2,.012+.984*v+.006*math.sin(pi*v))
 
 if 'round' not in args or 'pack' in args:
     # Keep the paint swatch available to the game's untextured material path.
@@ -1445,32 +1632,33 @@ if 'round' in args:
         ob.rotation_euler=(B(aim)-B(p)).to_track_quat('-Z','Y').to_euler()
         return ob
     for z in (4.28,5.12,5.95,6.77,7.58):
-        area((2.718,1.42,z),(1.51,1.123,z),.58,1.69,20,(.56,.81,.72))
+        area((2.718,1.42,z),(1.51,1.123,z),.58,1.69,7,(.39,.82,.73))
         area((2.127,2.31,z),(2.4,.44,z),.57,.35,3,(.67,1,.96))
     area((-.66,2.44,4.86),(-2.25,.08,5.12),.72,.99,14,(.39,.78,.98))
     area((-2.44,2.58,6.92),(-3.13,1.25,7.05),.71,.83,23,(.46,.84,1))
     for z in (4.53,5.1,5.71,6.47,7.53):
-        area((.62,.58,z),(-.22,0,z),.55,1.19,8,(.11,.81,.98))
-        area((-.034,.11,z),(.11,1.52,z),.58,.54,.25)
+        area((.62,.58,z),(-.22,0,z),.55,1.19,5,(.11,.81,.98))
+        area((-.034,.11,z),(.11,1.52,z),.58,.54,.21)
     area((1.27,1.178,4.197),(2.37,1.39,6.7),.214,1.61,8,(.06,.61,.88))
     area((-.225,1.131,7.51),(-.18,.033,6.89),.091,1.24,14,(.08,.64,1))
     area((.12,1.354,7.39),(-1.332,1.17,6.40),.126,1.26,13,(.23,.84,1))
-    area((-1.46,2.67,5.91),(1.16,.62,5.19),1.01,1.73,32,(.1,.58,.84))
+    area((-1.46,2.67,5.91),(1.16,.62,5.19),1.01,1.73,32,(.071,.58,.84))
     area((2.011,.134,5.29),(-.56,.082,5.73),.21,1.26,19,(.08,.46,.67))
-    area((.106,.313,6.823),(.239,0,6.81),.087,1.029,13,(.022,.79,1))
+    area((.106,.313,6.823),(.239,0,6.81),.087,1.029,7,(.022,.79,1))
     area((.278,.339,5.043),(.38,0,5.09),.136,.88,8,(.064,.79,1))
-    area((.17,.28,7.322),(.32,0,6.747),.47,.317,44,(.03,.83,1))
-    area((.15,.27,4.666),(.14,0,4.932),.47,.754,30,(.052,.65,.99))
+    area((-.561,.19,7.651),(-.476,0,7.528),.061,.348,12,(.072,.89,1))
+    area((.17,.28,7.322),(.32,0,6.747),.47,.317,17,(.03,.83,1))
+    area((.15,.27,4.666),(.14,0,4.932),.47,.754,12,(.052,.65,.99))
     area((1.904,.977,5.336),(1.85,.07,5.382),.145,1.409,5,(.61,.96,.99))
     area((.843,1.051,7.191),(.251,.092,7.73),.17,1.53,12,(.049,.89,1))
     area((-.414,.32,4.265),(-.376,.02,4.407),.17,1.12,10,(.1,.78,1))
     area((-.697,1.918,7.646),(-.579,.02,7.344),.24,.69,11,(.105,.79,1))
-    area((-.824,.42,6.923),(-.808,0,6.862),.18,1.96,24,(.031,.874,1))
-    area((-.744,.32,7.444),(-.653,0,7.385),.48,.68,51,(.12,.81,1))
-    area((-.44,.58,5.834),(.62,0,5.822),1.22,2.115,74,(.068,.74,.91))
+    area((-.824,.42,6.923),(-.808,0,6.862),.18,1.96,1,(.031,.874,1))
+    area((-.744,.32,7.444),(-.653,0,7.385),.48,.68,2,(.12,.81,1))
+    area((-.44,.58,5.834),(.62,0,5.822),1.22,2.115,13,(.068,.74,.91))
     area((-.712,.418,6.883),(-.548,0,6.395),.415,.65,10,(.027,.683,1))
     area((-.705,.33,5.292),(-.618,0,5.583),.446,.63,9,(.051,.712,.983))
-    area((.024,.315,5.075),(.04,0,5.143),.162,.938,9,(.023,.778,1))
+    area((.024,.315,5.075),(.04,0,5.143),.162,.938,1.4,(.023,.778,1))
     area((1.03,1.877,3.983),(.46,.006,5.44),.071,.802,3,(.087,.44,.71))
     for z in (.72,2.81):
         for s in [-1,1]:
@@ -1481,6 +1669,17 @@ if 'round' in args:
     area((-.254,2.032,7.69),(-.16,1.35,7.859),.124,.08,6,(.14,.79,1))
     area((.843,1.023,2.401),(1.163,1.377,2.69),.26,.639,2,(.102,.68,1))
     area((-.619,1.217,2.921),(-.79,1.465,3.444),.17,.461,4,(.212,.714,1))
+    area((-.68,1.88,2.93),(-.472,1.63,3.54),.42,.69,6,(.51,.77,1))
+    area((-.538,.739,7.561),(-.432,.432,7.719),.145,.423,17,(.19,.73,1))
+    area((-.648,.44,7.678),(-.53,.311,7.784),.142,.47,8,(.095,.716,.99))
+    area((-.146,1.127,7.578),(-.899,.103,7.39),.29,.69,3,(.21,.91,1))
+    for z in (4.17,5.21,6.03,6.814,7.499):
+        area((2.193,2.314,z-.203),(2.406,1.932,z),.061,.333,3.5,(.36,.84,.91))
+    area((2.039,1.563,6.01),(1.64,.002,6.117),.29,2.51,12,(.57,.93,.94))
+    area((.328,2.239,1.82),(.987,2.489,1.245),.68,.39,7,(.31,.77,1))
+    area((-.757,1.393,2.49),(-.24,1.653,3.48),.72,.87,5,(.33,.72,1))
+    area((.804,1.715,2.97),(.814,1.505,3.515),.46,.707,6,(.23,.64,1))
+    area((-.431,1.915,5.721),(1.462,.028,5.467),1.25,2,11,(.29,.71,.85))
     area((.012,.09,1.86),(0,2.4,1.86),1.46,1.84,17)
     area((1.04,1.017,1.69),(1.362,1.266,1.629),.154,.522,4,(.28,.714,1))
     area((1.019,.987,1.651),(1.187,1.34,1.706),.152,.66,3,(.24,.698,1))
@@ -1488,7 +1687,7 @@ if 'round' in args:
     area((-.491,1.457,3.10),(-1.039,1.439,3.44),.5,.714,2,(.28,.65,1))
     area((1.39,1.01,3.158),(1.663,1.324,3.511),.23,.863,5,(.086,.598,1))
     area((1.53,.865,4.134),(.62,.991,5.123),.13,.884,5,(.068,.564,.91))
-    area((1.047,1.173,4.463),(.821,.061,5.312),1.238,1.285,57,(.248,.916,.975))
+    area((1.047,1.173,4.463),(.821,.061,5.312),1.238,1.285,25,(.248,.916,.975))
     area((.959,2.197,1.677),(1.369,2.504,1.824),.268,.377,5,(.149,.448,.96))
     area((1.158,1.024,2.467),(.938,1.242,2.677),.112,.37,2,(.072,.763,1))
     area((.916,1.474,2.281),(1.093,1.49,2.666),.17,1.258,3,(.097,.642,1))
@@ -1504,19 +1703,22 @@ if 'round' in args:
     area((.518,1.45,4.774),(1.491,1.572,6.0),.95,1.71,36,(.18,.76,.89))
     area((-.45,2.327,4.07),(-.47,1.12,5.45),.536,.94,61,(.18,.81,1))
     area((1.098,.834,2.43),(1.41,1.321,2.77),.155,.96,11,(.24,.69,1))
-    area((.015,.911,-1.205),(1.75,1.55,-.81),.28,1.34,12,(.18,.57,.91))
-    area((.015,.911,-1.205),(-1.75,1.55,-.81),.28,1.34,12,(.18,.57,.91))
-    area((1.49,.194,5.186),(-.25,.004,5.24),.448,1.45,54,(.094,.85,1))
+    area((.015,.911,-1.205),(1.75,1.55,-.81),.28,1.34,14,(.18,.57,.91))
+    area((.015,.911,-1.205),(-1.75,1.55,-.81),.28,1.34,14,(.18,.57,.91))
+    area((1.49,.194,5.186),(-.25,.004,5.24),.448,1.45,14,(.094,.85,1))
     for side in (-1,1):
-        area((.06*side,1.752,-2.19),(2.01*side,1.47,-.883),.62,2.19,10,(.08,.67,1))
+        area((.06*side,1.752,-2.19),(2.01*side,1.47,-.883),.62,2.19,10,(.12,.69,1))
     area((-.385,1.742,4.108),(.154,1.596,5.197),.245,.56,6,(.32,.89,1))
+    for side in (-1,1):
+        area((side*1.17,.449,-1.936),(side*2.018,.547,-1.188),.09,1.16,13,(.47,.74,1))
+        area((side*1.04,1.61,-1.68),(side*1.68,1.44,-1.08),.17,1.52,5,(.18,.66,1))
     area((.03,1.578,-3.47),(.02,1.323,.2),2,1.29,178)
     area((.05,2.404,-.916),(0,1.087,.35),1.1,.34,25)
     work_lights=[(light,light.energy) for light in bpy.data.lights if light.type=='AREA']
-    red=area((-.074,1.776,3.115),(-.163,1.773,3.29),.21,.35,0,(1,.008,.077))
+    red=area((-.255,1.924,3.115),(-.097,1.843,3.29),.21,.35,0,(1,.008,.077))
     # Reflected light across the chamfer when the lock is under pressure.
     for x,z,power in ((1.,6.69,8),(.95,5.4,8),(-.416,6.42,13),(-.419,5.56,12)):
-        area((x,.19,z),(x-.22,.003,z+.065),.36,.81,power,(.12,.91,1))
+        area((x,.19,z),(x-.22,.003,z+.065),.36,.81,power*.64,(.12,.91,1))
     pilot=area((-.264,1.802,3.014),(-.172,1.83,3.31),.146,.53,0,(.68,.69,1))
     cam=bpy.data.objects.new('eye',bpy.data.cameras.new('eye'))
     sc.collection.objects.link(cam)
@@ -1527,19 +1729,19 @@ if 'round' in args:
     with open(os.path.join(scratch,'cameras'+args[1]+'.json'),'w') as out:
         json.dump(cameras,out)
     for frame,(eye,y,p,r,f) in cameras.items():
-        model.mats['screen_status'].node_tree.nodes.get('Principled BSDF').inputs['Emission Strength'].default_value=7.3 if frame==18 else .39
-        model.mats['lamp_red'].node_tree.nodes.get('Principled BSDF').inputs['Emission Strength'].default_value=.91 if frame==18 else 1.7
+        model.mats['screen_status'].node_tree.nodes.get('Principled BSDF').inputs['Emission Strength'].default_value=6.14 if frame==18 else .39
+        model.mats['lamp_red'].node_tree.nodes.get('Principled BSDF').inputs['Emission Strength'].default_value=2.48 if frame==18 else 1.7
         # Local interlock cuts the white indicators on the stationary leaf.
-        model.mats['lamp_strip'].node_tree.nodes.get('Principled BSDF').inputs['Emission Strength'].default_value=0 if frame==18 else 2.59
+        model.mats['lamp_strip'].node_tree.nodes.get('Principled BSDF').inputs['Emission Strength'].default_value=0 if frame==18 else (2.59 if frame==22 else 1.54)
         for s,k in [(-1,'door_outer_R'),(1,'door_outer')]:
             model.made[k].location.x=s*((0 if frame==19 else .918)-.918)
         if len(args)>2 and 'pack' not in args and str(frame) not in args[2:]:continue
         # Red interlock illumination takes over from white work lamps when sealed.
         for light,energy in work_lights:
-            light.energy=energy*(.210 if frame==18 else 1)
+            light.energy=energy*(.173 if frame==18 else 1)
         pilot.data.energy=2.04 if frame==18 else 0
-        red.data.energy=2.34 if frame==18 else 0
-        sc.view_settings.exposure={20:-1.46,19:-1.52,18:-2.97,17:-1.12,22:-.88}[frame]
+        red.data.energy=4.47 if frame==18 else 0
+        sc.view_settings.exposure={20:-1.69,19:-1.77,18:-2.71,17:-1.5,22:-.68}[frame]
         for s,k in [(-1,'door_inner_R'),(1,'door_inner')]:
             model.made[k].location.x=s*({20:.31,18:0,17:.954}.get(frame,.919)-.919)
         look=Vector((sin(y)*cos(p),sin(p),-cos(y)*cos(p)))
