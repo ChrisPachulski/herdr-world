@@ -38,22 +38,22 @@ LONG = 8.45                                                 # not drawn whole: t
 TOP = 3.10                                                  # 54: the alcove's roof
 ZM = DN + LONG
 PANES = ((0.751, 1.452), (1.517, 2.210), (2.264, 3.015))      # 40: the door wall's panes, out from the middle
-FAR_PANES = ((1.018, 1.492), (1.546, 2.184), (2.249, 3.007))  # 54
+FAR_PANES = ((1.023, 1.506), (1.560, 2.221), (2.286, 3.007))  # 54
 PANE_Y = (0.706, 2.501)                                       # 40 54
-SLOPE_PANE, SLOPE_LAMP = (0.185, 1.677), (1.782, 2.226)       # 40 54: up the sloped top from its fold
+SLOPE_PANE, SLOPE_LAMP = (0.185, 1.677), (1.786, 2.224)       # 40 54: up the sloped top from its fold
 LAMP_X = (1.663, 3.024)                                       # 54
 GRILLE = (0.196, 1.017)                                       # 40: up the splayed foot
 BAY, MULLION, EDGE = 2.575, 0.13, 0.219                       # 38: the side walls' bays, the uprights between, and at the corners
-TIERS = ((0.08, 0.510), (0.674, 2.454), (2.665, 3.88))        # 38 54
+TIERS = ((0.08, 0.520), (0.740, 2.448), (2.665, 3.88))        # 38 54
 RED_Y, RED_R = (2.351, 1.558, 0.794), 0.09                    # 38 40
-SEAM_X, SEAM_Z = (-1.067, 0.865), (1.50, 5.262, 6.785)        # 40
+SEAM_X, SEAM_Z = (-0.922, 1.047), (1.50, 4.94, 6.95)          # 40
 # Leave the full width of the folded threshold and a cross aisle clear.
 AISLE = 1.031
 TABLE_START = DN + KP + AISLE
 TABLE = (-0.632, 0.737, TABLE_START, TABLE_START + 3.265)          # 40, front and back edges above the folded sill
-BOARD = (-0.462, 0.596, TABLE_START + 0.025, TABLE_START + 2.735)  # 40
-BENCHES = ((-1.210, 1), (1.307, -1))                               # 40: the back's outer face, and which way it looks
-BENCH_Z = (3.556, 6.060)                                           # 40 38
+BOARD = (-0.462, 0.596, TABLE_START + 0.025, TABLE_START + 2.705)  # 40
+BENCHES = ((-1.210, 1), (1.333, -1))                               # 40: the back's outer face, and which way it looks
+BENCH_Z = (3.225, 6.435)                                           # 40 38
 CX = 0.078                                                         # 54: the console's middle
 DECK_Z, DECK_Y, FALL = 8.84, 1.253, 0.627                          # 54: the deck's back edge, and its fall for each metre toward you
 MONITOR = (0.076, 2.326, 1.646, 1.389, 8.734)                      # 54: middle, width and height, and its face
@@ -77,7 +77,7 @@ HEX = {                                                     # the stills' own pi
     'hullPlate': '#353C42', 'hullDark': '#282C2F', 'hullRib': '#1E3733', 'hullRibTop': '#112422', 'hullRibLine': '#3E7064', 'hullBeam': '#1E1712', 'lampHall': '#3AA962', 'hallFloor': '#261319', 'hallShade': '#13080E',
 }
 UP = (HC - HS) * math.hypot(1, LEAN)  # the sloped top's length, and the foot's
-REAR_RUN = 1.808                      # 54: longer slope under the monitor wall
+REAR_RUN = 1.917                      # 54: longer slope under the monitor wall
 LOW = math.hypot(HK, KP)
 ROOF = (TOP - HS) * math.hypot(1, LEAN)
 DEEP = 0.035                                                # how far a frame stands off its panes
@@ -313,20 +313,22 @@ for far, inner, columns in ((False, N, PANES), (True, Q, FAR_PANES)):
         for h in holes:
             pane(upright, h, 0.05, -s, COLD)
         holes = [rect(p, SLOPE_PANE[0], q, SLOPE_PANE[1]) for p, q in (across(*c) for c in columns)]
-        a, b = across(*LAMP_X)
+        a, b = across(1.702, 2.960) if far else across(*LAMP_X)
         glow = rect(a, SLOPE_LAMP[0], b, SLOPE_LAMP[1])
         put('frame', framed(rect(x0, 0, x1, UP), [eased(h, 0.04) for h in holes] + [glow]), top)
         for h in holes:
             pane(top, h, 0.04, -s, HIGH)
         put('line', ring(inset(wound(glow), -0.012), wound(glow), 0.036), top)
         put('greyPanel', framed(glow, [], 0.024, 0.004), top)
+        # Fine cel-colour lip where the diffuser meets the housing.
+        put('frameLight', ring(inset(wound(glow), 0.003), inset(wound(glow), 0.011), 0.025), top)
         put('lamp', framed(inset(wound(glow), 0.012), [], 0.031, 0.005, 0.024), top)
         for x in (a - 0.025, b + 0.025):
             for y in (SLOPE_LAMP[0] + 0.04, SLOPE_LAMP[1] - 0.04):
                 put('line', poly(disc(x, y, 0.011, 16), 0.0365), top)
                 put('frameLight', poly(disc(x, y + 0.002, 0.006, 16), 0.038), top)
-        a, b = across(inner + (0.095 if far else 0.14), W - (0.110 if far else 0.15))
-        span = (0.192, length - 0.163) if far else GRILLE
+        a, b = across(inner + (0.180 if far else 0.14), W - (0.283 if far else 0.15))
+        span = (0.096, length - 0.144) if far else GRILLE
         hole = rect(a, span[0], b, span[1])
         put('frame', framed(rect(x0, 0, x1, length), [eased(hole, 0.07)]), foot)
         put('grille', sheet(hole, 0.008, 0.10), foot)
@@ -336,9 +338,12 @@ for far, inner, columns in ((False, N, PANES), (True, Q, FAR_PANES)):
         put('grilleLight', ring(inset(border, 0.009), inset(border, 0.016), 0.012), foot)
         rise = span[1] - span[0] - 0.32
         for k in (1, 2):                                    # the lapped planks' two lines
-            y = span[0] + 0.160 + rise * k / 3
-            put('grilleLine', poly(rect(a + 0.10, y, b - 0.10, y + 0.012), 0.019), foot)
-            put('grilleLight', poly(rect(a + 0.10, y - 0.013, b - 0.10, y), 0.019), foot)
+            y = span[0] + 0.160 + rise * k / 3 - (0.062 if far else 0.0)
+            put('grilleLine', poly(rect(a + 0.10, y, b - 0.10, y + 0.016), 0.019), foot)
+            put('grilleLight', poly(rect(a + 0.10, y - 0.019, b - 0.10, y), 0.019), foot)
+        # Double return on the top and outside of the recessed grille.
+        for strip in bands(inset(wound(hole), 0.012), (0, 1), 0.010) + bands(inset(wound(hole), 0.012), (s, 0), 0.010):
+            put('grilleLine', poly(strip, 0.014), foot)
         for at, y in ((upright, 0.0), (upright, HS - HK)):  # the ink on the two folds
             put('line', poly(rect(x0, y - 0.005, x1, y + 0.005), DEEP + 0.003), at)
         put('line', poly(rect(x0, 0.0, x1, 0.010), DEEP + 0.002), foot)
@@ -366,11 +371,11 @@ for k in (-1, 1):
         if i == 0:
             z0 -= 0.073
             z1 -= 0.381
-            mid += 0.094 if k < 0 else 0.0
+            mid += 0.109 if k < 0 else 0.0
         if i == 1:
             z0 -= 0.381
         if i == 2:
-            mid += 0.252
+            mid += 0.322
         for tier, (y0, y1) in enumerate(TIERS):
             loop = [(z0, y0), (z1, y0), (z1, y1), (z0, y1)]
             gap = 0.15                                      # the frame's width along the long walls' slopes
@@ -416,8 +421,8 @@ for x in (-N, N):
         put('frameLight', poly(rect(k * z + 0.004, HK, k * z + 0.009, HS), 0.003), at)
     # A narrow metal seat and paired screws hold each lens proud of the return.
     for y in RED_Y:
-        put('slot', ring(disc(k * 0.575, y, 0.113, 32, 1.04),
-                         disc(k * 0.575, y, 0.096, 32, 1.04), 0.004), at)
+        put('slot', ring(disc(k * 0.575, y, 0.105, 32, 1.04),
+                         disc(k * 0.575, y, 0.094, 32, 1.04), 0.004), at)
         for dz in (-0.132, 0.132):
             put('line', poly(disc(k * (0.575 + dz), y, 0.010, 12), 0.003), at)
             put('frameLight', poly(disc(k * (0.575 + dz), y + 0.002, 0.005, 12), 0.004), at)
@@ -425,17 +430,20 @@ for x in (-N, N):
         put('line', framed(disc(k * 0.575, y, RED_R + 0.009, 36, 1.04), [], 0.005, 0.002), at)
         lamp = bmesh.new()
         outside = []
-        for radius, depth in ((RED_R, 0.005), (0.087, 0.014), (0.079, 0.018),
-                              (0.067, 0.027), (0.045, 0.033), (0.025, 0.036)):
-            inside = [lamp.verts.new((*p, depth)) for p in disc(k * 0.575, y, radius, 32, 1.04)]
+        for radius, depth in ((RED_R, 0.005), (0.087, 0.011), (0.079, 0.017),
+                              (0.067, 0.026), (0.045, 0.040), (0.025, 0.044)):
+            inside = [lamp.verts.new((*p, depth + 0.008)) for p in disc(k * 0.575, y, radius, 32, 1.04)]
             if outside:
                 bridge(lamp, outside, inside)
             outside = inside
-        centre = lamp.verts.new((k * 0.575, y, 0.037))
+        centre = lamp.verts.new((k * 0.575, y, 0.054))
         for i, v in enumerate(outside):
             lamp.faces.new((outside[i - 1], v, centre))
         lamp.normal_update()
         put('lampRed', lamp, at)
+        # Rolled metal lip on the rounded red insert.
+        put('line', ring(disc(k * 0.575, y, 0.101, 20, 1.04),
+                         disc(k * 0.575, y, 0.088, 20, 1.04), 0.013), at)
     run = lambda y, z: (k * (z + LEAN * (y - HS)), y)
     put('lampTeal', framed([run(2.806, 0.42), run(2.806, 0.56), run(3.07, 0.56), run(3.07, 0.42)], [], 0.010, 0.003), at)
     for y in (HK, HS):
@@ -463,17 +471,23 @@ for node, s in (('door_left', -1), ('door_right', 1)):      # 38: each leaf fold
     for y in (0.0, HS - HK):
         put('line', poly(rect(a, y - 0.005, b, y + 0.005), 0.053), upright, node)
 
-x0, x1, y0, y1 = 0.814, 0.984, 1.594, 2.124                 # 38 40: the grey indicator plate on the first bay to the right
+# The narrow return down the centre of the shut doors.
+for node, sign in (('door_left', -1), ('door_right', 1)):
+    a, b = sorted((sign * 0.006, sign * 0.012))
+    put('leafLight', poly(rect(a, 0.014, b, HS - HK - 0.014), 0.051), upright, node)
+
+x0, x1, y0, y1 = 0.816, 0.986, 1.595, 2.124                 # 38 40: the grey indicator plate on the first bay to the right
 at = ((0, 0, DN), (1, 0, 0), (0, 1, 0))
 put('indicator', framed(rect(x0, y0, x1, y1), [], 0.045, 0.006), at)
 put('line', ring(rect(x0 - 0.007, y0 - 0.007, x1 + 0.007, y1 + 0.007), rect(x0, y0, x1, y1), 0.040), at)
+put('line', poly(rect(x0 + 0.008, y0 + 0.007, x1 - 0.008, y0 + 0.013), 0.046), at)
 put('frameLight', poly(rect(x0 + 0.009, y1 - 0.014, x1 - 0.009, y1 - 0.008), 0.046), at)
 for x in (x0 + 0.013, x1 - 0.013):
     for y in (y0 + 0.014, y1 - 0.014):
-        put('line', poly(disc(x, y, 0.007, 16), 0.046), at)
-        put('frameLight', poly(disc(x, y + 0.001, 0.004, 16), 0.047), at)
+        put('line', poly(disc(x, y, 0.010, 16), 0.046), at)
+        put('frameLight', poly(disc(x, y + 0.001, 0.006, 16), 0.047), at)
 w, h = x1 - x0, y1 - y0
-for loop in (disc(0.890, 2.004, 0.056), rect(x0 + 0.63 * w, y1 - 0.51 * h, x0 + 0.80 * w, y1 - 0.43 * h), rect(x0 + 0.17 * w, y1 - 0.91 * h, x0 + 0.36 * w, y1 - 0.468 * h), rect(x0 + 0.62 * w, y1 - 0.936 * h, x0 + 0.80 * w, y1 - 0.61 * h)):
+for loop in (disc(0.896, 2.015, 0.059), rect(x0 + 0.63 * w, y1 - 0.51 * h, x0 + 0.80 * w, y1 - 0.43 * h), rect(x0 + 0.17 * w, y1 - 0.91 * h, x0 + 0.36 * w, y1 - 0.468 * h), rect(x0 + 0.62 * w, y1 - 0.936 * h, x0 + 0.80 * w, y1 - 0.61 * h)):
     put('line', poly(inset(wound(loop), -0.006), 0.0465), at)
     put('lampGreen', framed(loop, [], 0.052, 0.002, 0.045), at)
 
@@ -532,21 +546,22 @@ for xa, xb in zip(xs, xs[1:]):
         put('floorLight', poly(rect(xa + 0.012, -za - 0.022, xb - 0.012, -za - 0.010), 0.0015), FLOOR)
         put('floorLight', poly(rect(xa + 0.010, -zb + 0.012, xa + 0.020, -za - 0.012), 0.0015), FLOOR)
 za, zb = BENCH_Z
-for loop in ([(-1.253, zb - 0.015), (-0.746, zb - 0.012), (-0.655, za), (-1.13, za)], [(0.827, zb - 0.026), (1.373, zb - 0.03), (1.27, za), (0.80, za)],
-             [(-0.690, TABLE[3] + 0.05), (0.763, TABLE[3] + 0.05), (0.745, TABLE[2]), (-0.585, TABLE[2])]):
+for loop in ([(-1.253, 5.912), (-0.746, 5.915), (-0.655, za), (-1.13, za)], [(0.827, zb - 0.47), (1.373, zb - 0.47), (1.27, za), (0.80, za)],
+             [(-0.670, TABLE[3] + 0.066), (0.763, TABLE[3] + 0.066), (0.745, TABLE[2]), (-0.585, TABLE[2])]):
     put('floorShade', poly([(x, -z) for x, z in loop], 0.003), FLOOR)
 BLOT = [(-1, 0.1), (-0.55, 0.75), (0.1, 1), (0.8, 0.7), (1, 0.05), (0.55, -0.8), (-0.35, -0.9)]
-for x, z, a, b in ((0.449, 6.154, 0.078, 0.119), (0.338, 6.452, 0.048, 0.046), (0.452, 6.425, 0.035, 0.05), (2.03, 4.29, 0.081, 0.14), (2.093, 4.53, 0.045, 0.045), (2.118, 4.585, 0.05, 0.055)):
+for x, z, a, b in ((0.461, 6.140, 0.078, 0.119), (0.395, 6.487, 0.048, 0.046), (0.505, 6.443, 0.035, 0.05), (2.082, 4.29, 0.081, 0.14), (2.145, 4.53, 0.045, 0.045), (2.170, 4.585, 0.05, 0.055)):
     put('stain', poly([(x + a * p, -z + b * q) for p, q in BLOT], 0.005), FLOOR)
 
 ###############
 # The game table, its board and pieces
 ###############
 
+first_table_piece = len(model.nodes["blueroom"]["pieces"])
 x0, x1, z0, z1 = TABLE
 cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
-add('tableEdge', kit.box(x1 - x0, 0.121, z1 - z0, at=(cx, 0.6855, cz), bevel=0.012, segments=4))
-add('tableApron', kit.box(x1 - x0 - 0.04, 0.075, z1 - z0 - 0.04, at=(cx, 0.591, cz), bevel=0.010, segments=4))
+add('tableEdge', kit.box(x1 - x0, 0.116, z1 - z0, at=(cx, 0.688, cz), bevel=0.012, segments=4))
+add('tableApron', kit.box(x1 - x0 - 0.04, 0.082, z1 - z0 - 0.04, at=(cx, 0.594, cz), bevel=0.010, segments=4))
 put('table', sheet(rect(x0 + 0.012, -z1 + 0.012, x1 - 0.012, -z0 - 0.012), 0.7470), FLOOR)
 add('tableEdge', kit.box(0.11, 0.568, 0.44, at=(cx + 0.006, 0.284, TABLE_START + 1.741), bevel=0.02))  # 40: the pedestal, a round-fronted post between two flat ones
 add('tableApron', kit.box(0.200, 0.568, 0.36, at=(cx + 0.006, 0.284, TABLE_START + 1.741), bevel=0.008))
@@ -577,20 +592,24 @@ for i, ((a, b), (c, d)) in enumerate(zip(sides, sides[1:])):
 
 MAN = [(-0.048, 0), (0.048, 0), (0.040, 0.026), (0.026, 0.046), (0.028, 0.064), (0.058, 0.070), (0.064, 0.088), (0.052, 0.102), (0.022, 0.100), (0.031, 0.118), (0.024, 0.140), (0, 0.150),
        (-0.024, 0.140), (-0.031, 0.118), (-0.022, 0.100), (-0.052, 0.102), (-0.064, 0.088), (-0.058, 0.070), (-0.028, 0.064), (-0.026, 0.046), (-0.040, 0.026)]
-for name, u, v in (('pieceRed', 0.592, 0.112), ('pieceBlue', 0.324, 0.823)):
+for name, u, v in (('pieceRed', 0.591, 0.174), ('pieceBlue', 0.325, 0.830)):
     x, z = spot(u, v)
-    add(name, kit.extrude(eased([(a * 0.758, b * (0.91 if name == 'pieceBlue' else 0.984)) for a, b in MAN], 0.006), 0.026, 0, 'xy', at=(x, 0.768, z)))
+    add(name, kit.extrude(eased([(a * 0.920, b * (0.750 if name == 'pieceBlue' else 0.680)) for a, b in MAN], 0.006), 0.026, 0, 'xy', at=(x, 0.768, z)))
     add(name, kit.cylinder(0.048, 0.012, at=(x, 0.7620, z), segments=32, bevel=0.003))
 # The squat orange counter has a domed centre and five flat tips.
-x, z = spot(0.087, 0.850)
+x, z = spot(0.104, 0.881)
 petals = []
 for i in range(10):
     t = math.tau * i / 10
-    r = 0.084 if i % 2 == 0 else 0.042
+    r = 0.077 if i % 2 == 0 else 0.029
     petals.append((x + r * math.sin(t), -z + r * math.cos(t)))
 put('line', poly(inset(wound(petals), -0.007), 0.764), FLOOR)
-put('pieceOrange', framed(eased(petals, 0.012), [], 0.817, 0.003, 0.755), FLOOR)
-add('pieceOrange', kit.cylinder(0.026, 0.026, at=(x, 0.827, z), segments=24, bevel=0.009))
+put('pieceOrange', framed(eased(petals, 0.012), [], 0.776, 0.003, 0.755), FLOOR)
+add('pieceOrange', kit.cylinder(0.019, 0.014, at=(x, 0.780, z), segments=24, bevel=0.004))
+
+# The little orange pawn sits on the star-shaped foot.
+crest = [(a * 0.86, b * 0.461) for a, b in MAN]
+add('pieceOrange', kit.extrude(eased(crest, 0.006), 0.018, 0, 'xy', at=(x, 0.773, z + 0.025)))
 
 for name, u, v, a, b in (('pieceLilac', 0.102, 0.357, 0.05, 0.06), ('pieceLilac', 0.338, 0.925, 0.060, 0.035), ('pieceLilac', 0.571, 0.10, 0.04, 0.025), ('pieceRed', 0.24, 0.86, 0.035, 0.025), ('trackPurple', 0.93, 0.698, 0.055, 0.040), ('trackPink', 0.837, 0.169, 0.05, 0.03)):
     x, z = spot(u, v)
@@ -598,12 +617,12 @@ for name, u, v, a, b in (('pieceLilac', 0.102, 0.357, 0.05, 0.06), ('pieceLilac'
 x, z = spot(0.908, 0.742)                                   # the candy cane: a hooked bar, red and white by turns
 for i in range(6):
     t = math.pi * i / 5
-    segment = kit.box(0.028, 0.014, 0.025, bevel=0.003)
+    segment = kit.box(0.025, 0.014, 0.023, bevel=0.003)
     add(('pieceRed', 'white')[i % 2], kit.move(kit.turn(segment, 'y', math.degrees(t)), x + 0.042 * math.cos(t), 0.784, z - 0.034 * math.sin(t)))
 for i in range(3):
     add(('pieceRed', 'white')[i % 2], kit.box(0.021, 0.014, 0.028, at=(x + 0.042, 0.784, z + 0.026 * (i + 1)), bevel=0.003))
 for i in range(4):                                          # the stack of pink cards
-    add('cards' if i % 2 == 0 else 'cardsLine', kit.box(0.228 - 0.006 * (i % 2), 0.014 if i % 2 == 0 else 0.004, 0.13 - 0.006 * (i % 2), at=(0.373, (0.7620, 0.7710, 0.7800, 0.7900)[i], TABLE_START + 0.106), bevel=0.001))
+    add('cards' if i % 2 == 0 else 'cardsLine', kit.box(0.218 - 0.006 * (i % 2), 0.014 if i % 2 == 0 else 0.004, 0.13 - 0.006 * (i % 2), at=(0.373, (0.7620, 0.7710, 0.7800, 0.7900)[i], TABLE_START + 0.106), bevel=0.001))
 
 # The top card has a smaller panel and two fine ruled marks.
 x, z = 0.373, TABLE_START + 0.106
@@ -611,6 +630,18 @@ put('cardsLine', ring(rect(x - 0.099, -z - 0.052, x + 0.099, -z + 0.052),
                       rect(x - 0.094, -z - 0.047, x + 0.094, -z + 0.047), 0.7940), FLOOR)
 for offset in (-0.019, 0.017):
     put('cardsLine', poly(rect(x - 0.055, -z + offset, x + 0.055, -z + offset + 0.005), 0.7950), FLOOR)
+
+
+# The painted game deck climbs gently toward the card end. The apron
+# follows the top, tapering in plan. Anchor the leg to its underside.
+for ob in model.nodes['blueroom']['pieces'][first_table_piece:]:
+    for vertex in ob.data.vertices:
+        x, y, z = vertex.co
+        depth = (TABLE[3] - z) / (TABLE[3] - TABLE[2])
+        if y > 0.54:
+            vertex.co.y += 0.050 * depth
+        if y > 0.54 and (abs(x - cx) > 0.16 or y > 0.6):
+            vertex.co.x -= depth * (0.214 * (x - cx) + 0.069)
 
 ###############
 # The two benches (the dark couch): a slab bent into back and seat, on two square posts
@@ -646,20 +677,27 @@ for (x, k), node in zip(BENCHES, ('bench_left', 'bench_right')):
         u = Vector((0, 0, -1 if v.cross(up).x * side > 0 else 1))
         u = u if u.cross(v).x * side > 0 else -u
         lo, hi = sorted((u.z * (za + 0.02), u.z * (zb - 0.02)))
-        put('bench', framed(eased(rect(lo, 0.0, hi, wide), 0.04), [], 0.004, 0.002), (tuple(o), tuple(u), tuple(v)), node)
+        put('bench', framed(eased(rect(lo, 0.0, hi, wide), 0.04), [], 0.005, 0.003), (tuple(o), tuple(u), tuple(v)), node)
         for strip in bands(rect(lo + 0.03, 0.02, hi - 0.03, wide - 0.012), (0, 1 if v.y > 0 else -1), 0.008):
-            put('benchLight', poly(strip, 0.0055), (tuple(o), tuple(u), tuple(v)), node)
+            put('benchLight', poly(strip, 0.0065), (tuple(o), tuple(u), tuple(v)), node)
     a, b = sorted((x + k * 0.115, x + k * 0.488))
     put('bench', framed(rect(a, -zb + 0.02, b, -za - 0.02), [], 0.367, 0.002, 0.360), FLOOR, node)
+    # Thin paired seam on the front of the rolled seat, between the end caps.
+    edge = ((x + k * 0.501, 0, 0), (0, 0, -k), (0, 1, 0))
+    l, r = sorted((-k * (za + 0.025), -k * (zb - 0.025)))
+    put('line', poly(rect(l, 0.326, r, 0.332), 0.001), edge, node)
+    put('benchLight', poly(rect(l, 0.332, r, 0.337), 0.001), edge, node)
     # Ink where the upholstered seat meets the back.
     joint = x + k * 0.118
     put('line', poly(rect(joint - 0.005, -zb + 0.022, joint + 0.005, -za - 0.022), 0.368), FLOOR, node)
     e = x + k * 0.480
     put('benchLight', poly(rect(e, -zb + 0.03, e + 0.008, -za - 0.03), 0.3685), FLOOR, node)
-    for z in (zb - 0.461, za + 0.225):
-        add('tableEdge', kit.box(0.116, 0.27, 0.346, at=(x + k * 0.218, 0.135, z), bevel=0.008), node=node)
+    # The long right-hand cushion overhangs its nearer post.
+    setback = 1.015 if k < 0 else 0.265
+    for z in (zb - setback, za + 0.225):
+        add('tableEdge', kit.box(0.119, 0.27, 0.346, at=(x + k * 0.218, 0.135, z), bevel=0.008), node=node)
         for s in (-1, 1):
-            o = (x + k * 0.218 + s * 0.057, 0, 0)
+            o = (x + k * 0.218 + s * 0.059, 0, 0)
             put('bench', poly(rect(-s * z - 0.162, 0.006, -s * z + 0.162, 0.258), 0.0015), (o, (0, 0, -s), (0, 1, 0)), node)
 
 ###############
@@ -686,24 +724,29 @@ for x in (-0.33, 0.34):
     put('frameLight', poly(rect(x + 0.006, 1.69 - HK, x + 0.011, HS - HK), 0.011), upright)
 put('line', poly(rect(-Q, 0.518, Q, 0.528), 0.002), top)
 put('line', poly(rect(-Q, HS - HK - 0.006, Q, HS - HK), 0.003), upright)
-put('alcoveDark', poly([(-0.56, 0), (-0.38, 0.74), (0.54, 0.74), (0.694, 0)], 0.007), upright)
+put('alcoveDark', poly([(-0.56, 0), (-0.38, 0.74), (0.698, 0.74), (0.735, 0.729), (0.761, 0.705), (0.770, 0.660), (0.585, 0)], 0.007), upright)
 put('alcoveFoot', poly(rect(-Q, 0, Q, math.hypot(HK, REAR_RUN))), foot)
 put('line', poly(rect(-Q, -0.004, Q, 0.006), 0.003), upright)
+# The trim and safety glass sit together towards the top of the ramp.
+lens_at = (tuple(Vector(foot[0]) + Vector(foot[2]).normalized() * 0.232), *foot[1:])
 hole = rect(-0.868, 0.672, 0.868, 1.143)
-put('grille', framed(eased(rect(-0.910, 0.553, 0.910, 1.238), 0.05), [hole], 0.05, 0.008), foot)
-put('grille', poly(rect(-0.868, 0.994, 0.868, 1.143), 0.012), foot)
-put('line', poly(rect(-0.868, 0.988, 0.868, 0.996), 0.016), foot)
-put('lampStrip', poly(rect(-0.868, 0.674, 0.868, 0.992), 0.012), foot)
+put('grille', framed(eased(rect(-0.910, 0.575, 0.910, 1.238), 0.05), [hole], 0.05, 0.008), lens_at)
+put('grille', poly(rect(-0.868, 0.994, 0.868, 1.143), 0.012), lens_at)
+put('line', poly(rect(-0.868, 0.988, 0.868, 0.996), 0.019), lens_at)
+put('lampStrip', poly(rect(-0.868, 0.674, 0.868, 0.992), 0.012), lens_at)
 for x in (-0.887, 0.887):
     for y in (0.603, 1.188):
-        put('line', poly(disc(x, y, 0.011, 16), 0.051), foot)
-        put('grilleLight', poly(disc(x, y + 0.002, 0.006, 16), 0.052), foot)
+        put('line', poly(disc(x, y, 0.011, 16), 0.051), lens_at)
+        put('grilleLight', poly(disc(x, y + 0.002, 0.006, 16), 0.052), lens_at)
 # Recessed upper slats and the shadow below the lamp lens.
 for y in (1.055, 1.105):
-    put('grilleLine', poly(rect(-0.857, y, 0.857, y + 0.009), 0.018), foot)
-    put('grilleLight', poly(rect(-0.857, y - 0.007, 0.857, y), 0.018), foot)
+    put('grilleLine', poly(rect(-0.857, y, 0.857, y + 0.009), 0.018), lens_at)
+    put('grilleLight', poly(rect(-0.857, y - 0.007, 0.857, y), 0.018), lens_at)
+# The illuminated slats have an inked top and a bright return under the lens.
+put('line', poly(rect(-0.868, 0.987, 0.868, 0.997), 0.019), lens_at)
+put('grilleLight', poly(rect(-0.868, 0.664, 0.868, 0.672), 0.019), lens_at)
 for i in range(1, 18):
-    put('stripLine', poly(rect(-0.868 + 0.0964 * i, 0.674, -0.863 + 0.0964 * i, 0.988), 0.015), foot)
+    put('stripLine', poly(rect(-0.868 + 0.0964 * i, 0.674, -0.863 + 0.0964 * i, 0.988), 0.015), lens_at)
 for x in (-Q, Q):
     loop, at = cheek(x, ZM, ZM + QD, -1)
     put('alcoveSide', poly(loop), at)
@@ -740,8 +783,8 @@ add('pedestal', bm, 40)
 bm = bmesh.new()                                            # 54: the pale arched sheen painted on its front
 rows = []
 for i in range(17):
-    h = 0.02 + 0.853 * i / 16
-    wide = 0.671 * math.sqrt(max(0.02, 1 - max(0, (i - 6) / 10.13) ** 2))
+    h = 0.02 + 0.856 * i / 16
+    wide = 0.668 * math.sqrt(max(0.005, 1 - max(0, (i - 8) / 8.02) ** 2))
     rows.append([bm.verts.new(skin(math.pi * 0.5 + wide * (j / 5 - 1) * 0.95, h, 0.003)) for j in range(11)])
 for a, b in zip(rows, rows[1:]):
     for j in range(10):
@@ -754,15 +797,15 @@ add('pedestalLight', bm, 60)
 TILT = math.hypot(1, FALL)
 ON = ((CX, DECK_Y, DECK_Z), (-1, 0, 0), (0, FALL, 1))       # the deck's face: its x to your right, its y up the slope from the back edge
 on_deck = lambda x, f: (CX - x, -f * TILT)                  # from the room's x and the distance forward of the back edge
-rim = eased([on_deck(CX + 0.643 * half(t)[0], 0.555 * half(t)[1] ** 0.85) for t in [math.pi * i / 56 for i in range(57)]], 0.02)
-put('deckEdge', framed(rim, [], 0.0, 0.010, -0.092), ON)
+rim = eased([on_deck(CX + 0.643 * half(t)[0], 0.563 * half(t)[1] ** 0.85) for t in [math.pi * i / 56 for i in range(57)]], 0.02)
+put('deckEdge', framed(rim, [], 0.0, 0.010, -0.095), ON)
 put('deck', sheet(inset(wound(rim), 0.012), 0.002), ON)
 put('deckLight', ring(inset(wound(rim), 0.008), inset(wound(rim), 0.016), 0.004), ON)
 for x in (-0.57, 0.57):
     put('line', poly(disc(x, -0.038, 0.012, 16), 0.005), ON)
     put('ring', poly(disc(x, -0.038, 0.007, 16), 0.006), ON)
 under = kit.mirror(poly(rim), 'z')
-put('deckEdge', kit.move(under, 0, 0, -0.092), ON)
+put('deckEdge', kit.move(under, 0, 0, -0.095), ON)
 put('line', ring(inset(wound(rim), -0.001), inset(wound(rim), 0.005), 0.0035), ON)
 for x, f in ((0.537, 0.096), (0.345, 0.107), (0.217, 0.313), (-0.201, 0.081), (-0.410, 0.075), (-0.310, 0.294)):  # six round gauges, each lit from below
     x, y = on_deck(x, f)
@@ -780,13 +823,13 @@ for x, f in ((0.537, 0.096), (0.345, 0.107), (0.217, 0.313), (-0.201, 0.081), (-
     put('deckLight', ring(disc(x, y, r - 0.019, 32), disc(x, y, r - 0.022, 32), 0.013), ON)
     put('ringDark', poly([(x - 0.002, y + 0.004), (x + 0.028, y - 0.035), (x + 0.032, y - 0.032), (x + 0.002, y + 0.007)], 0.014), ON)
 # The red switch stands on a raised, forward-raked socket.
-switch = ((-0.044, DECK_Y - FALL * 0.355 + 0.014, DECK_Z - 0.355), (-1, 0, 0), (0, 0.953, 1))
+switch = ((-0.044, DECK_Y - FALL * 0.355 + 0.038, DECK_Z - 0.355), (-1, 0, 0), (0, 0.950, 1))
 put('line', poly(disc(0, 0, 0.156, 56), 0.003), switch)
-put('boss', framed(disc(0, 0, 0.149, 56), [], 0.013, 0.004, -0.065), switch)
+put('boss', framed(disc(0, 0, 0.149, 56), [], 0.013, 0.004, -0.092), switch)
 put('line', poly(disc(0, 0.008, 0.093, 48), 0.014), switch)
 put('boss', framed(disc(0, 0.008, 0.087, 48), [], 0.035, 0.006, 0.013), switch)
-put('line', poly(disc(0, 0.018, 0.050, 40), 0.036), switch)
-put('button', framed(disc(0, 0.018, 0.045, 40), [], 0.049, 0.006, 0.035), switch)
+put('line', poly(disc(0, -0.004, 0.050, 40), 0.036), switch)
+put('button', framed(disc(0, -0.004, 0.045, 40), [], 0.049, 0.006, 0.035), switch)
 
 for key in (((0.492, 0.223), (0.375, 0.224), (0.342, 0.333)), ((-0.392, 0.215), (-0.505, 0.214), (-0.449, 0.325))):  # the two arrow keys
     loop = eased(wound([on_deck(*p) for p in key]), 0.013)
@@ -799,7 +842,7 @@ NECK = [(1.20, 0.150), (1.29, 0.145), (1.33, 0.138), (1.40, 0.137), (1.48, 0.148
 add('stalk', kit.move(kit.scale(kit.lathe([(r, y) for y, r in NECK] + [(0, 1.69)], 48), 1, 1, 0.55), mx + 0.005, 0, mz + 0.031), 40)
 add('deckEdge', kit.move(kit.scale(kit.lathe([(0.172, 1.184), (0.172, 1.242), (0.159, 1.262), (0.140, 1.264)], 48), 1, 1, 0.52), mx + 0.005, 0, mz + 0.031), 40)
 front = ((mx, my, mz), (-1, 0, 0), (0, 1, 0))
-for y0, y1 in ((1.414, 1.625), (1.320, 1.386)):              # the amber slot down the stalk
+for y0, y1 in ((1.414, 1.672), (1.323, 1.387)):              # the amber slot down the stalk
     at = ((mx - 0.015, 0, mz - 0.055), (-1, 0, 0), (0, 1, 0))
     put('line', framed(eased(rect(-0.029, y0 - 0.006, 0.029, y1 + 0.006), 0.022), [], 0.008, 0.001, -0.05), at)
     put('amber', framed(eased(rect(-0.022, y0, 0.022, y1), 0.018), [], 0.014, 0.003), at)
@@ -838,38 +881,40 @@ for node, points in (('grip_left', [(-0.594, 1.882), (-0.646, 1.669)]), ('grip_r
     # Retaining ring between the red handle and its brass cap.
     base = Vector((xa, ya, GZ))
     add('line', limb([base - way * 0.003, base + way * 0.004], 0.051, 32), node=node)
-add('shaft', limb([(-0.788, 1.430, GZ), (-0.664, 1.26, GZ)], 0.055, 28))
+add('shaft', limb([(-0.800, 1.440, GZ), (-0.852, 1.285, GZ)], 0.050, 28))
+# Dark ferrule at the elbow and a second lip catching light on the plug.
+add('shaft', limb([(-0.837, 1.341, GZ), (-0.843, 1.322, GZ)], 0.056, 24))
 # The three retaining collars follow the same slant as the plug.
-for y in (1.165, 1.182, 1.212):
-    ring_x = -0.643 - (y - 1.195) * math.tan(math.radians(18))
-    collar = kit.cylinder(0.053, 0.005, segments=32, bevel=0.001)
+for y in (1.183, 1.204, 1.229):
+    ring_x = -0.834 - (y - 1.212) * math.tan(math.radians(18))
+    collar = kit.cylinder(0.046, 0.005, segments=32, bevel=0.001)
     add('shaft', kit.move(kit.turn(collar, 'z', -18), ring_x, y, GZ), 40)
-add('shaft', kit.move(kit.turn(kit.cylinder(0.074, 0.05, bevel=0.012, segments=36), 'z', -18), -0.664, 1.262, GZ), 40)
-add('plug', kit.move(kit.turn(kit.cylinder(0.050, 0.09, bevel=0.010, segments=40), 'z', -18), -0.643, 1.195, GZ), 40)
+add('shaft', kit.move(kit.turn(kit.cylinder(0.062, 0.05, bevel=0.011, segments=36), 'z', -18), -0.852, 1.285, GZ), 40)
+add('plug', kit.move(kit.turn(kit.cylinder(0.044, 0.09, bevel=0.009, segments=40), 'z', -18), -0.834, 1.212, GZ), 40)
 for d in (-0.022, 0.022):
-    add('shaft', kit.box(0.018, 0.05, 0.012, at=(-0.641 + d, 1.200, GZ - 0.048), bevel=0.003))
-add('plug', kit.move(kit.turn(kit.cylinder(0.070, 0.030, bevel=0.010, segments=40), 'z', -18), -0.627, 1.150, GZ), 40)
-add('plug', kit.cylinder(0.032, 0.055, at=(-0.617, 1.110, GZ), segments=28, bevel=0.005), 40)
-add('deckEdge', kit.cylinder(0.055, 0.06, at=(-0.614, 1.065, GZ), segments=32, bevel=0.008), 40)
-add('deckEdge', limb([(-0.614, 1.05, GZ), (-0.566, 1.05, GZ + 0.025), (-0.43, 1.06, GZ + 0.052)], 0.022, 20))
+    add('shaft', kit.box(0.018, 0.05, 0.012, at=(-0.816 + d, 1.216, GZ - 0.048), bevel=0.003))
+add('plug', kit.move(kit.turn(kit.cylinder(0.056, 0.030, bevel=0.008, segments=40), 'z', -18), -0.818, 1.159, GZ), 40)
+add('plug', kit.cylinder(0.028, 0.043, at=(-0.816, 1.121, GZ), segments=28, bevel=0.005), 40)
+add('deckEdge', kit.cylinder(0.026, 0.041, at=(-0.816, 1.095, GZ), segments=32, bevel=0.008), 40)
+add('deckEdge', limb([(-0.816, 1.085, GZ), (-0.746, 1.073, GZ + 0.025), (-0.33, 0.970, GZ + 0.116)], 0.018, 20))
 
 ###############
 # The OXYGEN SUPPLY box high on the left wall, on its bent pipe
 ###############
 
-BZ, BX, BY = 3.537, -2.76, 3.45                              # its middle
+BZ, BX, BY = 3.714, -2.928, 3.223                              # its middle
 add('box', kit.box(0.34, 0.66, 0.74, at=(BX, BY, BZ), bevel=0.045, segments=5), 40)
 at = ((BX + 0.171, 0, BZ), (0, 0, -1), (0, 1, 0))
-put('line', poly(disc(0, 3.450, 0.225, 28), 0.001), at)
-put('boxLight', framed(disc(0, 3.450, 0.217, 28), [disc(0, 3.450, 0.190, 28)], 0.022, 0.006), at)
-put('boxDark', poly(disc(0, 3.450, 0.192, 28), 0.004), at)
+put('line', poly(disc(0, 3.223, 0.225, 28), 0.001), at)
+put('boxLight', framed(disc(0, 3.223, 0.217, 28), [disc(0, 3.223, 0.190, 28)], 0.022, 0.006), at)
+put('boxDark', poly(disc(0, 3.223, 0.192, 28), 0.004), at)
 for r in (0.140, 0.085):
-    put('boxLight', ring(disc(0, 3.450, r, 24), disc(0, 3.450, r - 0.014, 24), 0.010), at)
+    put('boxLight', ring(disc(0, 3.223, r, 24), disc(0, 3.223, r - 0.014, 24), 0.010), at)
 for i in range(4):
     c, s = math.cos(math.pi * i / 4), math.sin(math.pi * i / 4)
-    put('boxLight', poly([(c * 0.19 - s * 0.006, 3.450 + s * 0.19 + c * 0.006), (-c * 0.19 - s * 0.006, 3.450 - s * 0.19 + c * 0.006), (-c * 0.19 + s * 0.006, 3.450 - s * 0.19 - c * 0.006), (c * 0.19 + s * 0.006, 3.450 + s * 0.19 - c * 0.006)], 0.012), at)
-put('line', poly(rect(-0.257, 3.098, 0.257, 3.222), 0.002), at)
-put('label', framed(rect(-0.25, 3.105, 0.25, 3.215), [], 0.006, 0.001), at)
+    put('boxLight', poly([(c * 0.19 - s * 0.006, 3.223 + s * 0.19 + c * 0.006), (-c * 0.19 - s * 0.006, 3.223 - s * 0.19 + c * 0.006), (-c * 0.19 + s * 0.006, 3.223 - s * 0.19 - c * 0.006), (c * 0.19 + s * 0.006, 3.223 + s * 0.19 - c * 0.006)], 0.012), at)
+put('line', poly(rect(-0.257, 2.871, 0.257, 2.995), 0.002), at)
+put('label', framed(rect(-0.25, 2.878, 0.25, 2.988), [], 0.006, 0.001), at)
 curve = bpy.data.curves.new('sign', 'FONT')
 curve.body, curve.size, curve.align_x, curve.align_y, curve.resolution_u = 'OXYGEN SUPPLY', 0.073, 'CENTER', 'CENTER', 1
 sign = bpy.data.objects.new('sign', curve)
@@ -878,28 +923,28 @@ letters = bmesh.new()
 letters.from_mesh(sign.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh())
 bpy.data.objects.remove(sign)
 wide = max(v.co.x for v in letters.verts) - min(v.co.x for v in letters.verts)
-put('white', kit.move(kit.scale(letters, 0.45 / wide, 1, 1), 0, 3.160, 0.0075), at)
+put('white', kit.move(kit.scale(letters, 0.45 / wide, 1, 1), 0, 2.933, 0.0075), at)
 for z, k in ((BZ + 0.371, 1), (BZ - 0.371, -1)):            # the small hatch on its end
     end = ((BX, 0, z), (k, 0, 0), (0, 1, 0))
-    put('line', ring(rect(-0.08, 3.340, 0.04, 3.430), rect(-0.072, 3.348, 0.032, 3.422), 0.002), end)
-add('lampGreen', kit.cylinder(0.036, 0.02, at=(BX + 0.06, 3.108, BZ - 0.17), segments=32, bevel=0.005), 40)
-add('pipe', kit.cylinder(0.055, 0.05, at=(BX - 0.04, 3.097, BZ + 0.03), segments=32, bevel=0.008), 40)
-add('pipe', limb([(BX - 0.04, 3.105, BZ + 0.03), (BX - 0.04, 2.734, BZ + 0.03), (BX - 0.07, 2.669, BZ + 0.05), (BX - 0.14, 2.643, BZ + 0.09), (-3.06, 2.643, BZ + 0.12)], 0.034, 36), 55)
-add('pipe', kit.cylinder(0.044, 0.035, at=(BX - 0.04, 2.85, BZ + 0.03), segments=32, bevel=0.006), 40)
+    put('line', ring(rect(-0.08, 3.137, 0.04, 3.227), rect(-0.072, 3.145, 0.032, 3.219), 0.002), end)
+add('lampGreen', kit.cylinder(0.036, 0.02, at=(BX + 0.06, 2.881, BZ - 0.17), segments=32, bevel=0.005), 40)
+add('pipe', kit.cylinder(0.055, 0.05, at=(BX - 0.04, 2.870, BZ + 0.03), segments=32, bevel=0.008), 40)
+add('pipe', limb([(BX - 0.04, 2.878, BZ + 0.03), (BX - 0.04, 2.721, BZ + 0.03), (BX - 0.07, 2.696, BZ + 0.015), (BX - 0.100, 2.678, BZ - 0.01), (-3.06, 2.678, BZ - 0.024)], 0.020, 36), 55)
+add('pipe', kit.cylinder(0.032, 0.031, at=(BX - 0.04, 2.793, BZ + 0.03), segments=32, bevel=0.006), 40)
 # The pipe's plate is proud of the side glazing. Four sunk fasteners on it.
-plate = ((-3.049, 2.643, BZ + 0.12), (0, 0, -1), (0, 1, 0))
-for x in (-0.069, 0.069):
-    for y in (-0.069, 0.069):
-        put('line', poly(disc(x, y, 0.009, 16), 0.001), plate)
+plate = ((-3.049, 2.678, BZ - 0.024), (0, 0, -1), (0, 1, 0))
+for x in (-0.054, 0.054):
+    for y in (-0.054, 0.054):
+        put('line', poly(disc(x, y, 0.010, 16), 0.001), plate)
         put('boxLight', poly(disc(x, y + 0.001, 0.005, 16), 0.002), plate)
-add('box', kit.box(0.05, 0.19, 0.19, at=(-3.075, 2.643, BZ + 0.12), bevel=0.008))
-add('pipe', kit.cylinder(0.058, 0.03, at=(-3.045, 2.643, BZ + 0.12), axis='x', segments=32, bevel=0.006), 40)
+add('box', kit.box(0.05, 0.144, 0.144, at=(-3.075, 2.678, BZ - 0.024), bevel=0.008))
+add('pipe', kit.cylinder(0.043, 0.03, at=(-3.045, 2.678, BZ - 0.024), axis='x', segments=32, bevel=0.006), 40)
 
 ###############
 # The cardboard crates at the left wall
 ###############
 
-for x, y, z, w, h, d in ((-2.603, 0.307, 7.093, 0.860, 0.614, 0.59), (-2.616, 0.704, 7.084, 0.858, 0.186, 0.598), (-2.616, 0.880, 7.084, 0.858, 0.168, 0.598)):
+for x, y, z, w, h, d in ((-2.679, 0.307, 7.093, 0.860, 0.614, 0.59), (-2.692, 0.700, 7.084, 0.858, 0.186, 0.598), (-2.692, 0.874, 7.084, 0.858, 0.168, 0.598)):
     add('crate', kit.box(w, h, d, at=(x, y, z), bevel=0.006))
     put('crateTop', framed(rect(x - w / 2 + 0.008, -z - d / 2 + 0.008, x + w / 2 - 0.008, -z + d / 2 - 0.008), [], y + h / 2 + 0.002, 0.001, y + h / 2), FLOOR)
     end = ((x, y, z + d / 2), (1, 0, 0), (0, 1, 0))
@@ -941,23 +986,38 @@ for ob in list(bpy.context.scene.objects):
 # The bench backs rise towards the door end. The wide camera sees
 # the near corners in 40, the second view sees over the far ends in 38.
 for node, start, end, rise, rake in (
-    ('bench_left', BENCH_Z[0], 5.864, 0.022, 0.099),
-    ('bench_right', 3.225, BENCH_Z[1], 0.028, 0.144),
+    ('bench_left', BENCH_Z[0], 5.864, 0.066, 0.139),
+    ('bench_right', 3.225, BENCH_Z[1], 0.161, -0.065),
 ):
     for ob in model.nodes[node]['pieces']:
         for vertex in ob.data.vertices:
             x, y, z = vertex.co
+            if node == 'bench_right':
+                vertex.co.x -= 0.124 * (z - start) / (end - start)
+                # The seat rises over the far support in 38. Its feet stay on the tiles.
+                along = (end - z) / (end - start)
+                vertex.co.y += 0.142 * along * min(1.0, y / 0.26)
+            # Splay the upholstered outer rails a little at the ends.
+            if node == 'bench_left' and y > 0.385:
+                vertex.co.x += 0.050 * (end - z) / (end - start) * (y - 0.385) / 0.454
             if y > 0.385:
                 vertex.co.y += (rise + rake * (end - z) / (end - start)) * (y - 0.385) / 0.454
 
-# The rear frame has a higher fold at its outboard ends in 54. Carry the
-# rise through the louvres, end-wall mitres and the returns in one section.
+# The rear frame has a lower fold at its outboard ends in 54. Carry the
+# slope through the louvres, end-wall mitres and the returns in one section.
 for ob in model.nodes['blueroom']['pieces']:
     for v in ob.data.vertices:
         x, y, z = v.co
+        if z > ZM - 2.3 and y > HS and abs(x) > Q:
+            v.co.y -= 0.084 * min(1, (y - HS) / 0.15) * (HC - y) / (HC - HS)
         if z > ZM - REAR_RUN - 0.1 and 0 < y < HS:
-            weight = 0.62 + 0.38 * min(1, max(0, (abs(x) - Q) / (W - Q)))
-            v.co.y += 0.129 * weight * min(y / HK, (HS - y) / (HS - HK))
+            weight = 0.82 + 0.18 * min(1, max(0, (abs(x) - Q) / (W - Q)))
+            v.co.y += 0.006 * weight * min(y / HK, (HS - y) / (HS - HK))
+        # The angled sill and deeper head trim frame the last side pane in 54.
+        if abs(x) > W - 0.08 and z > 7.1 and 0.69 < y < 0.82:
+            v.co.y += 0.207
+        if abs(x) > W - 0.08 and z > 7.1 and 2.3 < y < 2.56:
+            v.co.y -= 0.050
 
 # Keep both returns clear even at floor level. The back and apron
 # overhang the feet, so include every vertex of the two seat nodes.

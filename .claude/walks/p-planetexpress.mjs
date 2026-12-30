@@ -96,9 +96,9 @@ const VIEWS = [
   solved('32', 'quarters', [0.2, 1.7], [3.1, 1.04, 1.812], [-0.9, 1.04, 1.812], 1000, { note: 'the hammocks and the desk' }),
   solved('33', 'closet', [6, 0.7], [6, 1.4, -1.625], [6, 1.4, 1.91], 1480, { c: [742, 540], near: 1.7, note: 'the supply closet' }),
   solved('39', 'galley', [-1.7, 1], [0, 1.08, 1.08], [0, 1.08, 6.6], 2700, { note: 'the galley table and window' }),
-  solved('40', 'blueroom', [0, 2.62], [0.013505, 1.234439, 15.224215], [0.019363, 1.171499, 10.224615], 3352.7, { c: [814.3, 451.8], roll: -0.00095, near: 8.22, note: 'the blue room and the hall through its doorway' }),
+  solved('40', 'blueroom', [0, 2.62], [0.0031, 1.2387, 15.237], [0.0091, 1.1735, 10.2374], 3362.94, { c: [812.06, 451.41], roll: -0.0006, near: 8.22, note: 'the blue room and the hall through its doorway' }),
   solved('40', 'blueroom', [0, 2.62], [0, 1.7, 2.62], [0, 1.45, -3], 700, { as: '40door', note: 'through the open door, from the owner\'s eye' }),
-  solved('38', 'blueroom', [0, 7.12], [2.773674, 1.632893, 16.31756], [0.026665, 1.691265, 12.140176], 3033.28, { c: [-192, 241.4], roll: 0.002165, cut: [[[0, 0, 7.6], [0, 0, -1]]], floor: 0.003, note: 'the game table' }),
+  solved('38', 'blueroom', [0, 7.12], [2.8376, 1.5208, 16.7022], [0.2744, 1.5051, 12.4093], 3156.21, { c: [-91.27, 317.45], roll: 0.00619, cut: [[[0, 0, 7.6], [0, 0, -1]]], floor: 0.003, note: 'the game table' }),
   solved('54', 'blueroom', [0, 7.12], [3.3768, 1.64456, 0.05018], [4.204778, -0.003642], 2057.74, { c: [2334.6, 503.4], roll: 0.023466, near: 5.745, note: 'the monitor and its console' }),
   ...[
     ['20', [-0.16, 1.93, -0.152], [-0.136, 1.865, 0.846], 57.81, 0, 0.46, ''],

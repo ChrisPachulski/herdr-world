@@ -341,8 +341,8 @@ export const LOUNGE = {
     D.lounge,
     // each a body's half width out from what is drawn
     stands('blueroom', [-0.89, 1.0], [2.94, 6.72]),                       // the table, a metre in from the door wall's foot
-    stands('blueroom', [0.7, 1.57], [2.96, 6.32]),
-    ...seated('blueroom', [-1.48, -0.6], [3.29, 6.13], COUCH.eye, 0.06),
+    stands('blueroom', [0.45, 1.6], [2.96, 6.7]),
+    ...seated('blueroom', [-1.48, -0.6], [2.96, 6.13], COUCH.eye, 0.06),
     stands('blueroom', [-3.1, -1.91], [6.52, 7.65]),                      // the crates
   ],
   anchors: { door: nav('blueroom', [0, 2.45], port), couch: nav('blueroom', [-1.7, 4.7], port), monitor: nav('blueroom', [0.1, 7.1], port) },
