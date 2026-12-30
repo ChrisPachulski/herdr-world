@@ -136,6 +136,50 @@ test("Every one of Rocinante's ladders and lifts sets the owner down on a floor 
   }
 });
 
+// What lies behind each door that is opened and not gone through: a floor to walk onto, a cupboard with
+// its things in it, or the open hull. PENDING are the crew deck's doors on a bare recess, whose rooms
+// are being modelled: each comes out of here with its room.
+const BEHIND = { 'cabins-holden': { area: 'cabins', at: inCabins([2.4, 0, 7.5]) } };
+const CUPBOARDS = ['airlock-suit', 'airlock-suit-nagata', 'airlock-suit-kamal', 'airlock-suit-burton', 'airlock-guns'];
+const OUTSIDE = ['cargo-hatch'];
+const PENDING = ['cabins-kamal', 'cabins-burton', 'cabins-head'];
+
+test("Every door, hatch and ladder worked aboard Rocinante leads to an area with a floor, no two on a deck to the same place, and the doors shut for good are worked by nothing", () => {
+  const scene = new THREE.Scene();
+  rocinante.interior.build(scene, {});
+  scene.updateMatrixWorld(true);
+  const boxOf = (name) => new THREE.Box3().setFromObject(scene.getObjectByName(name));
+  const deckOf = (name) => {
+    let at = scene.getObjectByName(name);
+    while (!at.userData.zone) at = at.parent;
+    return at.userData.zone;
+  };
+  const ids = plan.areas.map((area) => area.id);
+  const landings = new Map();
+  let ways = 0;
+  for (const { id, part, act, kind, to } of controls) {
+    if (act === 'go') {
+      const [x, y, z] = to.at;
+      const there = standAt(plan, x, z, y);
+      assert.ok(there && ids.includes(there.area), `${id} leads to ${there?.area}`);
+      ways += 1;
+      // The lift's door and its board are two ways to press one lift, and it opens where a ladder does.
+      if (/-lift/.test(id)) continue;
+      const landing = `${deckOf(part)} to ${to.at.join()}`;
+      assert.ok(!landings.has(landing), `${id} and ${landings.get(landing)} go to the same place`);
+      landings.set(landing, id);
+    } else if (kind === 'door' && !CUPBOARDS.includes(id) && !OUTSIDE.includes(id) && !PENDING.includes(id)) {
+      const behind = BEHIND[id];
+      assert.ok(behind, `${id} opens on something named here`);
+      assert.equal(standAt(plan, behind.at[0], behind.at[2], behind.at[1])?.area, behind.area, `${id} opens on a floor`);
+    }
+  }
+  assert.ok(ways > 20 && landings.size > 12);
+  for (const id of [...CUPBOARDS, ...OUTSIDE, ...PENDING, ...Object.keys(BEHIND)]) assert.ok(controls.some((c) => c.id === id), `${id} is still a door`);
+  const shut = ['door_far', 'door_entry', 'entry'];
+  for (const door of shut) for (const { id, part } of controls) assert.ok(!boxOf(part).intersectsBox(boxOf(door)), `${id} is on ${door}, which is shut for good`);
+});
+
 // A lift's control worked from where the lift sets the owner down on its deck, a tick at a time as
 // the cabin does it: the climb's path, the control's move, then the spine's idle. `seen` is told each
 // tick { p, t, feet }. Gives the seconds until the doors have opened at the other end.
