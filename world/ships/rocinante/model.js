@@ -70,7 +70,7 @@ function carried(bytes) {
 
 // The three material for a glTF one. `maps` says which pictures a mapped material is laid with, by
 // the start of its name: { panel_map: ['ops-panel', 1.0], ... }, the file's name and metres a tile.
-function painted(gltf, { maps, gain, tints, falloff, paint }, inside) {
+function painted(gltf, { maps, gain, tints, falloff, emits, paint }, inside) {
   const { name = '', pbrMetallicRoughness: pbr = {}, normalTexture, emissiveTexture, emissiveFactor = [1, 1, 1], extensions, alphaMode } = gltf;
   const [r, g, b, opacity] = pbr.baseColorFactor ?? [1, 1, 1, 1];
   const coat = paint[name];
@@ -82,6 +82,8 @@ function painted(gltf, { maps, gain, tints, falloff, paint }, inside) {
     if (emissiveTexture) {
       made.map = inside(emissiveTexture, true);
       color.setRGB(...emissiveFactor).multiplyScalar(extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1);
+    } else if (!coat && emits?.test(name)) {
+      color.setRGB(...emissiveFactor);
     }
     made.color.copy(color).multiplyScalar(gain[name] ?? 1);
     made.vertexColors = !!falloff?.test(name);
@@ -158,15 +160,16 @@ function join(node) {
 // theirs. `gain` makes a lamp brighter or dimmer than its own colour, by name; `tints` colours a
 // pictured surface the file gives no colour of its own; `paint` gives a surface or a lamp another
 // colour than the file's, by name, and with `finish` its own [roughness, metalness]. The lamps whose
-// names `falloff` matches take their light at each corner from the file.
-export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {}, falloff = null, paint = {} }) {
+// names `falloff` matches take their light at each corner from the file; those `emits` matches shine
+// with the light the file has them give off, where the rest shine in their surface's colour.
+export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {}, falloff = null, emits = null, paint = {} }) {
   const root = new THREE.Group();
   root.position.set(...at);
   root.rotation.y = turn;
   const inside = carried(bytes);
   const materials = {};
   root.add(...parse(bytes, (gltf) => {
-    const made = painted(gltf, { maps, gain, tints, falloff, paint }, inside);
+    const made = painted(gltf, { maps, gain, tints, falloff, emits, paint }, inside);
     materials[made.name] = made;
     return made;
   }));

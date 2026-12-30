@@ -251,9 +251,9 @@ function buildCup(root) {
 
 export function build({ zones, parts }) {
   const zone = zones.galley;
-  const model = deckModel(zone, BYTES, { at: GALLEY.at, gain: { lampStrip: 1.25, lampTable: 0.62, lampBelt: 1.0, lampRack: 0.45, lampNiche: 0.8, lampShelf: 0.85, lampHerb: 0.78, lampWash: 0.9 }, falloff: /^lamp(Table|Wash)$/ });
+  const model = deckModel(zone, BYTES, { at: GALLEY.at, gain: { lampStrip: 1.25, lampTable: 0.8, lampApron: 1.25, lampBelt: 1.3, lampRack: 0.45, lampNiche: 0.8, lampShelf: 0.85, lampHerb: 0.78, lampWash: 0.9 }, falloff: /^lamp(Table|Wash|Apron)$/, emits: /^lamp(Table|Rim|Apron|Frost)$/ });
   const { root, nodes, materials } = model;
-  materials.lampTable.color.multiply(new THREE.Color().setRGB(0.76, 1, 1.06));   // the table's light is cold in the stills
+  materials.lampTable.color.multiply(new THREE.Color().setRGB(0.85, 1, 1.1));   // the table's light is cold in the stills
   const own = {
     model, now: 0, burnAt: null, relayAt: 0, news: false,
     lights: roomLamps(zone, GALLEY.at, ROOM_LAMPS),

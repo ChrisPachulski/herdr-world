@@ -62,7 +62,8 @@ palette = dict(
     lampGarden="e3f5f8",
     lampIce="55caff",
     lampWhite="f5f7ff",
-    lampBelt="c6d2db",
+    lampFrost="657587",
+    lampBelt="adb8c4",
     lampNiche="eef4ff",
     lampRack="a7b7c8",
     capEnamel="c4cdd0",
@@ -73,10 +74,12 @@ palette = dict(
     lampWash="6298ad",
     lampStrip="d7e8ff",
     islandBlue="2f4e6a",
-    lampTable="c9dcd9",
+    lampTable="eef6f3",
+    lampRim="bfccde",
+    lampApron="517396",
     lampDot="e0faff",
     lampShelf="b6cadf",
-    frost="a6b8ce",
+    frost="8595a5",
     glacier="537e94",
     caution="deac42",
     screenCoffee="66c2e0",
@@ -269,7 +272,7 @@ model = kit.Model(
         )
         for k, c in palette.items()
     },
-    dict(rays=12 if not args or "final" in args else 3, reach=0.24, floor=0),
+    dict(rays=12 if not args or "final" in args else 2, reach=0.24, floor=0),
 )
 node = "galley"
 
@@ -440,7 +443,7 @@ def counter(x0, x1, back0, back1, drawers):
     plan = [(back0, 0), (back1, 0), (x1, depth), (x0, depth)]
     put("alloy", kit.extrude(plan, 0.103, 0.009, "xz", (0, 0.910, 0)))
     bar("silver", mid, 0.952, depth + 0.002, width - 0.008, 0.005, 0.004)
-    bar("alloy", mid, 0.908, depth + 0.002, width - 0.009, 0.011, 0.017)
+    bar("alloy", mid, 0.908, depth + 0.002, width - 0.009, 0.008, 0.014)
     bar("joint", mid, 0.426, depth / 2 - 0.022, width, 0.814, depth - 0.04)
     bar("ink", mid, 0.045, depth - 0.09, width, 0.11, 0.07)
     for i in range(drawers):
@@ -493,7 +496,7 @@ def shelf(x, y, z, width, height, depth):
     bar(diffuser, x, y, z, width, height, depth)
     for sign in (-1, 1):
         bar("lampShelf", x, y + sign * height * 0.32, z - depth / 2 - 0.009, width * 0.76, 0.016, 0.012)
-    light(x, y, z + depth / 2 + 0.087, width * height * 43, (width, height), (0, 0, -1), (0.71, 0.83, 1))
+    light(x, y, z + depth / 2 + 0.087, width * height * (11 if x > 1 else 43), (width, height), (0, 0, -1), (0.71, 0.83, 1))
 
 
 def flutes(x, y, z, wid, h=0.315):
@@ -594,8 +597,8 @@ for x in (-1.05, -0.786):
         bar("alloy", x + side * 0.079, 1.633, 0.142, 0.032, 0.045, 0.078)
     rod("silver", x, 1.79, 0.132, 0.038, 0.049, q=12)
     rod("ink", x, 1.559, 0.132, 0.012, 0.054, q=9)
-    spin("ink", x, 1.31, 0.15, [(0, 0), (0.046, 0), (0.062, 0.077), (0.06, 0.113), (0, 0.113)], 12)
-    rod("wine", x, 1.399, 0.15, 0.064, 0.017)
+    spin("ink", x, 1.274, 0.15, [(0, 0), (0.046, 0), (0.062, 0.077), (0.06, 0.113), (0, 0.113)], 12)
+    rod("wine", x, 1.363, 0.15, 0.064, 0.017)
     bar("lampStrip", x, 1.265, 0.081, 0.28, 0.012, 0.015)
     for offset in (-0.046, 0.046):
         pipe(
@@ -616,6 +619,9 @@ for x in (-1.05, -0.786):
     rod("alloy", x, 1.576, 0.132, 0.052, 0.013, q=18)
     rod("joint", x, 1.541, 0.132, 0.019, 0.015, q=12)
     rod("silver", x, 1.49, 0.15, 0.025, 0.015, q=12)
+    # Two-part dispensing stem and bell connect the suspended nozzle.
+    rod("slate", x, 1.513, 0.15, 0.013, 0.044, q=10)
+    rod("ink", x, 1.472, 0.15, 0.009, 0.029, q=8)
     for j in range(3):
         bar("pearl", x - 0.022, 1.958 - j * 0.018, 0.096, 0.024, 0.005, 0.003)
 bar("ink", 0.448, 1.947, 0.014, 0.18, 0.118, 0.013)
@@ -626,45 +632,50 @@ for i, a in enumerate((0.06, 0.112, 0.064)):
 wall(-l, 0, 90)
 bar("hull", -0.436, 1.17, -0.08, 0.872, 2.34, 0.146)
 counter(-1.249, -depth, -1.249, 0, 2)
-shelf(-0.646, 1.545, -0.009, 1.109, 0.579, 0.044)
+shelf(-0.646, 1.545, -0.009, 1.155, 0.579, 0.044)
 bar("panel_map", -0.626, 1.96, 0.045, 1.18, 0.319, 0.13)
 bar("joint", -0.626, 1.99, 0.112, 1.045, 0.188, 0.012)
 for i in range(4):
     flutes(-0.337 - i * 0.255, 1.109, 0.053, 0.252)
 # Two tiers with collars, blue indexing tabs and a pull-out cradle per stack.
 for i in range(7):
-    x = -0.123 - i * 0.161
-    for y in [1.421, 1.575]:
-        rod("canEnamel", x, y, 0.009, 0.059, 0.154, "z", 14)
-        rod("alloy", x, y, 0.077, 0.061, 0.014, "z", 14)
-        rod("slate", x, y, 0.09, 0.055, 0.012, "z", 14)
-        slab("pearl", x, y, 0.099, 0.094, 0.094, 0.009, 0.03)
-        bar("silver", x, y + 0.021, 0.105, 0.024, 0.006, 0.003)
-        bar("blue", x, y + 0.057, 0.037, 0.043, 0.01, 0.101)
-        bar("slate", x, y - 0.064, 0.048, 0.116, 0.013, 0.142)
+    x = -0.115 - i * 0.159
+    # Seat the final column further into the mitre to clear the tap bank.
+    setback = 0.134 if i == 0 else 0.084 if i == 1 else 0
+    wall(-l - setback, 0, 90)
+    for y in [1.413, 1.569]:
+        rod("canEnamel", x, y, 0.095, 0.064, 0.163, "z", 12)
+        rod("alloy", x, y, 0.171, 0.065, 0.014, "z", 12)
+        rod("capEnamel", x, y, 0.184, 0.056, 0.012, "z", 12)
+        bar("blue", x, y + 0.063, 0.081, 0.043, 0.01, 0.166)
+        bar("slate", x, y - 0.068, 0.077, 0.116, 0.013, 0.19)
     for dy in (0.028, 0.191):
         bar("blue", x, 1.35 + dy, 0.093, 0.023, 0.012, 0.044)
     for dx in (-0.057, 0.057):
-        rod("joint", x + dx, 1.303, 0.157, 0.005, 0.005, "z", 6)
+        rod("joint", x + dx, 1.303, 0.157, 0.005, 0.005, "z", 5)
     bar("slate", x, 1.303, 0.074, 0.148, 0.079, 0.134)
     bar("silver", x, 1.303, 0.148, 0.133, 0.055, 0.012)
     bar("joint", x, 1.303, 0.16, 0.086, 0.028, 0.009)
     bar("blue", x, 1.303, 0.167, 0.037, 0.016, 0.004)
-for i in range(7):
-    x = -0.123 - i * 0.161
-    for y in (1.421, 1.575):
-        face("capEnamel", [(x + 0.037 * cos(i * tau / 12), y + 0.037 * sin(i * tau / 12), 0.104) for i in range(12)])
-        for sign in (-1, 1):
-            bar("frost", x + sign * 0.026, y + 0.023, 0.105, 0.014, 0.004, 0.004)
-        bar("pearl", x, y - 0.026, 0.105, 0.028, 0.005, 0.003)
-        bar("blue", x - 0.028, y + 0.022, 0.105, 0.009, 0.012, 0.003)
+    for y in (1.413, 1.569):
+        # Circular face carries a recessed key and two witness marks.
+        face("pearl", [(x + 0.044 * cos(i * tau / 14), y + 0.044 * sin(i * tau / 14), 0.191) for i in range(14)])
+        bar("frost", x, y + 0.022, 0.193, 0.048, 0.005, 0.002)
+        bar("silver", x, y - 0.021, 0.193, 0.024, 0.004, 0.003)
+        bar("blue", x - 0.026, y + 0.021, 0.194, 0.008, 0.011, 0.003)
+wall(-l, 0, 90)
 for x in (-0.122,-1.09):
     for y in (1.32,1.684):
         bar("frame",x,y,0.092,0.094,0.016,0.085)
         rod("slate",x,y,0.14,0.008,0.01,"z",6)
 bar("frame", -0.025, 1.511, 0.056, 0.022, 0.49, 0.126)
 bar("slate", -0.583, 1.266, 0.067, 1.129, 0.023, 0.135)
-light(-0.65, 1.55, 0.278, 3.6, (1.12, 0.38), (0, -0.16, -1), (0.75, 0.83, 0.88))
+light(-0.65, 1.55, 0.278, 1.1, (1.12, 0.38), (0, -0.16, -1), (0.75, 0.83, 0.88))
+# Guide rails disappearing into the two stepped cradles.
+for i, reach in enumerate((0.134, 0.084)):
+    x = -0.115 - i * 0.159
+    for y in (1.345, 1.501):
+        bar("joint", x, y, -reach / 2, 0.112, 0.013, reach + 0.022)
 bar("joint", -0.607, 1.795, 0.101, 1.126, 0.051, 0.052)
 bar("lampStrip", -0.607, 1.795, 0.13, 1.08, 0.022, 0.011)
 for dx in (-1.16, -0.054):
@@ -672,7 +683,7 @@ for dx in (-1.16, -0.054):
     rod("ink", dx, 1.732, 0.134, 0.008, 0.01, "z", 6)
 wall()
 bar("panel_map", -2.154, 1.115, 1.59, 0.211, 2.23, 1.58)
-wall(-1.457, 0.951, 74.8)
+wall(-1.457, 0.951, 75.5)
 bar("alloy", -1.627, 1.117, -0.157, 0.038, 2.224, 0.305)
 bar("joint", -0.81, 1.115, -0.158, 1.615, 2.23, 0.312)
 bar("silver", -1.623, 1.115, -0.151, 0.024, 2.23, 0.334)
@@ -764,6 +775,13 @@ for side in (-1, 1):
 for t in range(6):
     bar("red", 1.862, 1.486 - t * 0.011, 0.234, 0.019, 0.004, 0.003)
 bar("silver", 1.436, 1.467, 0.241, 0.801, 0.007, 0.023)
+# Perforated return and stencilled thermal warning on the oven door.
+for side in (-1, 1):
+    bar("joint", 1.436, 1.458 + side * 0.065, 0.246, 0.756, 0.009, 0.006)
+    for i in range(11):
+        bar("slate", 1.081 + 0.071 * i, 1.458 + side * 0.072, 0.247, 0.024, 0.009, 0.005)
+for i in range(4):
+    bar("pearl", 1.892, 1.476 - 0.013 * i, 0.227, 0.024, 0.005, 0.003)
 bar("red", 1.898, 1.46, 0.214, 0.043, 0.082, 0.022)
 grip(1.842, 1.456, 0.224, 0.018, 0.196)
 bar("lampStrip", 1.41, 1.283, 0.201, 1.22, 0.008, 0.019)
@@ -773,8 +791,8 @@ counter(depth * math.tan(radians((90 - ang) / 2)), end - ez, 0, end - ez, 2)
 garden(0.822, 1.516, 0.126, 0.542, 0.487)
 light(1.605, 1.11, 0.75, 6, (0.13, 1.15), (0, -0.2, 1), (0.065, 0.624, 1))
 bar("ink", 1.855, 1.172, 0.231, 0.126, 1.88, 0.09)
-bar("lampIce", 1.861, 1.209, 0.316, 0.019, 1.209, 0.014)
-light(1.824, 1.204, 0.363, 16, (0.09, 1.187), (0, 0, 1), (0.21, 0.67, 1))
+bar("lampIce", 1.873, 1.204, 0.316, 0.018, 1.175, 0.014)
+light(1.824, 1.204, 0.363, 13, (0.09, 1.187), (0, 0, 1), (0.13, 0.59, 1))
 wall()
 
 
@@ -785,9 +803,9 @@ def island():
     contour = [
         (1.273, 0.871),
         (1.207, 0.914),
-        (1.113, 0.896),
-        (0.584, 0.825),
-        (-0.512, 0.712),
+        (1.113, 0.876),
+        (0.584, 0.804),
+        (-0.512, 0.714),
         (-1.001, 0.642),
         (-1.093, 0.616),
         (-1.139, 0.568),
@@ -803,13 +821,23 @@ def island():
         (0.835, -0.858),
         (1.363, -0.619),
         (1.478, -0.555),
-        (1.552, -0.494),
-        (1.565, -0.434),
-        (1.515, -0.365),
-        (1.397, -0.244),
+        (1.577, -0.504),
+        (1.591, -0.461),
+        (1.549, -0.396),
+        (1.404, -0.238),
     ]
-    put("islandBlue", kit.extrude(contour, 0.243, 0.005, "xz", (0, 0.7525, 0)))
-    opal = kit.extrude(contour, 0.017, 0.002, "xz", (0, 0.882, 0))
+    # Wrap the diffuser around the apron with a rolled silver foot.
+    def ring(y, inset):
+        return [(x * (1 - inset / 1.55), y, z * (1 - inset)) for x, z in contour]
+
+    profile = [(0.635, 0.019), (0.64, 0.006), (0.65, 0),
+               (0.85, 0), (0.864, 0.004), (0.875, 0.016)]
+    for low, high, paint in zip(profile, profile[1:], ["silver", "lampRim", "lampApron", "lampApron", "lampRim"]):
+        lower, upper = ring(*low), ring(*high)
+        for i in range(len(contour)):
+            face(paint, [lower[i-1], upper[i-1], upper[i], lower[i]])
+    face("joint", ring(*profile[0]))
+    opal = kit.extrude(contour, 0.023, 0.011, "xz", (0, 0.879, 0))
     # Subdivide the diffuser where the six backlight bays overlap.
     for axis, cuts in [
         (0, (-1.30, -1.03, -0.86, -0.63, -0.46, -0.28, 0, 0.26, 0.48, 0.8, 1.075, 1.25)),
@@ -822,26 +850,27 @@ def island():
                 opal, geom=[*opal.verts, *opal.edges, *opal.faces], plane_co=normal * cut, plane_no=normal, dist=0.00001
             )
     put("lampTable", opal)
-    put("silver", kit.extrude(contour, 0.011, 0, "xz", (0, 0.64, 0)))
-    put("joint", kit.extrude(contour, 0.012, 0, "xz", (0, 0.649, 0)))
     for sign in (-1, 1):
-        box("frame", sign * 0.702, 0.324, 0, 0.24, 0.638, 0.51, 0.027)
-        box("alloy", sign * 0.702, 0.049, 0, 0.38, 0.098, 0.685, 0.0)
+        box("frame", sign * 0.702, 0.324, 0, 0.15, 0.638, 0.326, 0.023)
+        box("alloy", sign * 0.702, 0.049, 0, 0.283, 0.098, 0.555, 0.0)
         box("hull", sign * 0.702, 0.646, 0, 0.525, 0.081, 0.75, 0.018)
+        for side in (-1, 1):
+            rod("silver", sign * 0.702, 0.336, side * 0.211, 0.034, 0.577, q=12)
+            rod("joint", sign * 0.702, 0.118, side * 0.211, 0.043, 0.042, q=10)
     box("slate", 0, 0.398, 0, 1.38, 0.22, 0.225, 0.026)
     light(0, 1.04, 0, 18, (2.48, 1.12), (0, 1, 0))
-    light(0, 1.4, 0.34, 33, (2.47, 0.34), (0, -1, -0.67))
+    light(0, 1.4, 0.34, 20, (2.47, 0.34), (0, -1, -0.67))
     light(-0.88, 0.94, 0.774, 2, (0.483, 0.254), (0, -0.7, -1), (0.36, 0.61, 1))
-    light(0, 0.528, 1.43, 11, (2.4, 0.199), (0, 0, -1), (0.69, 0.78, 1))
+    light(0, 0.528, 1.43, 6, (2.4, 0.199), (0, 0, -1), (0.69, 0.78, 1))
     # Luminous bays in the ceiling reflect across the milk-glass top.
     for x in (-1.13, -0.31, 0.58):
         light(x, 2.23, -1.166, 3, (0.147, 0.235), (0, -1, 0.38), (0.82, 0.97, 1))
-    light(-0.96, 0.382, 0.517, 16, (0.77, 0.225), (0, -0.3, -1), (0.85, 0.95, 1))
+    light(-0.96, 0.382, 0.517, 6, (0.77, 0.225), (0, -0.3, -1), (0.85, 0.95, 1))
     settings = []
     for i, seat_x in enumerate((-0.76, 0.09, 1.016)):
         for j, direction in enumerate((-1, 1)):
-            zz = ((-0.746, -0.591, -0.489), (0.508, 0.554, 0.599))[j][i]
-            x = ((-0.539, -0.005, 0.82), (-0.461, 0.269, 1.045))[j][i]
+            zz = ((-0.746, -0.591, -0.489), (0.485, 0.518, 0.589))[j][i]
+            x = ((-0.501, 0.026, 0.82), (-0.455, 0.316, 1.085))[j][i]
             settings.append((x, zz, 0.139))
             spin(
                 "slate",
@@ -852,8 +881,8 @@ def island():
                 20,
             )
             spin("ink", x, 0.891, zz, [(0.115, 0.016), (0.129, 0.064), (0, 0.064)], 20)
-            cup = ((-0.575, 0.626, 1.14), (-0.883, 0.495, 1.27))[j][i]
-            cup_z = ((-0.685, -0.405, -0.337), (0.081, 0.166, 0.253))[j][i]
+            cup = ((-0.575, 0.626, 1.14), (-0.826, 0.582, 1.27))[j][i]
+            cup_z = ((-0.685, -0.405, -0.337), (0.075, 0.185, 0.253))[j][i]
             settings.append((cup, cup_z, 0.073))
             spin(
                 [["pearl", "slate", "pearl"], ["pearl", "wine", "slate"]][j][i],
@@ -874,7 +903,7 @@ def island():
                 12,
             )
             # Two layers of folded cloth with a raised fold and a narrow cuff.
-            fold = ((-0.842, 0.041, 0.64), (-0.817, 0.089, 0.792))[j][i]
+            fold = ((-0.836, 0.041, 0.61), (-0.792, 0.096, 0.792))[j][i]
             if j and i == 0:
                 # Staggered corners of the loose second fold, toward the head of the table.
                 face(
@@ -886,7 +915,7 @@ def island():
                         (fold + 0.114, 0.927, 0.304),
                     ],
                 )
-            z = ((-0.751, -0.615, -0.51), (0.453, 0.574, 0.584))[j][i]
+            z = ((-0.751, -0.615, -0.51), (0.503, 0.534, 0.584))[j][i]
             put(
                 "hull",
                 kit.extrude(
@@ -905,7 +934,7 @@ def island():
                     (fold, 0.891, z),
                 ),
             )
-            bar("frame", fold, 0.914, z, 0.197, 0.004, 0.223)
+            bar("frame", fold, 0.914, z, 0.187, 0.004, 0.221)
             for g in (-1, 1):
                 bar("hull", fold + g * 0.084, 0.921, z, 0.009, 0.003, 0.219)
             # A turned-over triangular flap on the folded cloth.
@@ -1016,7 +1045,7 @@ def portal(lo, hi, d, t, wid, lamp=True):
         slab("frame", x, 1.01, d + t / 2 + 0.004, 0.126, 1.97, 0.016, 0.03)
         if lamp:
             slab("ink", x, 1.016, d + t / 2 + 0.015, 0.059, 1.761, 0.02, 0.023)
-            slab("lampIce", x, 1.016, d + t / 2 + 0.027, 0.029, 1.719, 0.012, 0.012)
+            slab("lampWhite" if hi > 1 else "lampIce", x, 1.016, d + t / 2 + 0.027, 0.029, 1.719, 0.012, 0.012)
             light(x, 1.15, d + t / 2 + 0.081, 11, (0.06, 1.65), (0, 0, 1))
 
 
@@ -1068,7 +1097,7 @@ for sign in (-1, 1):
     y = 1.335 + 0.401 * sign
     profile = [(0.11, y), (0.31, y), (0.31, y + sign * 0.2), (0.15, y + sign * 0.42), (0.11, y + sign * 0.42)]
     put("frame", kit.extrude(profile, 0.662, 0, "zy", (-3.094, 0, 0)))
-    bar("lampBelt", -3.114, y + sign * 0.145, 0.313, 0.573, 0.084, 0.006)
+    bar("lampBelt", -3.114, y + sign * 0.145, 0.313, 0.573, 0.058, 0.006)
     light(-3.114, y + sign * 0.145, 0.36, 7, (0.55, 0.09), (0, sign, 1))
 bar("hull", -3.088, 0.26, 0.174, 0.66, 0.52, 0.348)
 bar("hull", -3.088, 2.35, 0.18, 0.66, 0.42, 0.36)
@@ -1135,7 +1164,7 @@ for z in (3.69, 5.441):
     for x in (-1.24, 0, 1.24):
         for dz in (-0.471, 0.471):
             rod("slate", x, 2.361, z + dz, 0.013, 0.006, q=6)
-light(-0.51, 2.302, 4.93, 4, (2.12, 0.68), (0, 1, 0.34), (0.62, 0.74, 0.84))
+light(-0.51, 2.302, 4.93, 13, (2.12, 0.68), (0, 1, 0.34), (0.62, 0.74, 0.84))
 light(0.05, 2.315, 7.21, 7, (2.15, 0.55), (0, 1, 0.13))
 for z in (3.84, 5.55, 8.37):
     bar("frame", -3.55, 2.386, z, 2.3, 0.275, 0.262)
@@ -1153,12 +1182,12 @@ for z in (5.441, 7.085):
     for x in (-0.824, 0.004):
         bar("alloy", x, 2.34, z, 0.015, 0.017, 0.361)
 for z in (7.39,):
-    bar("ink", -0.198, 2.374, z, 1.729, 0.065, 0.208)
-    bar("lampStrip", -0.246, 2.335, z, 1.592, 0.013, 0.101)
+    bar("ink", -0.08, 2.367, z, 1.729, 0.065, 0.208)
+    bar("lampStrip", -0.08, 2.327, z, 1.685, 0.013, 0.101)
     for x in (-0.777, -0.365, 0.042, 0.454):
         bar("frame", x, 2.337, z + 0.067, 0.051, 0.035, 0.025)
         rod("alloy", x, 2.333, z + 0.084, 0.008, 0.009, "z", 7)
-    light(-0.255, 2.265, z, 32, (1.6, 0.14))
+    light(-0.255, 2.265, z, 28, (1.6, 0.14))
 
 
 def cornice(start, length):
@@ -1172,7 +1201,7 @@ def cornice(start, length):
     for at in (start + 0.173, start + length - 0.167):
         rod("ink", at, 2.115, 0.238, 0.044, 0.022, q=7)
         rod("lampDot", at, 2.095, 0.27, 0.031, 0.007, q=8)
-        light(at, 2.068, 0.28, 9, (0.142, 0.142), (0, -1, -0.56), (0.66, 0.8, 1))
+        light(at, 2.068, 0.28, 5, (0.142, 0.142), (0, -1, -0.56), (0.66, 0.8, 1))
 
 
 cornice(-l, l + w)
@@ -1193,12 +1222,12 @@ put(
 )
 put(
     "frame",
-    kit.extrude([(-0.805, 1.257), (0.805, 1.282), (0.805, 1.304), (-0.805, 1.279)], 0.04, 0, "xy", (0, 0, 0.008)),
+    kit.extrude([(-0.805, 1.256), (0.805, 1.304), (0.805, 1.326), (-0.805, 1.278)], 0.04, 0, "xy", (0, 0, 0.008)),
 )
 for i in range(4):
     x0 = -0.805 + i * 0.4025
     for v in [0.13, 0.87]:
-        rod("slate", x0 + v * 0.4025, 1.284 + 0.015 * x0, 0.029, 0.004, 0.006, "z", 6)
+        rod("slate", x0 + v * 0.4025, 1.291 + 0.030 * x0, 0.029, 0.004, 0.006, "z", 6)
 slab("ink", 0.01, 1.753, 0.003, 1.345, 0.610, 0.019, 0.009)
 
 
@@ -1218,20 +1247,20 @@ for i in range(7):
         screen("screenGrid", 0.365, 1.989 - i * 0.031, 0.108, 0.019, 0.023)
 for j in range(4):
     for i in range(3):
-        x, y = 0.467 + 0.049 * i, 1.956 - 0.046 * j
+        x, y = 0.466 + 0.055 * i, 1.942 - 0.044 * j
         for a in range(10):
             face(
                 "screenAqua",
                 [
                     (x + r * cos(t * tau / 10), y + r * sin(t * tau / 10), 0.022)
-                    for r, t in [(0.013, a), (0.017, a), (0.017, a + 1), (0.013, a + 1)]
+                    for r, t in [(0.011, a), (0.016, a), (0.016, a + 1), (0.011, a + 1)]
                 ],
                 "screen_wall",
             )
 for j in range(4):
-    screen("screenAqua", 0.365, 1.505 + j * 0.071, 0.107, 0.045, 0.018)
+    screen("screenAqua", 0.365, 1.501 + j * 0.071, 0.107, 0.045, 0.018)
 screen("screenPale", 0.507, 1.717, 0.141, 0.016, 0.026)
-light(0, 1.73, 0.073, 92, (1.25, 0.56), (0, 0, 1), (0.23, 0.68, 1))
+light(0, 1.73, 0.073, 76, (1.25, 0.56), (0, 0, 1), (0.23, 0.68, 1))
 light(0, 1.12, -0.095, 3, (1.4, 0.18))
 wall()
 
@@ -1264,15 +1293,15 @@ spin(
     1.118,
     0.284,
     [(0, 0), (0.125, 0), (0.148, 0.009), (0.154, 0.045), (0.146, 0.045), (0.139, 0.012), (0, 0.012)],
-    16,
+    20,
 )
 wall(2.35, 5.25, -90)
 
 
 # Subdivide the wash for the shadows cast by each tied bundle.
 def lip(t, back):
-    y = 1.158 + 0.040 * t if back else 1.257 + 0.039 * t
-    return (-0.805 + 1.61 * t, y, -0.206 if back else 0.029)
+    y = 1.154 + 0.045 * t if back else 1.256 + 0.048 * t
+    return (-0.805 + 1.61 * t, y, -0.206 if back else 0.030)
 
 
 for i in range(32):
@@ -1297,16 +1326,25 @@ for sign in [-1, 1]:
     bar("joint", sign * 0.982, 1.36, -0.14, 0.342, 1.76, 0.10)
     for j in range(14):
         bar("hull", sign * 0.982, 0.54 + 0.126 * j, -0.076, 0.342, 0.116, 0.006)
+        # The upper face of each lip remains visible at the low screen angle.
+        y = 0.59 + 0.126 * j
+        face("slate", [(sign * 0.982 + u, y + h, d) for u, h, d in
+                       ((-0.169, 0, -0.074), (0.169, 0, -0.074), (0.169, 0.01, -0.062), (-0.169, 0.01, -0.062))])
     grip(sign * 0.85, 1.511, 0.005, 0.02, 0.566)
 bar("slate", 0, 0.466, -0.082, 1.588, 0.13, 0.315)
 # Edge gasket beneath the angled steel fascia and light catching the flutes.
 for side in (-1, 1):
     bar("alloy", side * 0.807, 1.713, -0.008, 0.012, 0.851, 0.022)
-    light(side * 0.92, 1.758, 0.041, 1.2, (0.102, 0.824), (0, 0, -1))
+    light(side * 0.92, 1.758, 0.041, 0.16, (0.102, 0.824), (0, 0, -1))
 bar("joint", 0, 1.113, -0.221, 1.56, 0.017, 0.079)
+for sign in (-1, 1):
+    for y in (1.333, 1.621, 1.934, 2.171):
+        rod("silver", sign * 0.741, y, 0.016, 0.004, 0.005, "z", 6)
+    bar("frame", sign * 0.639, 1.506, 0.01, 0.014, 0.018, 0.006)
+    bar("ink", sign * 0.79, 1.171, -0.099, 0.016, 0.019, 0.207)
 rng = np.random.default_rng(37)
 for i in range(10):
-    x = (i - 4.5) * 0.16 + 0.049 * sin(i * 11.8)
+    x = (i - 4.5) * 0.166 + 0.041 * sin(i * 11.8)
     pipe("leaf", [(x, 1.18 + 0.024 * x, -0.101), (x, 1.151, -0.128), (x + 0.01, 0.945, -0.063)], 0.004, 4, 1)
     for j in range(6):
         phi = tau * j / 6 + 0.415 * i
@@ -1322,8 +1360,8 @@ for i in range(10):
     # along its length so the backlight can break between the fronds.
     for j in range(16):
         a = j * 2.4 + rng.uniform(-0.25, 0.25)
-        length = rng.uniform(0.057, 0.133)
-        fall = rng.uniform(0.048, 0.119)
+        length = rng.uniform(0.053, 0.124)
+        fall = rng.uniform(0.041, 0.118)
 
         def branch(t):
             return Vector(
@@ -1342,10 +1380,10 @@ for i in range(10):
         for k in range(7):
             root = branch(0.12 + k * 0.132)
             b = a + (-1) ** k * rng.uniform(0.36, 1.09)
-            reach = rng.uniform(0.025, 0.048)
-            tip = root + Vector((reach * cos(b), -rng.uniform(0.006, 0.031), reach * sin(b)))
+            reach = rng.uniform(0.026, 0.054)
+            tip = root + Vector((reach * cos(b), -rng.uniform(0.008, 0.036), reach * sin(b)))
             centre = root.lerp(tip, 0.48) + Vector((0, 0.007, 0))
-            wing = Vector((sin(b), 0, -cos(b))) * rng.uniform(0.011, 0.017)
+            wing = Vector((sin(b), 0, -cos(b))) * rng.uniform(0.008, 0.014)
             bm = bmesh.new()
             f = bm.faces.new([bm.verts.new(v) for v in (root, centre + wing, tip, centre - wing)])
             f.normal_update()
@@ -1454,9 +1492,9 @@ def label(txt, x, y, h=0.011, m="screenPale"):
 label("COMMUNICATIONS", -0.585, 2.01, 0.014)
 label("ROCINANTE", 0.494, 2.015, 0.011)
 screen("screenPale", 0.505, 1.996, 0.143, 0.018, 0.023)
-label("COMMS ARRAY", 0.441, 1.992, 0.008, "screen")
+label("COMMS ARRAY", 0.448, 1.992, 0.008, "screen")
 screen("screenPale", 0.508, 1.602, 0.138, 0.016, 0.023)
-label("BAND PRESETS", 0.445, 1.598, 0.008, "screen")
+label("BAND PRESETS", 0.451, 1.598, 0.008, "screen")
 label("INCOMING", 0.197, 1.970, 0.012)
 label("WIDE BAND", 0.179, 1.956, 0.012)
 label("LIVE FEED", -0.579, 1.498, 0.011)
@@ -1465,8 +1503,9 @@ label("R01", 0.533, 1.679, 0.013, "screenGold")
 for i, name in enumerate(["COMMS", "WIDE BAND", "TIGHT BEAM", "INTERNAL", "ARCHIVE", "EXT HULL", "REMOTE"]):
     label(name, 0.322, 1.983 - 0.031 * i, 0.008, "screenPale" if 0 < i < 5 else "screen")
 for i in range(8):
-    screen("screenGrid", 0.615, 1.485 + i * 0.036, 0.036, 0.019)
-    label("0" + str(8 - i), 0.607, 1.481 + i * 0.036, 0.007)
+    screen("screenPale", 0.617, 1.491 + i * 0.036, 0.037, 0.021, 0.019)
+    screen("screenGrid", 0.617, 1.491 + i * 0.036, 0.034, 0.018, 0.022)
+    label("0" + str(8 - i), 0.609, 1.487 + i * 0.036, 0.007)
 for j in range(3):
     for i in range(3):
         x = 0.464 + 0.042 * i
@@ -1551,14 +1590,14 @@ for side in (-1, 1):
         rod("slate", side * 0.741, 1.312 + j * 0.436, 0.005, 0.007, 0.021, "z", 6)
 
 for a in (-1, 1):
-    screen("screenAqua", 0.502, 1.674 + a * 0.043, 0.142, 0.002, 0.022)
-    screen("screenAqua", 0.502 + a * 0.071, 1.669, 0.002, 0.085, 0.022)
-    screen("screenPale", 0.502, 1.643 + a * 0.012, 0.12, 0.001, 0.024)
-    screen("screenPale", 0.502 + a * 0.059, 1.643, 0.001, 0.024, 0.024)
+    screen("screenAqua", 0.512, 1.674 + a * 0.043, 0.142, 0.002, 0.022)
+    screen("screenAqua", 0.512 + a * 0.071, 1.669, 0.002, 0.085, 0.022)
+    screen("screenPale", 0.512, 1.643 + a * 0.012, 0.12, 0.001, 0.024)
+    screen("screenPale", 0.512 + a * 0.059, 1.643, 0.001, 0.024, 0.024)
 label("SEND TO ARCHIVE", 0.452, 1.638, 0.008)
 label("TRANSMISSION", 0.439, 1.714, 0.007, "screen")
 for j in range(4):
-    y = 1.51 + j * 0.071
+    y = 1.502 + j * 0.071
     screen("screen", 0.365, y, 0.104, 0.026, 0.021)
     screen("screenGrid", 0.365, y - 0.002, 0.042, 0.012, 0.023)
     screen("screenGold", 0.346, y + 0.004, 0.018, 0.005, 0.024)
@@ -1566,15 +1605,24 @@ for j in range(4):
     for i in range(3):
         screen("screenPale", 0.337 + i * 0.027, y - 0.022, 0.016, 0.003, 0.024)
     for i in range(3):
-        x = 0.467 + 0.049 * i
-        y_dial = 1.956 - 0.046 * j
+        x = 0.466 + 0.055 * i
+        y_dial = 1.942 - 0.044 * j
         for a in (-1, 1):
             screen("screenPale", x + a * 0.012, y_dial, 0.002, 0.01, 0.026)
             screen("screenAqua", x, y_dial + a * 0.011, 0.013, 0.003, 0.026)
         screen("screenPale", x, y_dial, 0.004, 0.004, 0.028)
+# Grid under the meter bank and outside channel keys.
+for x in (0.295, 0.422, 0.59, 0.65):
+    for j in range(26):
+        screen("screenGrid", x, 1.482 + j * 0.021, 0.003, 0.003, 0.019)
 for i in range(68):
     for y in [1.461, 2.044, 2.029]:
         screen("screenGrid", -0.65 + 0.0195 * i, y, 0.0025, 0.0025, 0.019)
+# Ruled corners on the eight channel tabs and a fine vertical divider.
+for j in range(8):
+    for sign in (-1, 1):
+        screen("screenAqua", 0.617 + sign * 0.018, 1.491 + 0.036 * j, 0.0015, 0.021, 0.025)
+screen("screenGrid", 0.429, 1.746, 0.002, 0.533, 0.022)
 screen("screenGold", 0.282, 1.97, 0.006, 0.012, 0.022)
 for i in range(6):
     screen("screenGrid", -0.651, 1.545 + i * 0.07, 0.005, 0.028, 0.023)
@@ -1632,9 +1680,9 @@ for i in range(3):
     bar("frame", 0, 1.269, 0.076, 0.751, 2.516, 0.154)
     slab("panel_map", 0, 1.341, 0.159, 0.699, 0.747, 0.027, 0.047)
     loop("joint", 0, 1.341, 0.177, 0.65, 0.686, 0.044, 0.009)
-    for y, sign in ((0.806, -1), (1.86, 1)):
+    for y, sign in ((0.914, -1), (1.818, 1)):
         bar("joint", 0, y, 0.168, 0.741, 0.157, 0.12)
-        bar("lampBelt", 0, y, 0.231, 0.705, 0.083, 0.006)
+        bar("lampBelt", 0, y, 0.231, 0.733, 0.067, 0.006)
         light(0, y, 0.265, 9, (0.68, 0.097), (0, sign, 1))
     bar("hull", 0, 0.257, 0.216, 0.756, 0.514, 0.431)
     bar("joint", 0, 0.514, 0.262, 0.748, 0.029, 0.346)
@@ -1668,14 +1716,17 @@ for i in range(4):
     x = -6.495 + i * 0.849
     bar("joint", x, 1.28, 0.057, 0.849, 2.56, 0.11)
     slab("frame", x, 1.335, 0.128, 0.837, 0.816, 0.047, 0.042)
-    slab("panel_map", x, 1.335, 0.156, 0.76, 0.692, 0.022, 0.061)
+    slab("hull", x, 1.335, 0.156, 0.76, 0.692, 0.022, 0.061)
+    bar("joint", x, 1.335, 0.174, 0.691, 0.006, 0.004)
     bar("ink", x - 0.226, 1.344, 0.17, 0.018, 0.297, 0.006)
-    for y, sign in ((0.935, -1), (1.735, 1)):
+    for y, sign in ((1.044, -1), (1.718, 1)):
         profile = [(0.11, y), (0.31, y), (0.31, y + sign * 0.20), (0.15, y + sign * 0.42), (0.11, y + sign * 0.42)]
         put("slate", kit.extrude(profile, 0.83, 0, "zy", (x, 0, 0)))
         bar("joint", x, y + sign * 0.145, 0.316, 0.807, 0.113, 0.018)
-        bar("lampBelt", x, y + sign * 0.145, 0.327, 0.752, 0.086, 0.006)
-        light(x, y + sign * 0.143, 0.36, 12, (0.69, 0.094), (0, sign, 1), (0.74, 0.86, 1))
+        for dy in (-0.045, 0.045):
+            bar("lampFrost", x, y + sign * 0.145 + dy, 0.326, 0.821, 0.021, 0.004)
+        bar("lampBelt", x, y + sign * 0.145, 0.327, 0.824, 0.065, 0.006)
+        light(x, y + sign * 0.143, 0.36, 8, (0.69, 0.094), (0, sign, 1), (0.74, 0.86, 1))
     bar("hull", x, 0.253, 0.214, 0.834, 0.506, 0.419)
     bar("joint", x, 0.503, 0.373, 0.831, 0.026, 0.124)
     bar("ink", x, 1.619, 0.171, 0.169, 0.042, 0.005)
@@ -1692,34 +1743,46 @@ for i in range(4):
     )
     bar("frame", x, 2.355, 0.203, 0.834, 0.409, 0.406)
 # Mitred edge on the compartment side of the cargo frame.
-for y, sign in ((0.935, -1), (1.735, 1)):
+for y, sign in ((1.044, -1), (1.718, 1)):
     face("frame", [(-6.916, y + sign * a, z) for a, z in ((0, 0.11), (0, 0.31), (0.2, 0.31), (0.42, 0.15))])
 wall()
-# A return bulkhead visible on a second plane further down the aisle.
-wall(-3.115, 2.431, -10)
-bar("hull", -0.005, 1.28, 0, 1.194, H, 0.141)
-slab("panel_map", 0, 1.368, 0.093, 1.137, 0.735, 0.072, 0.053)
-for sign in (1, -1):
-    profile = [(0.07, 1.368 + sign * a) for a in (0.37, 0.965)]
-    profile += [(0.32, 1.368 + sign * 0.695), (0.32, 1.368 + sign * 0.37)]
-    put("frame", kit.extrude(profile, 1.173, 0, "zy", (0, 0, 0)))
-    bar("joint", 0, 1.368 + sign * 0.525, 0.329, 1.15, 0.13, 0.02)
-    bar("lampBelt", 0, 1.368 + sign * 0.525, 0.342, 1.135, 0.084, 0.006)
-    light(0, 1.368 + sign * 0.525, 0.379, 12, (1, 0.095), (0, sign, 1))
-bar("hull", 0, 0.211, 0.166, 1.19, 0.422, 0.222)
-bar("joint",0,0.084,0.283,1.185,0.168,0.028)
-bar("slate",0,0.437,0.28,1.186,0.014,0.082)
-put("frame", kit.extrude([(0.06, 0.426), (0.22, 0.426), (0.331, 0.492), (0.15, 0.709), (0.06, 0.711)], 1.182, 0, "zy"))
-bar("red", -0.421, 0.552, 0.299, 0.101, 0.041, 0.006)
-loop("joint", 0, 1.368, 0.131, 1.083, 0.677, 0.042, 0.009)
-for x in (-0.47, 0.47):
-    bar("ink", x, 1.386, 0.134, 0.023, 0.273, 0.01)
-    for y in (1.192, 1.58):
-        rod("slate", x, y, 0.132, 0.008, 0.011, "z", 6)
-bar("hull", 0, 2.304, 0.143, 1.19, 0.512, 0.173)
+# The far turn carries a recessed service hatch and a vertical edge light.
 wall()
-for sign in (-1, 1):
-    bar("frame", -3.572, 1.368 + sign * 0.525, 2.666, 0.019, 0.121, 0.072)
+slab("joint", -3.987, 1.283, 0.483, 1.004, 1.72, 0.016, 0.151)
+slab("hull", -3.987, 1.283, 0.497, 0.958, 1.671, 0.015, 0.136)
+loop("frame", -3.987, 1.283, 0.506, 0.877, 1.579, 0.121, 0.008)
+bar("lampBelt", -3.562, 1.333, 0.518, 0.043, 1.229, 0.004)
+bar("joint", -3.912, 1.28, 0.509, 0.018, 1.531, 0.006)
+bar("red", -4.179, 1.656, 0.509, 0.103, 0.029, 0.005)
+# Carry the light around the bend. The end mullion is visible from the mess.
+bar("joint", -3.873, 1.345, 0.524, 0.098, 1.51, 0.026)
+slab("lampBelt", -3.873, 1.345, 0.542, 0.047, 1.351, 0.009, 0.019)
+light(-3.873, 1.345, 0.579, 4, (0.063, 1.35), (0, 0, 1))
+wall(-3.341, 1.484, -76)
+# Return at the springing of the arch. Let the lining die into the pier.
+bar("joint", 1.061, 1.21, 0.041, 0.11, 2.42, 0.087)
+bar("lampBelt", 1.061, 1.32, 0.088, 0.053, 0.846, 0.005)
+for x in (-0.537, 0.537):
+    bar("hull", x, 1.28, -0.065, 1.075, 2.56, 0.13)
+    slab("frame", x, 1.33, 0.009, 1.047, 0.69, 0.029, 0.052)
+    slab("panel_map", x, 1.33, 0.026, 0.976, 0.639, 0.011, 0.051)
+    for y in (0.902, 1.748):
+        bar("joint", x, y, 0.055, 1.064, 0.168, 0.11)
+        bar("lampBelt", x, y, 0.113, 1.053, 0.085, 0.005)
+        light(x, y, 0.15, 5, (1, 0.09), (0, -0.24, 1))
+    bar("frame", x, 0.36, 0.055, 1.073, 0.72, 0.11)
+    bar("frame", x, 2.231, 0.055, 1.073, 0.658, 0.11)
+wall()
+# Linear downlight between the two grille runs, aimed along the passage.
+bar("joint", -3.084, 2.339, 4.78, 0.172, 0.072, 1.314)
+bar("lampBelt", -3.084, 2.291, 4.78, 0.069, 0.025, 1.224)
+light(-3.084, 2.246, 4.78, 6, (0.092, 1.216))
+for z in (1.22, 2.56, 3.44):
+    bar("joint", -3.705, 2.337, z, 0.983, 0.08, 0.152)
+    for side in (-1, 1):
+        bar("frame", -3.605 + side * 0.371, 2.296, z, 0.021, 0.018, 0.118)
+    bar("lampBelt", -3.605, 2.288, z, 0.712, 0.021, 0.11)
+    light(-3.705, 2.25, z, 11, (0.85, 0.115))
 for z in (3.71, 4.408, 5.073):
     bar("panel_map", -3.985, 2.497, z, 1.305, 0.141, 0.605)
     for j in range(6):
@@ -1727,7 +1790,7 @@ for z in (3.71, 4.408, 5.073):
 
 # Deep jamb with curved soffit, rolled lip and inset joint on the camera side.
 for x, sign in ((-4.62, 1), (-2.886, -1)):
-    arc = [(x + sign * 0.37 * (1 - cos(t)), 1.89 + 0.30 * sin(t)) for t in np.linspace(0, pi / 2, 10)]
+    arc = [(x + sign * 0.443 * (1 - cos(t)), 1.89 + 0.30 * sin(t)) for t in np.linspace(0, pi / 2, 10)]
     put("frame", kit.extrude(arc + [(x, 2.19)], 0.27, 0, "xy", (0, 0, 4.103)))
     outer = [(u - sign * 0.107 * cos(t), v + 0.107 * sin(t)) for (u, v), t in zip(arc, np.linspace(0, pi / 2, 10))]
     for contour, paint, depth in ((arc, "slate", 3.968), (outer, "hull", 4.24)):
@@ -1750,11 +1813,11 @@ for z in (3.539, 4.164):
     for x in (-4.25, -3.32):
         bar("frame", x, 2.379, z, 0.05, 0.044, 0.05)
         rod("slate", x, 2.353, z, 0.013, 0.006, q=7)
-bar("joint", -2.921, 1.262, 4.248, 0.089, 1.412, 0.01)
-slab("lampWhite", -2.921, 1.244, 4.258, 0.058, 1.317, 0.008, 0.017)
-for y in (0.553, 1.932):
-    rod("joint", -2.921, y, 4.255, 0.012, 0.009, "z", 7)
-    rod("slate", -2.921, y, 4.261, 0.005, 0.006, "z", 6)
+bar("joint", -2.85, 1.262, 4.248, 0.115, 1.412, 0.01)
+slab("lampWhite", -2.832, 1.236, 4.258, 0.038, 1.269, 0.008, 0.017)
+for y in (0.561, 1.912):
+    rod("joint", -2.832, y, 4.255, 0.012, 0.009, "z", 7)
+    rod("slate", -2.832, y, 4.261, 0.005, 0.006, "z", 6)
 for z in (4.375, 4.955, 5.535):
     for j in range(10):
         # Open U-section, the backing plate closes the channel.
@@ -1926,14 +1989,18 @@ for ob in model.made.values():
             if m == "displaySteel":
                 k *= 2.29
             if m in ("canEnamel", "capEnamel", "splash"):
-                k *= 0.82
+                k *= 1.04 if m == "capEnamel" else 0.74
             if m in ("sage", "mossDeep", "leaf", "sprig", "mossDark"):
                 k *= 0.61
             if m == "lampWash":
                 v = ob.data.vertices[ob.data.loops[i].vertex_index].co
                 x, y, z = kit.TO_BLENDER.inverted() @ v
                 u = z - 3.095
-                k = (0.26 + 0.74 * min(1, max(0, (x + 3.71) / 0.236))) * (0.77 + 0.13 * cos(39 * u) + 0.1 * sin(22 * u))
+                k = (0.26 + 0.74 * min(1, max(0, (x + 3.71) / 0.236))) * (0.74 + 0.16 * cos(35 * u + sin(13 * u)) + 0.10 * sin(22 * u))
+            if m == "lampApron":
+                v = ob.data.vertices[ob.data.loops[i].vertex_index].co
+                x, y, z = kit.TO_BLENDER.inverted() @ v
+                k = 0.83 + 0.13 * sin(6 * x + 7 * y) + 0.04 * cos(17 * x - 8 * y)
             if m == "lampTable":
                 v = ob.data.vertices[ob.data.loops[i].vertex_index].co
                 x, y, z = kit.TO_BLENDER.inverted() @ v
@@ -1945,7 +2012,7 @@ for ob in model.made.values():
                 )
                 distance = min(math.hypot(u - a, t - b) - radius for a, b, radius in place_settings)
                 contact = max(0.0, min(1.0, (distance + 0.045) / 0.137))
-                k = (0.45 + 0.55 * pool) * (0.26 + 0.74 * contact)
+                k = (0.54 + 0.46 * pool) * (0.26 + 0.74 * contact)
             values[i].color = (k, k, k, 1)
 
 
@@ -1984,17 +2051,20 @@ def emissive():
         bs = next(x for x in tree.nodes if x.type == "BSDF_PRINCIPLED")
         bs.inputs["Emission Color"].default_value = m.diffuse_color
         bs.inputs["Emission Strength"].default_value = {
-            "lampTable": 0.505,
+            "lampTable": 0.60,
+            "lampRim": 0.425,
+            "lampApron": 0.19,
             "lampGarden": 1.16,
             "lampIce": 1.46,
             "lampStrip": 1.31,
             "lampShelf": 0.60,
             "lampWhite": 1.55,
-            "lampBelt": 0.67,
-            "lampNiche": 1.09,
-            "lampRack": 0.41,
-            "lampHerb": 0.69,
-            "lampWash": 0.88,
+            "lampFrost": 0.4,
+            "lampBelt": 0.59,
+            "lampNiche": 0.94,
+            "lampRack": 0.57,
+            "lampHerb": 0.84,
+            "lampWash": 1.06,
         }.get(m.name, 0.95)
 
 
@@ -2007,7 +2077,7 @@ def preview(roundno):
     for m in model.mats.values():
         t = m.node_tree
         bs = next(x for x in t.nodes if x.type == "BSDF_PRINCIPLED")
-        if not m.name.startswith(("lamp", "screen")) or m.name in ("lampTable", "lampWash"):
+        if not m.name.startswith(("lamp", "screen")) or m.name in ("lampTable", "lampWash", "lampApron"):
             vc = t.nodes.new("ShaderNodeVertexColor")
             vc.layer_name = "shade"
             k = t.nodes.new("ShaderNodeMixRGB")
@@ -2025,7 +2095,7 @@ def preview(roundno):
                 k.inputs[1].default_value = m.diffuse_color
             t.links.new(vc.outputs[0], k.inputs[2])
             t.links.new(k.outputs[0], bs.inputs["Base Color"])
-            if m.name in ("lampTable", "lampWash"):
+            if m.name in ("lampTable", "lampWash", "lampApron"):
                 t.links.new(k.outputs[0], bs.inputs["Emission Color"])
         m.use_backface_culling = False
     sc = bpy.context.scene

@@ -33,21 +33,21 @@ const ease = (a, b, x) => {
 // uprights at the arches, the exam lamps over the chairs and the light behind the hatch; those by the
 // ceiling and the chairs' wall stand a little out from it, so the light falls on the pads.
 const ROOM_LAMPS = [
-  { at: [-0.4, 1.75, 0.75], color: '#A8D9E4', power: 1.6, reach: 5 },
-  { at: [0, 1.75, 3.4], color: '#A8D9E4', power: 1.5, reach: 5 },
-  { at: [0.75, 1.8, 5.75], color: '#CDE8EA', power: 6.0, reach: 5 },
-  { at: [-1.9, 1.3, 0.75], color: '#B5E2E6', power: 1.1, reach: 3 },
-  { at: [-1.9, 1.3, 4.8], color: '#B5E2E6', power: 1.1, reach: 3 },
-  { at: [1.75, 1.3, 2.35], color: '#B5E2E6', power: 0.6, reach: 3 },
-  { at: [1.75, 1.3, 4.85], color: '#B5E2E6', power: 0.7, reach: 3 },
-  { at: [1.55, 1.75, 1.2], color: '#D6E8FA', power: 0.6, reach: 2.2 },
+  { at: [-0.4, 1.75, 0.75], color: '#A8D9E4', power: 3.2, reach: 5 },
+  { at: [0, 1.75, 3.4], color: '#A8D9E4', power: 1.8, reach: 5 },
+  { at: [0.75, 1.8, 5.75], color: '#CDE8EA', power: 7.0, reach: 5 },
+  { at: [-1.9, 1.3, 0.75], color: '#B5E2E6', power: 2.2, reach: 3 },
+  { at: [-1.7, 1.1, 4.8], color: '#B5E2E6', power: 4.0, reach: 3.4 },
+  { at: [1.75, 1.3, 2.35], color: '#B5E2E6', power: 0.7, reach: 3 },
+  { at: [1.75, 1.3, 4.85], color: '#B5E2E6', power: 0.8, reach: 3 },
+  { at: [1.55, 1.75, 1.2], color: '#D6E8FA', power: 0.8, reach: 2.2 },
   { at: [1.45, 1.95, 3.45], color: '#D6E8FA', power: 1.0, reach: 2.2 },
-  { at: [0, 2.0, -0.7], color: '#A9E3EC', power: 1.1, reach: 2.4 },
+  { at: [0, 2.0, -0.7], color: '#A9E3EC', power: 2.2, reach: 2.4 },
 ];
 const EXAM = [7, 8];                                // the exam lamps, which stay white at battle stations
 const BATTLE = /^lamp(Strip|Well)/;
-// The chairs' pads are pale grey vinyl with a shine to it; the walls and arches behind them are darker than the file has them.
-const PAINT = { seat: { color: '#78888A', finish: [0.25, 0.1] }, panel_map: { color: '#242F36' }, arch: { color: '#405258' } };
+// The chairs' pads are pale grey vinyl with a shine to it, and the deck's plate is as pale as its picture.
+const PAINT = { seat: { color: '#8C9C9E', finish: [0.25, 0.1] }, plate_map: { color: '#FFFFFF' } };
 
 ///////////////
 // The scan

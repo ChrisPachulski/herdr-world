@@ -44,6 +44,8 @@ const ROOM_LAMPS = [
 ];
 const LOCKERS = [7];                                // the lockers' light, which stays white at battle stations
 const BATTLE = /^lamp(Cyan|White|Diffuser|Deck|Edge)/;
+// The lit sheets over the lockers, their cells and the rims between them, each as bright as the file has it.
+const SHEETS = /^lamp(Locker|Fade|Pearl|Satin|Web)$/;
 
 ///////////////
 // Building
@@ -72,7 +74,7 @@ function setDoor(door, open) {
 
 export function build({ zones, parts }) {
   const zone = zones.cabins;
-  const model = deckModel(zone, BYTES, { at: CABINS.at, gain: { lampWhite: 1.2, lampLocker: 0.85, lampDeck: 0.9 } });
+  const model = deckModel(zone, BYTES, { at: CABINS.at, gain: { lampWhite: 1.2, lampDeck: 0.9, lampLocker: 1.25, lampFade: 1.25, lampPearl: 1.25, lampSatin: 1.1 }, emits: SHEETS });
   const { root, nodes, materials } = model;
   const own = {
     model, now: 0, burnAt: null, doors: {},
