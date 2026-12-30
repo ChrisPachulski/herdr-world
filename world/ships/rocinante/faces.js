@@ -1,7 +1,7 @@
 // What the modelled decks' live displays are drawn with: a frame in the room to stand one in, and the
 // marks, readouts and pictures their faces are made of. The faces themselves are each deck's own.
 import { THREE, fitFont, text } from '../../../storyboard/rig.js';
-import { unit, FACE, SCREEN as INK } from './kit.js';
+import { unit, bars, screenFrame, FACE, SCREEN as INK } from './kit.js';
 
 const TAU = Math.PI * 2;
 
@@ -118,3 +118,23 @@ export function hullCameras(pen, w, h) {
     fittedText(pen, words, w * 0.93, h * (0.25 + i * 0.09), w * 0.115, h * 0.048, BANK_BLUE, 'right');
   });
 }
+
+// One line of words across the middle of a face, as large as fits.
+export function caption(pen, words, w, y, size, color = '#D3EEF4') {
+  const font = fitFont(pen, words, w * 0.86, Math.round(size), FACE, 700, 0);
+  text(pen, words, w / 2, y, { font, color, align: 'center', base: 'middle' });
+}
+
+// A machine's own checks: its name, six readings as bars, and what it found, green once `on`.
+export const readings = (title, sub, on = false) => (pen, w, h) => {
+  screenFrame(pen, w, h);
+  caption(pen, title, w, h * 0.12, h * 0.065);
+  pen.fillStyle = '#155266';
+  pen.fillRect(w * 0.07, h * 0.21, w * 0.86, h * 0.008);
+  const values = on ? [0.86, 0.69, 0.94, 0.79, 0.60, 0.90] : [0.65, 0.78, 0.58, 0.83, 0.40, 0.66];
+  bars(pen, w * 0.32, h * 0.28, w * 0.56, h * 0.52, values, on ? '#76DD92' : '#61B4C7');
+  values.forEach((v, i) => text(pen, String(Math.round(v * 100)).padStart(2, '0') + '%', w * 0.10, h * (0.306 + i * 0.087), {
+    font: `600 ${Math.round(h * 0.056)}px ${FACE}`, color: '#9DC1C8', base: 'middle',
+  }));
+  caption(pen, sub, w, h * 0.90, h * 0.061, on ? '#ACF7AE' : '#8BBBC3');
+};

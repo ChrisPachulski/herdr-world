@@ -20,12 +20,10 @@ const rig = process.env.ROCI_RIG || path.resolve(LANE, '..', 'rig');
 const rigModule = (file) => import(pathToFileURL(path.join(rig, file)).href);
 const { reacher } = await rigModule('reach.mjs');
 const { rep, walkTo, route, until, key, legs, fps, board, face } = await rigModule('common.mjs');
-const { PORCH, REBUILD_LAYOUT, COCKPIT, inOps, inLockers, inGalley, inCabins, inMedbay } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
+const { PORCH, DECKS, COCKPIT, inShop, inEngineering, inOps, inLockers, inGalley, inCabins, inMedbay } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
 const { GANTRY, SILL } = await import(path.join(LANE, 'world/ships/rocinante/hull.js'));
-const STAIR_SHOP = REBUILD_LAYOUT.shop.stairs;
-const SHOP_X = (STAIR_SHOP.x[0] + STAIR_SHOP.x[1]) / 2;
 
-const PARTS = ['roci-ladder-down-airlock', 'roci-ladder-up-airlock', 'roci-lift-airlock', 'roci-crate-store', 'roci-store-out', 'roci-shop-up', 'roci-engineering-down', 'roci-engineering-up', 'roci-ladder-up-ops', 'roci-ladder-down-cockpit', 'roci-locker-holden', 'roci-locker-nagata', 'roci-locker-kamal', 'roci-locker-burton', 'roci-gun-locker', 'roci-cycle', 'roci-airlock-inner-open', 'roci-airlock-inner-close', 'roci-airlock-outer-open', 'roci-airlock-outer-close', 'roci-shop-diagnostics', 'roci-reactor-status', 'roci-cargo-hatch', 'roci-cargo-out', 'roci-galley-cargo', 'roci-coffee', 'roci-galley-comms', 'roci-table', 'roci-door-kamal', 'roci-door-burton', 'roci-door-head', 'roci-door-holden', 'roci-bunk', 'roci-autodoc-display', 'roci-autodoc-bed', 'roci-couch-command', 'roci-couch-station', 'roci-couch-tactical', 'roci-couch-nav', 'roci-door-stores', 'roci-ladder-up-gantry', 'roci-ladder-down-gantry', 'roci-ladder-down-ops', 'roci-lift-ops', 'roci-pdc-panel', 'roci-plot', 'roci-nav', 'roci-couch-copilot', 'roci-touch-toggle', 'roci-comms', 'roci-pilot', 'roci-throttle', 'roci-nav-cockpit'];
+const PARTS = ['roci-shop-stair', 'roci-shop-stair-down', 'roci-ladder-down-airlock', 'roci-ladder-up-airlock', 'roci-lift-airlock', 'roci-crate-store', 'roci-store-out', 'roci-shop-up', 'roci-engineering-down', 'roci-engineering-up', 'roci-ladder-up-ops', 'roci-ladder-down-cockpit', 'roci-locker-holden', 'roci-locker-nagata', 'roci-locker-kamal', 'roci-locker-burton', 'roci-gun-locker', 'roci-cycle', 'roci-airlock-inner-open', 'roci-airlock-inner-close', 'roci-airlock-outer-open', 'roci-airlock-outer-close', 'roci-shop-diagnostics', 'roci-reactor-status', 'roci-cargo-hatch', 'roci-cargo-out', 'roci-galley-cargo', 'roci-coffee', 'roci-galley-comms', 'roci-table', 'roci-door-kamal', 'roci-door-burton', 'roci-door-head', 'roci-door-holden', 'roci-bunk', 'roci-autodoc-display', 'roci-autodoc-bed', 'roci-couch-command', 'roci-couch-station', 'roci-couch-tactical', 'roci-couch-nav', 'roci-door-stores', 'roci-ladder-up-gantry', 'roci-ladder-down-gantry', 'roci-ladder-down-ops', 'roci-lift-ops', 'roci-pdc-panel', 'roci-plot', 'roci-nav', 'roci-couch-copilot', 'roci-touch-toggle', 'roci-comms', 'roci-pilot', 'roci-throttle', 'roci-nav-cockpit'];
 const STAIR = (GANTRY.x[0] + GANTRY.x[1]) / 2;
 // The stair is walked square on, off its foot and onto it a step out on the deck: a newel post
 // stands at each corner of the foot (plan.js PORCH.blocks), and the straight line between the
@@ -196,6 +194,8 @@ export default async ({ page, wait, shot, press, point }) => {
       'airlock-store': 'roci-crate-store',
       'store-out': 'roci-store-out',
       'shop-up': 'roci-shop-up',
+      'shop-stair': 'roci-shop-stair',
+      'shop-stair-down': 'roci-shop-stair-down',
       'engineering-down': 'roci-engineering-down',
       'engineering-up': 'roci-engineering-up',
       'ops-up': 'roci-ladder-up-ops',
@@ -284,9 +284,8 @@ export default async ({ page, wait, shot, press, point }) => {
     }, [inner, outer], { timeout: 20000 }).catch(async (e) => { console.log('LEAVES FAIL want', inner, outer, JSON.stringify(await apart()), JSON.stringify(await page.evaluate(() => ({ where: window.herdrWorld.walker?.where, feet: window.herdrWorld.walker?.feet })))); throw e; });
   };
 
-  // In by the tube from the hull's doorway: its doors stay open for whoever is in it, and the inner
-  // ones open once they are in the lock and the outer have shut behind them.
-  await leaves(false, true);
+  // In by the tube from the hull's doorway: the inner doors open once whoever came by it is in the
+  // lock and the outer have shut behind them.
   await to('up the tube into the lock', lock(0, 1.6), 'airlock');
   await face(page, [6, 1.7, 0], null);
   await leaves(true, false);
@@ -367,27 +366,38 @@ export default async ({ page, wait, shot, press, point }) => {
   await leaves(true, false);
   await to('through the lock to the suit store', lock(0, 5.4), 'airlock');
 
-  // Below the suit deck: the shop mezzanine, the stair down to the shop, the reactor deck.
+  // Below the suit store: the machine shop from its entry, up its steps, over the hatch, up the stair
+  // to the mezzanine, back down and by the platform's side into the machine hall; and the reactor deck.
+  const shop = (x, z) => { const at = inShop([x, 0, z]); return [at[0], at[2]]; };
+  const reactor = (x, z) => { const at = inEngineering([x, 0, z]); return [at[0], at[2]]; };
   await to('to the ladder in its recess', lock(-2.7, 5.875), 'airlock');
-  await climb('down the ladder to the shop mezzanine', 'shop-down', 'shop');
-  await shot('rocinante-4-mezzanine');
-  await leg('along the mezzanine to the stair head', await route(page, [[2.1, 0, 0.3], [2.1, 0, STAIR_SHOP.z[1] + 0.5], [SHOP_X, 0, STAIR_SHOP.z[1] + 0.5]], { label: 'mezzanine', tol: 0.2 }), 'shop');   // the rail and the drop are between the ladder and the stair
-  await leg('down the shop stair', await route(page, [[SHOP_X, 0, STAIR_SHOP.z[0] - 0.3]], { label: 'stair', tol: 0.25 }), 'shop');
-  await to('down the shop stair to the machine shop', [0.3, -0.5], 'shop', -3.9);
-  await to('to the diagnostics bench', [0.8, 0.24], 'shop', -3.9);
+  await climb('down the ladder to the machine shop', 'shop-down', 'shop');
+  await to('to the repair display', shop(-2.75, 1.0), 'shop', DECKS.shop);
   await work('shop-diagnostics', 'roci-shop-diagnostics', 1200);
-  await shot('rocinante-5-machine-shop');
-  await to('to the reactor ladder', [1.1, -1.0], 'shop', -3.9);
-  await climb('down the ladder to the reactor deck', 'engineering-down', 'engineering');
-  await to('round the reactor', [1.1, 1.1], 'engineering');
+  await shot('rocinante-4-repair-bay');
+  await to('along the platform into the machine hall', shop(2.8, 6.0), 'shop', DECKS.shop);
+  await to('under the bridge in the machine hall', shop(2.0, 9.2), 'shop', DECKS.shop);
+  await shot('rocinante-5-machine-hall');
+  await to('back along the platform', shop(2.8, 3.0), 'shop', DECKS.shop);
+  await to('to the foot of the steps', shop(1.3, 2.2), 'shop', DECKS.shop);
+  await leg('up the steps to the platform', await route(page, [[shop(1.3, 0)[0], 0, shop(0, 4.6)[1]]], { label: 'steps', tol: 0.15 }), 'shop');
+  await to('to the foot of the stair', shop(0, 6.4), 'shop', DECKS.platform);
+  await climb('up the stair to the bridge', 'shop-stair', 'shop');
+  await to('along the bridge to the mezzanine', shop(0, 11.2), 'shop', DECKS.mezzanine);
+  await shot('rocinante-5b-mezzanine');
+  await to('back along the bridge', shop(0, 8.6), 'shop', DECKS.mezzanine);
+  await climb('down the stair to the platform', 'shop-stair-down', 'shop');
+  await to('beside the hatch', shop(-0.47, 5.0), 'shop', DECKS.platform);
+  await climb('down the hatch to the reactor deck', 'engineering-down', 'engineering');
+  await to('to the reactor terminal', reactor(-1.0, 0.75), 'engineering');
   await work('reactor-status', 'roci-reactor-status', 1200);
+  await to('round the reactor', reactor(-2.3, 1.7), 'engineering');
   await shot('rocinante-6-reactor');
-  await to('back to the ladder', [1.1, -1.0], 'engineering');
+  await to('back past the terminal', reactor(-1.4, 0.6), 'engineering');
+  await to('back to the ladder', reactor(-0.75, -0.35), 'engineering');
   await climb('up the ladder to the shop', 'engineering-up', 'shop');
-  await to('to the stair foot', [SHOP_X, STAIR_SHOP.z[0] - 0.3], 'shop', -3.9);
-  await leg('up the shop stair', await route(page, [[SHOP_X, 0, STAIR_SHOP.z[1] + 0.5], [2.1, 0, STAIR_SHOP.z[1] + 0.5], [2.1, 0, 0.3]], { label: 'stair up', tol: 0.2 }), 'shop');
-  await to('back along the mezzanine to the ladder', [2.37, -1.21], 'shop', -2.15);
-  await climb('up the ladder to the suit deck', 'shop-up', 'airlock');
+  await leg('down the steps to the entry', await route(page, [[shop(1.3, 0)[0], 0, shop(0, 4.6)[1]], [shop(1.3, 0)[0], 0, shop(0, 2.2)[1]], [0, 0, shop(0, 1.2)[1]]], { label: 'steps down', tol: 0.15 }), 'shop');
+  await climb('up the ladder to the suit store', 'shop-up', 'airlock');
 
   // The ladder up through every deck; each room walked, each control worked.
   await climb('climb up to the galley', 'airlock-up', 'galley');
@@ -524,6 +534,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await stand('stood up from the helm');
 
   // Back down: the ladder to ops, the lift to the airlock deck, out the way in.
+  await to('back down the port side of the couches', [COCKPIT.at[0] - 1.32, COCKPIT.at[2] + 2.5], 'cockpit');
   await to('round to the hatch down', [COCKPIT.stand.at[0], COCKPIT.stand.at[2]], 'cockpit');
   await climb('down to the gantry', 'cockpit-down', 'ops');
   await to('along the gantry to the ladder', deck(0, 7.1), 'ops');

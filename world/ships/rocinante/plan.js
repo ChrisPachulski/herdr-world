@@ -37,7 +37,7 @@ const PI = Math.PI;
 
 // Each deck's floor, bottom to top, and the order they are climbed in.
 export const DECKS = {
-  engineering: -6.8, shop: -3.9, mezzanine: -2.15,
+  engineering: -9.7, shop: -6.2, platform: -4.96, mezzanine: -3.4,
   airlock: 0, galley: 3.5, cabins: 7.0, medbay: 10.9, ops: 14.72, gantry: 17.67, cockpit: 20.5,
 };
 export const ORDER = ['airlock', 'galley', 'cabins', 'medbay', 'ops', 'cockpit'];
@@ -117,6 +117,38 @@ export const LOCKERS = {
   guns: [-3.17, 0, 4.38],                                     // the gun locker's back, in the model, on the wall by the recess
   toStore: { at: [2.43 + STORE_SHIFT[0], 0, 2.36], facing: PI, seconds: 1.4, how: 'dip' },
   fromStore: { at: inLockers([-0.1, 0, 7.1]), facing: PI / 2, seconds: 1.4, how: 'dip' },
+};
+
+///////////////
+// The machine shop and the reactor deck
+///////////////
+
+// The machine shop as blender/shop.py models it, its origin on the floor in its entry and its length
+// along +z: the repair bay, six steps up to the working platform, the steep stair from that to the
+// bridge and the mezzanine, and under them the machine hall. The suit store's ladder comes down behind
+// its entry; the framed plate in the platform is the hatch down to the reactor deck.
+const SHOP_AT = [0, DECKS.shop, -6];
+export const inShop = placedAt(SHOP_AT);
+const [PLATFORM_Y, BRIDGE_Y] = [DECKS.platform - DECKS.shop, DECKS.mezzanine - DECKS.shop];
+export const SHOP = {
+  at: SHOP_AT,
+  steps: { at: 1.30, half: 0.28, foot: 2.655, tread: 0.25, count: 6, rise: PLATFORM_Y / 6 },   // up to the platform
+  hatch: { at: [-0.475, PLATFORM_Y, 6.05], half: [0.955, 0.6] },
+  stand: { at: inShop([0, 0, 0.75]), facing: PI },
+  fromBelow: { at: inShop([-0.47, PLATFORM_Y, 4.95]), facing: PI, seconds: 1.4, how: 'dip' },
+  climb: {
+    up: { at: inShop([0, BRIDGE_Y, 8.4]), from: inShop([0, PLATFORM_Y, 6.5]), facing: PI, turn: true, pitch: 0, seconds: 1.8, how: 'climb' },
+    down: { at: inShop([0, PLATFORM_Y, 6.5]), from: inShop([0, BRIDGE_Y, 8.3]), facing: PI, turn: true, pitch: 0, seconds: 1.8, how: 'climb' },
+  },
+};
+
+// The reactor deck as blender/engineering.py models it, its origin at the foot of the ladder, which
+// stands under the shop's hatch, and its length along +z past the reactor.
+const ENGINEERING_AT = [SHOP_AT[0] + SHOP.hatch.at[0], DECKS.engineering, SHOP_AT[2] + SHOP.hatch.at[2]];
+export const inEngineering = placedAt(ENGINEERING_AT);
+export const ENGINEERING = {
+  at: ENGINEERING_AT,
+  stand: { at: inEngineering([-0.8, 0, -0.4]), facing: PI, seconds: 1.4, how: 'dip' },
 };
 
 ///////////////
@@ -273,6 +305,30 @@ const LOCKERS_FLOORS = [
     [-2.75, 6.42], [-3.45, 6.42], [-3.45, 5.33], [-2.5, 5.25], [-2.5, 4.0], [-1.65, 4.0], [-1.55, 4.3], [-1.0, 4.3], [-0.55, 3.95], [-0.5, 3.1], [-0.85, 2.7], [-0.85, 0.75]].map(([x, z]) => inLockers([x, 0, z])).map(([x, , z]) => [x, z]), y: 0 },
 ];
 
+// The machine shop's floors: the repair bay, round the steps and along the platform's side to the
+// machine hall under the mezzanine; the steps; the platform, as far as the opening
+// before the stair's foot; the bridge; and the mezzanine.
+const shopPoly = polyIn(SHOP_AT);
+const shopRect = rectIn(SHOP_AT);
+const SHOP_FLOORS = [
+  { ...shopPoly([[-3.0, 0.4], [3.45, 0.4], [3.45, 4.0], [3.3, 4.2], [3.3, 10.4], [3.05, 10.5], [3.05, 12.2], [-3.05, 12.2], [-3.05, 10.5], [-3.35, 10.4], [-3.35, 8.35], [1.1, 8.35], [1.1, 7.45], [2.45, 7.3],
+    [2.45, 4.2], [2.05, 3.95], [2.05, 2.5], [0.45, 2.5], [0.45, 3.7], [-0.95, 3.7], [-0.95, 2.55], [-1.65, 2.45], [-1.65, 1.28], [-3.0, 1.28]]),
+    y: DECKS.shop, holes: [shopRect(-0.85, 1.05, 9.7, 12.4)] },                              // round the milling machine
+  { ...shopRect(SHOP.steps.at - SHOP.steps.half, SHOP.steps.at + SHOP.steps.half, 2.5, 4.16),
+    floor: (_, z) => DECKS.shop + SHOP.steps.rise * Math.min(SHOP.steps.count, Math.max(0, Math.floor((z - SHOP_AT[2] - SHOP.steps.foot) / SHOP.steps.tread + 1e-8) + 1)) },
+  { ...shopPoly([[1.02, 4.16], [1.58, 4.16], [1.58, 4.35], [2.1, 4.4], [2.1, 7.0], [0.75, 7.0], [0.75, 6.58], [-2.1, 6.58], [-2.1, 4.4], [1.02, 4.35]]), y: DECKS.platform },
+  { ...shopRect(-0.28, 0.28, 8.12, 11.0), y: DECKS.mezzanine },
+  { ...shopPoly([[-3.15, 11.0], [3.15, 11.0], [3.15, 11.4], [1.85, 11.4], [1.85, 12.2], [0.95, 12.2], [0.95, 11.55], [-0.95, 11.55], [-0.95, 12.2], [-1.85, 12.2], [-1.85, 11.4], [-3.15, 11.4]]), y: DECKS.mezzanine },
+];
+
+// The reactor deck's floor: the landing round the ladder and the case on it, and the walk from it
+// round the reactor's near side as far as the pier.
+const ENGINEERING_FLOORS = [
+  { ...polyIn(ENGINEERING_AT)([[-0.88, -1.25], [0.16, -1.25], [0.16, -0.2], [-0.7, -0.2], [-0.72, 0.55], [-0.95, 0.88], [-1.9, 0.88], [-2.0, 1.1], [-2.2, 1.5], [-2.25, 1.9], [-2.2, 2.2], [-2.1, 2.45],
+    [-2.3, 2.5], [-2.5, 2.1], [-2.5, 1.5], [-2.35, 1.2], [-2.1, 0.85], [-1.85, 0.5], [-1.5, 0.22], [-0.88, 0.2]]),
+    y: DECKS.engineering, holes: [rectIn(ENGINEERING_AT)(-0.72, 0.02, -1.25, -0.66), rectIn(ENGINEERING_AT)(-0.62, -0.18, -0.45, -0.15)] },
+];
+
 // The galley's floor: in at its entry, the mess and the crew passage beside it round the table and
 // its stools, and the kitchen's bay past it.
 const GALLEY_FLOORS = [
@@ -335,7 +391,7 @@ const OPS_BLOCKS = [
   opsRect(-1.6, -0.46, 0.66, 1.80),                                        // the open floor panel, its lid stood up beside it
   opsRect(-1.24, 0.22, 9.32, 10.9),                                        // the far well, its rail and the ladder hung over it
   opsRect(-0.68, 0.68, 4.72, 6.24),                                        // the companion ladder
-  opsRect(-1.02, 0.60, 7.5, 8.62),                                         // the plot table
+  opsRect(-0.90, 0.46, 7.5, 8.62),                                         // the plot table
 ].map(onDeck).concat([
   opsRect(-0.86, -0.18, 9.80, 10.45), opsRect(0.42, 1.10, 9.80, 10.45),    // the two seats on the gantry, at the desks along its end
 ].map(onGantry));
@@ -346,6 +402,40 @@ const OPS_BLOCKS = [
 
 export const AREAS = {
   get service() { return REBUILD_AREAS.service; },
+  shop: [
+    {
+      id: 'shop',
+      name: 'Machine shop',
+      zone: 'shop',
+      budget: 38000,
+      lights: 10,
+      spawn: SHOP.stand,
+      shapes: SHOP_FLOORS,
+      blocks: [],
+      anchors: {
+        entry: SHOP.stand,
+        bench: { at: inShop([-2.8, 0, 1.0]), facing: PI / 2 },
+        hatch: SHOP.fromBelow,
+        mill: { at: inShop([0, 0, 9.2]), facing: PI },
+      },
+    },
+  ],
+  engineering: [
+    {
+      id: 'engineering',
+      name: 'Engineering and reactor',
+      zone: 'engineering',
+      budget: 30000,
+      lights: 10,
+      spawn: ENGINEERING.stand,
+      shapes: ENGINEERING_FLOORS,
+      blocks: [],
+      anchors: {
+        ladder: ENGINEERING.stand,
+        reactor: { at: inEngineering([-1.05, 0, 0.8]), facing: -PI / 2 },
+      },
+    },
+  ],
   airlock: [
     {
       id: 'airlock',
@@ -451,7 +541,9 @@ export const AREAS = {
 
 export const DOORWAYS = {
   airlock: [],
-  get service() { return REBUILD_DOORWAYS.service; },
+  service: [],
+  shop: [],
+  engineering: [],
   galley: [],
   cabins: [],
   medbay: [],
@@ -550,21 +642,15 @@ export const BUDGET = {
   medbay: 50000,   // the medical bay: its Blender model is 43,480 of them
   ops: 62000,      // ops: its Blender model is 50,991 of them
   cockpit: 50000,  // the cockpit: its Blender model is 44,140 of them
-  service: 97000, // the crate store, cargo chamber, shop and engineering
+  service: 12000,  // the crate store and the cargo access
+  shop: 38000,     // the machine shop: its Blender model is 33,116 of them
+  engineering: 30000,  // the reactor deck: its Blender model is 25,392 of them
   entry: 1500,       // what is hung round the hull outside while boarding
   seen: 186000,
 };
 
-// Rebuild geometry. Each owner wires its target areas into AREAS and DOORWAYS when the matching
-// shell, floors and controls exist. The live floors above remain aligned to their live meshes.
-const serviceDecks = { shop: DECKS.shop, mezzanine: DECKS.mezzanine, engineering: DECKS.engineering };
-const shopStair = { x: [-2.05, -1.05], z: [-1.48, 0.72], bottom: serviceDecks.shop, rise: 0.175, steps: 10 };
-const shopTread = (shopStair.z[1] - shopStair.z[0]) / shopStair.steps;
-const shopStairY = (z) => shopStair.bottom + shopStair.rise * Math.min(shopStair.steps, Math.floor((z - shopStair.z[0]) / shopTread + 1e-8) + 1);
-const landing = { at: [2.4, serviceDecks.mezzanine, -1.48], facing: 0 };
-const serviceHatch = { at: [2.4, 0, -1.9], half: [0.44, 0.45] };
-const reactorHatch = { at: [1.10, serviceDecks.shop, -1.40], half: [0.40, 0.40] };
-const reactor = { at: [-0.35, 0.38], radius: 0.69, high: 1.45 };
+// The two small stores service.js builds, each in its own metres and stood `shift` away: the opening it
+// is come in by, and its floor.
 const storesEntry = { at: [2.43, 1.06, 1.85], span: [1.02, 2.12], facing: 0 };
 const cargoEntry = { at: [0.95, DECKS.galley + 1.1, 1.40], span: [1.05, 2.2], facing: 0 };
 const cargoFloor = rect(0.10, 2.15, 1.40, 2.50);
@@ -573,19 +659,12 @@ const storeFloor = rect(1.90, 3.14, 1.83, 3.0);
 export const REBUILD_LAYOUT = {
   store: { entry: storesEntry, floor: { ...storeFloor, y: 0 }, shift: STORE_SHIFT },
   cargo: { entry: cargoEntry, floor: { ...cargoFloor, y: DECKS.galley }, shift: CARGO_SHIFT },
-  shop: { decks: serviceDecks, stairs: shopStair, landing, hatch: serviceHatch, bench: [0.63, serviceDecks.shop + 0.94, 1.43] },
-  engineering: { reactor, ladder: [reactorHatch.at[0], serviceDecks.engineering, -1.72], hatch: reactorHatch },
 };
 
 const targetArea = (id, name, budget, lights, spawn, shapes, blocks = [], zone = id) => ({
   id, name, zone, budget, lights, spawn: { at: spawn, facing: 0 }, shapes, blocks,
 });
-const floor = (y, x0, x1, z0, z1) => ({ ...rect(x0, x1, z0, z1), y });
-const portal = (id, a, b, shape) => ({ id, between: [a, b], ...shape });
 
-const apertureRect = ({ at: [x, , z], half }) => ({ kind: 'rect', at: [x, z], half });
-
-// Each room takes on its target floor and aperture coordinates when its geometry is rebuilt.
 export const REBUILD_AREAS = {
   service: [
     targetArea('crate-store', 'Crate store', 4200, 1, LOCKERS.toStore.at, [{ ...rectIn(STORE_SHIFT)(1.90, 3.14, 2.02, 3.0), y: 0 }], [
@@ -594,51 +673,5 @@ export const REBUILD_AREAS = {
     targetArea('cargo', 'Dorsal cargo access', 4500, 2, GALLEY.toCargo.at, [{ ...rectIn(CARGO_SHIFT)(0.10, 2.15, 1.62, 2.50), y: DECKS.galley }], [
       [1.7, 2.16, 1.75, 2.52], [0.10, 2.16, 2.20, 2.52], [0.10, 0.90, 1.40, 2.52], [1.24, 2.16, 1.40, 1.75],
     ].map((block) => rectIn(CARGO_SHIFT)(...block))),
-    targetArea('shop', 'Machine shop', 26000, 3, [0, serviceDecks.shop, -0.85], [
-      { ...floor(serviceDecks.shop, -2.40, 2.55, -1.9, 1.90), holes: [
-        rect(...shopStair.x, ...shopStair.z),
-        apertureRect(reactorHatch),
-      ] },
-      { ...rect(...shopStair.x, ...shopStair.z), floor: (_, z) => shopStairY(z) },
-      floor(serviceDecks.mezzanine, -2.14, 2.70, 0.72, 1.80),
-      floor(serviceDecks.mezzanine, 1.63, 2.70, -1.52, 0.72),
-    ], [
-      { ...rect(-2.14, 2.70, shopStair.z[1] - 0.25, 1.90), high: serviceDecks.shop + 0.2 },
-      { ...rect(1.36, 2.70, -1.52, shopStair.z[1]), high: serviceDecks.shop + 0.2 },
-      { ...rect(-0.35, 1.56, 1.03, 1.9), high: serviceDecks.shop + 0.2 },
-      { ...rect(-2.30, -1.82, 0.71, 1.80), low: serviceDecks.shop + 0.5 },     // the mezzanine's west rail
-      { ...rect(-1.20, -0.85, shopStair.z[0], shopStair.z[1]), low: serviceDecks.shop - 0.05 }, // the stair's east rail
-      { ...rect(-2.60, 2.70, -1.95, -1.74), high: serviceDecks.shop + 0.5 },     // the shop's north wall
-      { ...rect(-2.60, -2.10, -1.95, 1.95), high: serviceDecks.shop + 0.5 },     // the shop's west wall
-      { ...rect(2.40, 2.70, -1.95, 1.95), high: serviceDecks.shop + 0.5 },      // its east wall
-      { ...rect(-2.30, 2.80, 1.65, 1.95), low: serviceDecks.shop + 0.5 },
-      { ...rect(1.95, 2.80, 1.18, 1.95), low: serviceDecks.shop + 0.5 },
-      { ...rect(1.63, 1.84, -1.52, 0.91), low: serviceDecks.mezzanine },
-      { ...rect(-1.20, 1.84, 0.72, 0.91), low: serviceDecks.mezzanine },
-      { ...rect(1.63, 2.20, -1.52, -1.28), low: serviceDecks.mezzanine },
-      { ...rect(-2.30, -1.50, 1.10, 1.75), low: serviceDecks.shop + 0.5 },       // the planted rack
-      { ...rect(-1.20, 1.55, 0.60, 0.88), low: serviceDecks.shop + 0.5 },        // the drop's rail
-      { ...rect(0.55, 1.65, -1.95, -0.96), low: serviceDecks.shop - 0.05, high: serviceDecks.shop + 0.5 }, // the reactor hatch's rail
-       // the mezzanine's south rail
-      { ...rect(2.46, 2.80, -1.60, 1.95), low: serviceDecks.shop + 0.5 },       // its east rail
-      { ...rect(-2.10, -1.90, shopStair.z[0], shopStair.z[1]), low: serviceDecks.shop - 0.05 }, // the stair's west rail
-    ]),
-    targetArea('engineering', 'Engineering and reactor', 24000, 3, [reactorHatch.at[0], serviceDecks.engineering, -0.91], [
-      floor(serviceDecks.engineering, -2.38, 2.55, -1.85, 1.95),
-    ], [
-      { at: reactor.at, r: reactor.radius + 0.38 },
-      rect(-2.6, 2.7, -2.0, -1.63),
-      rect(0.58, 1.62, -1.76, -1.43),
-      rect(-2.6, 2.7, 1.60, 2.1),
-      rect(-2.6, -1.54, 1.49, 2.1),
-      rect(-2.6, -2.12, -1.92, 2.1),
-      rect(2.21, 2.70, -1.92, 2.1),
-    ]),
-  ],
-};
-
-export const REBUILD_DOORWAYS = {
-  service: [
-    portal('reactor-access', 'shop', 'engineering', { at: [reactorHatch.at[0], serviceDecks.shop - 0.25, reactorHatch.at[2]], span: [0.80, 0.72], facing: PI }),
   ],
 };

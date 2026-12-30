@@ -24,7 +24,7 @@ const { kit } = await import('../../../storyboard/shipkit.js');
 const { standAt, walkStep, within, doorwayOf, hullMap } = await import('../../floorplan.js');
 const { missedJoins } = await import('../testkit.mjs');
 const { default: rocinante } = await import('../rocinante.js');
-const { DECKS, ORDER, LOCKERS, GALLEY, CABINS, OPS, inGalley, inCabins, inOps, inLockers, SCREEN } = await import('./plan.js');
+const { DECKS, ORDER, LOCKERS, GALLEY, CABINS, OPS, inGalley, inCabins, inOps, inLockers, inShop, inEngineering, SCREEN } = await import('./plan.js');
 const { create: flightScene, stage } = await import('./burn.js');
 const { doors: roomDoors } = await import('./lockers.js');
 const { GANTRY } = await import('./hull.js');
@@ -40,6 +40,7 @@ const opened = { ...plan, areas: plan.areas.map((area) => ({ ...area, shapes: ar
 
 test("Rocinante's airlock joins the doorway, the chamber and the locker room, and every deck's spawn joins its ladder and lift", () => {
   const at = ([x, z]) => inLockers([x, 0, z]);
+  const shop = ([x, z]) => inShop([x, 0, z]);
   const joins = [
     ...legs('outer doorway through the lock to the suit store', 0, [[0, -2.7], [0, 0.6], [0, 3.0], [0, 4.7]].map(at), opened),
     ...legs('suit store to the recess with its ladder and lift', 0, [[0, 4.7], [0, 5.875], [-2.7, 5.875]].map(at)),
@@ -52,9 +53,12 @@ test("Rocinante's airlock joins the doorway, the chamber and the locker room, an
     ['along the well', plan, y, [beside, z], [beside, lift[2]]], ['round it to the lift', plan, y, [beside, lift[2]], [lift[0], lift[2]]]);
   joins.push(
     ...legs('galley to the crew passage and the dorsal cargo access', DECKS.galley, [[0, 1.0], [2.85, 1.2], [2.88, 5.2]].map(([x, z]) => inGalley([x, 0, z]))),
-    ['shop ladder to the east run', plan, DECKS.mezzanine, [2.4, -1.48], [2.35, 1.02]],
-    ['east run to the stair head', plan, DECKS.mezzanine, [2.35, 1.02], [-1.52, 1.02]],
-    ['engineering ladder to the east aisle', plan, DECKS.engineering, [1.1, -1.05], [1.1, 1.25]],
+    ...legs('shop entry to the repair display', DECKS.shop, [[0, 0.75], [-2.8, 1.0]].map(shop)),
+    ...legs('shop entry along the platform to the machine hall', DECKS.shop, [[0, 0.75], [2.7, 1.0], [2.85, 6.0], [2.6, 8.8], [-2.0, 9.2]].map(shop)),
+    ...legs('shop entry to the foot of the steps', DECKS.shop, [[0, 0.75], [1.3, 2.55]].map(shop)),
+    ...legs('steps to the hatch and the foot of the stair', DECKS.platform, [[1.3, 4.4], [-0.47, 4.95], [0, 6.5]].map(shop)),
+    ...legs('bridge to the mezzanine', DECKS.mezzanine, [[0, 8.4], [0, 11.2], [2.8, 11.2]].map(shop)),
+    ...legs('engineering ladder to the terminal and round the reactor', DECKS.engineering, [[-0.8, -0.4], [-0.85, 0.3], [-1.05, 0.7], [-1.9, 0.75], [-2.3, 1.6], [-2.25, 2.35]].map(([x, z]) => inEngineering([x, 0, z]))),
   );
   assert.deepEqual(missedJoins(joins), []);
 });
@@ -367,7 +371,7 @@ test("Rocinante's galley, crew deck and medical bay join their spawns to every f
 test("Rocinante's galley, crew deck and medical bay controls each name a part in their own deck", () => {
   const scene = new THREE.Scene();
   rocinante.interior.build(scene, {});
-  const decks = { airlock: ['airlock-cycle', 'airlock-inner-open', 'airlock-inner-close', 'airlock-outer-open', 'airlock-outer-close', 'airlock-store', 'shop-down'], 'crate-store': ['store-out'], galley: ['galley-coffee', 'galley-comms', 'galley-table', 'galley-cargo'], cargo: ['cargo-out', 'cargo-hatch'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-holden', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
+  const decks = { airlock: ['airlock-cycle', 'airlock-inner-open', 'airlock-inner-close', 'airlock-outer-open', 'airlock-outer-close', 'airlock-store', 'shop-down'], 'crate-store': ['store-out'], shop: ['shop-up', 'shop-stair', 'shop-stair-down', 'engineering-down', 'shop-diagnostics'], engineering: ['engineering-up', 'reactor-status'], galley: ['galley-coffee', 'galley-comms', 'galley-table', 'galley-cargo'], cargo: ['cargo-out', 'cargo-hatch'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-holden', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
   for (const [zone, ids] of Object.entries(decks)) {
     for (const id of ids) {
       const control = controls.find((c) => c.id === id);
@@ -644,6 +648,7 @@ function shapeCells(shape, reached, lo = -Infinity, hi = Infinity) {
 
 // The parts the cabin's floor and walk check is taken in: each area of the plan, with its shapes
 // cut into bands of x columns where one part alone would run long.
+const GRATED = ['ops', 'shop', 'engineering'];      // the areas whose floors are partly grating
 const BANDS = { airlock: [5], galley: [5] };        // area id: grid column edges its shapes are cut at
 const cabinParts = plan.areas.flatMap((area) => {
   const edges = [-Infinity, ...(BANDS[area.id] ?? []), Infinity];
@@ -658,7 +663,7 @@ for (const { area, lo, hi, name } of cabinParts) {
     for (const shape of area.shapes) {
       for (const [i, j] of shapeCells(shape, reached, lo, hi)) {
         const [x, z, y] = [i * step, j * step, shape.y];
-        const floor = area.id === 'ops' ? underfoot(faces, x, y, z) : faces.floor(x, y, z);
+        const floor = GRATED.includes(area.id) ? underfoot(faces, x, y, z) : faces.floor(x, y, z);
         if (floor === null || Math.abs(floor - y) > 0.05) bad.push(`${area.id} ${[x, y, z].map((v) => v.toFixed(2))}: the drawn floor is ${floor === null ? 'missing' : `${(floor - y).toFixed(3)} m off`}`);
         if (i % 5 === 0 && j % 5 === 0) probeWalks([x, y, z], { faces, standing: (sx, sz, from) => standAt(plan, sx, sz, from, true), eyeAt, bound: plan, steps: 60, bad, where: area.id });
       }

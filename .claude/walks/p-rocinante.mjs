@@ -24,7 +24,7 @@ const lane = process.env.LANE || path.resolve(import.meta.dirname, '../..');
 const rig = process.env.ROCI_RIG || path.resolve(lane, '..', 'rig');
 const rigModule = (file) => import(pathToFileURL(path.join(rig, file)).href);
 const { until, key, board, closePanel } = await rigModule('common.mjs');
-const { DECKS, HELM, inOps, inCockpit, inLockers, inGalley, inCabins, inMedbay } = await import(path.join(lane, 'world/ships/rocinante/plan.js'));
+const { DECKS, HELM, inOps, inCockpit, inLockers, inShop, inEngineering, SHOP, inGalley, inCabins, inMedbay } = await import(path.join(lane, 'world/ships/rocinante/plan.js'));
 
 // The walk's own page-only berth, which makes room in a full bay.
 const { docked } = await import('./w-rocinante.mjs');
@@ -227,13 +227,13 @@ export default async ({ page, wait, press, stand, evalIn }) => {
     await stand('airlock', null);
     await press('shop-down');
     await until(page, (r) => r.zone === 'shop' && !r.going, 8000);
-    await inRoom('44', { feet: [0, -3.9, -0.85], at: [0.37, -3.11, -1.57], look: [-0.57, -1.94, 0.68], fov: 71 });
-    await inRoom('45', { feet: [0.8, -3.9, 0.24], at: [-0.57, -2.39, -0.59], look: [0.53, -2.56, 1.21], fov: 67 });
+    await deckShot('44', null, inShop, [-0.827, 1.633, 4.18], [-0.91422, 1.68377, 5.17489], 45.0895, 2.2);
+    await deckShot('45', null, inShop, [0.255, 1.535, 1.055], [-0.68022, 1.4926, 1.40653], 33.2415, -0.48);
     if (want('21')) {
-      await stand([1.1, -3.9, -0.88], 0);
+      await stand(inShop([-0.47, SHOP.hatch.at[1], 4.95]), Math.PI);
       await press('engineering-down');
       await until(page, (r) => r.zone === 'engineering' && !r.going, 8000);
-      await inRoom('21', { at: [-1.65, -4.97, 1.55], look: [0.02, -5.46, -0.35], fov: 72 });
+      await deckShot('21', null, inEngineering, [0.47032, 3.1237, 6.17272], [0.264272, 2.819092, 5.242796], 35.765, 11.414, 2.02);
     }
   }
 

@@ -1,21 +1,16 @@
-// What every file of the Rocinante's inside shares: its materials, as the show dressed the set
-// (blue-grey padded wall panels in their frames, darker ribs, dark deck plate and grating, light
-// gel on the crash couches, brushed steel in the galley and the medical bay, the Martian navy's red
-// on rails and hatch rims, orange and yellow markings and handholds, caution stripes), the lamps
-// that turn red at battle stations, the heaps many small parts are gathered into so each room draws
-// in a few calls, and the makers for what recurs: the shop's and the reactor deck's lining with its
-// ribs and stencils, deck plates and grating, the engine's hit boxes, and the ship's displays: dark
-// glass, thin cyan rules, white captions, amber alerts.
+// What every file of the Rocinante's inside shares: the materials of what is still built here (the two
+// stores, the gun locker, the lift behind ops' door), the lamps that turn red at battle stations, the
+// heaps many small parts are gathered into so each room draws in a few calls, the engine's hit boxes,
+// and the ship's displays: dark glass, thin cyan rules, white captions, amber alerts.
 //
-// The panels, the plating, the grating and the gel carry relief maps worked out here from their
-// shapes (as falcon/kit.js does for its quilting), so the lamps pick out their seams, rivets and
-// cushions; the stencils are drawn on one sheet.
+// The lining, the plating and the grating carry relief maps worked out here from their shapes (as
+// falcon/kit.js does for its quilting), so the lamps pick out their seams and rivets.
 //
 // Everything is in the room's coordinates (plan.js).
-import { THREE, std, basic, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { THREE, std, basic, canvasTex, text } from '../../../storyboard/rig.js';
 import { palette, wear } from '../../../storyboard/shipkit.js';
 import { RINGS } from './hull.js';
-import { GROW, wall, octagon, roomHeight } from './plan.js';
+import { roomHeight } from './plan.js';
 
 const TAU = Math.PI * 2;
 export const FACE = '"Avenir Next Condensed", "Arial Narrow", sans-serif';
@@ -33,19 +28,11 @@ export function hash(i) {
 export const COLOURS = {
   bulkhead: '#5F6D7A',  // blue-grey wall panels
   rib: '#3E4954',       // frames and ribs
-  deck: '#353C43',      // floor plates
-  pad: '#56636F',       // wall padding
-  gel: '#8E9BA8',       // the crash couches' gel cushions
-  canvas: '#5A5F55',    // suit cloth
-  harness: '#C7832F',   // the couches' harness webbing
   steel: '#8E969E',     // galley steel, the coffee machine, the autodoc
-  trim: '#C8452C',      // the Martian navy's red: rails, hatch rims
-  orange: '#D9772B',    // markings and handholds
   yellow: '#D9A520',    // caution stripes
   black: '#1A1C1E',
   white: '#C9D3DA',     // the med bed, the suit
   dark: '#262D34',      // console bodies
-  shell: '#5A6672',     // the crash couches' shells
 };
 
 export const REBUILD_COLOURS = {
@@ -54,9 +41,6 @@ export const REBUILD_COLOURS = {
   servicePanel: '#202A31',
   bareMetal: '#8C9BA3',
   wornRed: '#86414B',
-  cyanLamp: '#75D6EF',
-  whiteLamp: '#E4F2F2',
-  battleLamp: '#F33B56',
 };
 
 // The lamps of the inside, and the colours a display is drawn in.
@@ -405,20 +389,12 @@ function grateShape(x, y) {
   return [-0.025, [10, 12, 14]];
 }
 
-// A cushion of gel, one to a face: its stitched edge and its crown.
-function gelShape(x, y) {
-  const k = crown(2 * x - 1, 2 * y - 1);
-  const tone = 168 + 70 * k;
-  return [0.02 * k, [tone, tone, tone]];
-}
-
 let reliefs = null;
 function textures() {
   reliefs ??= {
     panel: relief(1.0, 1.5, 192, panelShape),
     plate: relief(1.2, 1.2, 200, plateShape),
     grate: relief(0.5, 0.5, 256, grateShape),
-    gel: relief(1, 1, 96, gelShape),
   };
   return reliefs;
 }
@@ -460,40 +436,6 @@ function stripes() {
   return material;
 }
 
-// The stencils sprayed on the walls, on one sheet: each [words, under, colour] in its cell of a
-// grid of two by six.
-export const STENCILS = [
-  ['SECURE FOR BURN', 'ALL CREW TO COUCHES', COLOURS.yellow],
-  ['HANDHOLD', 'ZERO G', COLOURS.orange],
-  ['EMERGENCY O2', 'MASKS INSIDE', COLOURS.orange],
-  ['CAUTION', 'HIGH G MANOEUVRES', COLOURS.yellow],
-  ['PRESSURE BULKHEAD', 'DO NOT OBSTRUCT', '#E8ECEF'],
-  ['FIRE SUPPRESSION', 'PULL TO RELEASE', '#E05A3C'],
-  ['FRAME 21', 'MCRN', '#C9D0D6'],
-  ['FRAME 34', 'MCRN', '#C9D0D6'],
-  ['NO STOWAGE', 'KEEP CLEAR', COLOURS.yellow],
-  ['DECK HATCH', 'CHECK SEAL', COLOURS.orange],
-  ['LIFE SUPPORT', 'ACCESS PANEL', '#C9D0D6'],
-  ['SIX HANDS ON', 'BEFORE THE JUICE', COLOURS.orange],
-];
-const SHEET = { cols: 2, rows: 6 };
-function stencilSheet() {
-  const material = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.75, metalness: 0.1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  material.map = canvasTex(1024, 768, (pen, w, h) => {
-    pen.clearRect(0, 0, w, h);
-    const [cw, ch] = [w / SHEET.cols, h / SHEET.rows];
-    STENCILS.forEach(([words, under, colour], k) => {
-      const [x, y] = [(k % SHEET.cols) * cw, Math.floor(k / SHEET.cols) * ch];
-      pen.fillStyle = colour;
-      pen.fillRect(x + cw * 0.04, y + ch * 0.1, cw * 0.025, ch * 0.8);
-      const font = fitFont(pen, words, cw * 0.84, Math.round(ch * 0.4), FACE, 700, 4);
-      text(pen, words, x + cw * 0.1, y + ch * 0.36, { font, color: colour, base: 'middle', track: '4px' });
-      text(pen, under, x + cw * 0.1, y + ch * 0.74, { font: `600 ${Math.round(ch * 0.2)}px ${FACE}`, color: colour, base: 'middle', track: '3px' });
-    });
-  });
-  return material;
-}
-
 // What each kind of surface is made of close to: a photographed set (storyboard/wear/sets) laid over
 // the colour it has, under the grime of a warship that has seen use, and the dim cool light that
 // stands in for what the walls throw back.
@@ -508,7 +450,6 @@ const FINISH = {
   frame: { set: 'steel', setScale: 1.1, setStrength: [0.45, 1.1, 0.8], chips: 0.003, mirror: 0.35 },  // painted steel: ribs, frames, consoles
   metal: { set: 'metal', setScale: 0.4, setStrength: [1.4, 2, 1.2], grime: 0.25, mirror: 0.6 },   // brushed: galley, rungs, pins
   cloth: { set: 'canvas', setScale: 0.25, setStrength: [0.8, 1.8, 0.8], grime: 0.3, mirror: 0 },
-  gel: { set: 'leather', setScale: 0.45, setStrength: [0.5, 3.5, 2], grime: 0.25, mirror: 0.2 },
   trim: { set: 'plastic', setScale: 0.5, setStrength: [1.2, 2.5, 1.5], chips: 0.006, mirror: 0.3 },   // rails, handholds, stripes
   panel: { set: 'plastic', setScale: 0.7, setStrength: [1.5, 2.5, 1.6] },      // the quilted lining
   deck: { set: 'steel', setScale: 1.2, setStrength: [0.6, 1.1, 0.9], grime: 0.45, chips: 0.004, mirror: 0.3 },
@@ -526,12 +467,10 @@ function finished(material, finish) {
 }
 // The finish of each of the ship's materials.
 const FINISHES = {
-  paint: ['bulkhead', 'pad', 'white', 'shell', 'pressureShell', 'servicePanel'],
-  frame: ['rib', 'deck', 'dark', 'black', 'paintedFrame'],
+  paint: ['bulkhead', 'white', 'pressureShell', 'servicePanel'],
+  frame: ['rib', 'dark', 'black', 'paintedFrame'],
   metal: ['steel', 'bareMetal'],
-  cloth: ['canvas', 'harness'],
-  gel: ['gel'],
-  trim: ['trim', 'orange', 'yellow', 'wornRed'],
+  trim: ['yellow', 'wornRed'],
   panel: ['lining', 'ceiling'],
   deck: ['plating', 'grate'],
 };
@@ -539,7 +478,7 @@ const FINISHES = {
 // Made once and shared by every file. Those that never change are joined, zone by zone, into a few
 // meshes (merge, below), so a file builds in them freely; one that a file changes as it runs (a lamp
 // that blinks, a screen that is redrawn) is made by that file for itself, or taken from lamps().
-// The relieved ones (lining, plating, grating, gel) carry their maps and are drawn as they are.
+// The relieved ones (lining, plating, grating) carry their maps and are drawn as they are.
 let shared = null;
 export function surfaces() {
   if (shared) return shared;
@@ -547,24 +486,15 @@ export function surfaces() {
   shared = {
     bulkhead: std(COLOURS.bulkhead, { rough: 0.75, metal: 0.3 }),
     rib: std(COLOURS.rib, { rough: 0.7, metal: 0.45 }),
-    deck: std(COLOURS.deck, { rough: 0.85, metal: 0.4 }),
-    pad: std(COLOURS.pad, { rough: 0.95 }),
-    canvas: std(COLOURS.canvas, { rough: 0.95 }),
     steel: std(COLOURS.steel, { rough: 0.35, metal: 0.7 }),
-    trim: std(COLOURS.trim, { rough: 0.6, metal: 0.1 }),
-    orange: std(COLOURS.orange, { rough: 0.6, metal: 0.1 }),
     white: std(COLOURS.white, { rough: 0.6 }),
     dark: std(COLOURS.dark, { rough: 0.6, metal: 0.4 }),
     black: std(COLOURS.black, { rough: 0.7, metal: 0.2 }),
     yellow: std(COLOURS.yellow, { rough: 0.6, metal: 0.2 }),
-    harness: std(COLOURS.harness, { rough: 0.9 }),
-    shell: std(COLOURS.shell, { rough: 0.55, metal: 0.35 }),
     lining: relieved(t.panel, '#B4C2D2', { rough: 0.72, metal: 0.25 }),
     ceiling: relieved(t.panel, '#93A2B2', { rough: 0.78, metal: 0.2 }),
     plating: relieved(t.plate, '#FFFFFF', { rough: 0.8, metal: 0.45, strength: 0.8 }),
     grate: relieved(t.grate, '#FFFFFF', { rough: 0.65, metal: 0.5, strength: 1.2 }),
-    gel: relieved(t.gel, COLOURS.gel, { rough: 0.85, metal: 0, strength: 0.9 }),
-    stencil: stencilSheet(),
     pressureShell: std(REBUILD_COLOURS.pressureShell, { rough: 0.76, metal: 0.33 }),
     paintedFrame: std(REBUILD_COLOURS.paintedFrame, { rough: 0.66, metal: 0.38 }),
     servicePanel: std(REBUILD_COLOURS.servicePanel, { rough: 0.8, metal: 0.28 }),
@@ -668,72 +598,8 @@ export function merge(zone, statics) {
 // The hull, from inside
 ///////////////
 
-// The lining's octagon at room height y, `inset` hull metres in from the skin, as the room has it.
-export const ringAt = (y, inset = 0.12) => octagon(wall(y, inset));
-
 // The heights between y0 and y1 at which the lining bends, with both ends.
 const bends = (y0, y1) => [y0, ...RINGS.map(([y]) => roomHeight(y)).filter((y) => y > y0 + 0.02 && y < y1 - 0.02), y1];
-
-// The hull lining a deck from inside, from room height y0 to y1: its eight walls following the hull
-// through every one of its sections between, facing in, laid with the panels a metre to a metre
-// from the deck's floor at `base`. `skip` leaves out walls by their number round the octagon.
-export function shell(into, y0, y1, { inset = 0.12, skip = [], base = y0 } = {}) {
-  const heights = bends(y0, y1);
-  for (let i = 0; i < heights.length - 1; i += 1) {
-    const [a, b] = [ringAt(heights[i], inset), ringAt(heights[i + 1], inset)];
-    for (let k = 0; k < 8; k += 1) {
-      if (skip.includes(k)) continue;
-      const j = (k + 1) % 8;
-      const c = [[a[k][0], heights[i], a[k][1]], [a[j][0], heights[i], a[j][1]], [b[j][0], heights[i + 1], b[j][1]], [b[k][0], heights[i + 1], b[k][1]]];
-      const mid = [(c[0][0] + c[2][0]) / 2, 0, (c[0][2] + c[2][2]) / 2];
-      const [la, lb] = [Math.hypot(a[j][0] - a[k][0], a[j][1] - a[k][1]), Math.hypot(b[j][0] - b[k][0], b[j][1] - b[k][1])];
-      const [va, vb] = [heights[i] - base, heights[i + 1] - base];
-      quad(into, c, unit([-mid[0], 0, -mid[2]]), [[0, va], [la, va], [lb, vb], [0, vb]]);
-    }
-  }
-}
-
-// Ribs round the lining at height y: a flat band `deep` in from it, `wide` up the wall.
-export function rib(into, y, { inset = 0.12, deep = 0.1, wide = 0.12, skip = [] } = {}) {
-  const outer = ringAt(y, inset);
-  const inner = ringAt(y, inset + deep / GROW);
-  for (let k = 0; k < 8; k += 1) {
-    if (skip.includes(k)) continue;
-    const j = (k + 1) % 8;
-    // Its two edges toward the room are eased, as a box's are.
-    const e = Math.min(0.02, wide / 4, deep / 3);
-    const s = 1 - e / deep;
-    const at = (i, part, up) => [outer[i][0] + (inner[i][0] - outer[i][0]) * part, y + up, outer[i][1] + (inner[i][1] - outer[i][1]) * part];
-    const along = unit(sub(at(j, 1, 0), at(k, 1, 0)));
-    const mid = [(inner[k][0] + inner[j][0]) / 2, 0, (inner[k][1] + inner[j][1]) / 2];
-    const n = dot([-along[2], 0, along[0]], mid) < 0 ? [-along[2], 0, along[0]] : [along[2], 0, -along[0]];
-    for (const way of [-1, 1]) {
-      const dy = (way * wide) / 2;
-      const flat = [0, way, 0];
-      quad(into, [at(k, 0, dy), at(j, 0, dy), at(j, s, dy), at(k, s, dy)], flat);
-      patch(into, [at(k, s, dy), at(j, s, dy), at(j, 1, dy - way * e), at(k, 1, dy - way * e)], [flat, flat, n, n], WHOLE, [n[0], way, n[2]]);
-    }
-    quad(into, [at(k, 1, e - wide / 2), at(j, 1, e - wide / 2), at(j, 1, wide / 2 - e), at(k, 1, wide / 2 - e)], n);
-  }
-}
-
-// A stencil from the sheet (its number in STENCILS) sprayed on a surface: its middle at `at`, its
-// face toward `n`, its top toward `up`, `wide` across and a quarter as high.
-export function stencil(into, k, at, n, up, wide) {
-  const high = wide * 0.25;
-  const across = unit(cross(up, n));
-  const c = (s, t) => [0, 1, 2].map((d) => at[d] + n[d] * 0.004 + across[d] * s * wide / 2 + up[d] * t * high / 2);
-  const [u0, v0] = [(k % SHEET.cols) / SHEET.cols, 1 - (Math.floor(k / SHEET.cols) + 1) / SHEET.rows];
-  const [du, dv] = [1 / SHEET.cols, 1 / SHEET.rows];
-  quad(into, [c(-1, -1), c(1, -1), c(1, 1), c(-1, 1)], n, [[u0, v0], [u0 + du, v0], [u0 + du, v0 + dv], [u0, v0 + dv]]);
-}
-
-// A strip of grating let into the deck at y over the rect [x0, x1, z0, z1], in its frame.
-export function grating(bins, y, [x0, x1, z0, z1]) {
-  quad(bins.grate, [[x0, y + 0.006, z0], [x1, y + 0.006, z0], [x1, y + 0.006, z1], [x0, y + 0.006, z1]], [0, 1, 0], [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]);
-  for (const z of [z0, z1]) cube(bins.rib, x1 - x0 + 0.06, 0.016, 0.03, (x0 + x1) / 2, y + 0.008, z);
-  for (const x of [x0, x1]) cube(bins.rib, 0.03, 0.016, z1 - z0, x, y + 0.008, (z0 + z1) / 2);
-}
 
 ///////////////
 // The lift

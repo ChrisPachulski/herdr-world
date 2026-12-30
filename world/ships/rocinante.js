@@ -25,6 +25,8 @@ import * as medbay from './rocinante/medbay.js';
 import * as cockpit from './rocinante/cockpit.js';
 import * as ops from './rocinante/ops.js';
 import * as service from './rocinante/service.js';
+import * as shop from './rocinante/shop.js';
+import * as engineering from './rocinante/engineering.js';
 import * as airlock from './rocinante/airlock.js';
 
 // Every part of the inside, built in this order: the decks' shared structure first, then what is
@@ -38,6 +40,8 @@ const inside = rooms([
   ['ops', ops],
   ['cockpit', cockpit],
   ['service', service],
+  ['shop', shop],
+  ['engineering', engineering],
 ].map(([name, piece]) => [name, { ...piece, AREAS: AREAS[name], DOORWAYS: DOORWAYS[name] }]),
 { climb: CLIMB, eye: EYE, threshold: THRESHOLD, porch: PORCH, budget: BUDGET });
 
