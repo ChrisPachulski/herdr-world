@@ -80,8 +80,8 @@ const LAUNCH = { n: '42', eye: [28, 2.1, -12.1], look: [0, 7.55, -2.65], fov: 50
 const solved = (n, room, stand, eye, aim, f, more = {}) => ({ n, room, stand, eye, ...(aim.length === 3 ? { look: aim } : { turn: aim }), f, ...more });
 const PORT_CORNER = [[[0, 0, 0.42], [0, 0, 1]], [[-4.1, 0, 0], [1, 0, 0]]];   // the engine room without its door's wall, that wall's pipes and its starboard wall
 const VIEWS = [
-  solved('16', 'hall', [-0.6, 5], [2.9336, 1.7105, 9.3868], [-0.7672, -0.1544], 1623.37, { roll: 0.0263, near: 3.8, note: 'the hall, toward its after door' }),
-  solved('30', 'hall', [-0.6, 5], [-1.79484, 1.60404, 11.685], [-1.57981, 1.54562, 10.71014], 1457.8, { c: [680.6, 529.1], roll: -0.0057, squeeze: 1.064418, note: 'the hall looking aft' }),
+  solved('16', 'hall', [-0.6, 5], [2.50904, 1.57929, 8.93818], [-0.79774, -0.07549], 1491.5, { c: [764.34, 333.25], roll: 0.027, squeeze: 0.999036, near: 3.405, note: 'the hall, toward its after door' }),
+  solved('30', 'hall', [-0.6, 5], [-1.87554, 1.68639, 9.88589], [0.37006, 0.1433], 1087.1, { c: [754.46, 254.07], roll: -0.02791, squeeze: 1.111231, note: 'the hall looking aft' }),
   solved('17', 'hatch', [0, 2.4], [0.88, 1.256, 0.29], [-3.4857, 1.256, 2.7274], 1642, { c: [830, 344], roll: 0.003, near: 0.82, note: 'the airlock door in the hatch room' }),
   solved('18', 'hatch', [0, 1.3], [-5.754, 3.958, 6.128], [-2.2404, 3.673, 2.5821], 2371.66, { c: [800, -314.52], roll: 0.0232, near: 6.35, note: 'the hatch room, its door and its well' }),
   solved('18', 'hatch', [0, 1.3], [0, 1.65, 2.2], [0, 1.4, -5], 700, { as: '18door', note: 'through the open door into the hall' }),

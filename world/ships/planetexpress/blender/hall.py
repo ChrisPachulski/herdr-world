@@ -27,41 +27,41 @@ BUDGET = 45000
 
 # Sizes in metres, read off the two stills through their solved cameras: x from the hull's foot, y from the
                                                             # floor, z from the aft end wall's face. The number after each is the still it came from.
-X0, Z0 = -3.915, 0.85                                           # where that corner stands in the room: the aft door keeps its middle at x -1.5
-HIGH = 2.60                                                     # 16 30: the people stand 0.69 to 0.81 of it
-R, BY = 2.725, 0.312                                            # 16 30: the hull's curve, and the height it starts at
-EAVE = 5.214                                                    # 30: where the ceiling meets the inboard wall's upper slope
-WALL, SHOULDER, KNEE, KICK = 5.695, 1.896, 0.638, 5.399         # 30: its upright face, that face's two ends, and its foot
-PROUD, END_RIB = 0.10, 0.628                                    # 16 30: the ribs' depth; the end rib's width
-WIDE, PITCH, RIB = 1.40, 4.47, 3.81                             # 16: the great ribs' width, spacing and the first one's aft edge
-BAYS = 3                                                        # 30 stands 10 m from the end wall, so at least that
-PORT, PORT_Y, RIM, GLASS = 2.06, 1.615, 0.577, 0.40             # 16 30: the first porthole, its height, its rim's and its glass's radius
-SEAMS_Y = (0.866, 2.258)                                        # 16 30: the hull's two seams
-RIVETS = ((0.326, 1.621, 2.918), 0.043, -0.073)                 # 16 30: along a bay, and over and under each seam
-DOOR = (1.80, 3.03, 2.42)                                       # 16 30: the aft door's opening
-WINDOW = (2.42, 1.92, 0.292, 0.24)                              # 16: the round window in it: x, y, rim, glass
-KICK_PLATE = (1.920, 3.014, 0.090, 0.407)                       # 16 30
-SWITCH, TAB = (3.139, 3.338, 0.971, 1.267), (3.37, 0.93, 1.29)  # 16
-UNIT = (0.932, 1.241, 0.307, 0.731)                             # 16 30: the grey unit with a dial on the left panel
-PIPES = ((0.386, 0.407, 0.094), (0.347, 0.758, 0.056), 3.025)   # 16 30: the low pipe and the upper one (x, y, radius), and where the upper turns down
-PIER = (3.185, 5.173)                                           # 30: the plain teal pier abreast of the first great rib
-GROUPS = [                                                      # 30: frame, upright panels, sloped panel and its lines, grille
-    ((0.40, PIER[0]), [(0.723, 1.360), (1.469, 2.244), (2.362, 3.010)], (0.541, 2.777), (1.148, 1.927), (0.671, 2.817)),
-    ((PIER[1], 7.97), [(5.289, 6.211), (6.354, 7.248), (7.55, 7.86)], (5.240, 7.82), (6.251, 7.260), (5.364, 7.86)),
+X0, Z0 = -3.915, 0.85                                             # where that corner stands in the room: the aft door keeps its middle at x -1.5
+HIGH = 2.60                                                       # 16 30: the people stand 0.69 to 0.81 of it
+R, BY = 2.725, 0.312                                              # 16 30: the hull's curve, and the height it starts at
+EAVE = 5.214                                                      # 30: where the ceiling meets the inboard wall's upper slope
+WALL, SHOULDER, KNEE, KICK = 5.695, 1.898, 0.641, 5.399           # 30: its upright face, that face's two ends, and its foot
+PROUD, END_RIB = 0.10, 0.628                                      # 16 30: the ribs' depth; the end rib's width
+WIDE, PITCH, RIB = 1.40, 4.47, 3.81                               # 16: the great ribs' width, spacing and the first one's aft edge
+BAYS = 3                                                          # 30 stands 10 m from the end wall, so at least that
+PORT, PORT_Y, RIM, GLASS = 2.06, 1.615, 0.577, 0.40               # 16 30: the first porthole, its height, its rim's and its glass's radius
+SEAMS_Y = (0.858, 2.249)                                          # 16 30: the hull's two seams
+RIVETS = ((0.279, 1.511, 2.816), 0.051, -0.060)                   # 16 30: along a bay, and over and under each seam
+DOOR = (1.80, 3.03, 2.42)                                         # 16 30: the aft door's opening
+WINDOW = (2.42, 1.92, 0.292, 0.24)                                # 16: the round window in it: x, y, rim, glass
+KICK_PLATE = (1.929, 2.986, 0.061, 0.395)                         # 16 30
+SWITCH, TAB = (3.158, 3.351, 0.962, 1.261), (3.39, 0.926, 1.286)  # 16
+UNIT = (0.980, 1.278, 0.316, 0.714)                               # 16 30: the grey unit with a dial on the left panel
+PIPES = ((0.411, 0.443, 0.094), (0.370, 0.651, 0.056), 2.77)      # 16 30: the low pipe and the upper one (x, y, radius), and where the upper turns down
+PIER = (3.724, 5.185)                                             # 30: the plain teal pier abreast of the first great rib
+GROUPS = [                                                        # 30: frame, upright panels, sloped panel and its lines, grille
+    ((0.40, PIER[0]), [(0.723, 1.360), (1.469, 2.244), (2.404, 3.211)], (0.582, 3.054), (1.427, 2.261), (0.823, 3.255)),
+    ((PIER[1], 7.97), [(5.295, 6.127), (6.245, 7.356), (7.55, 7.86)], (5.256, 7.82), (6.198, 7.109), (5.242, 7.86)),
 ]
 CEILINGS = [                                                # 30, and the first bay's aft edge and lamp 16: panels across, their run, lamps across, their run
-    ([(1.705, 2.366), (2.461, 3.268), (3.351, 4.044)], (1.176, 2.899), [(1.257, 1.527), (4.252, 4.508)], (1.136, 2.695)),
-    ([(1.025, 1.910), (2.018, 3.029), (3.208, 4.332)], (5.489, 7.967), [(4.779, 5.203)], (5.666, 8.138)),
+    ([(1.705, 2.366), (2.461, 3.268), (3.351, 4.044)], (1.176, 2.899), [(0.592, 1.533), (4.277, 4.670)], (1.037, 2.477)),
+    ([(1.025, 1.910), (2.018, 3.029), (3.208, 4.332)], (5.489, 7.967), [(4.84, 5.204)], (5.489, 8.138)),
 ]
-VENT = (2.344, 2.952, 0.114, 0.519)                             # 16 30: on the end rib's ceiling run
-TILE_X, TILE_Z, TILE = 3.125, 1.801, 2.120                    # 16: the seam along the hall, the first across it, and their spacing
-STAINS = [(0.823, 4.687, 0.105, 0.081), (1.046, 4.921, 0.046, 0.025), (0.925, 5.114, 0.054, 0.025), (4.810, 6.049, 0.138, 0.088), (4.862, 6.218, 0.061, 0.032), (5.062, 6.086, 0.068, 0.027), (4.973, 6.242, 0.061, 0.032)]  # 30
+VENT = (2.344, 2.952, 0.106, 0.563)                             # 16 30: on the end rib's ceiling run
+TILE_X, TILE_Z, TILE = 3.107, 1.827, 2.120                    # 16: the seam along the hall, the first across it, and their spacing
+STAINS = [(0.886, 3.392, 0.073, 0.042), (0.988, 3.835, 0.046, 0.025), (1.146, 3.703, 0.054, 0.025), (4.990, 5.513, 0.105, 0.060), (5.001, 5.710, 0.061, 0.032), (5.325, 5.678, 0.068, 0.027), (5.144, 5.899, 0.061, 0.032)]  # 30
 FORE_DOOR = (3.295, 4.535, 2.42)                            # not drawn: the forward door, on the room's x = 0
 HEX = {                                                     # 16's own pixels; the inboard wall's are 30's, whose light is half of 16's, brought up to it
     'hull': '#6D7B70', 'hullTop': '#7A8C72', 'hullLow': '#607067', 'seamLight': '#869286', 'rib': '#304F4A', 'ribLight': '#4A7A70', 'ribEdge': '#20211E',
-    'rim': '#A0B7A4', 'rimStep': '#5E6E63', 'floor': '#532E34', 'seam': '#230E13', 'floorLight': '#7D545A', 'endwall': '#888648', 'endFrame': '#675320',
+    'rim': '#9CB5AA', 'rimStep': '#5E6E63', 'floor': '#532E34', 'seam': '#230E13', 'floorLight': '#7D545A', 'endwall': '#888648', 'endFrame': '#675320',
     'jamb': '#45421B', 'panel': '#7D755F', 'panelLit': '#7EC37D', 'frame': '#58483A', 'pier': '#447E6C', 'grille': '#446763', 'grilleDark': '#24353A', 'ceiling': '#5E5E45',
-    'beam': '#372A17', 'lampHouse': '#241B10', 'lamp': '#F4FFAD', 'pipe': '#5A6864', 'unit': '#7C8380', 'vent': '#0B0C0A', 'stain': '#343820',
+    'beam': '#372A17', 'lampHouse': '#241B10', 'lamp': '#F4FFAD', 'pipe': '#51605C', 'unit': '#7C8380', 'vent': '#0B0C0A', 'stain': '#343820',
     'glassLight': '#1B3457', 'door': '#45585C', 'windowRim': '#56888C', 'windowGlass': '#112A49', 'kickPlate': '#4F8285', 'switch': '#A9AEC0', 'red': '#C23A34',
 }
 
@@ -217,10 +217,13 @@ def port_seat(port: float, z: float, rise: float, setback: float = 0) -> tuple:
     return x + 0.032 + rise * 0.226 - z * 0.048 + setback, PORT_Y + rise * 0.879, port + z * 1.05
 
 
-def lip_offset(z: float, rise: float) -> Vector:
+def lip_offset(port: float, z: float, rise: float) -> Vector:
     """Offset of the perimeter relative to the fixed aperture plane."""
-    return Vector((-0.138 - 0.029 * rise + 0.047 * z,
-                   -0.009 + 0.041 * min(0.0, rise), -0.150))
+    # A shorter skirt facing the middle rib in the next bay. Both
+    # profiles terminate on the same glass seat.
+    relief = 0.165 * max(0.0, -z / RIM) if port > PORT + PITCH / 2 else 0.0
+    return Vector((-0.173 - 0.043 * rise - 0.074 * z,
+                   -0.005 - 0.050 * rise, -0.175 + 0.008 * rise + relief))
 
 
 def port_angles(z0, z1, s0, s1, port):
@@ -246,13 +249,13 @@ def holed(z0: float, z1: float, s0: float, s1: float, port: float, r: float) -> 
             c, n = math.cos(a), math.sin(a)
             far = min((z1 - port) / c if c > 1e-9 else (z0 - port) / c if c < -1e-9 else 99, (s1 - mid) / n if n > 1e-9 else (s0 - mid) / n if n < -1e-9 else 99)
             seat = Vector(port_seat(port, r * c, r * n))
-            seat += lip_offset(r * c, r * n)
+            seat += lip_offset(port, r * c, r * n)
             arc = mid + R * math.asin(r * n / R)
             s = arc + (mid + far * n - arc) * t
             plate_point = Vector((*section(s), port + (r + (far - r) * t) * c))
             # Carry the seat farther along the upper shoulder. A quick
             # blend here lets the curved plate mask the crown at a low eye.
-            blend = t ** (1.9 + 5.2 * max(0.0, n) * max(0.0, c))
+            blend = t ** (2.3 + 7.3 * max(0.0, n) * max(0.0, c))
             ring.append(bm.verts.new(seat.lerp(plate_point, blend)))
         rings.append(ring)
     for a, b in zip(rings, rings[1:]):
@@ -274,7 +277,7 @@ def on_hull(bm: bmesh.types.BMesh, z: float, s: float, off: float = 0.0) -> bmes
 
 def stud(r: float, h: float) -> dict:
     """A rivet or bolt head as it is drawn: a dark ring round a low flat dome."""
-    return {'line': kit.lathe([(r * 1.56, 0.004), (0, 0.004)], 12), 'head': kit.lathe([(r, 0.0), (r, h * 0.35), (r * 0.78, h * 0.67), (0, h * 0.75)], 14)}
+    return {'line': kit.lathe([(r * 1.58, 0.009), (0, 0.004)], 12), 'head': kit.lathe([(r, 0.0), (r, h * 0.35), (r * 0.78, h * 0.67), (0, h * 0.75)], 14)}
 
 
 def tube(points: list, r: float, segments: int = 10) -> bmesh.types.BMesh:
@@ -335,13 +338,13 @@ def swept(path: list, profile: list, z: float) -> bmesh.types.BMesh:
 
 def louvre(w: float, h: float, planks: int) -> dict:
     """A louvred grille: a teal border round lapped planks over a dark back."""
-    x, y, edge = w / 2, h / 2, 0.057
+    x, y, edge = w / 2, h / 2, 0.051
     hole = rect(-x + edge, -y + edge, x - edge, y - edge)
     step = (h - 2 * edge) / planks
-    slats = [kit.move(kit.turn(kit.box(w - 2 * edge - 0.002, step * 0.909, 0.016, bevel=0.004), 'x', -11), 0, -y + edge + step * (i + 0.5), 0.024) for i in range(planks)]
-    lips = [kit.box(w - 2 * edge - 0.01, 0.008, 0.005,
+    slats = [kit.move(kit.turn(kit.box(w - 2 * edge - 0.002, step * 0.972, 0.016, bevel=0.004), 'x', -11), 0, -y + edge + step * (i + 0.5), 0.024) for i in range(planks)]
+    lips = [kit.box(w - 2 * edge - 0.01, 0.012, 0.005,
                     at=(0, -y + edge + step * i + 0.004, 0.046)) for i in range(1, planks)]
-    seals = [kit.box(w - 2 * edge - 0.006, 0.009, 0.007,
+    seals = [kit.box(w - 2 * edge - 0.006, 0.014, 0.007,
                      at=(0, -y + edge + step * i - 0.004, 0.041)) for i in range(1, planks)]
     # Recessed black edge inside the coloured vent surround.
     gasket = framed(eased(rect(-x + edge - 0.009, -y + edge - 0.009, x - edge + 0.009, y - edge + 0.009), 0.03),
@@ -365,14 +368,19 @@ def add(material: str, bm: bmesh.types.BMesh, smooth: float = 30.0, node: str = 
 
 
 def deck_strip(material, bm):
-    """Set out the two oblique cross joints before placing the deck pieces."""
+    """Lay the first three tile rows on the oblique joints shared by views 16 and 30."""
     for v in bm.verts:
+        # Let the long grout run taper by a few centimetres across the
+        # transverse rows, preserving a shared corner on all four tiles.
+        offset = v.co.x - TILE_X
+        if abs(offset) < 0.1:
+            v.co.x += max(-0.098, min(0.068, 0.042 * (3.91 - v.co.z)))
         if 1.4 < v.co.z < 2.16:
-            v.co.z += 0.144 * (v.co.x - 1.88)
+            v.co.z += 0.217 * min(0.0, offset) + 0.456 * max(0.0, offset) + 0.028
         elif 3.55 < v.co.z < 4.6:
-            v.co.z += 0.241 * (v.co.x - TILE_X)
+            v.co.z += 0.478 * min(0.0, offset) + 0.449 * max(0.0, offset) - 0.103
         elif 5.6 < v.co.z < 6.6:
-            v.co.z += 0.021 * (v.co.x - TILE_X)
+            v.co.z += 0.279 * offset - 0.170
     add(material, bm)
 
 
@@ -388,14 +396,14 @@ def studded(z: float, y: float, r: float, off: float, head: str) -> None:
 ###############
 
 XS = [FOOT - 0.02, TILE_X, WALL]
-ZS = [0.0, 0.798] + [z for z in (TILE_Z + TILE * i + (0.136 if i >= 2 else (0.052 if i == 1 else 0.0)) for i in range(12)) if z < LONG - 0.3] + [LONG]
+ZS = [0.0, 0.352] + [z for z in (TILE_Z + TILE * i + (0.136 if i >= 2 else (0.052 if i == 1 else 0.0)) for i in range(12)) if z < LONG - 0.3] + [LONG]
 turned_floor = ((0, 0, 0), (0, 0, 1), (1, 0, 0))
 add('seam', stood(sheet(rect(0, XS[0], LONG, XS[-1]), -0.012, 0.3), *turned_floor))
 for xa, xb in zip(XS, XS[1:]):
     for za, zb in zip(ZS, ZS[1:]):
-        loop = rect(za + 0.009, xa + 0.009, zb - 0.009, xb - 0.009)
+        loop = rect(za + 0.008, xa + 0.006, zb - 0.008, xb - 0.006)
         tile = bmesh.new()
-        rings = [[tile.verts.new((*p, z)) for p in inset(loop, d)] for d, z in ((0, -0.012), (0, -0.004), (0.006, 0), (0.3, 0))]
+        rings = [[tile.verts.new((*p, z)) for p in inset(loop, d)] for d, z in ((0, -0.012), (0, -0.004), (0.006, 0), (min(0.3, (zb - za) * 0.26), 0))]
         for low, high in zip(rings, rings[1:]):
             bridge(tile, low, high)
         tile.faces.new(rings[-1])
@@ -406,7 +414,7 @@ for xa, xb in zip(XS, XS[1:]):
             line.normal_update()
             deck_strip('floorLight', stood(line, *turned_floor))
         # An ink strip on the bevel keeps the joints legible at grazing angles.
-        for strip in ([rect(za - 0.013, xa, za + 0.014, xb)] if za > 0 else []) + ([rect(za, xa - 0.009, zb, xa + 0.010)] if xa > 0 else []):
+        for strip in ([rect(za - 0.010, xa, za + 0.010, xb)] if za > 0 else []) + ([rect(za, xa - 0.004, zb, xa + 0.006)] if xa > 0 else []):
             line = bmesh.new()
             flat(line, [strip], 0.003)
             line.normal_update()
@@ -426,12 +434,12 @@ for x, z, a, b in STAINS:
 
 def coaming(port: float, turns: list) -> None:
     """Seat a turned rim on the curved hull. The return is deepest below the glass."""
-    # A dark outside bead, mint face, shaded inside roll and a short metal bore.
-    # Radius is measured on the seat. Setbacks are relative to its front plane.
+    # A broad turned face, grey rebate and dark rounded gasket. The two
+    # rearmost loops stay on the original bore, including its full diameter.
     profile = [
         ('ribEdge', RIM, 0), ('rimStep', RIM - 0.015, 0.002),
         ('rim', RIM - 0.021, 0.010), ('rim', RIM - 0.030, 0.013),
-        ('ribEdge', GLASS + 0.042, 0.013), ('rimStep', GLASS + 0.033, 0.010),
+        ('ribEdge', GLASS + 0.050, 0.013), ('rimStep', GLASS + 0.039, 0.010),
         ('rimStep', GLASS + 0.006, 0.008),
         ('ribEdge', GLASS, 0.004), ('ribEdge', GLASS, -0.013),
         ('rimStep', GLASS, -0.017),
@@ -443,23 +451,29 @@ def coaming(port: float, turns: list) -> None:
         for angle in angles:
             z = radius * math.cos(angle)
             rise = radius * math.sin(angle)
-            x, y, along = port_seat(port, z, rise, setback)
-            # Flare the coaming towards the foot, retaining the bore's seat.
-            flare = (radius - GLASS) / (RIM - GLASS)
-            # The inner bead rolls back to the existing circular aperture.
-            roll = min(1.0, (setback + 0.017) / 0.021)
-            along += roll * (1 - flare) * (0.002 - z * 0.007)
-            # Sink the grey return between the front bead and the fixed throat.
-            outer_roll = min(1.0, max(0.0, (radius - GLASS - 0.006) / 0.027))
-            along -= outer_roll * (1 - flare) * (0.034 - 0.026 * rise + 0.015 * z)
-            x += outer_roll * (1 - flare) * (-0.002 - 0.062 * z)
-            y -= outer_roll * (1 - flare) * 0.013
-            y -= roll * max(0.0, -rise) * (1 - flare) * 0.067
-            ring.append(Vector((x, y, along)) + flare * lip_offset(z, rise))
+            seat = Vector(port_seat(port, z, rise, setback))
+            # Press a shallow dish around the opening. Carry the shoulder
+            # continuously into the plate and ease the step down to the bore.
+            face = min(1.0, max(0.0, (radius - GLASS - 0.006) / 0.033))
+            flare = max(0.0, (radius - GLASS - 0.050) / (RIM - GLASS - 0.050))
+            seat += face * (1 - flare) * Vector((-0.114 - 0.059 * z, -0.005 - 0.011 * rise, -0.114))
+            seat += flare * lip_offset(port, z, rise)
+            ring.append(seat)
         rings.append(ring)
     for (material, _, _), outer, inner in zip(profile, rings, rings[1:]):
         bm = bmesh.new()
         bridge(bm, [bm.verts.new(p) for p in outer], [bm.verts.new(p) for p in inner])
+        if outer is rings[5]:
+            # Divide the rebate at the far shoulder, where it reflects blue.
+            blue = bm.copy()
+            for strip, reflected in ((blue, True), (bm, False)):
+                for face in list(strip.faces):
+                    if (face.calc_center_median().z > port + 0.120) != reflected:
+                        strip.faces.remove(face)
+                for vertex in list(strip.verts):
+                    if not vertex.link_faces:
+                        strip.verts.remove(vertex)
+            add('windowGlass', blue, 50)
         add(material, bm, 50)
 
 
@@ -474,7 +488,7 @@ for i, (za, zb) in enumerate(SPANS):
         add('seamLight', skin([[(a, s - 0.021), (b, s - 0.021)], [(a, s - 0.005), (b, s - 0.005)]], 0.003))
         for z in RIVETS[0]:
             for off in RIVETS[1:]:
-                studded(za + z, y + off, 0.014, 0.006, 'hull')
+                studded(za + z, y + off, 0.016, 0.013, 'hull')
     coaming(port, port_angles(a, b, SEAMS[0] + 0.005, SEAMS[1] - 0.005, port))
     foot = kit.box(0.024, 0.15, b - a - 0.10, at=(0.006, 0.075, (a + b) / 2), bevel=0.006)
     add('hull', foot)                                       # the low plate along the hull's foot
@@ -493,10 +507,11 @@ def rib(z0: float, z1: float, path: list) -> None:
     mid, h = (z0 + z1) / 2, (z1 - z0) / 2
     if path is ROUND:
         # Thin the crown between the curved spring and sloped return at the ends.
-        path = path[:-4] + [(EAVE, HIGH, 0.28)] + path[-3:]
+        path = path[:-4] + [(EAVE, HIGH, 0.41)] + path[-3:]
     if path is OVER:
-        # The lower edge of the beam tapers into the panelled wall.
-        path = path[:-1] + [(path[-1][0], HIGH, 0.75)]
+        # Taper the beam toward the inboard wall and clear the lamp on the curve.
+        path = path[:-3] + [(x, y, 1.05) for x, y, _ in path[-3:-1]] + [
+            (path[-1][0], HIGH, 0.41)]
     add('ribEdge', swept(path, [(-h, -0.004), (-h, PROUD - 0.012), (h, PROUD - 0.012), (h, -0.004)], mid), 25)
     add('rib', swept(path, [(-h + 0.004, PROUD - 0.014), (-h + 0.012, PROUD), (h - 0.012, PROUD), (h - 0.004, PROUD - 0.014)], mid), 25)
     for side in (-1, 1):
@@ -510,11 +525,11 @@ def rib(z0: float, z1: float, path: list) -> None:
 rib(0.0, END_RIB, ROUND)
 rib(LONG - END_RIB, LONG, ROUND)
 for z in RIBS:
-    rib(z - 0.004, z + WIDE + 0.046, OVER)
+    rib(z - 0.004, z + WIDE + 0.052, OVER)
 for z0, z1 in [(0.0, END_RIB), (LONG - END_RIB, LONG)] + [(z, z + WIDE) for z in RIBS]:
-    for z in (z0 + 0.106, z1 - 0.120):
-        for y in (0.10, 0.898, 1.802, 2.469):
-            studded(z, y, 0.0175, PROUD + 0.005, 'rib')
+    for z in (z0 + 0.127, z1 - 0.140):
+        for y in (0.10, 0.913, 1.779, 2.472):
+            studded(z, y, 0.021, PROUD + 0.008, 'rib')
 
 ###############
 # The inboard wall: panel groups between plain teal piers, unbroken along the hall
@@ -548,34 +563,37 @@ def group(ends: tuple, uprights: list, slope: tuple, lines: tuple, vent: tuple) 
     if not a < slope[0] < slope[1] < b:
         raise ValueError(f'Sloped panel {slope} crosses its frame {ends}')
     far = a < 1 or b > LONG - 1
-    lip = 0.044 if far else 0.142
-    height = 0.479 if far else 0.523
+    lip = 0.042 if far else 0.201
+    height = 0.488 if far else 0.421
     hole = rect(vent[0], lip, vent[1], lip + height)
     add('frame', stood(framed(rect(a, 0, b, low.length), [eased(hole, 0.05)]), foot, ALONG, low))
     trim(eased(hole, 0.050), (foot, ALONG, low), DEEP)
     for name, bm in louvre(vent[1] - vent[0] + 0.004, height, 3).items():
         add(name, stood(kit.move(bm, sum(vent) / 2, lip + height / 2), foot, ALONG, low))
-    holes = [rect(p, 0.045 if far else 0.180, q, tall.length - (0.032 if far else 0.052)) for p, q in uprights]
+    holes = [rect(p, 0.045 if far else 0.133, q, tall.length - (0.042 if far else 0.081)) for p, q in uprights]
     add('frame', stood(framed(rect(a, 0, b, tall.length), [eased(w, 0.012) for w in holes]), knee, ALONG, tall))
     for w in holes:
         trim(eased(w, 0.012), (knee, ALONG, tall), DEEP)
         add('panel', stood(sheet(w), knee, ALONG, tall))
     for y in (0.008, tall.length - 0.010):
         add('ribEdge', stood(framed(rect(a, y - 0.004, b, y + 0.004), [], 0.038, 0.001, 0.027), knee, ALONG, tall))
-    w = rect(slope[0], 0.070, slope[1], up.length - (0.070 if far else 0.103))
+    w = rect(slope[0], 0.070, slope[1], up.length - (0.070 if far else 0.111))
     add('frame', stood(framed(rect(a, 0, b, up.length), [eased(w, 0.012)]), head, ALONG, up))
     trim(eased(w, 0.012), (head, ALONG, up), DEEP)
     # Draw light spill on the sloping boards in the two bays with tubes.
     sloped = sheet(w)
     add('panelLit' if not far else 'panel', stood(sloped, head, ALONG, up))
+    # Light catches the lower ledge under the tall fields.
+    ledge = rect(a, 0.014, b, 0.021)
+    add('rimStep', stood(framed(ledge, [], 0.039, 0.001, 0.027), knee, ALONG, tall))
     # A dark rail across the top of the three sloping panels.
     for name, h, width in (('ribEdge', 0.043, 0.009), ('rimStep', 0.044, 0.005)):
         y = up.length - (0.070 if far else 0.103)
         edge = rect(slope[0], y - width, slope[1], y) if name == 'ribEdge' else rect(slope[0], y, slope[1], y + width)
         add(name, stood(framed(edge, [], h, 0.001, 0.033), head, ALONG, up))
     for z in lines:
-        add('ribEdge', stood(framed(rect(z - 0.006, 0.066, z + 0.006, up.length - (0.070 if far else 0.103)), [], 0.011, 0.002), head, ALONG, up))
-        add('seamLight', stood(framed(rect(z + 0.006, 0.066, z + 0.014, up.length - (0.070 if far else 0.103)), [], 0.010, 0.002), head, ALONG, up))
+        add('ribEdge', stood(framed(rect(z - 0.006, 0.066, z + 0.006, up.length - (0.070 if far else 0.111)), [], 0.011, 0.002), head, ALONG, up))
+        add('seamLight', stood(framed(rect(z + 0.006, 0.066, z + 0.014, up.length - (0.070 if far else 0.111)), [], 0.010, 0.002), head, ALONG, up))
 
 
 def shifted(item: object, f: object) -> object:
@@ -617,13 +635,13 @@ for i, (za, zb) in enumerate(SPANS):
     tubes = []
     for j, (p, q) in enumerate(lamps):
         # The starboard strip extends closer to the transverse web.
-        extension = 0.395 if i != 1 and j == 1 else 0.0
+        extension = 0.243 if i != 1 and j == 1 else 0.0
         tubes.append(rect(burn[0] - (extension if i == BAYS - 1 else 0),
                           -q, burn[1] + (extension if i == 0 else 0), -p))
     add('beam', stood(framed(rect(za - 0.05, -EAVE, zb + 0.10, -CORNER + 0.02), [eased(w, 0.012) for w in tiles] + tubes, 0.04, 0.008), *SKY))
     # The middle bay carries the thicker three ceiling boards in 30.
     for w in tiles:
-        depth = 0.072 if i == 1 else 0.023
+        depth = 0.081 if i == 1 else 0.045
         if i == 1:
             add('beam', stood(framed(inset(w, -0.012), [inset(w, 0.012)], depth + 0.01, 0.003, 0.02), *SKY))
             w = inset(w, 0.012)
@@ -633,11 +651,11 @@ for i, (za, zb) in enumerate(SPANS):
         for side, sign in ((w[0][1], 1), (w[2][1], -1)):
             ys = sorted((side + sign * 0.009, side + sign * 0.022))
             lip = rect(w[0][0] + 0.014, ys[0], w[2][0] - 0.014, ys[1])
-            add('lamp', stood(framed(lip, [], 0.061, 0.002, 0.051), *SKY))
+            add('lamp', stood(framed(lip, [], 0.048, 0.002, 0.043), *SKY))
         # Two pressed side rails around the lens with a pale highlight.
         for y in (w[0][1], w[2][1]):
             rail = rect(w[0][0], y - 0.005, w[2][0], y + 0.005)
-            add('rimStep', stood(framed(rail, [], 0.061, 0.002, 0.042), *SKY))
+            add('rimStep', stood(framed(rail, [], 0.052, 0.002, 0.042), *SKY))
         # A pressed flange, black seal, end clips and the diffusing lens.
         add('ribEdge', stood(framed(inset(w, -0.039), [inset(w, -0.024)], 0.046, 0.003, 0.036), *SKY))
         for end in (w[0][0], w[2][0]):
@@ -647,9 +665,14 @@ for i, (za, zb) in enumerate(SPANS):
             for y in (y0 + 0.023, y1 - 0.023):
                 add('rimStep', stood(kit.cylinder(0.007, 0.005, at=(end, y, 0.061), axis='z', segments=10, bevel=0.001), *SKY))
         add('lampHouse', stood(framed(inset(w, -0.028), [w], 0.050, 0.004, 0.03), *SKY))
+        # Short dark end seals keep the clips visible beside the diffuser.
+        for side, direction in ((w[0][0], 1), (w[2][0], -1)):
+            p, q = sorted((side + direction * 0.014, side + direction * 0.026))
+            seal = rect(p, w[0][1] + 0.012, q, w[2][1] - 0.012)
+            add('ribEdge', stood(framed(seal, [], 0.062, 0.001, 0.057), *SKY))
         # Recess the long diffuser between its narrow rails. The two
         # short lenses hang below their clips and catch the low view.
-        face = 0.047 if i == 1 else 0.058
+        face = 0.042 if i == 1 else 0.056
         add('lamp', stood(framed(inset(w, 0.004), [], face, 0.004, 0.02), *SKY))
 
 ###############
@@ -659,12 +682,15 @@ for i, (za, zb) in enumerate(SPANS):
 (lx, ly, lr), (ux, uy, ur), turn = PIPES
 
 
-def pipe_edge(x, y, radius, a, b):
+def pipe_edge(x, y, radius, a, b, outline=None):
     # Ink and highlight carried round the crown.
-    for material, angle, width in (('ribEdge', 1.36, 0.17), ('rimStep', 0.81, 0.22)):
+    bands = [('ribEdge', 1.31, 0.24), ('rimStep', 0.81, 0.26)]
+    if outline is not None:
+        bands = [('ribEdge', outline, 0.092)]
+    for material, angle, width in bands:
         band = bmesh.new()
-        verts = [band.verts.new((x + (radius + 0.001) * math.cos(t),
-                                y + (radius + 0.001) * math.sin(t), z))
+        verts = [band.verts.new((x + (radius + 0.0015) * math.cos(t),
+                                y + (radius + 0.0015) * math.sin(t), z))
                  for t, z in ((angle, a), (angle + width, a), (angle + width, b), (angle, b))]
         band.faces.new(verts)
         band.normal_update()
@@ -674,9 +700,15 @@ def pipe_edge(x, y, radius, a, b):
 pipe_edge(lx, ly, lr, 0.08, LONG - 0.08)
 pipe_edge(ux, uy, ur, 0.08, turn - 2.2 * ur)
 pipe_edge(ux, uy, ur, LONG - turn + 2.2 * ur, LONG - 0.08)
+# Ink the visible silhouettes from above and across the two pipe runs.
+for angle in (1.07, -0.72, -1.18):
+    pipe_edge(lx, ly, lr, 0.08, LONG - 0.08, angle)
+    for start, stop in ((0.08, turn - 2.2 * ur), (LONG - turn + 2.2 * ur, LONG - 0.08)):
+        pipe_edge(ux, uy, ur, start, stop, angle)
+
 # A drawn shadow along the underside of the lower run.
 stripe = bmesh.new()
-rows = [[stripe.verts.new((lx + (lr + 0.001) * math.cos(t), ly + (lr + 0.001) * math.sin(t), z))
+rows = [[stripe.verts.new((lx + (lr + 0.0015) * math.cos(t), ly + (lr + 0.0015) * math.sin(t), z))
          for z in (0.08, LONG - 0.08)] for t in (-1.64, -1.39, -1.19, -1.01)]
 for first, second in zip(rows, rows[1:]):
     stripe.faces.new((first[0], second[0], second[1], first[1]))
@@ -686,9 +718,15 @@ add('pipe', kit.cylinder(lr, LONG - 0.08, at=(lx, ly, LONG / 2), axis='z', segme
 for f in (lambda z: z, lambda z: LONG - z):
     anchor = 2.261
     add('pipe', tube([(ux, uy, f(0.04)), (ux, uy, f(turn)), (ux, ly + 0.04, f(turn))], ur, 24), 50)
+    # Split yoke and two retaining pins on the top elbow.
+    for offset in (-0.026, 0.026):
+        add('ribEdge', kit.box(0.013, 0.046, 0.014,
+                              at=(ux + ur, ly + lr + 0.027, f(turn + offset))))
+        add('rimStep', kit.cylinder(0.008, 0.008, at=(ux + ur + 0.009, ly + lr + 0.027,
+                                                   f(turn + offset)), axis='x', segments=10))
     for x, y, r in ((lx, ly, lr), (ux, uy, ur)):            # where they go into the end wall
         add('ribEdge', kit.cylinder(r * 1.59, 0.023, at=(x, y, f(0.058)), axis='z', segments=24, bevel=0.003), 45)
-        add('pipe', kit.cylinder(r * 1.5, 0.05, at=(x, y, f(0.06)), axis='z', segments=28, bevel=0.012), 50)
+        add('pipe', kit.cylinder(r * 1.5, 0.05, at=(x, y, f(0.06)), axis='z', segments=24, bevel=0.012), 50)
         for z in (0.754, anchor):
             add('pipe', kit.cylinder(r * 1.10, 0.05, at=(x, y, f(z)), axis='z', segments=20, bevel=0.006), 50)
             # A dished washer between the two rolled ends.
@@ -697,7 +735,7 @@ for f in (lambda z: z, lambda z: LONG - z):
             add('rimStep', kit.box(0.018, 0.036, 0.055, at=(x + r * 1.1, y, f(z)), bevel=0.003))
             add('ribEdge', kit.cylinder(0.012, 0.010, at=(x + r * 1.1 + 0.011, y, f(z)), axis='x', segments=8))
             # The drawn dark line hugs the rolled face of the clamp.
-            add('ribEdge', kit.cylinder(r * 1.132, 0.008, at=(x, y, f(z + 0.018)), axis='z', segments=22), 45)
+            add('ribEdge', kit.cylinder(r * 1.14, 0.012, at=(x, y, f(z + 0.018)), axis='z', segments=22), 45)
             # Two rolled edges and a short standoff behind each split clamp.
             for dz in (-0.023, 0.023):
                 add('ribEdge', kit.cylinder(r * 1.12, 0.006, at=(x, y, f(z + dz)), axis='z', segments=20), 45)
@@ -707,16 +745,16 @@ for f in (lambda z: z, lambda z: LONG - z):
                 add('pipe', kit.box(0.045, 0.094, 0.080, at=(0.022, y - 0.036, f(z)), bevel=0.004))
     add('rimStep', kit.box(0.027, uy - ly, 0.043, at=(ux, (uy + ly) / 2, f(anchor)), bevel=0.003))
     add('pipe', kit.cylinder(ur * 1.25, 0.05, at=(ux, ly + lr + 0.01, f(turn)), segments=16, bevel=0.006), 50)
-    add('ribEdge', kit.cylinder(0.042, 0.012, at=(lx + lr + 0.073, ly, f(4.115)), axis='x', segments=20, bevel=0.003), 50)
+    add('ribEdge', kit.cylinder(0.042, 0.012, at=(lx + lr + 0.073, ly + 0.037, f(3.389)), axis='x', segments=20, bevel=0.003), 50)
     # A lock ring on the vertical leg of the elbow.
     add('ribEdge', kit.cylinder(ur * 1.28, 0.008, at=(ux, ly + lr + 0.027, f(turn)),
                                 segments=24, bevel=0.001), 45)
     for tilt in (45, 135):
         back = kit.turn(kit.box(0.027, 0.190, 0.071, bevel=0.003), 'x', tilt)
-        add('ribEdge', kit.move(back, lx + lr + 0.043, ly, f(4.115)))                                  # the little valve's cross
-        add('pipe', kit.move(kit.turn(kit.box(0.030, 0.172, 0.054, bevel=0.006), 'x', tilt), lx + lr + 0.05, ly, f(4.115)))
-    add('pipe', kit.cylinder(0.028, 0.10, at=(lx + lr + 0.03, ly, f(4.115)), axis='x', segments=10, bevel=0.006), 50)
-for z in [4.115] + [z + WIDE / 2 for z in RIBS] + [z + WIDE + 1.6 for z in RIBS[:-1]] + [LONG - 4.115]:
+        add('ribEdge', kit.move(back, lx + lr + 0.043, ly + 0.037, f(3.389)))                                  # the little valve's cross
+        add('pipe', kit.move(kit.turn(kit.box(0.030, 0.172, 0.054, bevel=0.006), 'x', tilt), lx + lr + 0.05, ly + 0.037, f(3.389)))
+    add('pipe', kit.cylinder(0.028, 0.10, at=(lx + lr + 0.03, ly + 0.037, f(3.389)), axis='x', segments=10, bevel=0.006), 50)
+for z in [3.389] + [z + WIDE / 2 for z in RIBS] + [z + WIDE + 1.6 for z in RIBS[:-1]] + [LONG - 3.389]:
     on = min((abs(z - r - WIDE / 2) for r in RIBS), default=9) < 0.1
     add('pipe', kit.cylinder(lr * 1.10, 0.07, at=(lx, ly, z), axis='z', segments=16, bevel=0.006), 50)
     add('ribEdge', kit.box(lx - (0.10 if on else 0), 0.05, 0.05, at=(lx / 2 + (0.05 if on else 0), ly - lr - 0.02, z), bevel=0.005))  # its bracket
@@ -747,6 +785,13 @@ def door_leaf(node: str, door: tuple, face: float, way: int) -> None:
     z = lambda d: face + way * d
     mid = (x0 + x1) / 2 + way * (WINDOW[0] - (DOOR[0] + DOOR[1]) / 2)
     add('door', kit.box(x1 - x0 + 0.04, high + 0.02, 0.04, at=((x0 + x1) / 2, high / 2 + 0.01, z(-0.075)), bevel=0.004), node=node)
+    # Sliding edge shoes travel with the aft leaf, inside its recessed track.
+    if node == 'door_aft':
+        for x in (x0 + 0.067, x1 - 0.067):
+            add('jamb', kit.box(0.091, high - 0.012, 0.009,
+                               at=(x, high / 2, z(-0.049)), bevel=0.002), node=node)
+            add('ribEdge', kit.box(0.010, high - 0.012, 0.007,
+                                  at=(x + (0.044 if x < mid else -0.044), high / 2, z(-0.043))), node=node)
     # Fine gasket behind the two fixed jambs.
     for x in (x0 + 0.045, x1 - 0.036):
         add('ribEdge', kit.box(0.017, high - 0.04, 0.009, at=(x, high / 2, z(-0.046)), bevel=0.001))
@@ -761,7 +806,7 @@ def door_leaf(node: str, door: tuple, face: float, way: int) -> None:
     for name, bm in (('ribEdge', inner_seal), ('windowRim', rim), ('windowGlass', glass), ('ribEdge', seal)):
         add(name, kit.move(kit.turn(bm, 'x', 90 * way), mid, WINDOW[1], z(-0.055)), 40, node)
     # Two diagonal bars reflected in the window within its gasket.
-    for x, width in ((-0.084, 0.055), (0.025, 0.031)):
+    for x, width in ((-0.084, 0.052), (0.025, 0.031)):
         strip = []
         for side, ticks in ((1, range(13)), (-1, reversed(range(13)))):
             u = x + side * width / 2
@@ -772,7 +817,7 @@ def door_leaf(node: str, door: tuple, face: float, way: int) -> None:
         sheen = bmesh.new()
         flat(sheen, [wound(strip)], 0.0)
         add('glassLight', stood(sheen, (0, 0, z(-0.042)), (way, 0, 0), (0, 1, 0)), node=node)
-    a, b, y0, y1 = KICK_PLATE
+    a, b, y0, y1 = KICK_PLATE if way == 1 else (1.92, 3.014, 0.09, 0.407)
     across = b - a
     cx = (x0 + x1) / 2 + way * ((a + b) / 2 - (DOOR[0] + DOOR[1]) / 2)
     add('kickPlate', kit.box(across, y1 - y0, 0.02, at=(cx, (y0 + y1) / 2, z(-0.047)), bevel=0.005), node=node)
@@ -820,12 +865,12 @@ for w, h in ((0.12, 0.014), (0.014, 0.12)):
 
 x0, x1, z0, z1 = VENT                                       # the black slatted vent on the end ribs' ceiling run
 for f in (lambda z: z, lambda z: LONG - z):
-    add('ribEdge', kit.box(x1 - x0, 0.012, z1 - z0, at=((x0 + x1) / 2, HIGH - 0.047, f((z0 + z1) / 2)), bevel=0.003))
+    add('ribEdge', kit.box(x1 - x0, 0.012, z1 - z0, at=((x0 + x1) / 2, HIGH - 0.059, f((z0 + z1) / 2)), bevel=0.003))
     for k in range(5):
         z = z0 + (z1 - z0) * (k + 0.5) / 5
         add('rimStep', kit.box(x1 - x0 - 0.04, 0.002, 0.006,
-                              at=((x0 + x1) / 2, HIGH - 0.062, f(z + 0.016))))
-        add('vent', kit.box(x1 - x0 - 0.03, 0.014, 0.042, at=((x0 + x1) / 2, HIGH - 0.054, f(z)), bevel=0.003))
+                              at=((x0 + x1) / 2, HIGH - 0.074, f(z + 0.016))))
+        add('vent', kit.box(x1 - x0 - 0.03, 0.014, 0.042, at=((x0 + x1) / 2, HIGH - 0.066, f(z)), bevel=0.003))
 
 ###############
 # Written out
@@ -839,7 +884,7 @@ for ob in model.made.values():                              # the kit's shade is
     data = ob.data.color_attributes['shade'].data
     mesh = ob.data
     for each in data:
-        s = min(1.0, 0.705 + 0.295 * (each.color[0] - 0.3) / 0.7)
+        s = min(1.0, 0.830 + 0.170 * (each.color[0] - 0.3) / 0.7)
         each.color = (s, s, s, 1.0)
     # Tint the hull's narrow crescent behind the rolled lip. This lives
     # on the existing shade layer, so the bore and its seat stay clear.
@@ -851,7 +896,7 @@ for ob in model.made.values():                              # the kit's shade is
             run = (-co.y - Z0 - PORT + PITCH / 2) % PITCH - PITCH / 2
             r = math.hypot((co.z - PORT_Y) / 0.88, (run + 0.150) / 1.05)
             shadow = max(0.0, min(1.0, (run + 0.25) * 1.9)) * max(0.0, 1 - abs(r - RIM) / 0.103)
-            level = data[index].color[0] * (1 - 0.61 * shadow)
+            level = data[index].color[0] * (1 - 0.30 * shadow)
             data[index].color = (level, level, level, 1)
     # Soft yellow reflected light reaches the crown of the curved plating.
     for poly in mesh.polygons:
@@ -860,9 +905,9 @@ for ob in model.made.values():                              # the kit's shade is
         for index in poly.loop_indices:
             co = mesh.vertices[mesh.loops[index].vertex_index].co
             bay_z = min(-co.y - Z0, LONG + co.y + Z0)
-            glow = max(0, 1 - abs(bay_z - 1.92) / 1.44) * max(0, min(1, (co.z - 2.04) / 0.56))
+            glow = max(0, 1 - abs(bay_z - 1.92) / 1.53) * max(0, min(1, (co.z - 2.04) / 0.56))
             r, g, b, _ = data[index].color
-            data[index].color = (r * (1 + 0.54 * glow), g * (1 + 0.43 * glow), b, 1)
+            data[index].color = (r * (1 + 1.32 * glow), g * (1 + 1.31 * glow), b, 1)
     # Carry the mint hue from the strip onto the top edge of the panel.
     for poly in mesh.polygons:
         if mesh.materials[poly.material_index].name != 'panelLit':
@@ -870,7 +915,61 @@ for ob in model.made.values():                              # the kit's shade is
         for index in poly.loop_indices:
             co = mesh.vertices[mesh.loops[index].vertex_index].co
             falloff = max(0.0, min(1.0, (co.z - 2.04) / 0.59))
-            cold = (0.970, 0.322, 0.55)
+            cold = (0.68, 0.27, 0.45)
             s = data[index].color[0]
             data[index].color = (*(s * (c + (1 - c) * falloff) for c in cold), 1.0)
+    # Bake the change of light between the end bays and the middle span.
+    for poly in mesh.polygons:
+        name = mesh.materials[poly.material_index].name
+        for index in poly.loop_indices:
+            co = mesh.vertices[mesh.loops[index].vertex_index].co
+            bay = min(-co.y - Z0, LONG + co.y + Z0)
+            fade = min(1.0, max(0.0, (bay - 2.8) / 2.5))
+            gain = 1.02 - 0.49 * fade
+            if name in ('endFrame', 'endwall', 'door', 'kickPlate', 'jamb', 'switch', 'unit', 'windowRim') and co.x - X0 < 2.7:
+                gain *= 0.55 + 0.48 * max(0.0, (co.x - X0) / 2.7)
+            elif name in ('frame', 'panel', 'pier', 'grille', 'grilleDark', 'panelLit'):
+                gain = 0.86 if name in ('pier', 'grille', 'panelLit') else 0.79
+            elif name in ('floor', 'floorLight', 'stain', 'seam'):
+                wash = min(1.0, max(0.0, (bay - 3.55) / 2.1))
+                edge = min(1.0, max(0.0, (2.8 - (co.x - X0)) / 1.8))
+                gain = 1.22 - 0.854 * wash - 0.34 * edge * (1.0 - wash)
+            elif name in ('hull', 'hullLow', 'hullTop', 'rim', 'rimStep'):
+                gain = 1.10 - 0.53 * fade
+                if name == 'rim':
+                    gain *= 1.02
+                # The first port and the panels by the aft wall receive
+                # more direct light than the bay behind the great rib.
+                if name in ('hull', 'hullLow', 'hullTop'):
+                    gain *= 0.39 + 0.61 * min(1.0, max(0.0, (bay - 0.86) / 1.1))
+                    gain += 0.44 * min(1.0, max(0.0, (bay - 4.55) / 0.70))
+            elif name in ('rib', 'ribLight'):
+                gain = 1.24 - 0.26 * fade
+            elif name == 'ceiling':
+                gain = 0.73
+            elif name == 'lamp':
+                gain = 1.0
+            elif name in ('endwall', 'door', 'kickPlate'):
+                gain += 0.025
+            r, g, b, _ = data[index].color
+            if name in ('hull', 'hullLow', 'hullTop'):
+                # Cool fill from the windows on the lower face of the hull.
+                shade = min(1.0, max(0.0, (bay - 2.75) / 0.96), max(0.0, (5.2 - bay) / 0.85))
+                r *= 1 - 0.20 * shade
+                g *= 1 - 0.13 * shade
+                b *= 1 + 0.08 * shade
+            if name == 'pipe':
+                gain *= 0.865
+            if name == 'vent':
+                gain *= 0.5
+            if name == 'stain':
+                gain *= 2.05
+            if name in ('kickPlate', 'windowRim'):
+                gain *= 1.38
+            if name == 'panelLit':
+                # The high corner of the sloping return catches the long lamp.
+                spill = max(0.0, min(1.0, (co.z - 2.32) / 0.20))
+                g *= 1 + 0.28 * spill
+                b *= 1 + 0.12 * spill
+            data[index].color = (r * gain, g * gain, b * gain, 1)
 model.write(os.path.abspath(OUT))
