@@ -2,7 +2,7 @@
 // deck plates, and the hull cameras on the cockpit's displays and in ops show a landing site drawn by
 // shaders of its own. Left to the first look, a deck's pictures were all sent to the graphics card in
 // the middle of its first drawing and the frame waited for every one. Here they go up between frames,
-// one a frame from the owner's first moment aboard, the decks nearest the owner first, and then the
+// one a frame from the owner's first moment aboard, the decks nearest the owner first, then the lift's car, and then the
 // landing site is built and its shaders made.
 import { THREE } from '../../../storyboard/rig.js';
 import { landedSite } from './approach.js';
@@ -46,7 +46,10 @@ export function ahead(scene, areas) {
   return ({ renderer, feet } = {}) => {
     if (!left || !renderer || renderer.info.render.frame === frame) return;
     frame = renderer.info.render.frame;
-    decks ??= areas.map(({ id, zone = id, spawn }) => ({ floor: spawn.at[1], pictures: picturesOf(scene.children.find(({ userData }) => userData.zone === zone)) }));
+    decks ??= [
+      ...areas.map(({ id, zone = id, spawn }) => ({ floor: spawn.at[1], pictures: picturesOf(scene.children.find(({ userData }) => userData.zone === zone)) })),
+      ...scene.children.filter(({ name }) => name === 'roci-lift-car').map((car) => ({ floor: Infinity, pictures: picturesOf(car) })),
+    ];
     const far = ({ floor }) => Math.abs(floor - (feet?.y ?? 0));
     decks.sort((a, b) => far(a) - far(b));
     for (const { pictures } of decks) {

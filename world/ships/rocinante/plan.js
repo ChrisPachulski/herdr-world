@@ -690,7 +690,7 @@ export const MONITOR = OPS.plot;
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its hatchways may hold.
 export const BUDGET = {
-  spine: 900,      // the lift's car, and its signs and buttons on five decks
+  spine: 13000,    // the lift's car, whose Blender model is 11,924 of them, and its signs and buttons on five decks
   airlock: 58500,  // the airlock and the suit store: its Blender model is 44,632 of them
   galley: 50000,   // the galley: its Blender model is 44,555 of them
   cabins: 80000,   // the crew deck: its Blender models are 44,998 of them and, behind three doors, 29,738

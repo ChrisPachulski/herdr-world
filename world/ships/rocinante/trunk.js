@@ -5,6 +5,7 @@
 // through.
 import { THREE, basic, canvasTex, fitFont, sign, std } from '../../../storyboard/rig.js';
 import { bin, cube, mesh, pipe, quad, rod, hitBox, FACE, LAMPS } from './kit.js';
+import { read, deckModel } from './model.js';
 
 let made = null;
 const paints = () => (made ??= {
@@ -226,50 +227,17 @@ export function liftBoard(zone, deck, stops, at, turn) {
 // The lift's car
 ///////////////
 
-// The car as it is seen from inside, its middle on the floor at the group's origin and its doors
-// toward -z. The decks' lifts do not stand over one another, so there is one car, which goes with the owner's feet
-// up and down between the stops; it is drawn over all that the trunk passes through. Gives:
+// The car, modelled in Blender (blender/liftcar.py, liftcar.glb), its middle on the floor at the
+// group's origin and its doors toward -z. The decks' lifts do not stand over one another, so there is one car, which goes with the owner's feet
+// up and down between the stops, through whatever stands between them. Gives:
 //   open(k)       its two leaves, 0 shut to 1 drawn back
-//   ride(y)       the trunk's ribs going by its windows, from the height of its floor
-//   read(face)    what its readouts, one on each wall, say: { name, way, at, stops }
+//   ride(y)       the trunk's ribs going by its side windows, from the height of its floor
+//   read(face)    what the display over its doors says: { name, way, at, stops }
 //   inside(on)    drawn over everything (the eye in it), or as anything else is (seen through a door)
 //   cast(color)   the light in it
-const CAR = { half: 0.62, deep: 0.64, high: 2.24, head: 1.85 };
-const WHITE = new THREE.Color('#FFFFFF');
+const CAR = { half: 0.62, deep: 0.64, slide: 0.45, glass: [512, 120] };
+const CAR_BYTES = await read(new URL('./liftcar.glb', import.meta.url));
 export const holds = ([x, , z]) => Math.abs(x) < CAR.half && Math.abs(z) < CAR.deep;
-
-function wallFace(windowed) {
-  return (pen, w, h) => {
-    const shade = pen.createLinearGradient(0, 0, 0, h);
-    for (const [at, color] of [[0, '#4A5D69'], [0.25, '#34454F'], [0.75, '#202C34'], [1, '#10171C']]) shade.addColorStop(at, color);
-    pen.fillStyle = shade;
-    pen.fillRect(0, 0, w, h);
-    const panel = (x, y, wide, tall) => {
-      const cut = Math.min(wide, tall) * 0.16;
-      const round = (d) => {
-        pen.beginPath();
-        [[x + cut, y + d], [x + wide - cut, y + d], [x + wide - d, y + cut], [x + wide - d, y + tall - cut], [x + wide - cut, y + tall - d], [x + cut, y + tall - d], [x + d, y + tall - cut], [x + d, y + cut]].forEach(([px, py], i) => (i ? pen.lineTo(px, py) : pen.moveTo(px, py)));
-        pen.closePath();
-      };
-      round(0);
-      pen.fillStyle = 'rgba(8, 14, 20, 0.55)';
-      pen.fill();
-      round(w * 0.018);
-      pen.strokeStyle = '#7E2732';
-      pen.lineWidth = w * 0.012;
-      pen.stroke();
-    };
-    const sides = windowed ? [[0.08, 0.3], [0.62, 0.3]] : [[0.1, 0.8]];
-    for (const [x, wide] of sides) {
-      panel(w * x, h * 0.16, w * wide, h * 0.42);
-      panel(w * x, h * 0.64, w * wide, h * 0.29);
-    }
-    pen.fillStyle = '#0D1318';
-    pen.fillRect(0, 0, w * 0.012, h);
-    pen.fillRect(w * 0.988, 0, w * 0.012, h);
-    pen.fillRect(0, h * 0.965, w, h * 0.035);
-  };
-}
 
 // The trunk through a window, a metre of it: a rib, its lamp, and the dark between.
 function trunkFace(pen, w, h) {
@@ -312,74 +280,51 @@ export function car(parent) {
   root.name = 'roci-lift-car';
   root.visible = false;
   parent.add(root);
-  const { half, deep, high, head } = CAR;
-  const all = [];
-  // Drawn in layers from the walls in, each over the last, as nothing in it hides behind another.
-  const face = (w, h, material, [x, y, z], [rx, ry], layer) => {
-    const made = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
-    made.position.set(x, y, z);
-    made.rotation.set(rx, ry, 0);
-    made.renderOrder = 900 + layer;
-    made.frustumCulled = false;
-    root.add(made);
-    return made;
-  };
-  const paint = (map, tinted = true) => {
-    const made = basic('#FFFFFF', { fog: false });
-    made.map = map;
-    made.userData.tinted = tinted;
-    all.push(made);
-    return made;
-  };
-  const flat = (color, tinted = true) => {
-    const made = basic(color, { fog: false });
-    made.userData = { tinted, rest: new THREE.Color(color) };
-    all.push(made);
-    return made;
-  };
-  const PI = Math.PI;
-  const side = paint(canvasTex(256, 512, wallFace(false)));
-  face(deep * 2, high, side, [-half, high / 2, 0], [0, PI / 2], 0);
-  face(deep * 2, high, side, [half, high / 2, 0], [0, -PI / 2], 0);
-  face(half * 2, high, paint(canvasTex(256, 512, wallFace(true))), [0, high / 2, deep], [0, PI], 0);
-  face(half * 2, deep * 2, flat('#151C22'), [0, 0, 0], [-PI / 2, 0], 0);
-  face(half * 2, deep * 2, flat('#26323A'), [0, high, 0], [PI / 2, 0], 0);
-  face(half * 1.3, deep * 1.1, flat('#CDEBFA'), [0, high - 0.004, 0], [PI / 2, 0], 1);
-  face(half * 2, high - head, flat('#34454F'), [0, (high + head) / 2, -deep], [0, 0], 1);
+  // No deck's lamps go with it: it is lit by what its surfaces show of its own.
+  const { root: shell, nodes, materials } = deckModel(root, CAR_BYTES, { at: [0, 0, 0], turn: Math.PI, mirror: 12, paint: { lampCyan: { color: '#9ADFF4' } } });
 
-  // Its leaves: each drawn back into its side, the picture on it sliding with it.
-  const leaves = [-1, 1].map((s) => {
-    const map = canvasTex(256, 512, wallFace(false));
-    map.wrapS = THREE.RepeatWrapping;
-    return { s, map, leaf: face(half, head, paint(map), [s * half / 2, head / 2, -deep], [0, 0], 1) };
-  });
-  // The windows on the trunk: one in the back wall, one in each leaf, seen with the leaves shut.
+  // The trunk past the windows in its two sides, seen only from in it.
   const passing = canvasTex(32, 256, trunkFace);
   passing.wrapT = THREE.RepeatWrapping;
-  passing.repeat.set(1, 1.25);
-  const glass = paint(passing, false);
-  const shutOnly = [-1, 1].map((s) => face(0.055, 1.25, glass, [s * half / 2, 1.16, 0.006 - deep], [0, 0], 2));
-  face(0.1, 1.45, glass, [0, 1.06, deep - 0.006], [0, PI], 2);
-  // Grab rails down both sides.
-  const rail = flat('#93A4AC');
-  for (const s of [-1, 1]) face(deep * 1.7, 0.035, rail, [s * (half - 0.03), 0.98, 0], [0, -s * PI / 2], 2);
+  passing.repeat.set(1, 1.6);
+  const ribs = basic('#FFFFFF', { fog: false, side: THREE.DoubleSide });
+  ribs.map = passing;
+  const shaft = [-1, 1].map((s) => {
+    const made = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.6), ribs);
+    made.position.set(s * 0.8, 1.6, 0);
+    made.rotation.y = -s * Math.PI / 2;
+    shell.add(made);
+    return made;
+  });
 
-  const screen = paint(canvasTex(512, 128, readoutFace({})), false);
-  for (const [x, z, turn] of [[0, 0.01 - deep, 0], [0, deep - 0.01, PI], [0.01 - half, 0, PI / 2], [half - 0.01, 0, -PI / 2]]) face(0.72, 0.18, screen, [x, head + 0.11, z], [0, turn], 3);
+  // The display over the doors.
+  const screen = materials.screen_deck;
+  screen.map = canvasTex(...CAR.glass, readoutFace({}));
+  screen.color.set('#FFFFFF');
 
+  // With the eye in it the car is drawn last, and what is drawn before it no longer hides it.
+  const wipe = new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+  wipe.name = 'roci-lift-wipe';
+  wipe.frustumCulled = false;
+  wipe.renderOrder = 900;
+  wipe.position.y = 1;
+  wipe.onBeforeRender = (renderer) => {
+    renderer.state.buffers.depth.setMask(true);
+    renderer.clearDepth();
+  };
+  shell.add(wipe);
+  const drawn = [];
+  shell.traverse((object) => {
+    if (object.isMesh && object !== wipe) drawn.push(object);
+  });
+
+  const tinted = [...new Set(drawn.map(({ material }) => material))].filter((material) => material !== screen).map((material) => ({ material, rest: material.color.clone() }));
   let said = '';
-  return {
+  const made = {
     root,
     open(k) {
-      const left = Math.max(1e-3, 1 - k);
-      for (const { s, map, leaf } of leaves) {
-        leaf.visible = k < 0.999;
-        leaf.scale.x = left;
-        leaf.position.x = s * half * (1 - left / 2);
-        map.repeat.x = s * left;
-        map.offset.x = s > 0 ? 0 : left;
-      }
-      for (const pane of shutOnly) pane.visible = k <= 0;
+      nodes.door_L.position.x = CAR.slide * k;
+      nodes.door_R.position.x = -CAR.slide * k;
     },
     ride(y) {
       passing.offset.y = y % 1;
@@ -393,12 +338,14 @@ export function car(parent) {
       screen.map.needsUpdate = true;
     },
     inside(on) {
-      for (const material of all) material.depthFunc = on ? THREE.AlwaysDepth : THREE.LessEqualDepth;
+      wipe.visible = on;
+      for (const side of shaft) side.visible = on;
+      for (const mesh of drawn) mesh.renderOrder = on ? 901 : 0;
     },
     cast(color) {
-      for (const { userData: { tinted, rest }, color: shown } of all) {
-        if (tinted) shown.copy(color).multiply(rest ?? WHITE);
-      }
+      for (const { material, rest } of tinted) material.color.copy(color).multiply(rest);
     },
   };
+  made.inside(false);
+  return made;
 }
