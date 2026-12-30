@@ -31,12 +31,10 @@ def linear(text: str) -> tuple[float, ...]:
     parts = [int(text[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     return tuple(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts)
 
-
 def wound(loop: list) -> list:
     """A loop of (x, y) points, anticlockwise."""
     area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(loop, loop[1:] + loop[:1]))
     return list(loop) if area > 0 else list(reversed(loop))
-
 
 def inset(loop: list, d: float) -> list:
     """An anticlockwise loop drawn in by d (out, if d is negative), its corners mitred."""
@@ -49,14 +47,12 @@ def inset(loop: list, d: float) -> list:
         out.append((q.x, q.y))
     return out
 
-
 def rect(x0: float, y0: float, x1: float, y1: float, r: float = 0.0) -> list:
     """A rectangle, its corners rounded to r."""
     if r <= 0:
         return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
     corners = [((x1 - r, y1 - r), 0), ((x0 + r, y1 - r), 1), ((x0 + r, y0 + r), 2), ((x1 - r, y0 + r), 3)]
     return wound([(x + r * math.cos((q + t) * math.pi / 2), y + r * math.sin((q + t) * math.pi / 2)) for (x, y), q in corners for t in (0, 0.5, 1)])
-
 
 def flat(bm: bmesh.types.BMesh, loops: list, z: float) -> list:
     """The face between the loops (the first round the rest) at height z, looking along +z; gives each loop's corners."""
@@ -72,13 +68,11 @@ def flat(bm: bmesh.types.BMesh, loops: list, z: float) -> list:
                     g.normal_flip()
     return rings
 
-
 def bridge(bm: bmesh.types.BMesh, low: list, high: list) -> None:
     """The band between two loops of as many corners, low's left side out."""
     for i in range(len(low)):
         k = (i + 1) % len(low)
         bm.faces.new((low[i], low[k], high[k], high[i]))
-
 
 def framed(outline: list, windows: list, depth: float = 0.035, bevel: float = 0.006, foot: float = 0.0) -> bmesh.types.BMesh:
     """A slab on z = foot, its top at depth, with windows cut through it, every top edge chamfered; no back."""
@@ -95,7 +89,6 @@ def framed(outline: list, windows: list, depth: float = 0.035, bevel: float = 0.
     bm.normal_update()
     return bm
 
-
 def stood(bm: bmesh.types.BMesh, at: tuple, u: tuple, v: tuple) -> bmesh.types.BMesh:
     """Something drawn flat (x, y, z out) put with its origin at `at`, its x along u and its y along v."""
     u, v = Vector(u).normalized(), Vector(v).normalized()
@@ -104,8 +97,6 @@ def stood(bm: bmesh.types.BMesh, at: tuple, u: tuple, v: tuple) -> bmesh.types.B
     bmesh.ops.transform(bm, matrix=m, verts=bm.verts)
     bm.normal_update()
     return bm
-
-
 
 # Passage after the Planet Express ship (Futurama). Survey axes: along the turn
 # to the right, up, back to the wide camera. Rotate once into the game's axes.
@@ -180,9 +171,12 @@ class Plane:
         top=flat(bm,[loop],d)[0]
         bridge(bm,[bm.verts.new((*p,start)) for p in loop],top)
         bm.normal_update()
-        add(m,stood(bm,self.base,self.u,self.v),node)
+        add(m,stood(bm,self.base,self.u,self.v),node) 
     def disc(self,m,x,y,r,d,l=.018,n=16,node='passage'):
         ring=[(x+r*math.cos(i*math.tau/n),y+r*math.sin(i*math.tau/n)) for i in range(n)]
+        if r<=.022:
+            face(m,[self(u,v,d+l/2) for u,v in ring],node,toward=self(x,y,d+1))
+            return
         bm=bmesh.new()
         top=flat(bm,[ring],d+l/2)[0]
         bridge(bm,[bm.verts.new((*p,d-l/2)) for p in ring],top)
@@ -266,15 +260,27 @@ def bay(stations,sign,panes):
                 surf('lip',l+.011,y+.026,.003,h-.044,.024)
             if j==1:
                 surf('groove',l+.009,y+.023,.011,h-.038,.02)
-                for v in (.273,.496,.711) if sign>0 else (.231,.437,.697) if l>.7 else (.191,.448,.716):
-                    surf('ink',l+.009,v,r-l-.016,.032,.025,.009)
-                    surf('slat',l+.011,v+.006,r-l-.02,.023,.032,.006)
+                if sign>0:
+                    levels=(.273,.49,.711)
+                elif l>.7:
+                    levels=(.242,.46,.704)
+                elif l>.5:
+                    levels=(.251,.458,.722)
+                else:
+                    levels=(.233,.467,.73)
+                for v in levels:
+                    slope=0 if sign>0 else -.071 if l>.7 else -.033
+                    slat=patch(surf.at(l+.009,v,.025),surf.at(r-.007,v+slope,.025),
+                               surf.at(r-.007,v+slope+.032,.025),surf.at(l+.009,v+.032,.025),(0,1,2))
+                    slat('ink',0,0,1,1,0,.009)
+                    slat('slat',.007,.16,.985,.67,.007,.006)
+
             else:
                 surf('lip',l,y,r-l,.009,.008)
     return a,b
 
 ra,rb=bay(right,1,[(.033,.374),(.405,.698),(.729,.984)])
-la,lb=bay(left,-1,[(.045,.25),(.298,.448),(.534,.683),(.807,.99)])
+la,lb=bay(left,-1,[(.016,.236),(.296,.466),(.552,.70),(.807,.99)])
 lc=profile((-1.27,9.25,.47,2.76,.47,.72,3.34),-1)
 for j in range(3):
     s=patch(lb[j],lc[j],lc[j+1],lb[j+1],(0,1,4))
@@ -315,18 +321,30 @@ for x in (.74,.849,1.633,1.742):
     back.disc('brass',x,1.292,.03,.064)
 rearLeft=(-3,3.287,-3.74)
 rearRight=(3.70,2.644,-3.74)
-lights(rearLeft,rearRight,ra[3],la[3],
-       [(.04,.314,.257,.672),(.326,.314,.212,.672),(.622,.314,.30,.672)])
+# Stagger the ends of the braces on the return roof.
+return_roof=patch(rearLeft,rearRight,ra[3],la[3],(0,0,0))
+for i in range(6):
+    for j in range(6):
+        return_roof('beam',i/6,j/6,1/6,1/6)
+for l,r,dl,dr in [(.04,.312,.01,.208),(.33,.55,.219,.073),(.623,.947,.035,.012)]:
+    def roof_light(margin,m,k):
+        x,y=l+margin,r-margin
+        face(m,[return_roof.at(u,v,k) for u,v in [(x,.31+margin),(y,.31+margin),(y-dr,.989-margin),(x-dl,.989-margin)]],toward=(0,0,0))
+    roof_light(0,'ink',.032)
+    roof_light(.009,'lampSea',.044)
 
 # Deck and raised border with pairs of seams and inset fasteners.
 floor('tread',[(-3.1,-3.74),(3.75,-3.74),(3.75,.45),(1.46,.45),(-.81,1.5),(-1.27,1.5),(-1.27,1.45),(-3.1,1.45)])
 floor('steel',[(-.81,1.5),(1.46,.45),(3.29,3.51),(3.2,3.78),(6.42,5.84),(6.42,9.25),(-.81,9.25)])
+# Recessed splice beneath the mitre joins both sheets under the steel trim.
+face('steel',[(x,-.002,z) for x,z in [(2.93,3.42),(3.56,3.37),(5.29,4.92),(4.73,5.16),(3.15,4.13)]],toward=(4,1,4))
+
 deck=Plane((0,0,0),(0,0,1),(1,0,0))
-for a,b in [((-.76,1.35),(-.76,9.25)),((1.201,.354),(3.043,4.092)),((3.043,4.092),(3.142,3.795))]:
+for a,b in [((-.76,1.35),(-.76,9.25)),((1.201,.354),(3.08,3.836))]:
     strip('trim',a,b,.226,.007)
     strip('ink',a,b,.009,.009)
     strip('ink',a,b,.245,.005)
-for a,b in [((-.81,1.354),(1.35,.29)),((-.81,5.56),(3.37,3.74)),((-.216,5.28),(-.333,1.295)),
+for a,b in [((-.81,1.354),(1.35,.29)),((-.81,5.56),(3.37,3.74)),((-.207,5.28),(-.35,1.295)),
             ((.5,4.99),(1.23,7.1)),((3.2,3.78),(5.601,5.713))]:
     strip('seam',a,b,.027,.003)
     strip('glint',a,b,.01,.0045)
@@ -339,8 +357,8 @@ for i in range(1,11):
     deck.disc('glint',z+.089,x,.012,.008,l=.002,n=10)
 for i in range(1,10):
     x,z=Vector((-.81,5.56)).lerp(Vector((3.27,3.74)),i/10)
-    deck.disc('seam',z+.144,x,.019,.009,l=.002,n=10)
-    deck.disc('lip',z+.144,x,.012,.011,l=.002,n=10)
+    deck.disc('seam',z+.092,x,.019,.009,l=.002,n=10)
+    deck.disc('lip',z+.092,x,.012,.011,l=.002,n=10)
 for z in (-3,-.87,1.42):
     strip('shadow',(-3,z),(3,z),.018)
 for x in (-2,-.59,1,2.4):
@@ -352,14 +370,14 @@ V=Vector((0,1,0))
 wall=Plane((3.51,0,3.74),U,V)
 def hatch(a,b,y,h,cut):
     return [(a,y),(b,y),(b+cut,y+cut),(b+cut,h-cut),(b,h),(a,h),(a-cut,h-cut),(a-cut,y+cut)]
-outer=hatch(1.084,2.329,.004,2.41,.27)
+outer=[(1.077,.004),(2.329,.004),(2.573,.263),(2.573,2.108),(2.329,2.41),(1.077,2.41),(.876,2.124),(.876,.247)]
 opening=hatch(1.158,2.246,.001,2.237,.199)
 wall.slab('rib',[(.01,0),(.959,0),(.959,2.237),(2.445,2.237),(2.445,0),(6.7,0),(6.7,3.32),(.01,3.32)],.016)
 wall.slab('ink',outer,.095,.009,-.02,[opening])
 wall.slab('doorEdge',inset(outer,.014),.108,.009,.093,[inset(opening,-.026)])
 wall.slab('door',inset(opening,-.001),.035,.006,.003,node='door_side')
-wall.panel('ink',.995,.866,.142,.304,.052,.04,start=.035,node='door_side')
-wall.panel('case',1.005,.876,.113,.284,.056,.033,start=.052,node='door_side')
+wall.panel('ink',1.002,.866,.142,.304,.087,.04,start=.035,node='door_side')
+wall.panel('case',1.012,.876,.113,.284,.091,.033,start=.087,node='door_side')
 wall.panel('ink',1.043,.91,.046,.223,.061,.02,start=.056,node='door_side')
 wall.panel('control',.322,1.022,.247,.381,.036,.01,start=.018)
 for j in range(2):
@@ -371,7 +389,15 @@ for j in range(5):
 for p,q in zip(rb,rb[1:]):
     face('rib',[p,q,wall(.01,q[1]),wall(.01,p[1])],toward=(1,1,6))
 face('rib',[rb[3],wall(.01,3.32),wall(.01,rb[3][1])],toward=(1,1,6))
-face('rib',[rb[3],wall(.01,3.32),wall(6.7,3.32),(6.3,3.32,7),(3.12,3.16,9.25)],toward=(0,0,0))
+# A break in the roof follows the equipment case up to its cap.
+shoulder=(6.3,3.95,7)
+riser=wall(3.52,3.32)
+corner=wall(6.70,3.98)
+for a,b,c in [(rb[3],wall(.01,3.32),riser),(riser,corner,shoulder),
+              (rb[3],riser,shoulder),(rb[3],shoulder,(3.12,3.16,9.25))]:
+    face('rib',[a,b,c],toward=(0,0,0))
+
+face('beam',[wall(6.70,3.98),wall(6.70,3.32),shoulder],toward=(0,1,6))
 # Conduit pair and sockets
 for x,y,end,r in [(.203,2.823,2.322,.112),(2.601,2.725,.204,.084),(2.706,2.466,.194,.047)]:
     rod('band',wall(x,y,0),wall(x,y,.062),r*1.54,16)
@@ -379,16 +405,16 @@ for x,y,end,r in [(.203,2.823,2.322,.112),(2.601,2.725,.204,.084),(2.706,2.466,.
     for d in (.44,1.07,1.67):
         if d>end: continue
         rod('band',wall(x,y,d),wall(x,y,d+.043),r*1.08,12)
-hose('pipe',[wall(2.706,2.466,.194),wall(3.003,2.498,.194),wall(2.962,2.733,.198)],.043,10,3)
 # Recessed pipe tray beside the first luminous coffer.
 tray=Plane((0,3.302,0),(1,0,0),(0,0,1))
 tray.panel('beam',-.35,3.344,3.44,2.03,.02)
+hose('pipe',[wall(2.706,2.466,.194),wall(3.081,2.491,.194),wall(3.114,2.533,.194),wall(3.125,2.716,.198)],.043,12,2)
 tray.panel('ink',-.246,3.448,2.35,1.62,.032)
 tray.panel('pipe',-.23,3.468,2.32,1.58,.042)
 # Flange collars with a dark neck and a steel lip.
 for x in (1.215,1.46):
-    rod('band',(x,3.11,3.67),(x+.03,3.115,3.603),.077,18)
-    hose('pipe',[(x+.295,3.224,4.18),(x,3.113,3.688),(x+.064,3.108,3.517),(x+.605,3.225,3.266)],.061,14,3)
+    rod('band',(x,3.158,3.649),(x+.03,3.16,3.571),.077,18)
+    hose('pipe',[(x+.295,3.224,4.18),(x,3.156,3.667),(x+.064,3.159,3.496),(x+.605,3.225,3.266)],.061,14,3)
     rod('band',(x+.574,3.217,3.285),(x+.626,3.229,3.254),.074,14)
 hose('pipe',[(.095,3.305,3.637),(.107,3.18,3.541),(.148,3.166,3.469),(.25,3.164,3.447),(1.21,3.125,3.617)],.042,14,3)
 rod('band',(.096,3.25,3.60),(.096,3.286,3.628),.059,14)
@@ -397,16 +423,26 @@ for x in (.29,.704,1.047):
     rod('band',(x,3.164-.041*(x-.25),z),(x+.022,3.163-.041*(x-.25),z+.005),.047,10)
 
 # Service bank at the second bend
-wall.panel('olive',3.8,1.666,2.03,1.73,.29,start=.022)
-# Folded side returns and cap seams.
-for y0,y1,x0,x1,d in [(3.316,3.44,3.812,5.84,.426),(1.637,1.852,3.791,5.86,.319)]:
-    for h in (y0,y1):
-        face('ink',[wall(x0,h,.019),wall(x1,h,.019),wall(x1,h,d),wall(x0,h,d)],toward=wall(4,h+(1 if h==y1 else -1),.2))
-    face('oliveEdge',[wall(x0,y0,.019),wall(x0,y0,d),wall(x0,y1,d),wall(x0,y1,.019)],toward=wall(3,1,.5))
-    face('oliveEdge',[wall(x0,y0,d),wall(x1,y0,d),wall(x1,y1,d),wall(x0,y1,d)],toward=wall(4,2,1))
-    wall.panel('ink',x0,y0,x1-x0,.008,d+.002,start=d)
-    wall.panel('ink',x0,y1-.009,x1-x0,.009,d+.002,start=d)
-face('ink',[wall(3.8,1.902,.295),wall(5.836,1.981,.295),wall(5.836,1.993,.295),wall(3.8,1.914,.295)],toward=wall(4,2,1))
+# The case, the folded edge and its dark seam follow the rising roof.
+def folded(x,h,d):
+    return wall(x,h+(x-3.8)*(.247 if h>3 else .089),d)
+
+x0,x1,d0,d1=3.8,5.92,.022,.29
+for depth,look in [(d1,1),(d0,-1)]:
+    face('olive',[folded(x,h,depth) for x,h in [(x0,1.67),(x1,1.67),(x1,3.169),(x0,3.169)]],toward=wall(4,2,look))
+for x,look in [(x0,3),(x1,6)]:
+    face('olive',[folded(x,h,d) for h,d in [(1.67,d0),(1.67,d1),(3.169,d1),(3.169,d0)]],toward=wall(look,2,.5))
+
+for h0,h1,x0,x1,d in [(3.16,3.355,3.778,5.94,.455),(1.632,1.815,3.791,5.94,.339)]:
+    for h in (h0,h1):
+        face('ink',[folded(x0,h,.019),folded(x1,h,.019),folded(x1,h,d),folded(x0,h,d)],toward=folded(4,h+(1 if h==h1 else -1),.2))
+    face('oliveEdge',[folded(x0,h0,.019),folded(x0,h0,d),folded(x0,h1,d),folded(x0,h1,.019)],toward=folded(3,1,.5))
+    face('oliveEdge',[folded(x0,h0,d),folded(x1,h0,d),folded(x1,h1,d),folded(x0,h1,d)],toward=folded(4,2,1))
+    for h in (h0,h1-.009):
+        face('ink',[folded(x,y,d+.002) for x,y in [(x0,h),(x1,h),(x1,h+.009),(x0,h+.009)]],toward=wall(4,2,1))
+
+# Locate the scoring line and fasteners from the same folded datum.
+face('ink',[folded(x,h,.297) for x,h in [(3.8,1.91),(5.91,1.91),(5.91,1.923),(3.8,1.923)]],toward=wall(4,2,1))
 # The grille and bolt strip share a recessed toe board. Its narrow end
 # returns to the wall and the right end dies into the console cheek.
 plinth=Plane((5.71,0,3.47),(.632,0,.775),V)
@@ -431,29 +467,29 @@ def dial(p,x,y):
     # The case follows the chamfer. The scale is wide enough to read at the turn.
     def arc(rx,ry,base):
         return [(x+rx*math.cos(j*math.pi/32),y+base+ry*math.sin(j*math.pi/32)+.07*rx*math.cos(j*math.pi/32)) for j in range(33)]
-    p.slab('ink',arc(.533,.293,0),.328,.004,.282,[arc(.361,.143,.062)])
-    p.slab('wheel',arc(.515,.276,.013),.342,.003,.327,[arc(.365,.152,.046)])
+    p.slab('ink',arc(.533,.308,0),.328,.004,.282,[arc(.361,.161,.062)])
+    p.slab('wheel',arc(.515,.291,.013),.342,.003,.327,[arc(.365,.164,.046)])
     p.slab('shadow',[(x-.53,y-.054),(x+.53,y+.013),(x+.53,y+.054),(x-.53,y-.013)],.34,.002,.284)
     p.slab('amber',arc(.379,.16,.042),.306,.003,.288)
-    p.line('ink',[(x-.254,y+.129),(x-.163,y+.052)],.012,.318)
-    p.line('lip',[(x-.41,y-.014),(x+.434,y+.091)],.006,.344)
-dial(wall,4.593,2.074)
-for x in (4.62,5.748):
-    path=[wall(x,1.68,.158),wall(x-.091,1.471,.16),wall(x+.043,1.269,.173),wall(x+.244,1.204,.182),wall(x+.389,1.21,.162),wall(x+.491,1.194,.113)]
-    hose('hose',path,.064,16,3)
+    p.line('ink',[(x-.254,y+.143),(x-.184,y+.068)],.012,.318)
+    p.line('lip',[(x-.41,y-.014),(x+.434,y+.049)],.006,.344)
+dial(wall,4.635,2.058)
+for x in (4.614,5.728):
+    path=[wall(x+dx,h,depth) for dx,h,depth in [(0,1.67,.157),(-.035,1.531,.156),(-.012,1.418,.147),(.077,1.268,.154),(.232,1.217,.166),(.389,1.203,.116)]]
+    hose('hose',path,.065,18,3)
     # Revolve the retaining bands around the local tangent at the curve.
     for j in range(6):
-        station=.27+j*.789
+        station=.26+j*.807
         u=int(station)
         v=station-u
         start,finish=path[u:u+2]
         at=start.lerp(finish,v)
         axis=(finish-start).normalized()
-        rod('ink',at-axis*.005,at+axis*.005,.069,16)
-    rod('ink',wall(x+.491,1.194,.083),wall(x+.491,1.194,.108),.13,22)
-    rod('rib',wall(x+.491,1.194,.108),wall(x+.491,1.194,.12),.116,22)
+        rod('ink',at-axis*.004,at+axis*.004,.068,18)
+    rod('ink',wall(x+.389,1.203,.083),wall(x+.389,1.203,.108),.13,22)
+    rod('rib',wall(x+.389,1.203,.108),wall(x+.389,1.203,.12),.116,24)
     rod('shadow',wall(x,1.62,.16),wall(x,1.683,.16),.105,20)
-    rod('shadow',wall(x+.491,1.194,0),wall(x+.491,1.194,.083),.134,22)
+    rod('shadow',wall(x+.389,1.203,0),wall(x+.389,1.203,.083),.134,22)
 rod('pipe',wall(4,.59,.17),wall(6.4,.59,.17),.066)
 for x in (4.17,4.59,5.04,5.48,5.92):
     rod('band',wall(x,.589,.17),wall(x+.027,.589,.17),.071)
@@ -468,10 +504,10 @@ orig=(4.671,0,5.27)
 C=Vector((.36,0,.93295))
 console=Plane(orig,C,V)
 console.panel('iron',0,.53,3.55,2.89)
-console.panel('ink',.154,.6,.322,1.691,.016)
-console.panel('lip',.154,.614,.316,.006,.025)
-console.panel('shadow',.169,.625,.007,1.662,.028)
-console.panel('case',.184,.618,.268,1.635,.023)
+console.panel('ink',.161,.6,.322,1.691,.016)
+console.panel('lip',.161,.614,.316,.006,.025)
+console.panel('shadow',.176,.625,.007,1.662,.028)
+console.panel('case',.191,.618,.268,1.635,.023)
 for i in range(3):
     name=f'screen_console_{i+1}'
     model.node(name)
@@ -494,15 +530,15 @@ for x,r in ((.28,.037),(.401,.048)):
         for j in range(3):
             a=math.tau*j/3
             console.oval('ink',x+.021*math.sin(a),.816+.054*math.cos(a),.008,.02,.04)
-console.panel('ink',.174,2.165,.277,.29,.028)
-console.panel('case',.182,2.175,.259,.275,.038)
-for x in (.300,.411):
-    console.oval('ink',x,2.36,.046,.113,.046)
-    console.oval('wheel',x,2.36,.037,.091,.052)
+console.panel('ink',.174,2.112,.277,.29,.028)
+console.panel('case',.182,2.122,.259,.275,.038)
+for x in (.317,.425):
+    console.oval('ink',x,2.305,.046,.113,.046)
+    console.oval('wheel',x,2.305,.037,.091,.052)
     for j in range(-2,3):
-        console.panel('ink',x-.029,2.36+j*.032,.058,.005,.057)
+        console.panel('ink',x-.029,2.305+j*.032,.058,.005,.057)
 # Fasteners, inset rim and plate return beside the inspection well.
-console.panel('ink',.151,.6,.324,.006,.029)
+console.panel('ink',.161,.6,.324,.006,.029)
 console.panel('iron',.171,.613,.004,1.656,.03)
 console.panel('ink',.45,.609,.004,1.683,.032)
 for z in (.631,2.234):
@@ -523,9 +559,16 @@ for j in range(12):
          [kick(x,.15,-.048),kick(x,.33,-.065),kick(x+.058*math.sin(j),.5,-.063),kick(x,.585,-.086)],.005,7,2)
 # The braided bundle wraps the exposed rim and returns into the well.
 for j,m in enumerate(('limeWire','redWire','blueWire')):
-    hose(m,[kick(-.274,.548,-.06),kick(-.211,.506,.025),kick(-.142,.387+j*.024,.045),
-            kick(-.071,.335+j*.024,.044),kick(-.03,.269+j*.023,.045),
-            kick(.006,.218+j*.019,.03),kick(.011,.218+j*.013,-.009)],.011,9,3)
+    hose(m,[kick(-.221,.514,-.064),kick(-.185,.507,.038),kick(-.142,.424+j*.02,.047),
+            kick(-.093,.365+j*.021,.046),kick(-.052,.348+j*.022,.048),
+            kick(.008,.223+j*.017,.033),kick(.012,.216+j*.01,-.009)],.011,8,2)
+
+for x in (-.415,-.397,-.356,-.334,-.206,-.187):
+    hose('ink',[kick(x,.167,-.033),kick(x+.004,.41,-.046),kick(x-.003,.568,-.055)],.004,6,1)
+hose('pipe',[kick(-.378,.482,-.051),kick(-.36,.519,-.031),kick(-.349,.419,-.044)],.009,7,2)
+kick.panel('ink',-.239,.49,.023,.026,.014,start=-.033)
+kick.panel('amber',-.236,.496,.014,.016,.023,start=.014)
+
 kick.panel('duct',-.324,.183,.057,.305,-.021,.012,start=-.114)
 kick.panel('ink',-.321,.187,.005,.298,-.015,start=-.025)
 for j in range(3):
@@ -633,9 +676,9 @@ for sign,depth,station in [(-1,2.334,5.638),(1,2.266,4.58)]:
     front.panel('skirting',x,0,span,.265,.05)
     front.panel('pine',x,1.291 if sign<0 else 1.264,span,.026,.043)
     if sign<0:
-        pane(front,x+.024,.383,span-.134,.781)
-        pane(front,x+.023,1.477,span-.134,1.538)
-        glazed(front,x+.025,3.098,span-.121,.233)
+        pane(front,x+.024,.328,span-.159,.781)
+        pane(front,x+.023,1.489,span-.159,1.538)
+        glazed(front,x+.025,3.116,span-.192,.233)
         # Tie the return into the rebate and ceiling spring.
         front.panel('iron',x,3.36,span,.014,.048)
         front.panel('pine',x,1.298,span,.017,.05)
@@ -652,7 +695,7 @@ for sign,depth,station in [(-1,2.334,5.638),(1,2.266,4.58)]:
 
 # Panelled lining in the sightline across the turn.
 for j in range(5):
-    t0,t1=[(0,2.05),(2.05,4.48),(4.48,5.72),(5.72,6.29),(6.29,7.30)][j]
+    t0,t1=[(0,2.05),(2.05,4.48),(4.48,5.87),(5.87,6.47),(6.47,7.30)][j]
     for i in range(20):
         def crown(k,t):
             u=(k-10)*.117
@@ -682,7 +725,6 @@ for t in (1,2,3,4.63,5.675,6.51):
     strip('tileSeam',A(-W,0,t)[::2],A(W,0,t)[::2],.018)
 for u in (-2.34,-1.228,.694,1.79):
     strip('tileSeam',A(u,0,0)[::2],A(u,0,7.3)[::2],.018)
-
 
 # Raised utility plates on the jambs, switches, small oscilloscope, grilles and dangling loom.
 def station(w,x,y):
@@ -747,7 +789,7 @@ for x in (0,-.648):
     far.disc('duct',x,3.146,.152,.125)
     spine=[A(x,3.146,7.3),A(x,3.165,5.13),A(x,3.192,3.89),A(x,3.192,.066)]
     if not x:
-        spine=[A(0,3.146,7.3),A(.268,3.159,4.939),A(.275,3.159,4.821),A(.195,3.161,4.764),A(-.65,3.161,4.756)]
+        spine=[A(0,3.146,7.3),A(.238,3.16,4.912),A(.245,3.16,4.81),A(.151,3.16,4.756),A(-.65,3.161,4.756)]
     hose('duct',spine,.1,20,2)
     for j in range(len(spine)-1):
         v=Vector(spine[j+1])-Vector(spine[j])
@@ -762,7 +804,7 @@ for x in (-.43,-.041,.109):
 for t in (6.71,):
     rod('duct',A(-.73,3.339,t),A(.605,3.339,t),.085,20)
     rod('ink',A(.45,3.339,t),A(.46,3.339,t),.087,16)
-hose('cable',[A(.25,3.141,4.761),A(.485,2.799,4.42),A(.741,2.942,4.47),A(.866,3.476,4.71),A(.94,3.546,4.706)],.024,8,4)
+hose('cable',[A(.234,3.127,4.762),A(.469,2.787,4.412),A(.736,2.859,4.422),A(.853,3.461,4.706),A(.926,3.546,4.706)],.024,9,4)
 face('pine',[A(.824,3.61,4.68),A(1.11,3.42,4.68),A(1.11,3.42,4.9),A(.824,3.61,4.9)],toward=A(0,0,5))
 rod('cable',A(.946,3.51,4.728),A(.946,3.745,4.728),.016,8)
 # Real passage through the portal into the return.
@@ -776,10 +818,43 @@ for u in (-1.57,.18):
         w.panel('aquaEdge',k+.037+i*.367,.26,.008,2.171,.03)
     w.panel('skirting',k,0,1.12,.223,.039)
     w.panel('ink',k,1.217,1.12,.018,.041)
-# Recessed reveal lights, clear of the return roof.
-for a,b in [(7.36,7.672),(7.699,8.025),(8.052,8.389)]:
-    face('lampMint',[A(u,2.543,t) for u,t in [(-1.55,a),(.156,a),(.156,b),(-1.55,b)]],toward=A(0,1,7))
+# Recessed lighting in the arch and a telescoped vaulted bay on the
+# opposite bulkhead. The cross aisle stays clear below the reveal.
+for j in range(4):
+    for i in range(8):
+        u=-1.57+i*1.75/8
+        a=7.3+j*.28
+        for m,l,h in [('vault',a,a+.031),('lampMint',a+.031,a+.28)]:
+            face(m,[A(q,2.554-.05*(q+.67)**2,t) for q,t in [(u,l),(u+.21875,l),(u+.21875,h),(u,h)]],toward=A(0,1,7))
 face('vault',[A(-1.57,2.56,7.3),A(.18,2.56,7.3),A(.18,2.56,8.42),A(-1.57,2.56,8.42)],toward=A(0,0,8))
+
+def crown_return(u,f):
+    return A(-1.059+u*(1.115-.495*f),3.226-1.231*f-(.233+.038*f)*u*u,12.51+1.491*f)
+for a,b in zip((0,.425,.693,.854,.944),(.425,.693,.854,.944,1)):
+    for j in range(10):
+        u=-1+j*.2
+        for m,l,h in [('vault',a,a+.024),('lampMint',a+.024,b)]:
+            face(m,[crown_return(q,t) for q,t in [(u,l),(u+.2,l),(u+.2,h),(u,h)]],toward=A(0,1,9))
+    for sign in (-1,1):
+        p,q=crown_return(sign,a),crown_return(sign,b)
+        def shoulder(v):
+            return Vector(v)+Vector((0,-.17,.143*sign))
+        face('lampSide' if sign<0 or a>.1 else 'vault',[p,q,shoulder(q),shoulder(p)],toward=A(0,1,9))
+        rod('vault',p,shoulder(p),.025,6)
+        rod('vault',p,q,.026,6)
+
+# Set the shallow outermost crown panel just inside the arch shoulder.
+for j in range(8):
+    u=-1.55+j*.20
+    for a,b,m in [(8.42,8.458,'vault'),(8.458,8.529,'lampMint')]:
+        face(m,[A(q,2.539+.29*(t-8.42)-.033*(q+.65)**2,t) for q,t in [(u,a),(u+.2,a),(u+.2,b),(u,b)]],toward=A(0,1,7))
+# Reveal termination with a lipped rim at the crossing.
+rod('vault',A(-1.55,2.552,8.407),A(.151,2.552,8.407),.024,8)
+for sign in (-1,1):
+    a=crown_return(sign,0)
+    v=Vector(a)+Vector((0,-.17,.143*sign))
+    face('vault',[a,v,A(.26 if sign>0 else -2.2,2.23,13.98),A(.26 if sign>0 else -2.2,2.949,13.98)],toward=A(0,1,8))
+
 floor('tile',[(-3.1,-1.87),(-1.98,-1.87),(-1.98,-.12),(-3.1,-.12)])
 
 # Join the vaulted doorway to the cross-passage. The approach is open at z=0.
@@ -807,15 +882,26 @@ for x in (-3.71,-2.28,-.85):
     for y in (1.095,1.51,1.923):
         cross.panel('slat',x+.037,y,1.19,.054,.058)
     cross.panel('slope',x,2.49,1.27,.66,.043)
+for z in (-2.404,-2.032,-1.696,-1.369,-1.057,-.757,-.478):
+    cross.panel('ink',z,.016,.038,1.954,.127)
+    cross.panel('pine',z+.008,.016,.021,1.952,.131)
+    cross.panel('aquaEdge',z+.029,.018,.007,1.945,.134)
+# Framed blind bay where the two ceiling systems meet.
+cross.panel('pine',-3.55,0,3.32,2.25,.071)
+for i in range(5):
+    z=-2.45+i*.425
+    cross.panel('shadow',z,.306,.408,1.607,.078)
+    cross.panel('aqua',z+.028,.334,.355,1.544,.084)
+    cross.panel('pine',z,1.209,.411,.029,.092)
+    cross.panel('ink',z,.04,.019,1.96,.097)
+    cross.panel('skirting',z,.005,.408,.209,.091)
+    cross.panel('lampWindow',z+.025,1.949,.36,.103,.096)
+    cross.panel('pine',z+.021,.026,.012,1.942,.103)
 for i in range(3):
-    z=-3.55+i*1.076
-    cross.panel('sage',z,0,1.075,3.19,.077)
-    cross.panel('pine',z+.037,.45,.998,1.987,.082,.028)
-    cross.panel('aqua',z+.066,.482,.94,1.91,.089,.02)
-    cross.panel('skirting',z,0,1.075,.256,.09)
-    cross.panel('lampWindow',z+.048,2.506,.974,.24,.10)
-    cross.panel('lampSide',z+.048,2.901,.974,.214,.10)
-    rod('pine',cross(z,.01,.115),cross(z,3.19,.115),.032,10)
+    z=-2.41+i*.714
+    cross.panel('tile',z,.01,.706,.152,.109)
+    cross.panel('tileSeam',z,.009,.706,.012,.112)
+
 face('beam',[ra[3],(3.75,3.32,.45),(3.75,3.32,-3.74),rearRight],toward=(2,0,0))
 face('rib',[ra[0],ra[1],ra[2],ra[3],(3.75,3.32,.45),(3.75,0,.45)],toward=(0,1,-2))
 face('beam',[(-3.1,3.45,-3.74),(-3.1,3.45,1.45),la[3],rearLeft],toward=(0,0,0))
@@ -830,7 +916,7 @@ for h in (.97,1.42,1.89):
     south.panel('slat',-5.86,h,6.92,.04,.061)
 face('rib',[console(3.55,.53),console(3.55,3.42),(6.42,3.36,9.25),(6.42,0,9.25),kick(-3.55,.634)],toward=(0,1,6))
 face('beam',[rb[3],console(0,3.42),console(3.55,3.42),(6.42,3.36,9.25),(3.13,3.16,9.25)],toward=(0,0,5))
-face('beam',[wall(4.95,3.32),console(0,3.42),rb[3]],toward=(0,0,6))
+face('beam',[wall(3.52,3.32),console(0,3.42),rb[3]],toward=(0,0,6))
 face('iron',[console(0,.53),kick(0,.634),wall(5.7,0),wall(5.7,3.32),console(0,3.42)],toward=(8,1,4))
 floor('steel',[(3.2,3.78),(6.42,2.13),(9.856,1.55),(8.97,5.44),(6.42,9.25),(6.42,5.84)])
 
@@ -883,8 +969,8 @@ rod('copper',A(1.6,3.146,5.84),A(1.74,3.146,5.84),.038,8)
 add('pail',kit.move(kit.lathe([(0,0),(.17,0),(.233,.472),(.239,.49),(.214,.49),(.15,.041),(0,.041)],24),*A(1.412,0,5.996)),'bucket',48)
 add('cable',kit.move(kit.lathe([(.224,.453),(.24,.462),(.24,.494),(.21,.494),(.21,.475)],24),*A(1.412,0,5.996)),'bucket',48)
 add('bottle',kit.cylinder(.211,.012,at=A(1.412,.455,5.996),segments=24,bevel=0),'bucket')
-rod('mop',A(1.35,.432,5.876),A(1.479,2.534,5.807),.025,12,'mop')
-rod('ink',A(1.479,2.532,5.807),A(1.479,2.555,5.807),.027,10,'mop')
+rod('mop',A(1.35,.432,5.876),A(1.491,2.534,5.807),.025,12,'mop')
+rod('ink',A(1.491,2.532,5.807),A(1.491,2.555,5.807),.027,10,'mop')
 for j in range(7):
     a=math.tau*j/7
     rod('tileSeam',A(1.35,.434,5.876),A(1.35+.045*math.cos(a),.25,5.876+.06*math.sin(a)),.016,6,'mop')
@@ -904,9 +990,9 @@ for a,b in [((1.31,.45),(3.75,.45)),((-1.27,1.45),(-3.1,1.45))]:
 for i in range(2):
     wall.line('ink',[(4.15+i*.162,1.841),(4.15+i*.162,1.849)],.009,.276)
 
-rod('pipe',wall(2.56,2.724,.204),wall(3.598,2.724,.204),.076)
-rod('iron',wall(3.546,2.724,.204),wall(3.615,2.724,.204),.102)
-rod('pipe',wall(3.591,2.724,.204),wall(3.591,2.724,.003),.081)
+rod('pipe',wall(2.56,2.724,.204),wall(3.83,2.724,.204),.076)
+rod('iron',wall(3.76,2.724,.204),wall(3.84,2.724,.204),.102)
+rod('pipe',wall(3.81,2.724,.204),wall(3.81,2.724,.003),.081)
 for x in (.8,.96):
     rod('band',wall(.209,2.823,x),wall(.209,2.823,x+.025),.112)
 for x,y in ((1.234,.399),(3.184,4.088),(-.81,1.5)):
@@ -914,15 +1000,15 @@ for x,y in ((1.234,.399),(3.184,4.088),(-.81,1.5)):
 face('trim',[(1.31,.007,.36),(1.32,.007,.531),(.963,.007,.41)],toward=(0,1,0))
 # Border continues underneath the inspection well.
 foot=kick(0,.634)
-strip('ink',(foot.x-.35,foot.z+.162),(foot.x+.6,foot.z+2.56),.306,.006)
-strip('trim',(foot.x-.35,foot.z+.162),(foot.x+.6,foot.z+2.56),.28,.008)
+strip('ink',(foot.x-.342,foot.z-.136),(foot.x+.645,foot.z+2.56),.306,.006)
+strip('trim',(foot.x-.342,foot.z-.136),(foot.x+.645,foot.z+2.56),.28,.008)
+
 # Follow the wall tangent under the hatch and stop at the vent box.
-for a,b in ((wall(-.11,0),wall(3.64,0)),(wall(3.64,0),plinth(0,0,.07))):
-    strip('ink',a[::2],b[::2],.284,.012)
-    strip('trim',a[::2],b[::2],.261,.013)
+for a,b in ((wall(-.26,0),wall(3.83,0)),(wall(3.83,0),plinth(0,0,.07))):
+    strip('ink',a[::2],b[::2],.221,.012)
+    strip('trim',a[::2],b[::2],.203,.013)
 
-
-face('iron',[wall(6.7,0),wall(6.7,3.32),wall(5.65,3.32,.557),wall(5.65,0,.557)],toward=(0,1,5))
+face('iron',[wall(6.7,0),wall(6.7,3.98),wall(5.65,3.948,.557),wall(5.65,0,.557)],toward=(0,1,5))
 for p,q in zip(lb,lc):
     rod('ink',p,q,.009,6)
 for a,b in ((ra[1],rb[1]),(ra[2],rb[2]),(la[2],lb[2]),(la[1],lb[1])):
@@ -949,8 +1035,8 @@ for i in range(4):
 for u in (-1.17,1.17):
     hose('pine',[A(u,3.70,0),A(u,3.70,3),A(u,3.096,7.3)],.036,7,1)
 # Keep the crown rings tangent to the glazing, with dark gaskets.
-for t in (5.115,6.04,7.24):
-    hose('vault',[A(u,3.449-.322*u*u+.153*(7.3-t),t) for u in [-1.17+i*.117 for i in range(21)]],.026,7,1)
+for t in (5.035,5.953,7.137):
+    hose('vault',[A(u,3.449-.322*u*u+.153*(7.3-t),t) for u in [-1.17+i*.117 for i in range(21)]],.032,8,1)
 for u in (-2.31,2.31):
     rod('pine',A(u,.297,5.644 if u<0 else 0),A(u,.297,7.3),.022,6)
     rod('pine',A(u,1.246,5.644 if u<0 else 0),A(u,1.246,7.3),.023,6)
@@ -975,8 +1061,18 @@ face('rib',[A(-1.57,2.56,8.42),A(-1.57,3.48,8.42),A(-1.57,3.48,7.3),A(-1.57,2.56
 face('back',[(-3.11,.0,-3.745),(-3.,0,-3.745),(-3.,3.46,-3.745),(-3.11,3.46,-3.745)],toward=(1,1,0))
 face('rib',[(-1.27,2.16,1.45),(-1.27,3.46,1.45),(-3.1,3.46,1.45),(-3.1,2.16,1.45)],toward=(0,1,-1))
 face('beam',[ra[3],(3.75,3.32,.45),rb[3]],toward=(1,0,2))
-face('beam',[wall(5.70,3.32),wall(6.70,3.32),console(0,3.42)],toward=(8,0,3))
-face('trim',[wall(0,.008),rb[0],(3.2,.008,3.78)],toward=(2,1,5))
+# Console cheek ends at the service flange. Turn the vertical seal
+# into the short roof seam above the console.
+face('rib',[corner,wall(6.7,3.32),wall(5.7,3.32)],toward=(8,1,4))
+# Short vertical return from the roof to the front of the console.
+face('beam',[riser,wall(5.7,3.32),wall(5.7,3.94,.075),wall(3.52,3.36,.075)],toward=wall(4,1,1))
+face('beam',[wall(3.52,3.36,.075),wall(5.7,3.94,.075),console(0,3.42)],toward=(6,1,4))
+face('beam',[riser,wall(3.52,3.36,.075),console(0,3.42)],toward=(0,1,6))
+face('rib',[wall(5.7,3.32),wall(5.7,3.94,.075),console(0,3.42)],toward=(8,1,4))
+face('rib',[riser,wall(5.7,3.32),corner],toward=wall(4,1,1))
+
+face('ink',[(3.01,.016,3.661),(3.26,.016,3.601),(3.27,.016,3.79),(3.10,.016,3.975),(2.964,.016,3.876)],toward=(2,1,5))
+face('trim',[(3.012,.017,3.674),(3.25,.017,3.618),(3.26,.017,3.79),(3.098,.017,3.964),(2.973,.017,3.87)],toward=(2,1,5))
 face('rib',[console(3.55,.53),kick(-3.55,.634),console(3.55,0)],toward=(0,1,4))
 face('beam',[lc[3],(3.13,3.16,9.25),(6.42,3.36,9.25)],toward=(0,1,5))
 
@@ -988,10 +1084,10 @@ rod('ink',A(1.665,3.189,5.84),A(1.665,3.369,5.76),.019)
 rod('ink',A(1.838,3.172,5.85),A(1.838,3.355,5.80),.019)
 # Bay service wiring, clamping hoop and the emergency indicator surround.
 for i in range(2):
-    rod('iron',A(1.37,3.137,5.83+i*.231),A(2.075,3.075,5.83+i*.231),.018,10)
+    rod('iron',A(1.37,3.137,5.98+i*.231),A(2.075,3.075,5.98+i*.231),.018,10)
     for j in range(4):
         u=1.36+.24*j
-        rod('band',A(u,3.199-.026*j,5.82+i*.231),A(u,3.195-.026*j,5.855+i*.231),.042,10)
+        rod('band',A(u,3.199-.026*j,5.97+i*.231),A(u,3.195-.026*j,5.855+i*.231),.042,10)
 for i in range(2):
     sw.panel('pine',-4.89+i*.368,1.185,.012,1.686,.123)
     sw.panel('sage',-4.875+i*.368,1.185,.01,1.686,.124)
@@ -1005,8 +1101,8 @@ for i in range(4):
     sw.disc('ink',-4.736+.19*(i%2),1.538+.78*(i//2),.012,.122,n=8)
 # Retainer and patch leads in the open ceiling bay.
 for i in range(3):
-    hose(('cable','redWire','duct')[i],[A(1.51+i*.033,3.17,5.88),A(1.7+i*.038,3.153,5.875),
-         A(1.761+i*.031,3.033,5.879),A(1.823+i*.031,3.032,5.888),A(1.932+i*.036,3.138,5.9)],.011,7,3)
+    hose(('cable','redWire','duct')[i],[A(1.51+i*.033,3.17,6.03),A(1.7+i*.038,3.153,6.025),
+         A(1.761+i*.031,3.033,6.029),A(1.823+i*.031,3.032,6.038),A(1.932+i*.036,3.138,6.05)],.011,7,3)
 for j in range(3):
     rod('band',A(1.36+.24*j,3.21-.026*j,6.104),A(1.36+.24*j,3.199-.026*j,6.17),.044,10)
 for j in range(3):
@@ -1018,7 +1114,7 @@ for x in (.439,.832):
     for y in (1.899,2.182):
         far.disc('ink',x,y,.011,.088,n=8)
 for sign in (-1,1):
-    for t in (5.72,6.29,7.3):
+    for t in (5.87,6.47,7.3):
         rod('vault',A(sign*W,3.02+.186*(7.3-t),t),A(sign*1.17,3.096+.146*(7.30-t),t),.025,6)
     for t in (1.85,3.21,4.48):
         rod('vault',A(sign*W,3.35,t),A(sign*1.17,3.1+.146*(7.30-max(3,t)),t),.025,6)
@@ -1027,7 +1123,7 @@ for sign in (-1,1):
 for j in range(4):
     for i in range(2):
         u=1.357+.24*j
-        rod('pipe',A(u,3.18-.026*j,5.803+.244*i),A(u,3.18-.026*j,5.86+.244*i),.039,10)
+        rod('pipe',A(u,3.18-.026*j,5.953+.244*i),A(u,3.18-.026*j,6.01+.244*i),.039,10)
 for i in range(3):
     far.panel('ink',.535+i*.076,2.314,.014,.117,.115)
     far.panel('cable',.539+i*.076,2.313,.008,.119,.12)
@@ -1048,12 +1144,15 @@ for x in (.188,.444):
         console.disc('ink',x,y,.004,.033,n=8)
 for i in range(7):
     x=3.932+i*.255
-    wall.panel('ink',x,1.686,.02,.023,.325,start=.313)
-    wall.panel('olive',x+.003,1.691,.014,.014,.329,start=.324)
+    h=1.696+(x-3.8)*.089
+    wall.panel('ink',x,h,.02,.023,.346,start=.334)
+    wall.panel('olive',x+.003,h+.004,.014,.014,.35,start=.345)
+
 for j in range(3):
     for i in range(2):
         x=.15+i*.174
         back.panel('iron',.707+x,1.257+.05*j,.077,.008,.06)
+
 for i in range(3):
     t=.194+i*.144
     rod('iron',kick(-.412,t,-.087),kick(-.42,t,-.087),.034,10)
