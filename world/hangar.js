@@ -267,7 +267,9 @@ export function createHangar(hud, canvas) {
   // have changed since: what is already made is only looked up.
   const COMPILE_WAIT = 6000;
   const LONG = 100;                                   // milliseconds of it one frame counts for, at most: the building of a big ship's rooms is not a wait for its shaders
-  const COMPILE_SLICE = 4;                            // milliseconds a frame of it
+  const COMPILE_SLICE = 4;                            // milliseconds a frame of it, and
+  const HELD_SLICE = 24;                              // while the picture is held for it, with nothing moving to be slowed
+  let slice = COMPILE_SLICE;
   const readying = new WeakMap();                     // room scene -> its readying (`free` once it is drawn all the same), or 'ready'
   function* readyRoom(room) {
     const things = [];
@@ -284,14 +286,14 @@ export function createHangar(hud, canvas) {
     const waits = [];
     // A dozen things at a time, as many dozens as the frame's slice has room for.
     for (let i = 0; i < things.length;) {
-      const until = performance.now() + COMPILE_SLICE;
+      const until = performance.now() + slice;
       do {
-        const slice = things.slice(i, i + 12);
-        i += slice.length;
-        for (const o of slice) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m) materials.add(m);
+        const dozen = things.slice(i, i + 12);
+        i += dozen.length;
+        for (const o of dozen) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m) materials.add(m);
         const back = bind?.();
         try {
-          waits.push(renderer.compileAsync(some(slice), eye, scene));
+          waits.push(renderer.compileAsync(some(dozen), eye, scene));
         } finally {
           back?.();
         }
@@ -305,11 +307,11 @@ export function createHangar(hud, canvas) {
     for (const m of materials) {
       for (const program of renderer.properties.get(m).programs?.values() ?? []) programs.add(program);   // glass seen from both sides has two
     }
-    let until = performance.now() + COMPILE_SLICE;
+    let until = performance.now() + slice;
     for (const program of programs) {
       if (performance.now() > until) {
         yield;
-        until = performance.now() + COMPILE_SLICE;
+        until = performance.now() + slice;
       }
       program.getUniforms();
     }
@@ -322,11 +324,12 @@ export function createHangar(hud, canvas) {
   // put out of sight as the windows put it.
   const PICTURE_TARGET = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
   const pictureEye = new THREE.PerspectiveCamera();
-  function* readyOutside(view) {
+  // `all`: what is out of sight just now as well, as a world's path shows for a while and goes.
+  function* readyOutside(view, all = false) {
     const { scene: outside, hull } = view;
-    const all = [];                                 // out of sight just now or not: a world's path shows for a while and goes
-    outside.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) all.push(o); });
-    const things = unlike(all);
+    const found = [];
+    outside[all ? 'traverse' : 'traverseVisible']((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) found.push(o); });
+    const things = unlike(found);
     yield* readyThings(things, pictureEye, outside, () => {
       const was = [renderer.getRenderTarget(), renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel(), hull?.visible];
       renderer.setRenderTarget(PICTURE_TARGET);
@@ -342,13 +345,14 @@ export function createHangar(hud, canvas) {
   // slice a frame and holding nothing up, so that boarding seldom has to wait for it: then only a
   // hull with a lamp of its own, put out of sight, changes what the programs are made for. Then each
   // is drawn once out of sight (rehearse.js), into pictures like the rooms' own (outside.js, portal.js).
-  const pictures = { ships: '', steps: null, done: '' };
+  const pictures = { ships: '', steps: null, done: '', drawing: false };   // `drawing`: come to the drawing, which waits while the owner is aboard
   function readyPictures() {
     if (pictures.ships !== hangar.done) {
       pictures.ships = hangar.done;
+      pictures.drawing = false;
       pictures.steps = hangar.done ? readyHall(pictures.ships) : null;
     }
-    if (!pictures.steps) return;
+    if (!pictures.steps || (pictures.drawing && voyage.room())) return;
     let finished = false;
     try {
       finished = pictures.steps.next().done;
@@ -363,8 +367,9 @@ export function createHangar(hud, canvas) {
   }
   function* readyHall(ships) {
     yield* readyShadows();
-    const things = yield* readyOutside({ scene, hull: null });
+    const things = yield* readyOutside({ scene, hull: null }, true);
     pictures.done = ships;                          // a room may be shown from here on
+    pictures.drawing = true;
     const spare = sorties.list().some(({ key }) => sorties.craft(key)?.craft.userData.spec.interior?.flight?.dockedPicture);
     yield* rehearse(renderer, things, scene, smallPictures(spare ? [4, 2] : [4]));
   }
@@ -393,12 +398,10 @@ export function createHangar(hud, canvas) {
     yield* readyThings(sighted, camera, room);
     const view = voyage.outside();
     const lit = !!view?.hull?.getObjectByProperty('isLight', true);
-    if (view && (pictures.done !== hangar.done || !hangar.done || lit)) {
-      yield* readyOutside(view);
-      yield* rehearse(renderer, [], view.scene, smallPictures([4]));
-    }
+    if (view && (pictures.done !== hangar.done || !hangar.done || lit)) yield* readyOutside(view);
     shown();
     yield* readyRoom(room);
+    if (view) yield* rehearse(renderer, [], view.scene, smallPictures([4]));   // the sky behind the hall
   }
   function roomHeld(room, now, inside) {
     if (!room) return false;
@@ -409,11 +412,14 @@ export function createHangar(hud, canvas) {
       readying.set(room, held);
     }
     let finished = false;
+    slice = inside && !held.free ? HELD_SLICE : COMPILE_SLICE;
     try {
       finished = held.steps.next().done;
     } catch (error) {
       console.error('FAILED: the room did not compile ahead.', error);
       finished = true;
+    } finally {
+      slice = COMPILE_SLICE;
     }
     if (finished) {
       readying.set(room, 'ready');
