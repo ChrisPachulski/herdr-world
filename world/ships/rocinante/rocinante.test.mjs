@@ -54,7 +54,7 @@ test("Rocinante's airlock joins the doorway, the chamber and the locker room, an
     ['along the well', plan, y, [beside, z], [beside, lift[2]]], ['round it to the lift', plan, y, [beside, lift[2]], [lift[0], lift[2]]]);
   joins.push(
     ...legs('galley from its ladder to its lift', DECKS.galley, [GALLEY.stand.at, inGalley([0.5, 0, -0.5]), GALLEY.lift.at]),
-    ...legs('galley in from the landing to the crew passage and the dorsal cargo access', DECKS.galley, [[-0.1, -0.45], [0, 1.0], [2.85, 1.7], [2.95, 5.5], [2.2, 5.5]].map(([x, z]) => inGalley([x, 0, z]))),
+    ...legs('galley in from the landing to the crew passage and the dorsal cargo access', DECKS.galley, [[-0.1, -0.45], [0, 1.0], [2.85, 1.7], [2.95, 4.6], [2.2, 4.6]].map(([x, z]) => inGalley([x, 0, z]))),
     ...legs('shop entry to the repair display', DECKS.shop, [[0, 0.75], [-2.8, 1.0]].map(shop)),
     ...legs('shop entry along the platform to the machine hall', DECKS.shop, [[0, 0.75], [2.7, 1.0], [2.85, 6.0], [2.6, 8.8], [-2.0, 9.2]].map(shop)),
     ...legs('shop entry to the foot of the steps', DECKS.shop, [[0, 0.75], [1.3, 2.55]].map(shop)),
@@ -345,6 +345,14 @@ test("Rocinante's cockpit shows the model's own hull pictures on the berth and t
     rocinante.idle(t, hull, {}, room, drive);
     assert.ok(views.every(({ visible }) => visible === live), JSON.stringify(drive));
     assert.ok(zone.getObjectByName('roci-scope').visible);
+  }
+});
+
+test("Rocinante's galley passage is walked as far as its arch and only looked into past it", () => {
+  const on = (x, z) => { const at = inGalley([x, 0, z]); return !!standAt(plan, at[0], at[2], at[1]); };
+  for (const x of [2.2, 2.55, 2.9]) {
+    assert.ok(on(x, 4.6));
+    for (let z = 4.8; z < 9; z += 0.2) assert.ok(!on(x, z), `${x}, ${z}`);
   }
 });
 
