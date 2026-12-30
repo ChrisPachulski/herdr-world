@@ -1,6 +1,6 @@
 // The engine room (34, 55, and 49 for the pilot light): modelled in Blender over its stills
-// (blender/engine.py, engine.glb) and put into the ship here. The two furnaces, one behind the
-// other, under their pipes, the red riveted walls, the switch plate, the valve and the ladder.
+// (blender/engine.py, engine.glb) and put into the ship here. The two furnaces side by
+// side at the far end, the pipe rack over the way to them, the red riveted walls, the switch plate, the valve and the ladder.
 //
 // What this file adds: the furnaces' slots, which burn up with the drive and flash white as it fires;
 // the pilot light, which never goes out and stands taller when it is turned up; the valve's wheel; and
@@ -18,16 +18,21 @@ export const { areas: AREAS, doorways: DOORWAYS } = OWN.engine;
 
 const BYTES = await read(new URL('./engine.glb', import.meta.url));
 const WHEEL = [4.07, 1.165, 2.538];                  // the valve wheel's hub, on the port wall
-const PILOT = [1.873, 0.5, 5.54];                   // the pilot light's window
-const FOOT = [1.873, 0.44, 5.54];                   // where its flame stands
+const PILOT = [1.805, 0.5, 5.54];                   // the pilot light's window
+const FOOT = [1.807, 0.44, 5.54];                   // where its flame stands
+// The flame: its two colours, and not the burner's foot, which stands in the same box.
+const FLAME = { box: [[1.77, 1.845], [0.43, 0.58], [5.53, 5.55]], of: ['lampPilot', 'lampCore'] };
+// The two tabs its sign hangs on, which come a millimetre through the sign's face: set back behind it.
+const TABS = { box: [[1.64, 1.97], [0.66, 0.715], [5.568, 5.71]], of: ['iron'] };
 const PULLS = ['pull_port_a', 'pull_port_b', 'pull_starboard_a', 'pull_starboard_b'];
 const COLD = new THREE.Color('#B93C02');
 const HOT = new THREE.Color('#FFB040');
 const WHITE = new THREE.Color('#F4EEFF');
 
 export function build({ zones, scene }) {
-  const model = roomModel(zones.engine, BYTES, { place: PLACES.engine, name: 'engine', apart: ['lampSlots'], loose: { flame: [[1.838, 1.918], [0.43, 0.58], [5.52, 5.56]] } });
+  const model = roomModel(zones.engine, BYTES, { place: PLACES.engine, name: 'engine', apart: ['lampSlots'], loose: { flame: FLAME, tabs: TABS } });
   const { nodes, root } = model;
+  nodes.tabs.position.z = 0.003;
   // The leaf stands apart from the room, to be drawn from the passage while the room behind it is not.
   const leaf = new THREE.Group();
   leaf.name = 'pe-engine-door';

@@ -329,12 +329,12 @@ export const ENGINE = {
   shapes: [area('engine', [[-3.85, 0.6], [3.42, 0.6], [3.42, 7.95], [-3.85, 7.95]]), SILLS.engine],
   blocks: [
     D.engine,
-    ...[[1.973, 7, 1.88], [-1.588, 5.15, 1.7]].map(([x, z, r]) => { const [a, , b] = inRoom('engine', [x, 0, z]); return { at: [a, b], r }; }),   // the furnaces and their mouths
-    stands('engine', [-1.12, -0.45], [3.05, 3.8]),                       // the starboard furnace's gauges, out before it at the head's height
-    // the pipe rack across the room, either side of the way in under its middle run
-    stands('engine', [-4.0, -0.95], [1.68, 2.37]), stands('engine', [0.85, 4.0], [1.74, 2.41]),
+    // the two furnaces, side by side with a way between them, and their mouths and feet before them
+    ...[-1.905, 1.905].flatMap((x) => { const [a, , b] = inRoom('engine', [x, 0, 7]); return [{ at: [a, b], r: 1.65 }, stands('engine', [x - 1.1, x + 1.1], [5.15, 6.2])]; }),
+    // the three legs of the pipe rack, whose pipes cross over the head
+    ...[[-2.04, 2.02], [1.42, 2.04], [2.97, 2.02]].map(([x, z]) => { const [a, , b] = inRoom('engine', [x, 0, z]); return { at: [a, b], r: 0.36 }; }),
   ],
-  anchors: { pilot: nav('engine', [1.87, 4.6], 0), valve: nav('engine', [3.1, 2.54], starboard) },
+  anchors: { pilot: nav('engine', [1.8, 4.6], 0), valve: nav('engine', [3.1, 2.54], starboard) },
 };
 
 export const COUCH = { eye: inBlue([-0.92, 1.15, 4.7]), look: inBlue([0.55, 0.5, 4.6]), stand: inBlue([-1.7, 0, 4.7]) };
