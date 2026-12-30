@@ -5,7 +5,7 @@
 //
 // What this file adds to the model is what moves, lights up or is written on: the lamps that light
 // the room; the live faces of the point defence and nav stations; the plot on its table with the
-// orbits over it; the lift behind door 36-A and the stores behind door 36-D.
+// orbits over it; and the lift behind door 36-A. Door 36-D is shut for good.
 //
 // What this file gives, as every part of the inside does (stock.js, rooms):
 //   AREAS and DOORWAYS       from plan.js
@@ -362,10 +362,9 @@ export function build({ zones, parts }) {
 
   buildPlot(zone, own);
 
-  // The doors: 36-A's two leaves on the lift, 36-D's one on the stores.
+  // Door 36-A's two leaves, on the lift.
   const bins = { dark: bin(), bulkhead: bin(), strip: bin() };
   recess(bins, [-0.82, 0.82], [0.10, 2.22], -0.03, -1.15);
-  recess(bins, [0.20, 0.97], [0.10, 2.04], 11.15, 11.75);
   meshes(zone, bins, { ...mats, strip: lamps().strip }, 'ops-recess');
   const leaves = [[nodes.door_entry_l, 1], [nodes.door_entry_r, -1]].map(([leaf, side]) => {
     Object.assign(leaf.userData, { rest: 0, side, travel: 0.74 });
@@ -373,8 +372,6 @@ export function build({ zones, parts }) {
   });
   parts.spine.lifts.ops = leaves;                   // slid by the lift's own control (spine.js)
   hitBox(zone, 'roci-lift-ops', 1.6, 2.1, 0.12, ...inOps([0, 1.15, 0.04]));
-  own.stores = nodes.door_far;
-  hitBox(zone, 'roci-door-stores', 0.76, 1.95, 0.12, ...inOps([0.585, 1.06, 11.07]));
 
   // The ladders' handles: the companion ladder, the entry well, and up on the gantry its head and
   // the bulkhead the cockpit lies behind.
@@ -440,16 +437,6 @@ export const controls = [
   { id: 'ops-up', part: 'roci-ladder-up-ops', kind: 'ladder', act: 'go', label: 'Ladder: climb up to the gantry', to: OPS.climb.up },
   { id: 'gantry-down', part: 'roci-ladder-down-gantry', kind: 'ladder', act: 'go', label: 'Ladder: climb down to ops', to: OPS.climb.down },
   { id: 'gantry-up', part: 'roci-ladder-up-gantry', kind: 'ladder', act: 'go', label: 'Forward hatch: up to the cockpit', to: OPS.climb.cockpit },
-  {
-    id: 'ops-stores',
-    part: 'roci-door-stores',
-    kind: 'button',
-    label: 'Door 36-D: the stores',
-    seconds: 0.7,
-    move: (p, own, state = {}) => {
-      if (own?.stores) own.stores.position.x = -0.70 * (state.on ? p : 1 - p);
-    },
-  },
 ];
 
 ///////////////

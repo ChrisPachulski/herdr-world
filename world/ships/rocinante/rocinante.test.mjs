@@ -697,17 +697,11 @@ test("Rocinante's ops is its Blender model: four couches to sit in, each over it
     assert.ok(mesh.material.isMeshBasicMaterial, `${mesh.material.name} glows`);
     assert.equal(mesh.material.vertexColors, /^lamp(Frost|Lens)/.test(mesh.material.name), `${mesh.material.name} takes the light its corners carry only where that dies away`);
   });
-  const press = (id, p, on) => controls.find((c) => c.id === id).move(p, room, { on, count: 1 });
   const [left, right] = ['door_entry_l', 'door_entry_r'].map((name) => zone.getObjectByName(name));
   let widest = 0;
   rideLift(room, 'ops-lift', ({ p }) => { if (p < 0.4) widest = Math.max(widest, Math.min(left.position.x, -right.position.x)); });
   assert.ok(widest > 0.7, 'door 36-A parts for the lift');
   assert.ok(Math.abs(left.position.x) + Math.abs(right.position.x) < 1e-9, 'and shuts behind it');
-  const stores = zone.getObjectByName('door_far');
-  press('ops-stores', 1, true);
-  assert.ok(Math.abs(stores.position.x) > 0.6);
-  press('ops-stores', 1, false);
-  assert.ok(Math.abs(stores.position.x) < 1e-9);
 });
 
 test("Rocinante's machine shop hatch is shut over its opening, is what the way down is worked on, and is walked over", () => {
