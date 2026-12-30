@@ -175,36 +175,6 @@ export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, t
   return { root, nodes, materials };
 }
 
-// Cut a gap from z0 to z1 through what of a node's `material` lies wholly where `inside(x, y, z)` says:
-// a wall or a skirting the model runs across a doorway that is walked through here.
-export function gap(node, material, inside, [z0, z1]) {
-  const mesh = node.children.find((child) => child.material.name === material);
-  const { attributes, index } = mesh.geometry;
-  const names = Object.keys(attributes);
-  const corner = (i) => Object.fromEntries(names.map((name) => [name, Array.from({ length: attributes[name].itemSize }, (_, k) => attributes[name].getComponent(i, k))]));
-  const between = (a, b, k) => Object.fromEntries(names.map((name) => [name, a[name].map((v, d) => v + (b[name][d] - v) * k)]));
-  const depth = (c) => c.position[2];
-  // The part of a run of corners on the side of z = `at` that `way` (-1 or 1) looks to.
-  const clip = (corners, at, way) => corners.flatMap((a, i) => {
-    const b = corners[(i + 1) % corners.length];
-    const [da, db] = [a, b].map((c) => way * (depth(c) - at));
-    return [...(da >= 0 ? [a] : []), ...(da * db < 0 ? [between(a, b, da / (da - db))] : [])];
-  });
-  const out = Object.fromEntries(names.map((name) => [name, []]));
-  const put = (corners) => {
-    for (let i = 2; i < corners.length; i += 1) for (const c of [corners[0], corners[i - 1], corners[i]]) for (const name of names) out[name].push(...c[name]);
-  };
-  for (let i = 0; i < index.count; i += 3) {
-    const corners = [0, 1, 2].map((k) => corner(index.getX(i + k)));
-    if (!corners.every(({ position }) => inside(...position))) put(corners);
-    else for (const [at, way] of [[z0, -1], [z1, 1]]) put(clip(corners, at, way));
-  }
-  const geometry = new THREE.BufferGeometry();
-  for (const name of names) geometry.setAttribute(name, new THREE.Float32BufferAttribute(out[name], attributes[name].itemSize));
-  geometry.setIndex(Array.from({ length: out.position.length / 3 }, (_, i) => i));
-  mesh.geometry = geometry;
-}
-
 // The lamps that light the deck, each { at: [x, y, z] in the model, color, power, reach }: point
 // lights in `zone`, resting at their own colour and power as spine.js's idle reads them.
 export function roomLamps(zone, origin, list) {

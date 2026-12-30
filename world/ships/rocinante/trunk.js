@@ -2,7 +2,7 @@
 // behind the deck's entry with the ladder on its back wall, through a hatch in its floor and one in
 // its ceiling, lit from its corners; and the lift's two leaves, which slide shut across its mouth.
 // The same recess without a ladder is what lies behind a door that is looked through and not walked
-// through, and a bulkhead closes the end of a deck its model leaves open.
+// through.
 import { THREE, basic, std } from '../../../storyboard/rig.js';
 import { bin, cube, mesh, pipe, quad, rod, hitBox } from './kit.js';
 
@@ -84,21 +84,6 @@ export function tunnel(parent, sections, { floor, tread }) {
   });
   quad(bins.dark, [[-tread, -0.004, floor[0]], [tread, -0.004, floor[0]], [tread, -0.004, floor[1]], [-tread, -0.004, floor[1]]], [0, 1, 0]);
   paintIn(parent, bins, 'roci-tunnel');
-}
-
-// A bulkhead across the end of a deck, `half` either side of `at` and `high`: two shut leaves in
-// their frame between plain plates, a lit strip either side.
-export function bulkhead(parent, { at, turn = 0, half, high }) {
-  const bins = heaps();
-  quad(bins.wall, [[-half, 0, 0], [half, 0, 0], [half, high, 0], [-half, high, 0]], [0, 0, 1]);
-  for (const s of [-1, 1]) {
-    cube(bins.frame, 0.58, 2.08, 0.05, s * 0.3, 1.05, 0.03);
-    panels(bins, s * 0.3, 0.56, 2.1, 0.056);
-    cube(bins.frame, 0.11, 2.26, 0.1, s * 0.66, 1.13, 0.05);
-    cube(bins.strip, 0.035, 1.1, 0.02, s * 0.95, 1.15, 0.012);
-  }
-  cube(bins.frame, 1.43, 0.11, 0.1, 0, 2.2, 0.05);
-  paintIn(stood(parent, at, turn), bins);
 }
 
 // The trunk behind an opening `half` either side of `at` [x, y, z] and `high` to its head, whose
