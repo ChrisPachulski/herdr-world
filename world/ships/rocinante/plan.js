@@ -655,7 +655,7 @@ export const BUDGET = {
   galley: 50000,   // the galley: its Blender model is 44,392 of them
   cabins: 52000,   // the crew deck: its Blender model is 44,675 of them
   medbay: 50000,   // the medical bay: its Blender model is 44,802 of them
-  ops: 52000,      // ops: its Blender model is 44,861 of them
+  ops: 52000,      // ops: its Blender model is 44,877 of them
   cockpit: 50000,  // the cockpit: its Blender model is 44,808 of them
   service: 12000,  // the crate store and the cargo access
   shop: 49000,     // the machine shop: its Blender model is 44,638 of them
