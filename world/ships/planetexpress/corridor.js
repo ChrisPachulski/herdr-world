@@ -18,22 +18,12 @@ export const { areas: AREAS, doorways: DOORWAYS } = OWN.corridor;
 
 const BYTES = await read(new URL('./hall.glb', import.meta.url));
 
-// How much of its light each of the model's colours has in 30, the hall with its lamps low: the model
-// has 16's colours, two to four times as bright. The lamps themselves keep all of theirs.
-const LOW = {
-  hull: 0.33, hullTop: 0.3, hullLow: 0.33, seamLight: 0.33, rib: 0.42, ribLight: 0.45, ribEdge: 0.5, rim: 0.4, rimStep: 0.35, pipe: 0.35,
-  floor: 0.25, seam: 0.5, floorLight: 0.25, stain: 0.45, endwall: 0.22, endFrame: 0.32, jamb: 0.32, door: 0.36, windowRim: 0.4, windowGlass: 0.6, glassLight: 0.5, kickPlate: 0.4,
-  unit: 0.33, switch: 0.36, red: 0.5, panel: 0.33, panelLit: 0.22, frame: 0.42, pier: 0.4, grille: 0.42, grilleDark: 0.5, ceiling: 0.23, beam: 0.36, lampHouse: 0.6,
-};
-// The game's hall stands halfway between the two stills, in linear light.
-const LIGHT = Object.fromEntries(Object.entries(LOW).map(([name, low]) => [name, (1 + low) / 2]));
-// The hall's own colours, as its model has them, each in the light of the model's part it goes with.
-const TONES = {
+// The hall's own colours, as its model has them: those of 16, the hall in its ordinary light. (30 is the
+// same hall with its lamps low, and stands darker than ours.)
+const TONE = {
   frame: '#58483A', frameDark: '#3A2D1E', panel: '#7D755F', panelLight: '#938A70', floor: '#532E34', seam: '#230E13',
   rib: '#304F4A', ribLight: '#467E6F', grille: '#456B69', ceiling: '#5E5E45', beam: '#38291A', lamp: '#D9F08A', ochre: '#675320', blue: '#0C3A50',
 };
-const GOES_WITH = { frameDark: 'frame', panelLight: 'panel', ochre: 'endFrame', blue: 'door' };
-const TONE = Object.fromEntries(Object.entries(TONES).map(([name, color]) => [name, new THREE.Color(color).multiplyScalar(LIGHT[GOES_WITH[name] ?? name] ?? 1)]));
 const WALL = [1.12, 1.79];                          // the inboard wall, from the foot of its slope to its back
 const BLUE = { z: LOUNGE_DOOR.at[2], half: 0.66, high: 2.45 };
 const [S0, S1] = SIDE.z;
@@ -137,7 +127,6 @@ export function build({ zones, parts }) {
   const model = roomModel(zone, BYTES, {
     place: PLACES.hall,
     name: 'hall',
-    light: LIGHT,
     cut: [
       [WALL, [0.004, BLUE.high], [BLUE.z - BLUE.half, BLUE.z + BLUE.half]],
       [WALL, [0.004, SIDE.high - 0.1], [S0, S1]],
