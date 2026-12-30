@@ -63,9 +63,9 @@ const OUTSIDE = [
   { n: '44', eye: [-6.3, 4.55, -11.1], look: [0, 4.2, -7.7], fov: 48, sky: SPACE, fly: true },
   { n: '51', eye: [7, 6.2, 58], look: [0, 6, 0], fov: 24, sky: SPACE, fly: true },
 ];
-// Look inboard from just below the near fin. Include the toothed sector and the
-// floor under the deflector with enough height for release.
-const LAUNCH = { n: '42', eye: [28, 2.1, -12.1], look: [0, 7.55, -2.65], fov: 50 };
+// Look inboard nearly square to the hull, so the cradle's toothed arc stands clear before the near fin as
+// in the still, with the deflector's floor below and height enough above for the release.
+const LAUNCH = { n: '42', eye: [30, 3, -5.5], look: [0, 8.9, -4], fov: 46 };
 
 // Inside, each still's own camera as the room's model was fitted to it (blender/<room>.py), in that
 // room's model: `eye`; `look`, or `turn` [yaw, pitch] with yaw 0 toward -z; `roll`; `f`, the focal
@@ -314,7 +314,8 @@ const toWorld = (page, view) => page.evaluate((v) => {
 }, view);
 
 // Outside in the hangar: the other ships hidden, and whatever of the hangar stands between the eye
-// and the hull. A frame with a sky hides nothing here: the render draws only the hull's layer.
+// and the hull. A frame with a sky hides nothing of the hangar here: the render draws only the hull's
+// layer. Nor does one with `shipsOnly`, whose cradle is the hangar's and must stay.
 const clear = (page, v) => page.evaluate((view) => {
   const { sorties, scene } = window.herdrWorld;
   for (const o of window.peHidden ?? []) o.visible = true;
@@ -329,7 +330,7 @@ const clear = (page, v) => page.evaluate((view) => {
       window.peHidden.push(made);
     }
   }
-  if (view.sky) return window.peHidden.length;
+  if (view.sky || view.shipsOnly) return window.peHidden.length;
   const solid = [];
   scene.traverse((o) => {
     if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.visible && !own.has(o)) solid.push(o);
@@ -538,6 +539,8 @@ export default async ({ page, wait, press, point, evalIn }) => {
     console.log('throttle', pointing);
     if (launch) {
       const view = await toWorld(page, launch);
+      // A ship on the next berth stands between this camera and the cradle.
+      console.log(launch.n, 'hid', await clear(page, { ...view, shipsOnly: true }), 'other ships');
       await fit(page, launch.n);
       await pin(page, view);
       await bare(page);
@@ -555,6 +558,7 @@ export default async ({ page, wait, press, point, evalIn }) => {
         keep(launch, await snap(page, dir, as), { as, note });
       }
       await pin(page, null);
+      await restore(page);
     }
     if (burn) {
       await fit(page, burn.n);
