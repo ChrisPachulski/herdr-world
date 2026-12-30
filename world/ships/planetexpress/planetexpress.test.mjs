@@ -762,3 +762,54 @@ test('the Planet Express ship stands on its two fixed lower fins: with the gear 
   const landed = lowPoints(THREE, hull, RESTS);
   assert.ok(landed.stray && landed.stray.y < 0.05, 'gear down, the struts and the stair reach the deck off the rests');
 });
+
+// The crew at their stations (plan.js STATIONS), in the rooms as built with every door shut: for ten minutes
+// each keeps to floor with a body's room round it, out of every block, doorway and shut door, within the
+// half metre it may stray, in its own room and off the others. The figures themselves are not in the
+// repository: a stand-in goes by each one's name.
+test('each of the crew stands at its station on clear floor, out of the doorways and off the others', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { readFigure, envelopeOf } = await import('../../people/figure.js');
+  const { createAboard, withDoors, clearAt, nearDoorway, meet, BODY, STAND, CLOSE, KEEP } = await import('../../people/aboard.js');
+  const { within } = await import('../../floorplan.js');
+  const figure = await readFigure(new Uint8Array(readFileSync(new URL('../../people/standin.glb', import.meta.url))).buffer);
+  const files = Object.keys(P.STATIONS);
+  const scene = new THREE.Scene();
+  ship.interior.build(scene, {});
+  scene.updateMatrixWorld(true);
+  const shut = withDoors(plan, true);
+  const blocks = shut.areas.filter((area) => area.id !== 'hold').flatMap((area) => area.blocks);
+  const zones = new Map(plan.areas.map(({ zone }) => [zone, scene.getObjectByName(`zone:${zone}`)]));
+  const crew = createAboard({ scene, zones, plan: shut, ship: ship.id, figures: files.map((file) => ({ ...figure, file })) });
+  let t = 0;
+  for (; t < 120 && crew.where().length < files.length; t += 0.05) crew.tick(0.05, t, null);
+  const off = (m) => Math.hypot(m.x - P.STATIONS[m.file].at[0], m.z - P.STATIONS[m.file].at[1]);
+  const first = crew.where();
+  assert.deepEqual(first.map((m) => m.file).sort(), [...files].sort(), 'all of them are aboard');
+  for (const m of first) {
+    const { room, at, facing } = P.STATIONS[m.file];
+    assert.ok(off(m) < 0.01, `${m.file} begins at its station, not at ${m.x}, ${m.z}`);
+    assert.ok(Math.abs(Math.sin((m.heading - facing - Math.PI) / 2)) < 0.01, `${m.file} faces as its station has it`);
+    assert.equal(clearAt(shut, ...at, STAND), room, `${m.file}'s station has room round it`);
+    for (const area of plan.areas) if (area.zone === room) assert.ok(Math.hypot(at[0] - area.spawn.at[0], at[1] - area.spawn.at[2]) >= KEEP, `${m.file} is off where the owner is set down`);
+  }
+  const strayed = new Map();
+  for (const end = t + 600; t < end; t += 0.05) {
+    crew.tick(0.05, t, null);
+    const where = crew.where();
+    where.forEach((m, i) => {
+      const here = `${m.file} at ${m.x}, ${m.z}`;
+      assert.equal(clearAt(shut, m.x, m.z, BODY - 0.021), P.STATIONS[m.file].room, `${here}: on its room's floor`);
+      assert.ok(!blocks.some((block) => within(block, m.x, m.z)), `${here}: in no block`);
+      assert.ok(!nearDoorway(plan, m.x, m.z, 0.1, 0.8), `${here}: in no doorway`);
+      strayed.set(m.file, Math.max(strayed.get(m.file) ?? 0, off(m)));
+      for (const o of where.slice(i + 1)) {
+        assert.ok(Math.hypot(o.x - m.x, o.z - m.z) >= CLOSE - 0.02, `${here} and ${o.file} at ${o.x}, ${o.z}`);
+        const [a, b] = [m, o].map((one) => ({ ...one, room: envelopeOf(figure, one.clip, 1) }));
+        if (m.state === 'stand' && o.state === 'stand') assert.ok(!meet(a, b, -0.02), `${here}, ${m.clip}, reaches into ${o.file} at ${o.x}, ${o.z}, ${o.clip}`);
+      }
+    });
+  }
+  for (const [file, far] of strayed) assert.ok(far > 0.1 && far <= 0.51, `${file} strays ${far.toFixed(2)} m`);
+  crew.dispose();
+});

@@ -1,5 +1,5 @@
 // The doors between the ship's rooms. Each slides open as the owner comes up to it facing it, or
-// stands in it while it is open, and shuts behind them; its block in the plan (DOOR_BLOCKS) stops the
+// stands in it while it is open, and shuts behind them; it does not shut on one of the crew in it either; its block in the plan (DOOR_BLOCKS) stops the
 // feet until its leaves are clear, and tells the plan's doorway whether anything shows through it.
 import { DOOR_BLOCKS } from './plan.js';
 
@@ -43,6 +43,7 @@ export function slide(doors, feet, dt) {
       const toward = far > 0.01 ? (-Math.sin(feet.yaw) * dx - Math.cos(feet.yaw) * dz) / far : 1;
       want = (own.ajar > 0 && inIt(own, feet)) || (far < NEAR && toward > 0.3) ? 1 : 0;
     }
+    if (own.block.held) want = 1;                   // one of the crew is in it (world/people/aboard.js)
     set(own, Math.max(0, Math.min(1, own.ajar + Math.sign(want - own.ajar) * (dt / OPEN))));
   }
 }

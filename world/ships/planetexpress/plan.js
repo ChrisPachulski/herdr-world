@@ -457,7 +457,30 @@ export const BUDGET = {
   seen: 240000,
 };
 
-export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };
+///////////////
+// Where the crew stand (world/people/aboard.js, `stations`)
+///////////////
+
+// A figure's station: its place in a room's model, the way it faces there, and half a metre to stray in.
+function station(name, room, [x, z], [dx, dz]) {
+  const [ax, , az] = inRoom(name, [x, 0, z]);
+  const [bx, , bz] = inRoom(name, [x + dx, 0, z + dz]);
+  return { room, at: [ax, az], facing: Math.atan2(ax - bx, az - bz), wander: 0.5 };
+}
+// The hall's three as still 30 has them, left to right from its camera: Amy, Zoidberg behind her shoulder
+// and Hermes before him, all looking inboard and a little forward; they are a little farther apart than
+// drawn. The owner walks by on their starboard side. Bender is before the engine room's switch plate, as in
+// still 34, a metre on from the valve so its wheel can be got at. The Professor is on the side of the board
+// that still 40 seats him, on his feet by the wall behind his bench, clear of the way round it.
+export const STATIONS = {
+  'amy.glb': station('hall', 'corridor', [-0.7, 4.5], [0.72, 0.69]),
+  'zoidberg.glb': station('hall', 'corridor', [-0.2, 3.85], [0.8, 0.6]),
+  'hermes.glb': station('hall', 'corridor', [0.2, 4.75], [0.82, 0.57]),
+  'bender.glb': station('engine', 'engine', [3.05, 3.8], [0.72, -0.69]),
+  'farnsworth.glb': station('blueroom', 'lounge', [-2.45, 4.25], [1, 0]),
+};
+
+export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET, stations: STATIONS };
 
 // Seen from the seat in the hull, for the view before anyone is inside: behind the window strip.
 const inHull = hullMap({ hull: { ship: [0, MAIN, 0], room: [0, 0, 0], scale: GROW } }).toShip;
