@@ -83,7 +83,7 @@ const VIEWS = [
   solved('16', 'hall', [-0.6, 5], [2.50904, 1.57929, 8.93818], [-0.79774, -0.07549], 1491.5, { c: [764.34, 333.25], roll: 0.027, squeeze: 0.999036, near: 3.405, note: 'the hall, toward its after door' }),
   solved('30', 'hall', [-0.6, 5], [-1.87554, 1.68639, 9.88589], [0.37006, 0.1433], 1087.1, { c: [754.46, 254.07], roll: -0.02791, squeeze: 1.111231, note: 'the hall looking aft' }),
   solved('17', 'hatch', [0, 2.4], [0.88, 1.256, 0.29], [-3.4857, 1.256, 2.7274], 1642, { c: [830, 344], roll: 0.003, near: 0.82, note: 'the airlock door in the hatch room' }),
-  solved('18', 'hatch', [0, 1.3], [-5.754, 3.958, 6.128], [-2.2404, 3.673, 2.5821], 2371.66, { c: [800, -314.52], roll: 0.0232, near: 6.35, note: 'the hatch room, its door and its well' }),
+  solved('18', 'hatch', [0, 1.3], [-5.754, 3.958, 6.128], [-2.2404, 3.673, 2.5821], 2371.66, { c: [800, -314.52], roll: 0.0232, near: 6.35, cut: [[[0, 2.5, 0], [0, -1, 0]]], note: 'the hatch room, its door and its well' }),
   solved('18', 'hatch', [0, 1.3], [0, 1.65, 2.2], [0, 1.4, -5], 700, { as: '18door', note: 'through the open door into the hall' }),
   solved('53', 'hatch', [0, 2.4], [0.04, 2.2825, -2.69], [0.04, 2.2825, 2.31], 1776, { c: [810, 190], roll: -0.001, near: 3.12, note: 'the hatch room\'s service wall' }),
   solved('19', 'passage', [0, 1.5], [0, 1.22, 0.85], [0, 1.22, 9], 908, { c: [800, 555], note: 'the lit passage' }),

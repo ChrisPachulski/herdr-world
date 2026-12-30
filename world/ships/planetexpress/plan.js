@@ -258,7 +258,7 @@ const SILLS = {
   bridge: slab(-0.38, 0.38, 13.9, 15.1),
   lounge: slab(1.1, 4.3, 9.38, 10.22),
   galley: slab(6.3, 7.2, 13.4, 14.76),
-  hatch: slab(-1.92, -1.08, -0.5, 1.3),
+  hatch: slab(-1.8, -1.08, -0.5, 1.3),                // clear of the console in its inboard side
   passage: slab(-6.3, -5.0, -3.95, -3.15),
   quarters: slab(-16.28, -15.56, END - 0.6, END + 0.5),
   engine: slab(-21.63, -20.87, END - 0.9, END + 0.5),
@@ -298,7 +298,7 @@ export const HATCH = {
   id: 'hatch', name: 'Hatch room', zone: 'hatch', budget: 49500, lights: 0,
   spawn: nav('hatch', [0.4, 2.4], 0),
   shapes: [area('hatch', [
-    [-2.95, 0.95], [-2.5, 0.95], [-2.44, 0.4], [1.35, 0.4], [1.5, 0.6], [2.3, 0.6], [2.2, 1.3], [2.55, 1.88], [3.75, 1.88], [3.75, 4.25], [-3.0, 4.25],
+    [-2.95, 0.95], [-2.75, 0.95], [-2.6, 0.4], [1.35, 0.4], [1.5, 0.6], [2.3, 0.6], [2.2, 1.3], [2.55, 1.88], [3.75, 1.88], [3.75, 4.25], [-3.0, 4.25],
   ]), SILLS.hatch, SILLS.passage],
   blocks: [D.hatch, D.passage],
   anchors: { well: { at: head, facing: forward }, airlock: nav('hatch', [-2.6, 1.0], port) },
