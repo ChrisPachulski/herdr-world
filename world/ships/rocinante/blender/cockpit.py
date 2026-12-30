@@ -320,16 +320,16 @@ for s, k in ((1, 1), (-1, 4)):
         "rubber",
         [
             (s * 0.158, 1.68, D + 0.04),
-            (s * 0.158, 1.805, D + 0.04),
-            (0, 1.813, D + 0.04),
+            (s * 0.158, 1.792, D + 0.04),
+            (0, 1.801, D + 0.04),
         ],
         0.011,
     )
     pipe(
         "shell",
         [
-            (s * 0.295, 1.215, 4.58),
-            (s * 0.433, 1.072, 4.57),
+            (s * 0.31, 1.215, 4.58),
+            (s * 0.478, 1.072, 4.57),
             (s * 0.706, 0.781, 4.57),
             (s * 0.84, 0.56, 4.57),
         ],
@@ -337,10 +337,10 @@ for s, k in ((1, 1), (-1, 4)):
         10,
         2,
     )
-    add("edge", kit.cylinder(0.054, 0.025, (s * 0.479, 1.012, 4.63), "z", 24, 0))
+    add("edge", kit.cylinder(0.054, 0.025, (s * 0.495, 0.998, 4.63), "z", 24, 0))
     # The cap sits proud of the stay. A thin blue edge shows at grazing angles.
-    add("alloy", kit.cylinder(0.053, 0.01, (s * 0.479, 1.012, 4.493), "z", 20, 0))
-    add("shell", kit.cylinder(0.049, 0.014, (s * 0.479, 1.012, 4.485), "z", 20, 0))
+    add("alloy", kit.cylinder(0.053, 0.01, (s * 0.495, 0.998, 4.493), "z", 20, 0))
+    add("shell", kit.cylinder(0.049, 0.014, (s * 0.495, 0.998, 4.485), "z", 20, 0))
     box("seam", (s * 0.439, 1.045, 4.507), (0.314, 0.039, 0.014), 0, -43 * s, "z")
     # Backlit channels on the bulkhead, broken at the centre.
     shoulder = [
@@ -537,9 +537,9 @@ def couch(name, x, z):
             [
                 (s * 0.182, 0.45, 0.125),
                 (s * 0.243, 0.735, -0.073),
-                (s * 0.247, 0.872, -0.102),
-                (s * 0.16, 1.212, -0.118),
-                (s * 0.129, 1.385, -0.099),
+                (s * 0.258, 0.887, -0.102),
+                (s * 0.157, 1.215, -0.093),
+                (s * 0.118, 1.374, -0.072),
                 (s * 0.064, 1.447, -0.058),
             ],
             0.011,
@@ -609,10 +609,10 @@ def couch(name, x, z):
         "rubber",
         [
             (0.187, 0.93, -0.119),
-            (0.175, 1.1, -0.175),
-            (0.11, 1.286, -0.157),
-            (0.046, 1.332, -0.115),
-            (0.023, 1.316, -0.069),
+            (0.178, 1.157, -0.175),
+            (0.146, 1.229, -0.169),
+            (0.093, 1.252, -0.143),
+            (0.035, 1.245, -0.064),
         ],
         0.019,
         10,
@@ -631,11 +631,11 @@ def couch(name, x, z):
         2,
     )
     for i in range(6):
-        y = 1.086 + i * 0.02
+        y = 1.055 + i * 0.018
         add(
             "edge",
             kit.cylinder(
-                0.023, 0.005, (x + 0.17 - 0.002 * i, y, z - 0.174), "y", 8, 0
+                0.023, 0.005, (x + 0.191 - 0.003 * i, y, z - 0.174), "y", 8, 0
             ),
         )
     for j in range(8):
@@ -644,9 +644,9 @@ def couch(name, x, z):
             "edge",
             [
                 (
-                    0.064 + 0.088 * cos(t),
-                    1.255 + 0.071 * sin(t),
-                    -0.161 + 0.064 * sin(t),
+                    0.082 + 0.089 * cos(t),
+                    1.157 + 0.103 * sin(t),
+                    -0.177 + 0.037 * sin(t),
                 )
                 for t in (theta, theta + 0.065)
             ],
@@ -764,13 +764,14 @@ def couch(name, x, z):
     block("black", (0, 1.046, -0.055), (0.282, 0.182, 0.17), 0, 15)
     hose(
         "black",
-        [(-0.271, 0.863, 0.813), (-0.213, 1.018, 0.847), (-0.122, 1.191, 0.879)],
+        [(-0.271, 0.863, 0.813), (-0.184, 1.018, 0.847), (-0.071, 1.191, 0.879)],
         0.024,
         10,
         2,
     )
-    block("edge", (-0.122, 1.2, 0.879), (0.043, 0.031, 0.042), 0)
-    block("scarlet", (-0.122, 1.218, 0.873), (0.026, 0.015, 0.031), 0)
+    block("edge", (-0.071, 1.2, 0.879), (0.043, 0.031, 0.042), 0)
+    block("alloy", (-0.071, 1.211, 0.879), (0.039, 0.004, 0.044))
+    block("scarlet", (-0.071, 1.218, 0.873), (0.026, 0.015, 0.031), 0)
     node = "cockpit"
 
 
@@ -932,15 +933,25 @@ for z, w in ((1.47, 1.061), (1.14, 1.034), (0.86, 0.949)):
     for s in (-1, 1):
         # Lamp boxes on the upper and lower fillets of each rib.
         upper, lower = {
-            1.47: ((0.854, 1.757), (0.94, 0.937)),
-            1.14: ((0.747, 1.758), (0.796, 1.044)),
-            0.86: ((0.689, 1.756), (0.673, 1.087)),
+            1.47: ((0.842, 1.757), (0.931, 0.928)),
+            1.14: ((0.755, 1.758), (0.799, 1.05)),
+            0.86: ((0.696, 1.756), (0.673, 1.087)),
         }[z]
         for top, (x, y) in ((False, lower), (True, upper)):
             if s < 0:
                 x = -x
-            else:
-                x += (0.078 if top else 0.097) * (1.47 - z) / 0.61 + 0.02
+            # Deep lamp extensions clear the flange of the nearer frame.
+            face_z = z
+            if s > 0:
+                face_z = {1.47: 1.55, 1.14: 1.542, 0.86: 1.534}[z]
+                x, y = {
+                    1.47: ((1.073, 1.72), (1.076, 1.164)),
+                    1.14: ((1.028, 1.719), (1.015, 1.19)),
+                    0.86: ((0.991, 1.719), (0.968, 1.203)),
+                }[z][0 if top else 1]
+            # Bridge the recessed flange to each projecting carrier.
+            if s > 0:
+                box("shell", (x, y, (face_z + z) / 2), (0.084, 0.076, face_z - z))
             angle = s * (7 if top else -39)
 
             def lens(m, shift, depth, width, height, thick):
@@ -949,7 +960,7 @@ for z, w in ((1.47, 1.061), (1.14, 1.034), (0.86, 0.949)):
                     (
                         x + shift * cos(radians(angle)),
                         y + shift * sin(radians(angle)),
-                        z + depth,
+                        face_z + depth,
                     ),
                     (width, height, thick),
                     0,
@@ -957,35 +968,38 @@ for z, w in ((1.47, 1.061), (1.14, 1.034), (0.86, 0.949)):
                     "z",
                 )
 
-            lens("panel_map", 0, 0.002, 0.158, 0.119, 0.149)
+            lens("panel_map", 0, 0.002, 0.111 if s > 0 else 0.158, 0.095 if s > 0 else 0.119, 0.149)
             for side in (-1, 1):
-                inlay("alloy", (x + side * 0.053, y, z + 0.111), 0.007, 0.009)
-            lens("shell", 0, 0.075, 0.15, 0.091, 0.032)
-            lens("seam", 0, 0.093, 0.131, 0.076, 0.016)
-            lens("lamp_ice", 0, 0.104, 0.077 if top else 0.09, 0.054, 0.01)
-            lens("lamp_white", 0, 0.11, 0.059 if top else 0.074, 0.044, 0.003)
+                inlay("alloy", (x + side * (0.042 if s > 0 else 0.053), y, face_z + 0.111), 0.007, 0.009)
+            lens("shell", 0, 0.075, 0.105 if s > 0 else 0.15, 0.091, 0.032)
+            lens("seam", 0, 0.093, 0.097 if s > 0 else 0.131, 0.076, 0.016)
+            lens("lamp_ice", 0, 0.104, 0.067 if top else 0.082, 0.049, 0.01)
+            lens("lamp_white", 0, 0.11, 0.054 if top else 0.069, 0.041, 0.003)
             for side in (-1, 1):
-                lens("edge", side * 0.063, 0.105, 0.008, 0.06, 0.009)
+                lens("edge", side * (0.046 if s > 0 else 0.063), 0.105, 0.008, 0.06, 0.009)
         for y in (0.74, 1.43):
             box("shell", (s * w, y, z + 0.08), (0.14, 0.125, 0.026))
             add("edge", kit.cylinder(0.031, 0.012, (s * w, y, z + 0.101), "z", 8, 0))
             box("lamp_blue", (s * w, y, z + 0.108), (0.025, 0.008, 0.004))
         box("edge", (s * w, 1.058, z + 0.05), (0.151, 0.517, 0.089))
         for j in range(6):
-            box("black", (s * w, 0.872 + j * 0.059, z + 0.098), (0.087, 0.023, 0.009))
+            inlay("alloy", (s * w, 0.881 + j * 0.059, z + 0.104), 0.084, 0.004)
+            inlay("black", (s * w, 0.872 + j * 0.059, z + 0.103), 0.087, 0.023)
     for i in range(-4, 5):
-        box("seam", (i * 0.139, 1.984, z + 0.072), (0.11, 0.081, 0.031))
-        box("edge", (i * 0.139, 1.984, z + 0.091), (0.081, 0.027, 0.014))
+        for side in (-1, 1):
+            inlay("alloy", (i * 0.139 + side * 0.047, 1.962, z + 0.092), 0.007, 0.007)
+        inlay("seam", (i * 0.139, 1.984, z + 0.088), 0.11, 0.081)
+        inlay("edge", (i * 0.139, 1.984, z + 0.091), 0.081, 0.027)
 
 for s in (-1, 1):
-    height = 1.077 if s < 0 else 1.171
+    height = 1.09 if s < 0 else 1.174
     pipe(
         "edge",
         [
             (s * 0.492, 0, 1.06),
-            (s * 0.492, height, 1.06),
-            (s * 0.492, height, 0.398),
-            (s * 1.4, height, 0.398),
+            (s * 0.488, height, 1.06),
+            (s * 0.522, height, 0.276),
+            (s * 1.4, height, 0.276),
         ],
         0.019,
     )
@@ -994,8 +1008,8 @@ for s in (-1, 1):
         [(s * 0.492, 0.61, 1.06), (s * 0.492, 0.61, 0.045), (s * 1.4, 0.61, 0.045)],
         0.014,
     )
-    pipe("alloy", [(s * 0.492, 0, 0.398), (s * 0.492, height, 0.398)], 0.016)
-    box("shell", (s * 0.492, height, 1.06), (0.071, 0.048, 0.065))
+    pipe("alloy", [(s * 0.522, 0, 0.276), (s * 0.522, height, 0.276)], 0.016)
+    box("shell", (s * 0.488, height, 1.06), (0.071, 0.048, 0.065))
     pipe(
         "edge",
         [(s * 0.281, -0.16, 0.056), (s * 0.281, 0.22, 0.056), (s * 0.281, 0.26, 0.111)],
@@ -1063,22 +1077,25 @@ for s in (-1, 1):
     )
     add("alloy", kit.move(part, *ladder(1.544, s * 0.243)))
     for k in range(8):
+        box("alloy", ladder(0.454 + k * 0.255, s * 0.243), (0.088, 0.01, 0.109))
         box("rubber", ladder(0.482 + k * 0.255, s * 0.243), (0.089, 0.048, 0.117))
+    # Raked outer lip ends inside the original ladder stops.
+    pipe("edge", [ladder(y, s * 0.243 + 0.057 * (2.42 - y)) for y in (0.71, 2.53)], 0.018, 8)
 for k in range(9):
     box("edge", ladder(0.419 + 0.255 * k), (0.425, 0.042, 0.11))
 node = "cockpit"
 
 # Divided diffuser behind the sloping ladder, fastened back to the aft skin.
-box("shell", (1.788, 1.824, 0.339), (1.345, 0.336, 0.524))
+box("shell", (1.788, 1.824, 0.339), (1.345, 0.386, 0.524))
 for j in range(6):
-    x = 1.248 + j * 0.224
-    box("seam", (x, 1.806, 0.612), (0.202, 0.245, 0.064))
-    box("lamp_white", (x, 1.799, 0.648), (0.212, 0.188, 0.018))
-    box("black", (x, 1.718, 0.662), (0.014, 0.018, 0.014))
+    x = 1.245 + j * 0.224
+    box("seam", (x, 1.779, 0.612), (0.222, 0.325, 0.064))
+    box("lamp_white", (x, 1.763, 0.648), (0.212, 0.188, 0.018))
+    box("black", (x, 1.682, 0.662), (0.014, 0.018, 0.014))
 # End diffuser follows the turn onto the starboard bevel.
-box("seam", (2.391, 1.824, 1.005), (0.106, 0.251, 0.791))
-box("lamp_white", (2.328, 1.821, 1.002), (0.023, 0.185, 0.736))
-box("black", (2.31, 1.744, 0.792), (0.017, 0.022, 0.019))
+box("seam", (2.391, 1.79, 1.005), (0.106, 0.298, 0.791))
+box("lamp_white", (2.328, 1.761, 1.002), (0.023, 0.163, 0.736))
+box("black", (2.31, 1.684, 0.792), (0.017, 0.022, 0.019))
 # Continuous footing below the sloping ladder on the hull bevel.
 add(
     "shell",
@@ -1096,29 +1113,36 @@ for x in (1.807, 2.267):
 for z in (0.462, 1.035):
     box("edge", (1.77, 2.641, z), (0.065, 0.074, 0.065))
 # 32. Slit lights flanking the second seat, behind louvred cheeks.
-for x, sign in ((1.176, -1), (2.304, 1)):
+for x, sign in ((1.178, -1), (2.299, 1)):
     box("panel_map", (x, 1.385, 2.028), (0.184, 2.389, 0.103))
     cutout("seam", (x, 1.37, 2.12), 0.165, 1.19, 0.147, 0.053)
     cutout("scarlet", (x, 1.37, 2.2), 0.127, 0.87, 0.029, 0.05)
+    if sign < 0:
+        box("edge", (x + 0.074, 1.201, 2.26), (0.126, 0.017, 0.04))
+        box("lamp_white", (x + 0.092, 1.21, 2.282), (0.093, 0.005, 0.006))
+    for side in (-1, 1):
+        box("edge", (x + side * 0.073, 1.391, 2.195), (0.009, 0.493, 0.015))
+        for height in (1.144, 1.642):
+            inlay("alloy", (x + side * 0.073, height, 2.204), 0.007, 0.009)
     for h in (1.285, 1.471):
-        slope = (20 if h > 1.32 else 23) if sign > 0 else (-5 if h > 1.32 else -3)
+        slope = (20 if h > 1.32 else -21) if sign > 0 else (-9 if h > 1.32 else -7)
         add(
             "lamp_red",
             kit.move(
                 kit.turn(
-                    kit.box(0.016, 0.187 if h > 1.32 else 0.149, 0.034, bevel=0.006),
+                    kit.box(0.016, (0.202 if sign > 0 else 0.212) if h > 1.32 else (0.148 if sign > 0 else 0.115), 0.034, bevel=0.003),
                     "z",
-                    -slope if h > 1.32 else slope,
+                    -slope,
                 ),
-                x + ((0.024 if sign > 0 else 0.034) if h < 1.32 else 0),
-                h,
+                x + ((-0.034 if sign > 0 else 0.042) if h < 1.32 else 0),
+                h + (0.005 if h > 1.32 else (0.009 if sign > 0 else -0.025)),
                 2.226,
             ),
         )
         for j in range(4):
             box(
                 "lamp_red",
-                (x + 0.041 * sign + (j - 1.5) * (0.018 if sign > 0 and h > 1.32 else -0.001), h - 0.064 + 0.043 * j, 2.219),
+                (x + 0.041 * sign + (j - 1.5) * (0.018 if sign > 0 and h > 1.32 else -0.014 if sign > 0 else -0.001), h - 0.064 + 0.043 * j, 2.219),
                 (0.009, 0.012, 0.009),
             )
     box("edge", (x, 0.523, 2.153), (0.092, 0.742, 0.084))
@@ -1140,7 +1164,7 @@ for s in (-1, 1):
         for j, ch in enumerate(rows):
             box(
                 "lamp_white" if ch == "1" else "shell",
-                (s * 2.345, 1.268 + i * 0.054, 2.381 + i * 0.014 + j * 0.069),
+                (s * 2.345, 1.254 + i * 0.054, 2.382 + i * 0.014 + j * 0.069),
                 (0.024, 0.051, 0.066),
             )
     for j in range(5):
@@ -1251,15 +1275,25 @@ for s in (-1, 1):
                 (0.609, 0.042, 0.044),
             )
 
+# Sloped return at the left side of the pilot touch panel.
+box("panel_map", (0.858, 1.338, 2.66), (0.102, 2.661, 0.156), 0.009, -18)
+box("edge", (0.803, 1.338, 2.72), (0.012, 2.65, 0.023), 0, -18)
+box("seam", (0.802, 1.338, 2.701), (0.011, 2.65, 0.008), 0, -18)
+for y in (0.63, 1.413, 2.1):
+    add("alloy", kit.cylinder(0.008, 0.014, (0.911, y, 2.66 - 0.325 * (y - 1.338)), "x", 8, 0))
 # Shallow lens in the return over the sloping forward console.
-box("seam", (-2.115, 1.89, 4.008), (0.921, 0.065, 0.598), 10)
-box("shell", (-2.115, 2.017, 4.008), (0.911, 0.219, 0.576), 10)
+box("seam", (-1.724, 1.939, 4.01), (0.921, 0.039, 0.598), 0, -48, "y")
+box("shell", (-1.724, 2.064, 4.01), (0.911, 0.219, 0.576), 0, -48, "y")
+for j in range(-2, 2):
+    box("seam", (-1.724 - 0.084 * (j + 0.5), 1.89 - 0.011 * (j + 0.5),
+                 4.01 + 0.075 * (j + 0.5)), (0.824, 0.059, 0.014), 0, -48, "y")
 for i in range(3):
     for j in range(5):
         box(
             "lamp_white",
-            (-2.421 + 0.28 * i, 1.855 - j * 0.017, 3.799 + 0.097 * j),
-            (0.225, 0.022, 0.065), 0, 10,
+            (-1.724 + 0.181 * (i - 1) - 0.084 * (j - 2), 1.861 - 0.011 * (j - 2),
+             4.01 + 0.201 * (i - 1) + 0.075 * (j - 2)),
+            (0.229, 0.017, 0.088), 0, -48, "y",
         )
 box("shell", (0, 2.608, 3.28), (0.648, 0.21, 0.981))
 box("seam", (0, 2.46, 3.28), (0.57, 0.12, 0.89))
@@ -1295,12 +1329,12 @@ for sign in (-1, 1):
         rail = [(x + 0.531, y, 2.395 - 0.38 * max(0, 1.36 - y)) for x, y, z in rail]
     else:
         rail = [
-            (x - 0.544, y, 2.497 + 0.136 * (y - 1.21)) for x, y, z in rail
+            (x - 0.544, y, 2.508 + 0.168 * (y - 1.21)) for x, y, z in rail
         ]
     pipe("seam", rail, 0.057, 12, 3)
     for a, b in zip(rail, rail[1:]):
         p, q = Vector(a), Vector(b)
-        e = Vector((-0.02, 0, 0.055) if sign > 0 else (0.055, 0, 0.019))
+        e = Vector((-0.02, 0, 0.055) if sign > 0 else (0.059, 0, 0.029))
         pipe("lamp_blue", [p.lerp(q, 0.018) + e, p.lerp(q, 0.977) + e], 0.021, 9)
     pipe("edge", [rail[0], (rail[0][0], 0.052, 2.177)], 0.067)
     pipe(
@@ -1390,7 +1424,8 @@ for sign in (-1, 1):
 # Fasteners on both cheeks of the main unit, and the attenuator strips.
 for s in (-1, 1):
     for y in (0.812, 1.418, 1.741):
-        box("edge", (s * 0.174, y, 4.344), (0.014, 0.014, 0.007))
+        add("edge", kit.cylinder(0.008, 0.007, (s * 0.174, y, 4.344), "z", 8, 0))
+        inlay("seam", (s * 0.174, y, 4.34), 0.009, 0.002, -1)
     box("edge", (s * 0.65, 1.196, 4.33), (0.038, 0.013, 0.007))
     for i in range(6):
         inlay("seam", (s * (0.471 + i * 0.009), 1.197, 4.328), 0.004, 0.012, -1)
@@ -1399,6 +1434,8 @@ for s in (-1, 1):
             inlay("edge", (s * x, y, 4.344), 0.008, 0.008, -1)
     for x in (0.31, 0.47, 0.63):
         box("seam", (s * x, 1.819, 4.59), (0.011, 0.018, 0.028))
+    for i in range(5):
+        inlay("alloy", (s * (0.345 + i * 0.061), 1.703, 4.344), 0.006, 0.006, -1)
     # Parallel umbilicals terminate inside chequered ferrules.
     for j in range(3):
         pipe(
@@ -1446,13 +1483,13 @@ for label, (centre, z, w, h) in projection.items():
     add("screen_holo", face)
 # Lower hand-control sill on the projected field. All attached to the projection switch.
 for material, height, thickness, span, z in (
-    ("shell", 1.034, 0.122, 0.214, 3.089),
-    ("edge", 1.095, 0.009, 0.212, 3.088),
-    ("lamp_ice", 1.100, 0.003, 0.179, 3.089),
+    ("shell", 1.038, 0.13, 0.214, 3.089),
+    ("edge", 1.103, 0.009, 0.212, 3.088),
+    ("lamp_ice", 1.108, 0.003, 0.179, 3.089),
 ):
-    box(material, (0.136, height, z), (span, thickness, 0.018), 0, 3, "z")
+    box(material, (0.095, height, z), (span, thickness, 0.018), 0, 3, "z")
 for j in range(4):
-    box("edge", (0.059 + j * 0.05, 1.035, 3.104), (0.005, 0.105, 0.016), 0, -17, "z")
+    box("edge", (0.018 + j * 0.05, 1.035, 3.104), (0.005, 0.105, 0.016), 0, -17, "z")
 glass[node] = (0, *projection[node], 0, 180)
 node = "cockpit"
 
@@ -1478,7 +1515,7 @@ def avionics():
         tiles[key] = (2048 + 512 * (i % 4), 1024 + 512 * (i // 4), 512)
     grids = {n: np.mgrid[0:n, 0:n].astype("f") / n for n in (512, 1024)}
     rng = np.random.default_rng(231)
-    ice = (0.53, 0.83, 1)
+    ice = (0.682, 0.859, 1)
     pale = (0.65, 0.68, 1)
     blue = (0.038, 0.42, 0.73)
     dim = (0.03, 0.102, 0.19)
@@ -1708,7 +1745,7 @@ def avionics():
                         v + height * scale,
                         2 * width,
                         0.0019,
-                        (0.36, 0.627, 0.862),
+                        (0.292, 0.49, 0.78),
                     )
                 for j in range(27):
                     c = cos(j * pi / 26)
@@ -1718,7 +1755,7 @@ def avionics():
                         u + scale * c * t,
                         v + k * scale,
                         ice if j % 4 else pale,
-                        0.0018,
+                        0.0024,
                     )
                 rect(u - scale * r, v + h * scale, 2 * scale * r, 0.003, ice)
                 if k - h > 0.035:
@@ -1760,7 +1797,7 @@ def avionics():
             for level in (0.503, 0.899):
                 rect(0.16, level, 0.68, 0.004, pale)
                 rect(0.27, level + 0.005, 0.46, 0.003, ice)
-            wire(0.50, 0.71, 1.055)
+            wire(0.50, 0.71, 1.025)
             rect(0.496, 0.343, 0.007, 0.64, pale)
             for dx in (-0.015, 0.015):
                 line(0.5, 0.332, 0.5 + dx, 0.343, pale, 0.003)
@@ -1821,13 +1858,13 @@ def avionics():
                     field += 0.16 * np.exp(-((d-1)*7)**2) - 0.18 * np.exp(-d**2 * 2)
 
                 ridge = bx * 0.64 - by * 0.51 + field - 0.02 * j
-                light = np.clip(0.685 + np.gradient(field, axis=0) * 6.5 + field * 0.75, 0.2, 1)
+                light = np.clip(0.685 + np.gradient(field, axis=0) * 6.5 + field * 0.75, 0.33, 1)
                 tint = ((0.81, 0.85, 1), (0.774, 0.68, 0.74), (0.61, 0.79, 0.93))[j]
                 if name == "screen_4":
                     tint = (
-                        (0.018, 0.314, 0.524),
+                        (0.14, 0.416, 0.615),
                         (0.38, 0.718, 0.91),
-                        (0.069, 0.129, 0.236),
+                        (0.21, 0.31, 0.412),
                     )[j]
                 if lower:
                     tint = (0.59, 0.85, 1) if not j else (0.54, 0.37, 0.54)
@@ -2075,7 +2112,7 @@ def avionics():
     tex.image = im
     bs = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
     tree.links.new(tex.outputs[0], bs.inputs["Emission Color"])
-    bs.inputs["Emission Strength"].default_value = 1.25
+    bs.inputs["Emission Strength"].default_value = 1.71
     bs.inputs["Specular IOR Level"].default_value = 0.06
     keys = model.mats["screen_keys"].node_tree
     key_tex = keys.nodes.new("ShaderNodeTexImage")
