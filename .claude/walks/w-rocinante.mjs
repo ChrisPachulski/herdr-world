@@ -399,7 +399,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await to('back to the ladder', reactor(-0.75, -0.35), 'engineering');
   await climb('up the ladder to the shop', 'engineering-up', 'shop');
   await leg('down the steps to the entry', await route(page, [[shop(1.3, 0)[0], 0, shop(0, 4.6)[1]], [shop(1.3, 0)[0], 0, shop(0, 2.2)[1]], [0, 0, shop(0, 1.2)[1]]], { label: 'steps down', tol: 0.15 }), 'shop');
-  await to('along the platform to the ladder under the hatch', shop(2.8, 8.0), 'shop', DECKS.shop);
+  await to('along the platform to the ladder under the hatch', shop(2.8, 7.6), 'shop', DECKS.shop);
   await climb('up the ladder to the suit store', 'shop-up', 'airlock');
 
   // The ladder up through every deck; each room walked, each control worked.

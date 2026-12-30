@@ -53,11 +53,11 @@ const GLASS = { point: (u, v) => [-3.63, 0.864 + 1.056 * v, 2.195 - 0.416 * u], 
 function ladder(root) {
   const { at: [x, , z], wall, high } = SHOP.ladder;
   const [steel, lid] = [bin(), bin()];
-  for (const side of [-0.24, 0.24]) {
+  for (const side of [-0.21, 0.21]) {
     rod(steel, [x, 0, z + side], [x, high, z + side], 0.021, 8);
     for (const y of [0.35, 1.9, 3.45, 5.0]) cube(steel, wall - x, 0.03, 0.03, (x + wall) / 2, y, z + side);
   }
-  for (let y = 0.27; y < high - 0.1; y += 0.27) rod(steel, [x, y, z - 0.24], [x, y, z + 0.24], 0.014, 6);
+  for (let y = 0.27; y < high - 0.1; y += 0.27) rod(steel, [x, y, z - 0.21], [x, y, z + 0.21], 0.014, 6);
   // The hatch: its lid, its frame round it and the wheel under it.
   const [x0, x1] = [3.14, wall];
   cube(lid, x1 - x0, 0.03, 0.96, (x0 + x1) / 2, high - 0.02, z);
@@ -69,11 +69,11 @@ function ladder(root) {
 }
 
 // The entry door, shut for good: the leaf is brought out in front of the wall's own plate, which runs
-// behind half of it, and the frame is closed behind it.
+// behind half of it, and the frame is closed round the leaf's panels, over the black slab they are on.
 function shutEntry(root, leaf) {
   leaf.position.z += 0.04;
   const back = bin();
-  quad(back, [[-0.72, 0, 0.057], [0.72, 0, 0.057], [0.72, 2.32, 0.057], [-0.72, 2.32, 0.057]], [0, 0, 1]);
+  quad(back, [[-0.72, 0, 0.082], [0.72, 0, 0.082], [0.72, 2.32, 0.082], [-0.72, 2.32, 0.082]], [0, 0, 1]);
   mesh(root, back, std('#3A464E', { rough: 0.72, metal: 0.05 }), 'roci-shop-entry-back');
 }
 

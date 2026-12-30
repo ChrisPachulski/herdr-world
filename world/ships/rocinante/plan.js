@@ -130,7 +130,7 @@ export const LOCKERS = {
 // and so does the landing between it and the stair's foot.
 const SHOP_AT = [0, DECKS.shop, -6];
 export const inShop = placedAt(SHOP_AT);
-const SHOP_LADDER = 8.066;                          // along the hall, under the suit store's hatch
+const SHOP_LADDER = 7.62;                           // along the hall, under the suit store's hatch and clear of the rack on the wall past it
 const [LANDING_Y, PLATFORM_Y, BRIDGE_Y] = [DECKS.landing, DECKS.platform, DECKS.mezzanine].map((y) => round(y - DECKS.shop));
 export const SHOP = {
   at: SHOP_AT,
@@ -138,7 +138,7 @@ export const SHOP = {
   hatch: { node: 'hatch', at: [0, PLATFORM_Y, 6.05], half: [0.521, 0.6], pan: 1.15 },
   stand: { at: inShop([0, 0, 0.75]), facing: PI },
   ladder: { at: [3.49, 0, SHOP_LADDER], wall: 3.813, high: 5.7 },    // its rungs, in the model, and the wall and the ceiling it stands to
-  foot: { at: inShop([2.8, 0, SHOP_LADDER]), facing: PI / 2, seconds: 1.4, how: 'dip' },
+  foot: { at: inShop([2.8, 0, SHOP_LADDER]), facing: PI * 0.65, seconds: 1.4, how: 'dip' },
   fromBelow: { at: inShop([0, PLATFORM_Y, 4.95]), facing: PI, seconds: 1.4, how: 'dip' },
   climb: {
     up: { at: inShop([0, BRIDGE_Y, 8.4]), from: inShop([0, LANDING_Y, 6.9]), facing: PI, turn: true, pitch: 0, seconds: 1.8, how: 'climb' },

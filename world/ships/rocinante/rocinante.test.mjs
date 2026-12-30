@@ -57,7 +57,7 @@ test("Rocinante's airlock joins the doorway, the chamber and the locker room, an
     ...legs('galley from its ladder to its lift', DECKS.galley, [GALLEY.stand.at, inGalley([0.5, 0, -0.5]), GALLEY.lift.at]),
     ...legs('galley in from the landing to the crew passage and the dorsal cargo access', DECKS.galley, [[-0.1, -0.45], [0, 1.0], [2.85, 1.7], [2.95, 4.6], [2.2, 4.6]].map(([x, z]) => inGalley([x, 0, z]))),
     ...legs('shop entry to the repair display', DECKS.shop, [[0, 0.75], [-2.8, 1.0]].map(shop)),
-    ...legs('shop entry along the platform to the machine hall and its ladder', DECKS.shop, [[0, 0.75], [2.7, 1.0], [2.85, 6.0], [2.8, 8.066], [2.6, 8.8], [-2.0, 9.2]].map(shop)),
+    ...legs('shop entry along the platform to the machine hall and its ladder', DECKS.shop, [[0, 0.75], [2.7, 1.0], [2.85, 6.0], [2.8, 7.62], [2.6, 8.8], [-2.0, 9.2]].map(shop)),
     ...legs('shop entry to the foot of the steps', DECKS.shop, [[0, 0.75], [1.3, 2.55]].map(shop)),
     ...legs('steps to the hatch and the foot of the stair', DECKS.platform, [[1.3, 4.4], [0, 4.95], [0, 6.9]].map(shop)),
     ...legs('bridge to the mezzanine', DECKS.mezzanine, [[0, 8.4], [0, 11.2], [2.8, 11.2]].map(shop)),
