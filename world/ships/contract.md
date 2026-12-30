@@ -378,6 +378,7 @@ interior: {
   door: { at: [x, y, z] },                 // the doorway in the room, or the pad in the room
   keepHull: false,                         // true: the hull stays on show in what the doorway shows
   hullInView: false,                       // true: from inside, the hull is drawn in what the doorway and windows show
+  slow: false,                             // true: build takes seconds, so at the lower graphics levels it waits until the owner boards
   glass: false,                            // true: a hull that is all glass; from outside, the doorway shows the room's windows live
   reveal: true,                            // false: no light sweeps the room as the owner first comes in
   flight: { view, create, screen, hull },  // how it flies, below; leave out for the TARDIS's way

@@ -62,6 +62,7 @@ export default {
       return inner;
     },
     entry: 'walk',
+    slow: true,                                     // seconds to build: at a level without `views`, not until it is boarded
     plan: inside.plan,
     controls: inside.controls,
     doors: (ajar, parts, inner) => swing(ajar, parts, inner?.doors),

@@ -18,13 +18,14 @@ import { createGlow } from './glow.js';
 import { createWalker } from './walker.js';
 import { createTargets } from './targets.js';
 import { loadShip } from './ships/index.js';
-import { tickBays, doorOpen } from './bays.js';
-import { mirrorHolograms } from './mirror.js';
+import { tickBays, doorOpen, galleryLamp } from './bays.js';
+import { mirrorHolograms, cutting } from './mirror.js';
 import { seeBanners, renderBanners, LABELS } from './upright.js';
 import { cutTransmission, dropTransmission } from './transmission.js';
 import { FRAME } from './floorplan.js';
 import { GRAPHICS, createCadence } from './graphics.js';
 import { createSound, NEAR } from './sound.js';
+import { rehearse, pictures as smallPictures } from './rehearse.js';
 
 export function createHangar(hud, canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: GRAPHICS.antialias, powerPreference: 'high-performance' });
@@ -37,12 +38,14 @@ export function createHangar(hud, canvas) {
   renderer.shadowMap.autoUpdate = false;              // redrawn when a bay is rebuilt and while a ship is flying
   if (GRAPHICS.transmission) cutTransmission(renderer);   // what is seen through glass is drawn again only where the glass reads it
   else dropTransmission();                             // no glass hull shows what is behind it, so the pass is never drawn
+  if (GRAPHICS.mirror) cutting(renderer);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
   // The main renderer draws world labels separately while the owner is in the open hall.
   camera.layers.enable(LABELS);
   const deck = buildDeck(scene, renderer);
+  scene.add(galleryLamp());
   const wall = createRing(scene, 0, BOARD.y, CZ, BOARD);
   const eyeAt = new THREE.Vector3();                // the eye's place in the world, for the ring's size
   const tow = createTow(scene, deck.door);
@@ -152,15 +155,26 @@ export function createHangar(hud, canvas) {
   let latest = null;
   const unavailable = new Set();
   const builds = createBuilds();
+  // Each hull's shaders are asked for as soon as it is built, off the page's thread where the browser
+  // can, while the other files still arrive. The ships are first shown once those are made: drawn
+  // before, the first picture of them made every one in turn, with the page held.
+  const HULL_WAIT = 20000;                            // milliseconds the ships are held back for that, at most
+  let hulls = Promise.resolve();                      // settled once every hull built so far has its shaders
+  function prepare(id, wanted) {
+    const craft = fleet.prepare(id, wanted);
+    if (craft) hulls = Promise.all([hulls, renderer.compileAsync(craft, camera, scene).catch((error) => console.error('FAILED: a hull did not compile ahead.', error))]);
+    return craft;
+  }
   async function update(next) {
     latest = next;
     await readyShips({
-      state: next, loadShip, prepare: fleet.prepare, builds, newest: () => latest, unavailable,
+      state: next, loadShip, prepare, builds, newest: () => latest, unavailable,
       failed: (id, error) => {
         console.warn('The ship ' + id + ' could not be loaded.', error);
         hud.toast('A ship could not load. Its sessions are still available.');
       },
     });
+    await Promise.race([hulls, new Promise((done) => setTimeout(done, HULL_WAIT))]);
     if (latest !== next) return;
     state = next;
     fleet.update(next);
@@ -177,9 +191,12 @@ export function createHangar(hud, canvas) {
   }
 
   // The ship the owner stands looking at is made ready to board: its room built and its shaders
-  // compiled before F, which otherwise held the first picture aboard up by as much as three
-  // seconds. Only with the view at rest, where the moment the build takes is not seen.
+  // compiled and first drawn before F, which otherwise held the first picture aboard up by as much
+  // as three seconds. Only with the view at rest, where the moment the build takes is not seen, and
+  // left off where the owner moves on. A ship whose rooms take seconds to build (interior.slow) is
+  // left until it is boarded at a level without `views`.
   const REST = 250;                                   // milliseconds the view rests on a ship first
+  const AT_HAND = 30;                                 // metres from a ship it is made ready within, at a level without `views`
   const rested = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), key: null, since: 0 };
   function readyFaced(now) {
     const key = voyage.flying() || hud.busy() ? null : hud.faced();
@@ -192,14 +209,39 @@ export function createHangar(hud, canvas) {
       return;
     }
     if (!key || now - rested.since < REST) return;
-    rested.since = Infinity;
-    const within = voyage.ready(key);
-    if (within) renderer.compileAsync(within, camera).catch((error) => console.error('FAILED: the room ahead did not compile.', error));
+    const ship = sorties.list().find((entry) => entry.key === key);
+    const { interior } = sorties.craft(key)?.craft.userData.spec ?? {};
+    if (!GRAPHICS.views && (interior?.slow || !(ship?.box?.distanceToPoint(camera.position) < AT_HAND))) return;
+    if (!aheads.has(key)) {
+      const room = voyage.ready(key);
+      aheads.set(key, room ? readyAhead(room) : null);
+      return;
+    }
+    try {
+      if (aheads.get(key)?.next().done) aheads.set(key, null);
+    } catch (error) {
+      console.error('FAILED: the room ahead was not made ready.', error);
+      aheads.set(key, null);
+    }
+  }
+  const aheads = new Map();                           // ship key -> the steps its room is made ready by, or null once they are done
+  function* readyAhead(room) {
+    const things = yield* readyRoom(room);
+    yield* rehearse(renderer, unlike(things), room, [null]);
+  }
+  // One of each kind among `things`: of a material and a layout of its geometry.
+  function unlike(things) {
+    const seen = new Set();
+    return things.filter((o) => {
+      const key = [o.type, !!o.isInstancedMesh, ...[o.material].flat().map((m) => m?.id), ...Object.keys(o.geometry?.attributes ?? {}), ...Object.keys(o.geometry?.morphAttributes ?? {})].join();
+      return !seen.has(key) && seen.add(key);
+    });
   }
 
   // Every ship in the hangar is compiled once it is in place, not on first sight: a part first
   // seen while turning round, or on stepping out of a ship, held the picture up by as much as two
-  // seconds. Again whenever the ships change, once they have stood still a second.
+  // seconds. At once the first time, and again whenever the ships change, once they have stood still
+  // a second.
   const SETTLE = 1000;                                // milliseconds the ships stand unchanged first
   const hangar = { ships: '', since: 0, done: '' };
   function readyHangar(now) {
@@ -208,7 +250,7 @@ export function createHangar(hud, canvas) {
       hangar.ships = ships;
       hangar.since = now;
     }
-    if (!ships || ships === hangar.done || now - hangar.since < SETTLE || voyage.scene()) return;
+    if (!ships || ships === hangar.done || (hangar.done && now - hangar.since < SETTLE) || voyage.scene()) return;
     hangar.done = ships;
     renderer.compileAsync(scene, camera).catch((error) => console.error('FAILED: the hangar did not compile.', error));
     for (const ship of sorties.list()) sorties.craft(ship.key)?.craft.userData.spec.interior?.kept?.read();   // the rooms joined ahead of time, once the hall is up (ships/fixed.js)
@@ -219,20 +261,19 @@ export function createHangar(hud, canvas) {
   // for seconds on boarding a big room (Enterprise engineering, the Bebop's hangar). From the
   // moment of boarding, the room's things are handed to compileAsync a slice a frame (off the
   // page's thread where the browser can), then each program is first used (its uniforms looked up,
-  // three's onFirstUse) a slice a frame. Once the owner is in the room and until that is done, the
-  // picture before it stays on screen; a room not done in COMPILE_WAIT milliseconds is drawn all
-  // the same, and the rest of it is readied behind the picture, a slice a frame: a big ship's build
-  // holds the page so long that the wait can run out within a few frames (the TARDIS's did, with 48
-  // of its 2,600 things handed over), and what was left was then made on first sight, seconds at a
-  // time. A room compiled ahead (readyFaced) is readied again all the same, as its lamps may
+  // three's onFirstUse) a slice a frame. Once the owner is in the room and until what is in sight
+  // there is done, the picture before it stays on screen; the rest of the room is readied behind its
+  // picture, a slice a frame. A room not done in COMPILE_WAIT milliseconds is drawn all the same. A room compiled ahead (readyFaced) is readied again all the same, as its lamps may
   // have changed since: what is already made is only looked up.
   const COMPILE_WAIT = 6000;
+  const LONG = 100;                                   // milliseconds of it one frame counts for, at most: the building of a big ship's rooms is not a wait for its shaders
   const COMPILE_SLICE = 4;                            // milliseconds a frame of it
   const readying = new WeakMap();                     // room scene -> its readying (`free` once it is drawn all the same), or 'ready'
   function* readyRoom(room) {
     const things = [];
     room.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) things.push(o); });
     yield* readyThings(things, camera, room);
+    return things;
   }
   // `things` compiled for `scene` as `eye` sees it, a slice a frame, then first used; `bind`, when
   // given, is called round each compile to set the renderer and scene up as they will be drawn,
@@ -262,8 +303,7 @@ export function createHangar(hud, canvas) {
     while (!done) yield;
     const programs = new Set();
     for (const m of materials) {
-      const program = renderer.properties.get(m).currentProgram;
-      if (program) programs.add(program);
+      for (const program of renderer.properties.get(m).programs?.values() ?? []) programs.add(program);   // glass seen from both sides has two
     }
     let until = performance.now() + COMPILE_SLICE;
     for (const program of programs) {
@@ -284,18 +324,9 @@ export function createHangar(hud, canvas) {
   const pictureEye = new THREE.PerspectiveCamera();
   function* readyOutside(view) {
     const { scene: outside, hull } = view;
-    const things = [];
-    const seen = new Set();
-    const shown = hull?.visible;
-    if (hull) hull.visible = false;
-    outside.traverseVisible((o) => {
-      if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return;
-      const key = [o.type, ...[o.material].flat().map((m) => m?.id), ...Object.keys(o.geometry?.attributes ?? {}), ...Object.keys(o.geometry?.morphAttributes ?? {})].join();
-      if (seen.has(key)) return;
-      seen.add(key);
-      things.push(o);
-    });
-    if (hull) hull.visible = shown;
+    const all = [];                                 // out of sight just now or not: a world's path shows for a while and goes
+    outside.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) all.push(o); });
+    const things = unlike(all);
     yield* readyThings(things, pictureEye, outside, () => {
       const was = [renderer.getRenderTarget(), renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel(), hull?.visible];
       renderer.setRenderTarget(PICTURE_TARGET);
@@ -305,15 +336,17 @@ export function createHangar(hud, canvas) {
         if (hull) hull.visible = was[3];
       };
     });
+    return things;
   }
   // The hangar as the pictures show it is readied once the ships are in place (readyHangar), a
   // slice a frame and holding nothing up, so that boarding seldom has to wait for it: then only a
-  // hull with a lamp of its own, put out of sight, changes what the programs are made for.
+  // hull with a lamp of its own, put out of sight, changes what the programs are made for. Then each
+  // is drawn once out of sight (rehearse.js), into pictures like the rooms' own (outside.js, portal.js).
   const pictures = { ships: '', steps: null, done: '' };
   function readyPictures() {
     if (pictures.ships !== hangar.done) {
       pictures.ships = hangar.done;
-      pictures.steps = hangar.done ? readyOutside({ scene, hull: null }) : null;
+      pictures.steps = hangar.done ? readyHall(pictures.ships) : null;
     }
     if (!pictures.steps) return;
     let finished = false;
@@ -328,18 +361,51 @@ export function createHangar(hud, canvas) {
       pictures.done = pictures.ships;
     }
   }
-  function* readyBoth(room) {
-    yield* readyRoom(room);
+  function* readyHall(ships) {
+    yield* readyShadows();
+    const things = yield* readyOutside({ scene, hull: null });
+    pictures.done = ships;                          // a room may be shown from here on
+    const spare = sorties.list().some(({ key }) => sorties.craft(key)?.craft.userData.spec.interior?.flight?.dockedPicture);
+    yield* rehearse(renderer, things, scene, smallPictures(spare ? [4, 2] : [4]));
+  }
+  // Three draws the shadows with materials of its own. The hall's are first drawn before it has counted
+  // the lights there, and with shaders for none; the next time they are drawn they are made again for
+  // all of them, and that was in the first picture of the hall seen from aboard.
+  function* readyShadows() {
+    const casters = [];
+    scene.traverseVisible((o) => { if (o.isMesh && o.castShadow && !casters.some((c) => !!c.isInstancedMesh === !!o.isInstancedMesh && !!c.isSkinnedMesh === !!o.isSkinnedMesh)) casters.push(o); });
+    const material = new THREE.MeshDepthMaterial({ side: THREE.BackSide });
+    yield* readyThings(casters.map((o) => Object.create(o, { material: { value: material } })), pictureEye, scene, () => {
+      const [was, fog] = [renderer.getRenderTarget(), scene.fog];
+      renderer.setRenderTarget(PICTURE_TARGET);
+      scene.fog = null;                             // a shadow is drawn without the scene, so without its fog
+      return () => {
+        renderer.setRenderTarget(was);
+        scene.fog = fog;
+      };
+    });
+  }
+  // What is in sight in the room as the owner comes in, then the world outside it; `shown` is called
+  // once those are ready, and the rest of the room is readied behind its picture.
+  function* readyBoth(room, shown) {
+    const sighted = [];
+    room.traverseVisible((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) sighted.push(o); });
+    yield* readyThings(sighted, camera, room);
     const view = voyage.outside();
     const lit = !!view?.hull?.getObjectByProperty('isLight', true);
-    if (view && (pictures.done !== hangar.done || !hangar.done || lit)) yield* readyOutside(view);
+    if (view && (pictures.done !== hangar.done || !hangar.done || lit)) {
+      yield* readyOutside(view);
+      yield* rehearse(renderer, [], view.scene, smallPictures([4]));
+    }
+    shown();
+    yield* readyRoom(room);
   }
   function roomHeld(room, now, inside) {
     if (!room) return false;
     let held = readying.get(room);
     if (held === 'ready') return false;
     if (!held) {
-      held = { since: now, steps: readyBoth(room) };
+      held = { waited: 0, last: now, steps: readyBoth(room, () => { held.free = true; }) };
       readying.set(room, held);
     }
     let finished = false;
@@ -353,7 +419,9 @@ export function createHangar(hud, canvas) {
       readying.set(room, 'ready');
       return false;
     }
-    if (now - held.since > COMPILE_WAIT) held.free = true;
+    held.waited += Math.min(now - held.last, LONG);
+    held.last = now;
+    if (held.waited > COMPILE_WAIT) held.free = true;
     return inside && !held.free;
   }
 
@@ -419,7 +487,7 @@ export function createHangar(hud, canvas) {
     if (!voyage.scene()) tickBays(dt, { owner: camera.position, eye: camera, crew: crew?.where() ?? [], renderer: step.draw ? renderer : null, scene, seconds: now / 1000, state, moving });
     hud.frame();
     if (!step.draw) return;
-    if (GRAPHICS.views) readyFaced(now);               // without, a ship's rooms are built and compiled as it is boarded
+    if (!voyage.room()) readyFaced(now);               // it may draw on the page itself, so only where the whole frame is drawn after it
     readyHangar(now);
     const room = voyage.room();
     const holding = roomHeld(room, now, !!room && voyage.scene() === room);
