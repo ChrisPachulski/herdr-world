@@ -28,6 +28,7 @@ const { DECKS, ORDER, LOCKERS, GALLEY, CABINS, OPS, inGalley, inCabins, inOps, i
 const { create: flightScene, stage } = await import('./burn.js');
 const { doors: roomDoors } = await import('./lockers.js');
 const { GANTRY } = await import('./hull.js');
+const { ahead } = await import('./ahead.js');
 
 const plan = rocinante.interior.plan;
 const controls = rocinante.interior.controls;
@@ -715,4 +716,51 @@ test("The gantry's ramp and platform are drawn under the feet and keep the eye c
   }
   assert.ok(points > 400, `the ramp and platform are walked (${points} points)`);
   assert.deepEqual([...new Set(bad)].slice(0, 20), []);
+});
+
+test("Rocinante's decks have their pictures sent up one a frame, the owner's deck first, and then the landing site's shaders made, once", () => {
+  const scene = new THREE.Scene();
+  const picture = (name) => Object.assign(new THREE.Texture(), { name, version: 1 });
+  const [near, shared, far, late] = ['near', 'shared', 'far', 'late'].map(picture);
+  late.version = 0;                                 // still being fetched
+  const drawnInto = new THREE.WebGLRenderTarget(4, 4).texture;
+  for (const [zone, maps] of [['up', [far, shared, late]], ['here', [near, shared, drawnInto]]]) {
+    const group = new THREE.Group();
+    group.userData.zone = zone;
+    for (const map of maps) group.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map })));
+    scene.add(group);
+  }
+  const sent = [];
+  const made = [];
+  let target = 'the screen';
+  const renderer = {
+    initTexture: ({ name }) => sent.push(name),
+    getRenderTarget: () => target,
+    setRenderTarget: (to) => { target = to; },
+    compileAsync: (what) => { made.push([what, target]); return Promise.resolve(); },
+  };
+  const step = ahead(scene, [{ id: 'up', spawn: { at: [0, 7, 0] } }, { id: 'here', spawn: { at: [0, 0, 0] } }]);
+  const feet = { x: 0, y: 0, z: 0 };
+  step({ feet });
+  step();
+  assert.deepEqual(sent, [], 'nothing before there is a renderer');
+  for (const count of [1, 2, 3]) {
+    step({ renderer, feet });
+    assert.equal(sent.length, count, 'one a frame');
+  }
+  assert.deepEqual(sent, ['near', 'shared', 'far'], 'the owner\'s deck first, a shared picture once, and none the world draws into');
+  step({ renderer, feet });
+  assert.equal(made.length, 0, 'one still being fetched is waited for');
+  late.version = 1;
+  for (let i = 0; i < 4; i += 1) step({ renderer, feet });
+  assert.equal(sent.at(-1), 'late');
+  assert.equal(made.length, 1, 'then the landing site, once');
+  assert.ok(made[0][1].isWebGLRenderTarget, 'made as it is drawn into a display\'s picture');
+  assert.equal(target, 'the screen', 'and the renderer is left as it was');
+});
+
+test("Rocinante's telescope draws the hangar six times a second on the berth, and keeps the hangar's shadows between", () => {
+  assert.equal(SCREEN.hangarHz, 6);
+  assert.equal(SCREEN.orbit.hangarHz, undefined, 'out in space it is drawn every frame');
+  assert.equal(rocinante.interior.reuseBerthShadows, true);
 });

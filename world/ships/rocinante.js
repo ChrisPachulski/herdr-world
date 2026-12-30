@@ -28,6 +28,7 @@ import * as service from './rocinante/service.js';
 import * as shop from './rocinante/shop.js';
 import * as engineering from './rocinante/engineering.js';
 import * as airlock from './rocinante/airlock.js';
+import { ahead } from './rocinante/ahead.js';
 
 // Every part of the inside, built in this order: the decks' shared structure first, then what is
 // built on them.
@@ -87,6 +88,7 @@ export default {
       const parts = inside.inside(scene, m);
       const statics = new Set(Object.values(surfaces()));
       for (const zone of scene.children) if (zone.userData.zone) merge(zone, statics);
+      parts.ahead = ahead(scene, inside.plan.areas);
       return parts;
     },
     entry: 'walk',
@@ -111,6 +113,8 @@ export default {
     // Nothing of the hull is seen from inside: the airlock looks out over the dock, and the
     // cockpit's displays show what the hull cameras see, as if the hull were not there.
     hullInView: false,
+    // The hangar's shadows are kept from one of the telescope's pictures to the next.
+    reuseBerthShadows: true,
     reveal: false,
     // The list of sessions is shown on the plot in ops, and put away once the owner walks off.
     monitor: { at: MONITOR, reach: 7 },
@@ -134,6 +138,7 @@ export default {
   // The inside's own motion; and the hull's: the drive's glow by what the ship is doing.
   idle(t, parts, fittings, inner, drive = {}) {
     inside.idle(t, inner, drive);
+    inner?.ahead?.(drive);
     exteriorFittings(parts, inner);
     const jump = (t - (inner?.spine?.burnAt ?? t)) / BURN_SECONDS;
     burn(parts, driveLevel(drive, t, jump));

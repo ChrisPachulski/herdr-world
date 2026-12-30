@@ -125,11 +125,12 @@ function join(node) {
     let at = 0;
     for (const { geometry: g, material: m } of meshes) {
       const n = g.attributes.position.count;
+      const paint = m.color.toArray();
       for (let i = 0; i < n; i += 1) {
         for (let k = 0; k < 3; k += 1) {
           position[(at + i) * 3 + k] = g.attributes.position.getComponent(i, k);
           normal[(at + i) * 3 + k] = g.attributes.normal.getComponent(i, k);
-          color[(at + i) * 3 + k] = g.attributes.color.getComponent(i, k) * m.color.toArray()[k];
+          color[(at + i) * 3 + k] = g.attributes.color.getComponent(i, k) * paint[k];
         }
       }
       for (let i = 0; i < (g.index?.count ?? n); i += 1) index.push(at + (g.index ? g.index.getX(i) : i));

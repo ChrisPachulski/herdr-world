@@ -601,7 +601,8 @@ export const PORCH = {
 ///////////////
 
 // The forward telescope in the nose tip, in the hull: what the plot in ops and the telescope display
-// in the cockpit show. In orbit it looks along the path.
+// in the cockpit show, on the berth six times a second, since each of its pictures there is the whole
+// hangar drawn again. In orbit it looks along the path.
 const landingViews = {
   landing: {
     at: [-1.9, 12.7, 1.60], look: [-2, 2.6, 34], fov: 41, size: [456, 180], interval: 97, samples: 0,
@@ -621,7 +622,7 @@ const landingViews = {
   },
 };
 export const SCREEN = {
-  at: [0, 19.75, -1.2], look: [0, 60, -1.2], fov: 38, views: landingViews,
+  at: [0, 19.75, -1.2], look: [0, 60, -1.2], fov: 38, hangarHz: 6, views: landingViews,
   orbit: { at: [0, 19.0, 0.9], look: [0, 12, 30], fov: 50, views: landingViews },
 };
 
