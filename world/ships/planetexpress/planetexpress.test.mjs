@@ -532,6 +532,97 @@ test('every window of the rooms is a live one, with nothing drawn in front of it
   for (const pane of [...hall, ...galley, great]) assert.equal(pane.userData.outside, 'window');
 });
 
+// The windows look out from the hull's own, not from where the rooms' stand (lookout.js).
+test('each room\'s windows look out from a window of the hull', async () => {
+  const { hullFromRoom } = await import('./lookout.js');
+  const at = (name, point) => new THREE.Vector3(...point).applyMatrix4(hullFromRoom(P.LOOKOUTS[name]));
+  const off = (a, b) => a.distanceTo(new THREE.Vector3(...b));
+  const [aft, middle, fore] = P.LAYOUT.hall.ports.map((port) => at('pe-hall-ports', port));
+  assert.ok(off(middle, P.portAt(3, -1)) < 1e-6, 'the hall\'s middle porthole is the hull\'s fourth');
+  assert.ok(Math.abs(fore.z - P.PORTS.z[0]) < 0.1, 'the forward one abreast of its first');
+  assert.ok(aft.z > -0.3 && aft.z < P.PORTS.z.at(-1), 'the after one just behind its last');
+  const eye = at('pe-window', P.HELM.eye);
+  assert.ok(P.within(eye.toArray()), 'the captain\'s eye is inside the hull');
+  assert.ok(eye.z < P.WIN.head && eye.z > P.WIN.head - 3, 'and just behind the strip on the nose');
+  assert.ok(P.within(at('pe-galley-ports', P.inRoom('galley', [0, 1.2, 1.1])).toArray()), 'the galley\'s table too');
+});
+
+test('a window\'s picture is cut off at the window, whole beyond it and only as large as the window', async () => {
+  const { fitLens } = await import('./lookout.js');
+  const camera = new THREE.PerspectiveCamera(60, 2, 0.1, 100);
+  camera.updateMatrixWorld(true);
+  const eye = new THREE.PerspectiveCamera();
+  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, -5));
+  const lens = { near: 0.1, far: 4000, rect: [50, 25, 100, 50], w: 200, h: 100 };
+  const drawn = (point) => new THREE.Vector3(...point).applyMatrix4(eye.projectionMatrix);
+  fitLens(eye, camera, { ...lens, plane });
+  assert.ok(drawn([0, 0, -4.9]).z < -1, 'before the window: not drawn');
+  for (const far of [-5.1, -60, -3000]) assert.ok(Math.abs(drawn([0, 0, far]).z) <= 1, `${-far} m off: drawn`);
+  const whole = new THREE.Vector3(1, 0.5, -10).applyMatrix4(camera.projectionMatrix);
+  const part = drawn([1, 0.5, -10]);
+  assert.ok(Math.abs(part.x - 2 * whole.x) < 1e-6 && Math.abs(part.y - 2 * whole.y) < 1e-6, 'the middle half of the view, twice as large');
+  // With the eye past the plane, as in the captain's chair, nothing but the near distance cuts it.
+  fitLens(eye, camera, { ...lens, plane: plane.clone().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, 1)) });
+  assert.ok(Math.abs(drawn([0, 0, -0.2]).z) <= 1);
+});
+
+test('the windows in view are drawn once a frame, without the hull, and put back after', () => {
+  const scene = new THREE.Scene();
+  ship.interior.build(scene, {});
+  scene.updateMatrixWorld(true);
+  const craft = new THREE.Group();
+  craft.userData.hull = new THREE.Group();
+  const outside = { scene: new THREE.Scene().add(craft), craft };
+  const view = new THREE.PerspectiveCamera(60, 1.6, 0.05, 100);
+  const pictures = [];
+  let into = null;
+  const renderer = {
+    getDrawingBufferSize: (size) => size.set(160, 100),
+    getRenderTarget: () => into,
+    setRenderTarget: (target) => { into = target; },
+    clear() {},
+    render: (drawn, eye) => pictures.push({ drawn, hull: craft.userData.hull.visible, at: new THREE.Vector3().setFromMatrixPosition(eye.matrixWorld) }),
+  };
+  const look = (from, to) => {
+    pictures.length = 0;
+    view.position.set(...from);
+    view.lookAt(...to);
+    view.updateMatrixWorld(true);
+    return ship.interior.prepareWindows(outside, { renderer, view });
+  };
+  const ports = scene.getObjectByName('pe-hall-ports').children;
+  const putBack = look([-1, 1.7, 7], P.LAYOUT.hall.ports[1]);
+  assert.equal(pictures.length, 1, 'the portholes and nothing else');
+  assert.equal(pictures[0].drawn, outside.scene);
+  assert.equal(pictures[0].hull, false);
+  assert.ok(P.within(pictures[0].at.toArray()), 'from inside the hull');
+  assert.equal(into, null);
+  assert.equal(craft.userData.hull.visible, true);
+  assert.ok(ports.every((pane) => !pane.visible), 'left out of the shared drawing');
+  putBack();
+  assert.ok(ports.every((pane) => pane.visible));
+  look([-1, 1.7, 7], [3, 1.7, 7])();
+  assert.equal(pictures.length, 0, 'nothing with the back to them');
+});
+
+// The portholes' glass lies across the bore: nowhere does it stand out into the hall past the rim.
+test('the hall\'s round glass stays behind its rims', () => {
+  const scene = new THREE.Scene();
+  ship.interior.build(scene, {});
+  scene.updateMatrixWorld(true);
+  const wall = scene.getObjectByName('model:hall');
+  const ray = new THREE.Raycaster();
+  for (const pane of scene.getObjectByName('pe-hall-ports').children) {
+    const { position } = pane.geometry.attributes;
+    for (let i = position.count / 2; i < position.count; i += 4) {
+      const edge = new THREE.Vector3().fromBufferAttribute(position, i);
+      ray.set(edge.clone().add(new THREE.Vector3(0.6, 0, 0)), new THREE.Vector3(-1, 0, 0));
+      const [hit] = ray.intersectObject(wall, true);
+      assert.ok(hit && hit.distance < 0.6, `the rim covers the glass's edge at ${edge.toArray().map((v) => v.toFixed(2))}`);
+    }
+  }
+});
+
 // No door block in the plan stands where no door drives it: each is one a door's idle shuts and opens.
 test('every door block of the plan is driven by a door the rooms build', () => {
   const room = ship.interior.build(new THREE.Scene(), {});

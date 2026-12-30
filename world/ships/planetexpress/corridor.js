@@ -139,10 +139,14 @@ export function build({ zones, parts }) {
   // The portholes' glass, leaning with the hull's curve.
   const ports = Object.assign(zone.clone(false), { name: 'pe-hall-ports', userData: {} });
   zone.add(ports);
-  const r = 0.46;
+  // Round, and across the back of the bore, a little wider than it.
+  const { half: [high, wide], lean } = LAYOUT.hall.glass;
+  const turns = Array.from({ length: 41 }, (_, k) => (k * Math.PI) / 20);
   for (const [x, y, z] of LAYOUT.hall.ports) {
-    const [ux, uy] = [0.504 * r, 0.864 * r];
-    windowPane(ports, 'pe-porthole', [-1, 1].map((v) => [-1, 1].map((u) => [x - 0.05 + v * ux, y + 0.03 + v * uy, z + u * r])));
+    windowPane(ports, 'pe-porthole', [0, 1.03].map((r) => turns.map((a) => {
+      const [up, along] = [r * high * Math.sin(a), r * wide * Math.cos(a)];
+      return [x - 0.001 + lean[0] * up + lean[1] * along, y + up, z + along];
+    })));
   }
 
   const { nodes } = parts.hatch.model;

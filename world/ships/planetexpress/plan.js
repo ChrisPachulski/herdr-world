@@ -37,7 +37,7 @@
 //
 // Kinds of walkable shape, blocks and doorways are as world/ships/tardis/plan.js has them.
 import { hullMap } from '../../floorplan.js';
-import { MAIN, LOW, STAIR, DOOR, FEET, PIVOT, stairY } from './shape.js';
+import { MAIN, LOW, STAIR, DOOR, FEET, PIVOT, stairY, portAt, winAt } from './shape.js';
 
 export { C, R, Z0, NOSE, P, ZN, ZM, ZT, ZB, WIN, BOW, MAIN, LOW, STAIR, OPENING, SHAFT, DOOR, PORTS, AIRLOCK, FEET, STRUTS, TIPS, PIVOT, radius, top, belly, half, stripeY, roofAt, bellyAt, within, angleAt, onNose, onSkin, normalAt, pane, winAt, portAt, stairY } from './shape.js';
 
@@ -393,12 +393,27 @@ export const HOLD = {
 
 // Where the parts that are not in the models go.
 export const LAYOUT = {
-  hall: { ports: [2.915, 7.375, 11.855].map((z) => [-3.52, 1.575, z]) },   // its portholes' middles
+  // its portholes: their middles, half their height and width, and how far the glass leans in with the
+  // hull's curve, a metre up and a metre forward
+  hall: { ports: [2.91, 7.38, 11.85].map((z) => [-3.568, 1.615, z]), glass: { half: [0.3516, 0.42], lean: [0.259, -0.045] } },
   lounge: { door: LOUNGE_DOOR.at },
   galley: { door: GALLEY_DOOR.at },
   closet: { door: CLOSET_DOOR.at },
   hold: { floor: HOLD_Y, fore: FORE, package: PARCEL },
   hatch: { airlock: inRoom('hatch', [-3.38, 1.29, 2.48]) },
+};
+
+// Where each room's windows look out of the hull (lookout.js), by the name of what holds their panes:
+// `room`, the middle of the window in the rooms, lies on `ship`, the middle of the hull's own window it
+// stands for; `out` is the way out through it, and `from` a point of the plane before which nothing
+// outside is drawn, `room` itself if it is not given.
+//   the hall's three portholes, 4.46 m apart, are 3.35 m apart on the hull: every third of its row of six
+//   the great window is the strip on the nose; it runs back round the room, so its plane is at its ends
+//   the galley's is the strip's port end
+export const LOOKOUTS = {
+  'pe-hall-ports': { room: LAYOUT.hall.ports[1], ship: portAt(3, -1), out: [-1, 0, 0] },
+  'pe-window': { room: inRoom('bridge', [0, 1.55, 7.27]), ship: winAt(0, 0.5), out: [0, 0, 1], from: inRoom('bridge', [0, 1.55, 1.9]) },
+  'pe-galley-ports': { room: inRoom('galley', [0.75, 1.15, 6.69]), ship: winAt(0.95, 0.5), out: [0, 0, 1] },
 };
 
 ///////////////
