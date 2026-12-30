@@ -211,18 +211,50 @@ def surface(mat, rows, toward, node="hold"):
     add(mat, bm, node=node)
 
 
-def fastener(p, normal, radius, head="bolt", node="hold", segments=8):
+def fastener(p, normal, radius, head="bolt", node="hold", segments=24):
+    # Across the hull a single 24-sided cap carries the shadow crescent
+    # in its outer fan. Avoid another disk hovering over the curved skin.
+    if head == "bolt":
+        n = Vector(normal).normalized()
+        u = n.orthogonal().normalized()
+        v = n.cross(u)
+        arc = [(1.32 * radius * math.cos(i * math.tau / 24),
+                1.32 * radius * math.sin(i * math.tau / 24)) for i in range(24)]
+        for mat, start, stop in [("ink", 0, 7), (head, 7, 24)]:
+            bm = bmesh.new()
+            ring = [bm.verts.new((*arc[k % 24], .00035)) for k in range(start,stop+1)]
+            rise = .54
+            if node.startswith("door_"):
+                rise = .81333
+            elif node == "crate_1":
+                rise = .25 if normal[2] > 0 else .095
+            tip = bm.verts.new((0,0,radius*rise))
+            for a,b in zip(ring,ring[1:]):
+                bm.faces.new((a,b,tip))
+            add(mat, stood(bm, p, u, v), 60, node)
+        return
     # Dark washer and shallow raised cap. The small heads are single fans.
     n = Vector(normal).normalized()
     u = n.orthogonal().normalized()
     v = n.cross(u)
+    # Deep seats on the corner rails preserve the case's original nail reach.
+    stand = 0
+    if head == "nail":
+        if n.z > .99:
+            stand = .003 if radius < .004 else .001
+        elif n.x > .99:
+            stand = .003
     for mat, size, depth in [("ink", 1.37, 0.001), (head, 1, 0.002)]:
+        depth += stand
         arc = [
             (size * radius * math.cos(i * math.tau / segments), size * radius * math.sin(i * math.tau / segments))
             for i in range(segments)
         ]
         bm = bmesh.new()
         ring = flat(bm, [arc], depth)[0]
+        if mat == "ink" and stand:
+            base = [bm.verts.new((*pt,0)) for pt in arc]
+            bridge(bm, base, ring)
         if mat == head:
             bm.faces.remove(next(iter(bm.faces)))
             apex = bm.verts.new((0, 0, depth + radius * 0.48))
@@ -235,7 +267,7 @@ def fastener(p, normal, radius, head="bolt", node="hold", segments=8):
 centre = (0, 1.5, 5)
 cuts = (
     [-FOOT]
-    + [FOOT - d for d in reversed([0.285, 0.633, 0.909, 1.178, 1.363] + [1.627 + 0.233 * i for i in range(24)])]
+    + [FOOT - d for d in reversed([0.284, 0.634, 0.909, 1.170, 1.363] + [1.627 + 0.233 * i for i in range(24)])]
     + [FOOT]
 )
 box("joint", -FOOT, FOOT, -0.055, -0.001, 0, LENGTH)
@@ -243,7 +275,7 @@ box("joint", -FOOT, FOOT, -0.055, -0.001, 0, LENGTH)
 def board_x(x, z):
     # The courses in 37 spread at different rates down the length of the deck.
     # Taper the end boards between the measured courses and the square sills.
-    rates = (.015, .038, .022, .009, -.036)
+    rates = (.015, .038, .022, -.001, -.026)
     course = min(range(5), key=lambda k: abs(x - cuts[-2-k]))
     slope = rates[course] * max(0, min(1, (x - 1.62) * 5, (FOOT - x) * 6))
     return x - slope * min(1, z / 5, (LENGTH - z) / 2) * (z - 6.6)
@@ -287,7 +319,7 @@ def fasten(sign, y, z, r):
     low, high = next((a, b) for a, b in zip(levels, levels[1:]) if a <= y <= b)
     slope = (wall(high) - wall(low)) / (high - low)
     x = wall(low) + slope * (y - low)
-    fastener((sign * (x - 0.0027), y, z), (-sign, slope, 0), r, segments=12 if r > 0.008 else 8)
+    fastener((sign * (x - 0.0004), y, z), (-sign, slope, 0), r)
 
 
 levels = (
@@ -384,6 +416,22 @@ for end, way, w, h in [(0, 1, 0.86, 2.10), (LENGTH, -1, 0.85, 2.54)]:
         "bulkhead",
         stood(framed([(way * x, y) for x, y in shape], [], 0.012, 0.003, -0.035), (0, 0, end), (way, 0, 0), (0, 1, 0)),
     )
+    # Stepped, painted angle around the casing. Return onto the bulkhead
+    # outside the clear throat so both door leaves run inside the jambs.
+    def casing(mat, a, b, y0, y1, back, front, radius):
+        box(mat, a, b, y0, y1, *sorted((end+way*back,end+way*front)), radius)
+
+    for sign in [-1, 1]:
+        x = sign * (w + 0.042)
+        for mat, a, b, depth in [("ink", .034, .049, .064), ("shutter", .049, .079, .063),
+                                  ("doorFrame", .079, .089, .048)]:
+            casing(mat, x+a, x+b, 0, h+.085, .012, depth, .002)
+        casing("shutter", x-.022, x+.022, .027, h+.025, .064, .067, .001)
+        casing("doorFrame", x-.035, x+.035, .006, .163, .063, .077, .005)
+        for y in (.064, .226, h*.5, h-.109, h+.042):
+            fastener((x,y,end+way*(.077 if y<.16 else .067)), (0,0,way), .009)
+    casing("ink", -w-.123, w+.123, h+.085, h+.091, .012, .056, .002)
+    casing("shutter", -w-.070, w+.070, h+.021, h+.062, .064, .067, .001)
     for sign in [-1, 1]:
         x = sign * (w + 0.042)
         box("doorFrame", x - 0.042, x + 0.042, 0, h + 0.04, end - 0.065, end + 0.065, 0.01)
@@ -400,20 +448,37 @@ for sign, name in [(-1, "door_left"), (1, "door_right")]:
     leaf("doorFrame", 0.001, 0.796, 2.04, 2.098, 0.01, 0.058, 0.006)
     leaf("ink", 0.003, 0.796, 0.008, 2.04, 0.011, 0.016)
     for i in range(21):
-        leaf("shutter", 0.004, 0.785, 0.023 + i * 0.096, 0.115 + i * 0.096, 0.016, 0.023)
+        lo = .023 + i*.096
+        # Raised folded returns along each slat catch a narrow mauve line.
+        left, right = sorted((sign*.004, sign*.785))
+        profile = [(0,.033), (.005,.040), (.085,.040), (.091,.037), (.092,.033)]
+        for mat, path in [("door",profile[:3]), ("doorFrame",profile[2:])]:
+            skin = bmesh.new()
+            rows = [[skin.verts.new((x,lo+dy,d)) for x in (left,right)] for dy,d in path]
+            for a,b in zip(rows,rows[1:]):
+                skin.faces.new((a[0],a[1],b[1],b[0]))
+            skin.normal_update()
+            add(mat, skin, node=name)
+    leaf("ink", .001, .026, .025, 2.04, .022, .032, .002)
+    leaf("doorFrame", .003, .021, .025, 2.04, .031, .038, .003)
 
     for x in (0.032, 0.82):
         for y in (0.055, 2.064):
-            fastener((sign * x, y, 0.075), (0, 0, 1), 0.006, "bolt", name)
+            depth = .055 if x < .1 and y < .1 else .075
+            fastener((sign*x, y, depth), (0, 0, 1), .006, "bolt", name)
     leaf("doorFrame", 0.001, 0.79, 0, 0.025, 0.01, 0.058, 0.003)
 
 
 # Framed blind on the forward bulkhead, right of the entry in 36.
-box("doorFrame", 1.61, 2.833, .77, 2.078, .022, .075, .014)
+box("doorFrame", 1.61, 2.833, .77, 2.078, .018, .075, .014)
+for x in (1.638, 2.801):
+    for y in (.804, 2.043):
+        fastener((x,y,.075), (0,0,1), .008)
 box("ink", 1.662, 2.782, .822, 2.018, .075, .078)
 for i in range(13):
     top = 1.999 - i * .090
     box("door", 1.67, 2.755, top - .086, top, .078, .085, .002)
+    box("doorFrame", 1.672, 2.753, top-.007, top-.003, .085, .086)
 
 # Return of the side plates onto the front bulkhead. The bend is visible in
 # the gap between the back of the knee and the timber corner in frame 36.
@@ -493,15 +558,27 @@ def knee(sign, z):
             for d in (start, stop):
                 ring = inset(hole, -d)
                 if colour == "webLip":
-                    ring = [(x-.003, y-.003) for x, y in ring]
-                rings.append([ring_mesh.verts.new((sign * (4.25+x), y, z+.0025)) for x, y in ring])
+                    ring = [(x-.002, y-.002) for x, y in ring]
+                rings.append([ring_mesh.verts.new((sign * (4.25+x), y, z+(.00025 if d == stop else -.00025))) for x, y in ring])
             bridge(ring_mesh, *rings)
             if sign > 0:
                 bmesh.ops.reverse_faces(ring_mesh, faces=list(ring_mesh.faces))
             ring_mesh.normal_update()
             add(colour, ring_mesh)
+    # The two painted rings already carry the bore bevel. Use a straight
+    # return behind them, keeping the eased edge on the outside flange.
     outline = wound(inside + edge)
-    bm = framed(outline, holes, 0.132, 0.002, 0.0)
+    bm = bmesh.new()
+    loops = flat(bm, [inset(outline, .003)] + holes, .132)
+    for j, (path, front) in enumerate(zip([outline]+holes, loops)):
+        root = [bm.verts.new((*p, 0)) for p in path]
+        if j:
+            bridge(bm, front, root)
+        else:
+            bevel = [bm.verts.new((*p, .129)) for p in path]
+            bridge(bm, root, bevel)
+            bridge(bm, bevel, front)
+    bm.normal_update()
     back = bmesh.new()
     flat(back, [outline] + holes, 0.0)
     for f in back.faces:
@@ -521,7 +598,7 @@ def knee(sign, z):
             if rear and v.co.y > 1.55:
                 # Sweep the rear flange outboard. Its holes rise with it.
                 shift = .194 * min(1, max(0, (v.co.y - 1.55) / .45))
-                if 2.52 < v.co.y < 2.68 and -1.149 < v.co.x < -1.03:
+                if (v.co.x + 1.085)**2 + (v.co.y - 2.604)**2 < .078**2:
                     shift = .124
                     v.co.y += .018
                 if v.co.y >= 3.08:
@@ -533,10 +610,14 @@ def knee(sign, z):
                 v.co.y = min(v.co.y, HIGH + .003)
                 v.co.x += .002 if rear else .003
             if rear:
-                v.co.z -= 0.077 if v.co.y < 1.97 else .069 if v.co.y < 2.42 else 0.025
+                v.co.z -= .077 - .008 * min(1, max(0, (v.co.y-1.8)/.2)) - .044 * min(1, max(0, (v.co.y-2.25)/.27))
         if sign < 0:
             kit.mirror(part)
         add(mat, kit.move(part, sign * 4.25, 0, z - 0.132))
+    # Heel plate and two rows of fixings on the outboard flange.
+    for y in (.12,.37,.63,1.02,1.34):
+        for face, direction in [(z-.106, -1), (z-.024, 1)]:
+            fastener((sign*(wall(y)-.052),y,face), (0,0,direction), .009)
     # A small foot gusset below the lightening holes.
     outline = [(-0.88, 0), (-0.83, 0.6), (-0.8, 0.96), (-0.808, 1.48), (-0.659, 1.486)]
     outline += [(wall(y) - 4.25 + 0.012, y) for y in [1.625, 1.48, 1.3, 1, 0.7, 0.4, 0]]
@@ -553,7 +634,12 @@ for z in (1.05, 4.15, 8.04):
     for sign in (1, -1):
         knee(sign, z)
     # Flush overhead tie set behind the swept tips.
-    box("webSide", -3.72, 3.72, HIGH, HIGH + .008, z - .082, z + .065)
+    underside = HIGH - (.024 if z < 1.36 else max(0,z-7.75)*.024/.89)
+    box("webSide", -3.72, 3.72, underside-.017, HIGH + .008, z - .082, z + .065, .003)
+    box("ink", -3.72, 3.72, underside-.018, underside-.016, z+.048, z+.063)
+    box("webLip", -3.72, 3.72, underside-.018, underside-.016, z-.076, z-.069)
+    for x in (-3.32, -2.89, 2.89, 3.32):
+        fastener((x,underside-.017,z), (0,-1,0), .012)
 
 
 def pendant(x, y, z):
@@ -570,7 +656,7 @@ def pendant(x, y, z):
         across = (.967 * q.x + .256 * q.z) / .346
         hem = max(0, min(1, 1 - p.y / .10))
         q.x -= .002 * hem
-        q.y -= hem * (.013 + .002 * front + .002 * across - .018 * across**2)
+        q.y -= hem * (.012 + .002 * front - .0005 * across - .015 * across**2)
         return mount + q
 
     def hang(bm):
@@ -588,13 +674,18 @@ def pendant(x, y, z):
                     f.material_index = 1
         add(mat, hang(bm), smooth)
 
-    add("stem", kit.cylinder(0.025, HIGH - y - 0.26, (x - .003, (HIGH + y + 0.26) / 2, z), segments=24, bevel=0.001))
-    add("ink", kit.cylinder(.027, .003, (x-.003, y+.435, z), segments=32, bevel=.0006))
-    spun("shadeBand", [(0.061, 0.211), (0.061, 0.292), (0.047, 0.298), (0.025, 0.300), (0, 0.300)], 20)
+    # Seat the stem in a dark pressed socket under the overhead plate.
+    seat = HIGH - (.0505 if x else .0325)
+    add("ink", kit.move(kit.lathe([(.025,0), (.035,0), (.044,.003)], 32), x-.003, seat-.003, z))
+    # Open tube terminates in the two sockets. Both end caps are concealed.
+    shaft = kit.lathe([(.025, y+.26), (.025, seat)], 24)
+    add("stem", kit.move(shaft, x-.003, 0, z))
+    add("ink", kit.move(kit.lathe([(.025,-.0015), (.027,-.001), (.027,.001), (.025,.0015)], 24), x-.003, y+.435, z))
+    spun("shadeBand", [(0.061, 0.2284), (0.061, 0.292), (0.047, 0.298), (0.025, 0.300), (0, 0.300)], 32)
     spun(
         "shadeSide",
         [
-            (0.344, 0.065),
+            (0.344, 0.075),
             (0.309, 0.106),
             (0.265, 0.148),
             (0.209, 0.185),
@@ -605,14 +696,17 @@ def pendant(x, y, z):
         ],
     )
     spun("shadeBand", [(0.345, 0), (0.346, 0.005), (0.346, 0.067), (0.344, 0.075)])
-    spun("lampDome", [(0, -.013), (.19, -.009), (.313, -.005), (.345, 0), (.345, .004)])
+    spun("lampDome", [(0, -.013), (.19, -.009), (.309, -.0052)])
     for rad, level in [(.345, 0), (.344, .075), (.061, .292)]:
         spun("ink", [(rad+.001, level-.0014), (rad+.001, level+.0014)])
-    add("shadeBand", kit.cylinder(0.068, 0.033, (x - .004, HIGH - 0.034, z), segments=24, bevel=0.004))
+    add("shadeBand", kit.cylinder(0.068, 0.033, (x - .004, HIGH - (.034 if x else .016), z), segments=24, bevel=0.004))
+    # Turn the painted bezel under the lens, with a recessed seal.
+    spun("ink", [(.325,-.0035), (.345,0)])
+    spun("shadeSide", [(.309,-.0052), (.316,-.005), (.325,-.0035)])
     # Wider fastener interval across the lit side of the rolled band.
     angles = [0, .385, 1.141, 1.805, 2.182, 2.669, 3.195, 3.64, 4.17, 4.69, 5.22, 5.74]
     for n, a in enumerate(angles):
-        for r, h, rad in [(0.347, 0.035, 0.0075), (0.063, 0.260, 0.005)]:
+        for r, h, rad in [(0.346, 0.035, 0.0075), (.061, 0.260, 0.005)]:
             if r < .1:
                 if n == 3:
                     continue
@@ -624,8 +718,8 @@ def pendant(x, y, z):
                 # Round over the two heads where the band turns away.
                 if n in (2, 5):
                     normal = (normal + Vector((-.26, 0, .97)) * .33).normalized()
-                at.y += {2: -.015, 3: .001, 4: -.003, 5: -.006}.get(n, 0)
-            fastener(at, normal, rad, "shadeSide", segments=16)
+                at.y += {2: -.012, 3: .001, 4: -.0005, 5: -.0096}.get(n, 0)
+            fastener(at - normal*.001, normal, rad, "shadeSide", segments=24)
 
 
 pendant(2.591, 2.307, 1.371)
@@ -638,7 +732,7 @@ def crate(x, y, z, width, depth):
     s = 0.055
 
     def timber(mat, left_edge, r, a, b, near, far):
-        box(mat, x + left_edge, x + r, y + a, y + b, z + near, z + far, 0.002, "crate_1")
+        box(mat, x + left_edge, x + r, y + a, y + b, z + near, z + far, .002 if far == 0 else 0, "crate_1")
 
     timber("grain", -width + 0.014, -0.014, -y + 0.01, -0.015, -depth + 0.014, -0.014)
     for i in range(7):
@@ -654,13 +748,35 @@ def crate(x, y, z, width, depth):
         timber("endGrain", 0, 0.002, a, b, -depth + 0.001, -0.001)
         for i in [-0.029, -width + 0.026]:
             for h in [a + 0.026, b - 0.012]:
-                fastener((x + i+.002, y + h, z+.002), (0, 0, 1), 0.0035, "nail", "crate_1", 12)
+                fastener((x + i+.002, y + h, z-.001), (0, 0, 1), 0.0035, "nail", "crate_1", 24)
         for i in [-0.016, -depth + 0.017]:
             for h in [a + 0.026, b - 0.012]:
-                fastener((x + 0.004, y + h - .009, z + i), (1, 0, 0), 0.0035, "nail", "crate_1", 12)
+                fastener((x + .001, y + h - .009, z + i), (1, 0, 0), 0.0035, "nail", "crate_1", 24)
     for left_edge in [-width, -s]:
         for k in [-depth, -s]:
-            timber("timber", left_edge, left_edge + s * 0.72, -y + s, -s, k, k + s * 0.72)
+            timber("timber", left_edge, left_edge + s, -y + s, -s, k, k + s)
+
+    # Trace the clipped ends of the boards below the rail. Both straps
+    # have two countersunk pins through each end into the field boards.
+    for h in (-y + s, -s):
+        for k in range(7):
+            u = x - width + (k+.5)*width/7
+            box("grain", u-.025, u+.025, y+h-.001, y+h+.001, z-.008, z-.006, node="crate_1")
+
+    # Carry the board checks over the hidden returns of the case.
+    for i in range(1, 7):
+        u = x - width + i*width/7
+        t = z - depth + i*depth/7
+        box("grain", u-.002, u+.002, s, y-s, z-depth+.009, z-depth+.011, node="crate_1")
+        box("grain", x-width+.009, x-width+.011, s, y-s, t-.002, t+.002, node="crate_1")
+    for base in (s, y-s):
+        box("grain", x-width, x, base-.001, base+.001, z-depth, z-depth+.002, node="crate_1")
+        box("grain", x-width, x-width+.003, base-.001, base+.001, z-depth, z, node="crate_1")
+
+    # Return two sunken pins into each strap on the crate's blind face.
+    for h in (.025,y-.025):
+        for i in (.053,width-.053):
+            fastener((x-i,h,z-depth+.00035), (0,0,-1), .0035, "bolt", "crate_1")
 
     # Fine grain cut into the cap rail and corner post.
     def streak(points, radius, plane):
@@ -678,35 +794,35 @@ def crate(x, y, z, width, depth):
         add("grain", bm, node="crate_1")
 
     def face(u, v):
-        return x+u, y+v, z+.001
+        return x+u, y+v, z+.0003
 
-    streak([(-.390,-.029), (-.265,-.032), (-.235,-.035), (-.224,-.031),
-            (-.214,-.026), (-.202,-.017), (-.183,-.014), (-.155,-.012), (-.122,-.011)], .0011, face)
+    streak([(-.390,-.029), (-.265,-.033), (-.236,-.035), (-.225,-.032),
+            (-.216,-.026), (-.203,-.019), (-.183,-.014), (-.155,-.012), (-.122,-.011)], .0011, face)
     streak([(-.194,-.009), (-.159,-.010), (-.139,-.008), (-.079,-.009)], .0009, face)
     streak([(-.106,-.036), (-.081,-.033), (-.033,-.034)], .0011, face)
     for h in [-0.012, -0.037]:
         streak(
             [(-0.018, h), (-0.064, h - 0.002), (-0.105, h - 0.001), (-0.130, h - 0.005)],
             0.0011,
-            lambda u, v: (x + 0.003, y + v, z + u),
+            lambda u, v: (x + 0.0023, y + v, z + u),
         )
     # Uninterrupted marks stop at the edge of the raised post.
     for offset, top, bottom in [(.024, .062, .171), (.076, .072, .172),
                                 (.093, .089, .207), (.139, .245, .377)]:
         streak([(-top, 0), (-top-.017, -.002), (-bottom+.019, -.003), (-bottom, 0)],
-               .00135, lambda u,v: (x+(.003 if offset < .04 else -.006), y+u, z-offset+v))
+               .00135, lambda u,v: (x+(.001 if offset < .055 else -.0076), y+u, z-offset+v))
     for offset, top, bottom in [(.035,.061,.164), (.024,.130,.248), (.289,.147,.308)]:
         streak([(-top,0),(-top-.013,-.001),(-bottom+.015,-.0015),(-bottom,0)],
-               .001, lambda u,v: (x-offset+v, y+u, z+(.002 if offset < .04 else -.006)))
+               .001, lambda u,v: (x-offset+v, y+u, z+(.0004 if offset < .055 else -.0076)))
     # Recess shadow and grain under both rails, continued round the post.
     for h in (-s+.002, -s-.004):
         box("grain", x-width+.004, x, y+h-.002, y+h, z-.005, z+.002, node="crate_1")
         box("grain", x, x+.002, y+h-.002, y+h, z-depth+.002, z, node="crate_1")
     for a in (-0.055, -y / 2):
         def brace(u, v):
-            return x+u, y+v, z+.018
+            return x+u, y+v, z+.0174
 
-        streak([(-.332, a-.331), (-.166, a-.104), (-.103, a-.016)], .0016, brace)
+        streak([(-.342, a-.327), (-.261,a-.225), (-.192,a-.143), (-.149,a-.085), (-.103, a-.016)], .0016, brace)
         loop = [
             (-width + s, a - .408),
             (-width + s + .085, a - .408),
@@ -715,6 +831,8 @@ def crate(x, y, z, width, depth):
             (-.121, a),
             (-width + s, a - .311),
         ]
+        for u,v in [(-.101,a-.034), (-.363,a-.363)]:
+            fastener((x+u,y+v,z+.017), (0,0,1), .004, "bolt", "crate_1")
         for start, end in ((loop[4],loop[5]), (loop[2],loop[1])):
             streak([start, end], .002, brace)
         add("timber", kit.move(framed(loop, [], 0.026, 0.003), x, y, z - 0.009), node="crate_1")
@@ -736,8 +854,8 @@ def tray(centre_z, distance, angle):
         for y, w, d, r in profile:
             loop = []
             for i, (x, z) in enumerate([(w - r, d - r), (w - r, -d + r), (-w + r, -d + r), (-w + r, d - r)]):
-                for j in range(12):
-                    a = math.pi / 2 * (i + j / 11)
+                for j in range(13):
+                    a = math.pi / 2 * (i + j / 12)
                     u = z + r * math.cos(a)
                     taper = max(0, 0.5 - u / (2 * d))
                     # In 37 the rear of the tray narrows and its rear corners
@@ -746,8 +864,10 @@ def tray(centre_z, distance, angle):
                     if x < 0:
                         # The left rear corner rolls inward more sharply.
                         width -= (x + r * math.sin(a)) * .090 * (-x / w) * taper**7
-                    width += (.010 if x > 0 else .037) * taper**6
+                    width += (.015 if x > 0 else .049) * taper**10
                     width += .002 * (1 - taper) if x > 0 else -.023 * math.sin(math.pi*taper)
+                    if x < 0:
+                        width += .001 * math.sin(math.pi*taper)**2
                     if y < .08 and x < 0:
                         width -= .006
                     if y > .15:
@@ -767,18 +887,20 @@ def tray(centre_z, distance, angle):
                     point = Vector((width, height, depth + .008 * taper))
                     # Ease the front shoulders into the rolled corners.
                     if i == 3:
-                        point.x += .0045 * math.sin(a)**4
+                        point.x += .0045 * math.sin(a)**4 - .004*math.sin(2*a)**2
                         # Round the underside of the roll over the left heel.
                         if .15 < y <= .17:
                             point.y -= .006 * math.sin(a)**2
                     if i == 0:
-                        point.x -= .002 * math.sin(a)**2 + .009 * math.sin(2*a)
+                        point.x -= .002 * math.sin(a)**2 + .006 * math.sin(2*a)
                     if i == 1:
-                        point.x -= .013 * math.sin(2*(a-math.pi/2))
+                        point.x -= .003 * math.sin(2*(a-math.pi/2))
+                    if i == 2:
+                        point.x += .009 * math.sin(2*(a-math.pi))**2
                     if i == 3 and j == 0:
                         # Bow the long left side out between the two corner tangencies.
-                        shoulder = loop[-1].co.lerp(point, .55)
-                        shoulder.x -= .007
+                        shoulder = loop[-1].co.lerp(point, .65)
+                        shoulder.x -= .015
                         loop.append(bm.verts.new(shoulder))
                     loop.append(bm.verts.new(point))
             loops.append(loop)
@@ -842,6 +964,9 @@ def tray(centre_z, distance, angle):
         (0.189, 0.212),
         (0.209, 0.204),
         (0.17, -0.12),
+        # Carry the contact shade out to the far bank's original footprint.
+        (.113, (.113*math.sin(math.radians(2.6))-.393)/math.cos(math.radians(2.6))),
+        (-.110,-.346),
         (-0.16, -0.21),
     ]
     patch = bmesh.new()
@@ -854,14 +979,18 @@ def tray(centre_z, distance, angle):
             if j < 0:
                 x = i * .143
                 z = -.191
-            put("footBlue", kit.ball(0.012, (x - i*.004, 0.010, z), 20, 10, (1, 0.833, 1)))
-            put("castor", kit.ball(.019, (x, .026, z), 24, 10, (1, .73, 1)))
-            leg = kit.cylinder(0.013, 0.037, (x, 0.050, z), segments=24, bevel=0.002, r2=0.015)
+            # Stop the curved profiles where the two collars meet.
+            toe = kit.lathe([(0,-.010), (.007,-.009), (.011,-.005), (.012,0), (.011,.005), (.010,.006)], 24)
+            put("footBlue", kit.move(toe, x, .01001, z))
+            wheel = kit.lathe([(.012,-.010), (.015,-.009), (.019,-.003), (.019,.003),
+                               (.016,.009), (.013,.011)], 24)
+            put("castor", kit.move(wheel, x, .026, z))
+            leg = kit.cylinder(0.013, 0.025, (x, 0.0485, z), segments=24, bevel=0.002, r2=0.015)
             for v in leg.verts:
                 v.co.x += -i * .41 * (v.co.y - .033)
             put("leg", leg)
-            put("legGlint", kit.ball(.005, (x-.008*i, .044, z+.012), 10, 6, (1.65, .87, .5)))
-            put("ink", kit.cylinder(.0193, .002, (x, .023, z), segments=24))
+            put("legGlint", kit.ball(.005, (x-.006*i, .044, z+.011), 24, 4, (1.65, .87, .5)))
+            put("ink", kit.move(kit.lathe([(.0194,-.0015), (.0194,.0015)], 24), x, .023, z))
     # Cross sections along the two banks, the low edge and the back drift.
     # The fill has its own outline independent of the moulded bowl.
     banks = [
@@ -881,24 +1010,33 @@ def tray(centre_z, distance, angle):
     # Pull in the far bank, opening up the two dark channels beside the fill.
     banks = [(x + (.010 if x < 0 else .008) * max(0, 1 - abs(z+.12)/.36),
               z - .056 * max(0, min(1, (-z-.20)/.12)) * max(0, -x/.16)) for x,z in banks]
+    # Stay within the inner loft even at the narrow end. Form the
+    # scallops in the bank itself instead of burying spheres in the fill.
+    banks = [(max(x, -.210 + .189 * max(0, -z)) if z < -.13 else x,
+              max(-.319 + .009*math.cos(39*x) + .024 * max(0, -.092-x)/.06, min(.222+.003*math.cos(x*52), z))) for x,z in banks]
+    banks = [(x+.003*math.sin(i*1.55), z+.002*math.cos(i*2.1)) for i,(x,z) in enumerate(banks)]
+    # Vary the near bank less than the broken ridge on the far side.
+    banks = [(x+.007*max(0,min(1,(z+.09)*6)) if x < -.15 else x+.003, z)
+             for x,z in banks]
     fill = bmesh.new()
     top = flat(fill, [wound(banks)], .1435)[0]
     for v in top:
         v.co.y, v.co.z = v.co.z, v.co.y
     for f in fill.faces:
         f.normal_flip()
-    lower = [fill.verts.new((v.co.x*.86, .102, v.co.z*.72)) for v in top]
-    bridge(fill, top, lower)
+    # Cap the banks with a narrow uneven crest around a level centre.
+    crest = [fill.verts.new((v.co.x, .144 + .0013 * math.sin(i*1.7), v.co.z))
+             for i, v in enumerate(top)]
+    for v in top:
+        v.co.x *= .95
+        v.co.z *= .94
+    bridge(fill, top, crest)
+    lower = [fill.verts.new((v.co.x*.72, .059, v.co.z*.66)) for v in crest]
+    bridge(fill, crest, lower)
     fill.faces.new(lower)
     fill.normal_update()
     put("sand", fill)
 
-    # Lay short rounded crests along the banks, including the two back corners.
-    for i, (x, z) in enumerate(banks[:44]):
-        size = .0055 + .0011 * math.sin(i*1.7)
-        if i not in (1, 7, 10, 21, 29, 35, 41, 42):
-            spread = 3.5 if i < 18 or i > 30 else 1.35
-            put("sand", kit.ball(size, (x, .141, z), 10, 4, (1, .61, spread)))
     # Small dark flecks and bent ridges on the fill in 37.
     flecks = [
         (-.134,-.255), (-.125,-.153), (-.123,-.056), (-.136,-.014), (-.146,.093),
@@ -909,10 +1047,14 @@ def tray(centre_z, distance, angle):
         (-.045,-.220), (-.058,-.146), (-.179,.166)
     ]
     for i, (x, z) in enumerate(flecks):
-        put("heap", kit.ball(.002 + i % 3 * .00055, (x, .143, z), 8, 4, (1, 1.1, 1.25)))
+        # An ink fleck sits flush on the sand like a short brush stroke.
+        dot = bmesh.new()
+        r = .002 + i % 3 * .00055
+        flat(dot, [[(x-r,-z), (x,-z-r), (x+r,-z+.3*r), (x,-z+1.35*r)]], .14369)
+        put("heap", stood(dot, (0,0,0), (1,0,0), (0,0,-1)))
     for x, z in [(.111,-.178), (.153,-.145), (.157,.138), (.173,.104), (.167,-.042), (.12,.126), (-.125,-.153),
                  (.130,.122), (.140,.116), (.161,-.150), (.174,-.039), (.171,.084), (.181,.077)]:
-        arch = [[(x+.007*math.cos(t), .1436+.005*math.sin(t)+dy, z)
+        arch = [[(x+.007*math.cos(t), .14345+.005*math.sin(t)+dy, z)
                  for dy in (0, .0025)] for t in [i*math.pi/8 for i in range(9)]]
         ridge = bmesh.new()
         pairs = [[ridge.verts.new(p) for p in row] for row in arch]
@@ -920,9 +1062,12 @@ def tray(centre_z, distance, angle):
             ridge.faces.new((a[0], a[1], b[1], b[0]))
         ridge.normal_update()
         put("heap", ridge)
-    put("heap", kit.ball(.023, (-.022, .144, .010), 20, 6, (1.12, .06, 1.64)))
+    shadow = bmesh.new()
+    flat(shadow, [[(-.022 + .026 * math.cos(a*math.tau/32), .003 + .038 * math.sin(a*math.tau/32))
+                   for a in range(32)]], .1439)
+    put("heap", stood(shadow, (0,0,0), (0,0,1), (1,0,0)))
     put("pebble", kit.ball(0.019, (-0.008, 0.153, -0.026), 24, 12, (1.03, 0.95, 0.99)))
-    put("gleam", kit.ball(0.005, (-.004, 0.163, -0.013), 12, 6))
+    put("gleam", kit.ball(0.005, (-.004, 0.163, -0.013), 24, 4))
 
 
 tray(SEAM + 0.7713, 0.823, 2.60)
