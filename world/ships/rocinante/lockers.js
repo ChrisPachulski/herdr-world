@@ -74,45 +74,7 @@ const PAIRS = { outer: ['door_outer', 'door_outer_R', 0.918], inner: ['door_inne
 
 export function doors(ajar, own, side = 'outer') {
   const shut = 1 - (side === 'outer' ? smooth(clamp(ajar / 0.6)) : smooth(ajar));
-  for (const leaf of own?.[side] ?? []) {
-    leaf.position.x = leaf.userData.shut * shut;
-    const { shoe } = leaf.userData;
-    if (!shoe) continue;
-    const back = clamp((Math.abs(leaf.userData.shut) * (1 - shut) - SHOE.from) / (SHOE.to - SHOE.from));
-    shoe.scale.z = 1 + (SHOE.thin - 1) * back;
-    shoe.position.set(-SHOE.inset * back, 0, SHOE.front * (1 - shoe.scale.z) + SHOE.back * back);
-  }
-}
-
-// The locking shoe down the edge of the inner leaf beside the status panel stands 0.3 m out from the
-// leaf's middle, and the leaf parks in the 0.13 m behind that panel. So the shoe draws back into the
-// leaf as it opens, from `from` to `to` metres of its way, before its edge comes to the panel: what
-// stands before `cut` goes `back` from its `front`, is pressed `thin`, and goes `inset` in
-// from the leaf's edge, whose face it would flicker through. In the model's metres.
-const SHOE = { cut: 3.42, front: 3.25, back: 0.182, thin: 0.8, inset: 0.008, from: 0.47, to: 0.61 };
-function hangShoe(leaf) {
-  const shoe = new THREE.Group();
-  shoe.name = 'roci-door-shoe';
-  for (const mesh of [...leaf.children]) {
-    const { index, attributes } = mesh.geometry;
-    const [stays, goes] = [[], []];
-    for (let i = 0; i < index.count; i += 3) {
-      const face = [0, 1, 2].map((k) => index.getX(i + k));
-      (face.some((at) => attributes.position.getZ(at) < SHOE.cut) ? goes : stays).push(...face);
-    }
-    if (!goes.length) continue;
-    const part = (faces) => {
-      const made = new THREE.BufferGeometry();
-      for (const [name, attribute] of Object.entries(attributes)) made.setAttribute(name, attribute);
-      made.setIndex(faces);
-      return made;
-    };
-    shoe.add(new THREE.Mesh(part(goes), mesh.material));
-    if (stays.length) mesh.geometry = part(stays);
-    else mesh.removeFromParent();
-  }
-  leaf.add(shoe);
-  leaf.userData.shoe = shoe;
+  for (const leaf of own?.[side] ?? []) leaf.position.x = leaf.userData.shut * shut;
 }
 
 // The part of the status panel that is live, between its two pairs of keys: whether the inner doors
@@ -272,7 +234,6 @@ export function build({ zones, parts }) {
     mesh.material = mesh.material.clone();
     mesh.material.color.multiply(new THREE.Color(...PALER));
   }
-  hangShoe(nodes.door_inner_R);
 
   // The status panel: its keys each a box to point at, and what it reads drawn live between them.
   const glass = flatGlass(nodes.screen_status, 'screen_status');

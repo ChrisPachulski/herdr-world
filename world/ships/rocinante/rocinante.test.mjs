@@ -418,10 +418,11 @@ test("Rocinante's airlock doors never stand before the status panel, its keys or
         checked += 1;
         assert.ok(!hit, `${side} doors ${step * 5}% open: ${hit?.object.parent.name} stands before ${what}`);
       };
-      // Straight through the panel, from half a metre before its glass to the back of its case.
+      // Straight through the panel, from half a metre before its glass to 6 cm behind it: the leaf
+      // parks in the slot behind the panel, 7 cm back at the nearest.
       for (let u = -0.08; u < 1.1; u += 0.1) {
         for (let v = -0.02; v < 1.04; v += 0.08) {
-          const [before, behind] = [0.5, -0.09].map((off) => glass.point(u, v).map((x, d) => x + glass.out[d] * off));
+          const [before, behind] = [0.5, -0.06].map((off) => glass.point(u, v).map((x, d) => x + glass.out[d] * off));
           clear(before, behind, `the panel at ${u.toFixed(2)}, ${v.toFixed(2)}`);
         }
       }
