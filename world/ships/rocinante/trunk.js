@@ -102,13 +102,15 @@ export function bulkhead(parent, { at, turn = 0, half, high }) {
 }
 
 // The trunk behind an opening `half` either side of `at` [x, y, z] and `high` to its head, whose
-// back is `deep` off, facing `turn` (0 toward +z), in `zone`, named for `deck`. Gives the lift's
+// back is `deep` off, facing `turn` (0 toward +z), in `zone`, named for `deck`; its floor runs on
+// `apron` out of the opening, to where the deck's own begins. Gives the lift's
 // leaves, as spine.js slides them.
-export function trunk(zone, deck, { at, turn = 0, half, high, deep = 1.15 }) {
+export function trunk(zone, deck, { at, turn = 0, half, high, deep = 1.15, apron = 0 }) {
   const root = stood(zone, at, turn);
   const bins = heaps();
   const [side, back] = [half + 0.12, -deep];
   recess(bins, side, high, back);
+  quad(bins.dark, [[-side, 0, 0], [side, 0, 0], [side, 0, apron], [-side, 0, apron]], [0, 1, 0]);
   // The hatches round the ladder, and the ladder through them.
   const [w, z0, z1] = [0.36, back + 0.04, back + 0.72];
   for (const y of [0.012, high - 0.012]) {

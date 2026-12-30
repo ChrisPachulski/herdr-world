@@ -115,6 +115,7 @@ export const LOCKERS = {
   inner: inLockers([0, 0, 3.55])[0],                         // the plane of the lock's inner doors
   ladder: { at: inLockers([-2.7, 0, 5.875]), facing: 0 },    // out of the recess, looking across the suit store
   guns: [-3.17, 0, 4.38],                                     // the gun locker's back, in the model, on the wall by the recess
+  hatch: { at: [-2.066, 5.165], half: [0.501, 0.501] },       // the lid in the deck down to the machine shop, in the model; it is shut but while it is worked, and walked over
   toStore: { at: [2.43 + STORE_SHIFT[0], 0, 2.36], facing: PI, seconds: 1.4, how: 'dip' },
   fromStore: { at: inLockers([-0.1, 0, 7.1]), facing: PI / 2, seconds: 1.4, how: 'dip' },
 };
@@ -447,7 +448,7 @@ export const AREAS = {
       id: 'airlock',
       name: 'The airlock and the suit lockers',
       zone: 'airlock',
-      budget: 52000,
+      budget: 56000,
       lights: 10,
       spawn: { at: inLockers([0, 0, 4.7]), facing: -PI / 2 },
       shapes: LOCKERS_FLOORS,
@@ -643,9 +644,9 @@ export const MONITOR = OPS.plot;
 // zones through its hatchways may hold.
 export const BUDGET = {
   spine: 100,      // no more than the fill
-  airlock: 52000,  // the airlock and the suit store: its Blender model is 36,139 of them
-  galley: 50000,   // the galley: its Blender model is 37,762 of them
-  cabins: 52000,   // the crew deck: its Blender model is 44,662 of them
+  airlock: 56000,  // the airlock and the suit store: its Blender model is 42,027 of them
+  galley: 50000,   // the galley: its Blender model is 38,494 of them
+  cabins: 52000,   // the crew deck: its Blender model is 44,120 of them
   medbay: 50000,   // the medical bay: its Blender model is 44,812 of them
   ops: 62000,      // ops: its Blender model is 50,991 of them
   cockpit: 50000,  // the cockpit: its Blender model is 44,140 of them

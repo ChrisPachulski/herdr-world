@@ -67,7 +67,7 @@ export function build({ zones, parts }) {
 const go = (id, part, label, to) => ({ id, part, kind: 'ladder', act: 'go', label, to });
 
 export const controls = [
-  go('shop-down', 'roci-ladder-down-airlock', 'Ladder: climb down to the machine shop', { ...SHOP.stand, seconds: 1.4, how: 'dip' }),
+  go('airlock-down', 'roci-ladder-down-airlock', 'Ladder: climb down to the machine shop', { ...SHOP.stand, seconds: 1.4, how: 'dip' }),
   go('shop-up', 'roci-shop-up', 'Climb up to the suit store', ladderTo('airlock')),
   go('shop-stair', 'roci-shop-stair', 'Stair: up to the bridge', SHOP.climb.up),
   go('shop-stair-down', 'roci-shop-stair-down', 'Stair: down to the platform', SHOP.climb.down),
