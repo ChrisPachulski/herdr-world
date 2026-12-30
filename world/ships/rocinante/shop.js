@@ -27,15 +27,15 @@ const BYTES = await read(new URL('./shop.glb', import.meta.url));
 // own light and the honeycomb, the red over the stores, a faint fill over the bay, the wash on the
 // platform from either side, the fans of lamps over the machine hall and the mezzanine, and the spot over the milling machine.
 const ROOM_LAMPS = [
-  { at: [-2.9, 2.0, 3.3], color: '#DCE8FF', power: 1.0, reach: 4.5 },
+  { at: [-2.9, 2.0, 3.3], color: '#DCE8FF', power: 1.4, reach: 4.5 },
   { at: [-2.1, 1.35, 2.4], color: '#CFE0FF', power: 0.9, reach: 2.6 },
-  { at: [-3.4, 1.9, 0.95], color: '#FF1A3C', power: 1.5, reach: 3.2 },
-  { at: [0.4, 4.6, 2.0], color: '#A9C4DC', power: 0.4, reach: 7 },
-  { at: [1.2, 3.7, 4.9], color: '#A4C6D8', power: 3.0, reach: 8 },
-  { at: [-2.5, 4.0, 6.4], color: '#A6D4EA', power: 2.8, reach: 6 },
-  { at: [0, 4.7, 9.9], color: '#5CC0F0', power: 7.0, reach: 8 },
-  { at: [-1.6, 2.0, 11.4], color: '#5CC0F0', power: 5.0, reach: 5.5 },
-  { at: [1.8, 2.0, 11.4], color: '#5CC0F0', power: 5.0, reach: 5.5 },
+  { at: [-3.4, 1.9, 0.95], color: '#FF2A48', power: 2.1, reach: 4.2 },
+  { at: [0.4, 4.6, 2.0], color: '#BCCAD6', power: 1.6, reach: 7 },
+  { at: [1.2, 3.7, 4.9], color: '#BCD0D8', power: 5.0, reach: 8 },
+  { at: [-2.5, 4.0, 6.4], color: '#B4D4E2', power: 4.4, reach: 6 },
+  { at: [0, 4.7, 9.9], color: '#7CC8EC', power: 9.0, reach: 8 },
+  { at: [-1.6, 2.0, 11.4], color: '#74C6EE', power: 6.0, reach: 5.5 },
+  { at: [1.8, 2.0, 11.4], color: '#74C6EE', power: 6.0, reach: 5.5 },
   { at: [0.1, 2.3, 10.9], color: '#E1EDFF', power: 1.6, reach: 3.4 },
 ];
 const WHITE = [0, 1, 2, 9];                         // the bench's, the stores' and the machine's, which stay as they are at battle stations
@@ -52,7 +52,7 @@ export function build({ zones, parts }) {
   parts.spine.lights.shop = own.lights;             // spine.js's idle gives them the ship's cast with every other deck's
 
   // The display keeps the model's own drawing until its diagnostics are run.
-  own.repair = livePane(root, GLASS, readings('AUTOMATED SYSTEM REPAIR', 'DIAGNOSTIC COMPLETE', true), { off: 0.004, ppm: 700 });
+  own.repair = livePane(root, GLASS, readings('AUTOMATED SYSTEM REPAIR', 'DIAGNOSTIC COMPLETE', true), { off: 0.007, ppm: 700 });
   own.repair.visible = false;
   hitBox(root, 'roci-shop-diagnostics', 0.12, 1.06, 0.46, ...GLASS.point(0.5, 0.5));
 

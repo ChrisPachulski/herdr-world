@@ -29,7 +29,7 @@ const BATTLE = 0.6;                                 // a lamp's power at battle 
 const FILL = { sky: '#BBCFDB', ground: '#30363C', power: 0.49 };
 // The fill on the decks modelled in Blender, which are lit by their own fittings as the show's are.
 const DIM = { airlock: { sky: '#7FAABF', power: 0.55 }, galley: { sky: '#8FABC2', power: 0.34 }, cabins: { sky: '#5C9DC6', power: 0.7 }, medbay: { sky: '#A9C4CB', power: 0.2 }, ops: { sky: '#8DB4BE', power: 0.4 }, cockpit: { sky: '#5A94C4', power: 0.45 },
-  shop: { sky: '#7FA8C2', power: 0.5 }, engineering: { sky: '#5F9FB4', power: 0.42 } };
+  shop: { sky: '#94AEBC', power: 0.8 }, engineering: { sky: '#5F9FB4', power: 0.42 } };
 
 export function build({ scene }) {
   // A faint fill over the whole inside, so no corner falls to black.

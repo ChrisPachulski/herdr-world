@@ -331,7 +331,7 @@ const SHOP_FLOORS = [
   { ...HATCH_PAN, y: round(DECKS.shop + SHOP.hatch.pan) },
   { ...shopRect(-0.54, 0.55, 6.64, 7.0), y: DECKS.landing },
   { ...shopRect(-0.28, 0.28, 8.12, 11.0), y: DECKS.mezzanine },
-  { ...shopPoly([[-3.15, 11.0], [3.15, 11.0], [3.15, 11.4], [1.85, 11.4], [1.85, 12.2], [0.95, 12.2], [0.95, 11.55], [-0.95, 11.55], [-0.95, 12.2], [-1.85, 12.2], [-1.85, 11.4], [-3.15, 11.4]]), y: DECKS.mezzanine },
+  { ...shopPoly([[-3.15, 11.0], [3.15, 11.0], [3.15, 11.4], [1.85, 11.4], [1.85, 12.2], [0.97, 12.18], [0.97, 11.55], [-0.95, 11.55], [-0.95, 12.2], [-1.85, 12.2], [-1.85, 11.4], [-3.15, 11.4]]), y: DECKS.mezzanine },
 ];
 
 // The reactor deck's floor: the landing round the ladder and the case on it, and the walk from it
@@ -658,7 +658,7 @@ export const BUDGET = {
   ops: 52000,      // ops: its Blender model is 44,861 of them
   cockpit: 50000,  // the cockpit: its Blender model is 44,808 of them
   service: 12000,  // the crate store and the cargo access
-  shop: 49000,     // the machine shop: its Blender model is 44,559 of them
+  shop: 49000,     // the machine shop: its Blender model is 44,638 of them
   engineering: 30000,  // the reactor deck: its Blender model is 25,392 of them
   entry: 1500,       // what is hung round the hull outside while boarding
   seen: 186000,
