@@ -36,22 +36,22 @@ const ease = (a, b, x) => {
 const bump = (a, peak, b, x) => (x < peak ? ease(a, peak, x) : 1 - ease(peak, b, x));
 
 // The lamps that light the room, at the model's own fittings: the strips in the mess's ceiling and
-// the passage's, the table's glass, the two plant windows, the kitchen's shelves, the cyan strip at
+// the passage's, the table's glass, the two plant windows, the kitchen's shelves, the white strip at
 // the arch, and the strip over the landing.
 const ROOM_LAMPS = [
   { at: [-0.8, 1.9, 2.4], color: '#BFD6EA', power: 3.6, reach: 6 },
   { at: [0.0, 1.45, 4.7], color: '#DCEBEC', power: 2.6, reach: 4.5 },
   { at: [2.35, 1.9, 1.2], color: '#BFD6EA', power: 2.6, reach: 4.5 },
   { at: [2.35, 1.9, 4.4], color: '#BFD6EA', power: 2.6, reach: 4.5 },
-  { at: [-1.15, 1.54, 8.4], color: '#E6F6FA', power: 2.0, reach: 4 },
-  { at: [-2.5, 1.54, 6.8], color: '#E6F6FA', power: 1.8, reach: 3.5 },
-  { at: [-1.1, 1.9, 7.0], color: '#C3DAEC', power: 2.7, reach: 4.5 },
-  { at: [1.0, 1.2, 5.6], color: '#6CCBF0', power: 1.4, reach: 2.6 },
+  { at: [-1.15, 1.54, 8.4], color: '#E6F6FA', power: 1.8, reach: 4 },
+  { at: [-2.5, 1.54, 6.8], color: '#E6F6FA', power: 1.6, reach: 3.5 },
+  { at: [-1.1, 1.9, 7.0], color: '#C3DAEC', power: 1.8, reach: 4.5 },
+  { at: [1.0, 1.2, 5.6], color: '#E4ECF6', power: 1.4, reach: 2.6 },
   { at: [0.2, 2.1, -0.5], color: '#8FD8F2', power: 4.0, reach: 3.5 },
-  { at: [-3.2, 1.0, 3.9], color: '#A8DDF0', power: 1.8, reach: 2.6 },
+  { at: [-3.2, 1.0, 3.9], color: '#A8DDF0', power: 0.95, reach: 2.6 },
 ];
 const PLANTS = [4, 5];                              // the plant windows' own light, which stays white at battle stations
-const BATTLE = /^lamp(Strip|Ice|Shelf|Dot)/;
+const BATTLE = /^lamp(Strip|Ice|Shelf|Dot|White|Belt)/;
 
 ///////////////
 // The table's glass
@@ -63,11 +63,10 @@ const MIRRORED = [
   { at: [-0.952, 2.334, 1.76], across: [0.769, 0, 0], up: [0, 0, 0.0585], lamp: 'lampStrip' },      // the ceiling's strips
   { at: [-0.718, 2.275, 2.766], across: [0.552, 0, 0], up: [0, 0, 0.08], lamp: 'lampStrip' },
   { at: [0.017, 2.27, 4.734], across: [0.401, 0, 0], up: [0, 0, 0.0475], lamp: 'lampStrip' },
-  { at: [2.68, 2.268, 4.423], across: [0, 0, 0.615], up: [0.05, 0, 0], lamp: 'lampStrip' },         // the passage's
-  { at: [1.791, 1.36, 4.799], across: [0.0165, 0, 0], up: [0, 0.554, 0], lamp: 'lampStrip' },       // the strips on the posts
-  { at: [1.242, 1.05, 6.015], across: [0.0165, 0, 0], up: [0, 0.8265, 0], lamp: 'lampIce' },
+  { at: [2.57, 2.268, 4.423], across: [0, 0, 0.408], up: [0.0415, 0, 0], lamp: 'lampStrip' },       // the passage's
+  { at: [1.242, 1.05, 6.015], across: [0.0165, 0, 0], up: [0, 0.8265, 0], lamp: 'lampWhite' },   // the strip at the kitchen's arch
   { at: [-1.15, 1.566, 9.138], across: [0.45, 0, 0], up: [0, 0.44, 0], lamp: 'lampGarden', disc: true },   // the round plant window
-  { at: [-0.23, 1.53, 9.16], across: [0.27, 0, 0], up: [0, 0.19, 0], lamp: 'lampShelf' },           // the taps' recess
+  { at: [-0.216, 1.54, 9.137], across: [0.299, 0, 0], up: [0, 0.28, 0], lamp: 'lampNiche' },          // the taps' recess
 ];
 
 const SHEEN = '0.6';                                // how strongly the table mirrors them
@@ -252,7 +251,7 @@ function buildCup(root) {
 
 export function build({ zones, parts }) {
   const zone = zones.galley;
-  const model = deckModel(zone, BYTES, { at: GALLEY.at, gain: { lampStrip: 1.25, lampTable: 0.62 }, falloff: /^lampTable$/ });
+  const model = deckModel(zone, BYTES, { at: GALLEY.at, gain: { lampStrip: 1.25, lampTable: 0.62, lampBelt: 0.65, lampRack: 0.45, lampNiche: 0.8, lampShelf: 0.85, lampHerb: 0.78, lampWash: 0.9 }, falloff: /^lamp(Table|Wash)$/ });
   const { root, nodes, materials } = model;
   materials.lampTable.color.multiply(new THREE.Color().setRGB(0.76, 1, 1.06));   // the table's light is cold in the stills
   const own = {

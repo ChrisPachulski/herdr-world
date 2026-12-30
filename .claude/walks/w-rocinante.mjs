@@ -429,7 +429,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await stand('stood up from the table');
   await to('into the crew passage', mess(2.85, 1.6), 'galley');
   await to('down the passage to its end', mess(2.95, 5.5), 'galley');
-  await to('round the post by the table', mess(2.2, 5.5), 'galley');
+  await to('across the passage\'s end toward the table', mess(2.2, 5.5), 'galley');
   await to('back up the passage to the cargo door', mess(2.6, 1.7), 'galley');
   await face(page, inGalley([3.53, 1.4, 1.7]), null);
   await shot('rocinante-7b-cargo-door');
