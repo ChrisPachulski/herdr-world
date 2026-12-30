@@ -312,7 +312,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await fps(page, 'Planet Express: the hall looking forward');
   await leg('along the hall to the blue room door', await route(page, [[-0.6, 0, 7.0], [0.3, 0, 9.8]], { label: 'blue door', tol: 0.2 }), 'corridor');
   await leg('into the blue room', await route(page, over('blueroom', [0, 1.6], [0, 2.32]), { label: 'blue room', tol: 0.1 }), 'lounge');
-  await leg('round its table', await route(page, over('blueroom', [-1.75, 2.3], [-1.9, 4.8], [0, 5.6]), { label: 'blue round', tol: 0.12 }), 'lounge');
+  await leg('round its table', await route(page, over('blueroom', [-0.4, 2.28], [-1.75, 2.3], [-1.9, 4.8], [0, 5.6]), { label: 'blue round', tol: 0.12 }), 'lounge');
   await face(page, inRoom('blueroom', [0, 1.0, 1]), 0);
   await wait(600);
   await worked('board game dealt', 'lounge-tv', 'lounge-game');
