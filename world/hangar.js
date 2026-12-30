@@ -269,6 +269,7 @@ export function createHangar(hud, canvas) {
   const LONG = 100;                                   // milliseconds of it one frame counts for, at most: the building of a big ship's rooms is not a wait for its shaders
   const COMPILE_SLICE = 4;                            // milliseconds a frame of it, and
   const HELD_SLICE = 24;                              // while the picture is held for it, with nothing moving to be slowed
+  const MOST_SLICE = 200;
   let slice = COMPILE_SLICE;
   const readying = new WeakMap();                     // room scene -> its readying (`free` once it is drawn all the same), or 'ready'
   function* readyRoom(room) {
@@ -410,7 +411,8 @@ export function createHangar(hud, canvas) {
       readying.set(room, held);
     }
     let finished = false;
-    slice = inside && !held.free ? HELD_SLICE : COMPILE_SLICE;
+    // At least as much of a held frame goes to it as to everything else a frame does, up to MOST_SLICE.
+    slice = inside && !held.free ? Math.min(MOST_SLICE, Math.max(HELD_SLICE, now - held.last)) : COMPILE_SLICE;
     try {
       finished = held.steps.next().done;
     } catch (error) {
