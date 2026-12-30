@@ -41,17 +41,17 @@ const clamp = (v) => Math.min(1, Math.max(0, v));
 const smooth = (p) => p * p * (3 - 2 * p);
 
 // The lamps that light the room, at the model's own fittings: the lock's ceiling and its ribs' cyan
-// strips, the red seals at its inner doors, the lit deck, the backs of the suit bays, the strips in
+// strips, the wash over the docking collar, the backs of the suit bays, the lit deck, the strips in
 // the suit store's ceiling, and the uprights at its far end and by the trunk.
 const ROOM_LAMPS = [
-  { at: [0.1, 2.1, 1.2], color: '#86CCEA', power: 3.6, reach: 5 },
+  { at: [0.1, 2.1, 1.6], color: '#86CEE2', power: 4.0, reach: 5 },
   { at: [-0.85, 0.9, 2.2], color: '#58C4EC', power: 1.3, reach: 3 },
-  { at: [-0.9, 1.9, 3.0], color: '#F0163C', power: 0.4, reach: 1.8 },
+  { at: [0, 1.5, -1.9], color: '#78B4CC', power: 6.0, reach: 4 },
   { at: [2.35, 1.4, 5.3], color: '#DCEFE8', power: 2.6, reach: 4 },
   { at: [2.2, 1.4, 6.9], color: '#DCEFE8', power: 2.2, reach: 4 },
-  { at: [0, 0.45, 5.9], color: '#A8DCE4', power: 3.6, reach: 3.6 },
-  { at: [0.7, 2.4, 5.6], color: '#7CC4E4', power: 5.5, reach: 5.5 },
-  { at: [-1.7, 2.4, 5.4], color: '#7CC4E4', power: 4.0, reach: 5 },
+  { at: [0, 0.45, 5.9], color: '#A8E0E2', power: 4.4, reach: 3.6 },
+  { at: [0.7, 2.4, 5.6], color: '#7CC8DE', power: 7.0, reach: 5.5 },
+  { at: [-1.7, 2.4, 5.4], color: '#7CC8DE', power: 5.0, reach: 5 },
   { at: [-0.1, 1.2, 7.2], color: '#58C4EC', power: 3.0, reach: 3.5 },
   { at: [-3.1, 1.7, 5.9], color: '#A8D4E8', power: 1.4, reach: 3 },
 ];
@@ -201,7 +201,7 @@ function hangHatch(root, lid) {
 
 export function build({ zones, parts }) {
   const zone = zones.airlock;
-  const model = deckModel(zone, BYTES, { at: LOCKERS.at, turn: LOCKERS.turn, gain: { lamp_deck: 0.6, screen_status: 0.135 } });
+  const model = deckModel(zone, BYTES, { at: LOCKERS.at, turn: LOCKERS.turn, gain: { lamp_deck: 0.24, screen_status: 0.115 } });
   const { root, nodes, materials } = model;
   // The way in from the hull's doorway, as tall as that is, to the model's docking collar: over it the
   // eye comes down from the hull's scale to the room's (floorplan.js).

@@ -455,7 +455,7 @@ export const AREAS = {
       id: 'airlock',
       name: 'The airlock and the suit lockers',
       zone: 'airlock',
-      budget: 56000,
+      budget: 58500,
       lights: 10,
       spawn: { at: inLockers([0, 0, 4.7]), facing: -PI / 2 },
       shapes: LOCKERS_FLOORS,
@@ -651,7 +651,7 @@ export const MONITOR = OPS.plot;
 // zones through its hatchways may hold.
 export const BUDGET = {
   spine: 100,      // no more than the fill
-  airlock: 56000,  // the airlock and the suit store: its Blender model is 42,027 of them
+  airlock: 58500,  // the airlock and the suit store: its Blender model is 44,605 of them
   galley: 50000,   // the galley: its Blender model is 39,884 of them
   cabins: 52000,   // the crew deck: its Blender model is 44,675 of them
   medbay: 50000,   // the medical bay: its Blender model is 44,802 of them
