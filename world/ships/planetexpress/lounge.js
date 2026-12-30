@@ -19,17 +19,17 @@ export const { areas: AREAS, doorways: DOORWAYS } = OWN.lounge;
 const BYTES = await read(new URL('./blueroom.glb', import.meta.url));
 const REDRAW = 0.1;                                 // seconds between two pictures of the board in play
 const CHANNELS = ['off', 'THE RACE IS ON', 'THE LAST LAP'];
-const BOARD = { at: [0.0675, 0.757, 3.115], wide: 1.037, deep: 1.87 };   // the board on the table, in the model
-const SCREEN = { at: [0.081, 2.333, 8.722], wide: 1.42, high: 1.15 };  // the monitor's glass
+const BOARD = { at: [0.0675, 0.765, 2.993], wide: 1.037, deep: 2.114 };   // the board on the table, in the model
+const SCREEN = { at: [0.076, 2.33, 8.722], wide: 1.42, high: 1.15 };  // the monitor's glass
 // The model's pieces: the box each lies in and its paint there, the middle of its foot, and the square
 // it is set out on.
 const PIECES = {
-  piece_blue: { box: [[-0.18, -0.02], [0.74, 0.92], [3.73, 3.87]], of: ['pieceBlue'], foot: [-0.1, 0.75, 3.8], home: 4 },
-  piece_red: { box: [[0.11, 0.27], [0.74, 0.92], [2.37, 2.51]], of: ['pieceRed'], foot: [0.19, 0.75, 2.438], home: 38 },
-  piece_orange: { box: [[-0.36, -0.18], [0.74, 0.78], [3.71, 3.88]], of: ['pieceOrange'], foot: [-0.27, 0.75, 3.796], home: 0 },
+  piece_blue: { box: [[-0.19, -0.04], [0.75, 0.92], [3.7, 3.83]], of: ['pieceBlue'], foot: [-0.116, 0.76, 3.767], home: 4 },
+  piece_red: { box: [[0.1, 0.245], [0.75, 0.92], [2.22, 2.35]], of: ['pieceRed'], foot: [0.171, 0.76, 2.285], home: 34 },
+  piece_orange: { box: [[-0.37, -0.15], [0.75, 0.81], [3.55, 3.77]], of: ['pieceOrange'], foot: [-0.261, 0.76, 3.659], home: 0 },
 };
 // The string of beads by the board, which jumps and spins as a turn is taken.
-const BEADS = { box: [[0.4, 0.53], [0.7525, 0.78], [3.58, 3.66]], of: ['pieceRed', 'white'], at: [0.461, 0.75, 3.62] };
+const BEADS = { box: [[0.36, 0.52], [0.7605, 0.79], [3.49, 3.67]], of: ['pieceRed', 'white'], at: [0.44, 0.76, 3.58] };
 
 const smooth = (p) => p * p * (3 - 2 * p);
 
@@ -40,7 +40,7 @@ const TRACK = new THREE.CatmullRomCurve3([
   [0.224, 0.796], [0.276, 0.689], [0.376, 0.688], [0.44, 0.793], [0.499, 0.859], [0.568, 0.89], [0.637, 0.895], [0.708, 0.875], [0.775, 0.809], [0.81, 0.74],
   [0.794, 0.66], [0.733, 0.63], [0.658, 0.608], [0.593, 0.608], [0.541, 0.6], [0.537, 0.545], [0.585, 0.485], [0.669, 0.458], [0.762, 0.482], [0.826, 0.507],
   [0.849, 0.455], [0.816, 0.374], [0.705, 0.347], [0.59, 0.377], [0.491, 0.425], [0.409, 0.479], [0.343, 0.514], [0.251, 0.532], [0.191, 0.465], [0.168, 0.384],
-  [0.184, 0.257], [0.237, 0.184], [0.356, 0.15], [0.478, 0.18], [0.567, 0.22], [0.655, 0.229], [0.716, 0.208], [0.752, 0.143], [0.729, 0.07], [0.682, 0.06],
+  [0.184, 0.257], [0.237, 0.184], [0.356, 0.15], [0.478, 0.18], [0.567, 0.22], [0.655, 0.229], [0.716, 0.208], [0.752, 0.143], [0.779, 0.07], [0.682, 0.06],
 ].map(([u, v]) => new THREE.Vector3(u, 0, v)));
 const PATH = TRACK.getSpacedPoints(STEPS - 1).map(({ x, z }) => [x, z]);
 const HUES = ['#E8443A', '#F2A03A', '#F2E04A', '#4AC46A', '#3A8EE8', '#9A5AD8'];
