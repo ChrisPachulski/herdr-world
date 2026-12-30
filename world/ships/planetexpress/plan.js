@@ -337,7 +337,7 @@ export const LOUNGE = {
     D.lounge,
     stands('blueroom', [-0.62, 0.76], [2.56, 4.65]),                      // the table, its near end over the way round it
     stands('blueroom', [0.7, 1.4], [2.18, 4.58]),
-    ...seated('blueroom', [-1.26, -0.6], [2.42, 4.58], inBlue([-0.88, 1.15, 3.42]), 0.06),
+    ...seated('blueroom', [-1.26, -0.6], [2.5, 4.58], inBlue([-0.88, 1.15, 3.42]), 0.06),   // its end left clear for the way round
     stands('blueroom', [-3.0, -1.98], [5.0, 6.15]),                       // the crates
   ],
   anchors: { door: nav('blueroom', [0, 2.45], port), couch: nav('blueroom', [-1.6, 3.42], port), monitor: nav('blueroom', [0.1, 6.7], port) },
