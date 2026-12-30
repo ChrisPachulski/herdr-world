@@ -426,7 +426,7 @@ const OPS_BLOCKS = [
   ...[-1, 1].map((side) => opsRect(side * 2.15, side * 3.5, 3.5, 4.45)),   // the netted cases by the lens panels
   opsRect(-0.72, 0.72, 1.24, 3.24),                                        // the entry well and its rail
   opsRect(-1.6, -0.46, 0.66, 1.80),                                        // the open floor panel, its lid stood up beside it
-  opsRect(-1.24, 0.22, 9.32, 10.9),                                        // the far well, shut for good: its rail and the ladder hung over it
+  opsRect(-0.88, -0.10, 9.48, 10.0),                                       // the end of the ladder hung from the gantry, at the eye's height; the lid under it is walked over
   opsRect(-0.68, 0.68, 4.72, 6.24),                                        // the companion ladder
   opsRect(-0.90, 0.46, 7.5, 8.62),                                         // the plot table
 ].map(onDeck).concat([
@@ -681,7 +681,7 @@ export const BUDGET = {
   galley: 50000,   // the galley: its Blender model is 44,748 of them
   cabins: 52000,   // the crew deck: its Blender model is 44,582 of them
   medbay: 50000,   // the medical bay: its Blender model is 44,815 of them
-  ops: 52000,      // ops: its Blender model is 44,889 of them
+  ops: 52000,      // ops: its Blender model is 44,797 of them
   cockpit: 50000,  // the cockpit: its Blender model is 44,900 of them
   service: 12000,  // the cargo access
   shop: 49000,     // the machine shop: its Blender model is 44,971 of them
