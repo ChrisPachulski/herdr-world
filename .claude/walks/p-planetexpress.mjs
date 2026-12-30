@@ -70,13 +70,14 @@ const LAUNCH = { n: '42', eye: [28, 2.1, -12.1], look: [0, 7.55, -2.65], fov: 50
 // Inside, each still's own camera as the room's model was fitted to it (blender/<room>.py), in that
 // room's model: `eye`; `look`, or `turn` [yaw, pitch] with yaw 0 toward -z; `roll`; `f`, the focal
 // length in pixels of a 1600 x 900 picture; `c`, where the lens's axis meets that picture, off its
-// middle where a still was cropped or panned; `near`, to look through the wall behind the camera.
+// middle where a still was cropped or panned; `squeeze`, its focal length up over that across, for a
+// still drawn narrower than it stands; `near`, to look through the wall behind the camera.
 // `stand` is where the feet are put, in the same model, so the room the frame was taken in is drawn.
 // `by` moves a room's own coordinates.
 const solved = (n, room, stand, eye, aim, f, more = {}) => ({ n, room, stand, eye, ...(aim.length === 3 ? { look: aim } : { turn: aim }), f, ...more });
 const VIEWS = [
   solved('16', 'hall', [-0.6, 5], [2.9336, 1.7105, 9.3868], [-0.7672, -0.1544], 1623.37, { roll: 0.0263, near: 3.8, note: 'the hall, toward its after door' }),
-  solved('30', 'hall', [-0.6, 5], [-1.8602, 1.4653, 11.818], [-1.5924, 1.3602, 10.8603], 1444.77, { c: [775, 611.6], roll: -0.0134, note: 'the hall looking aft' }),
+  solved('30', 'hall', [-0.6, 5], [-1.79484, 1.60404, 11.685], [-1.57981, 1.54562, 10.71014], 1457.8, { c: [680.6, 529.1], roll: -0.0057, squeeze: 1.064418, note: 'the hall looking aft' }),
   solved('17', 'hatch', [0, 2.4], [0.88, 1.256, 0.29], [-3.4857, 1.256, 2.7274], 1642, { c: [830, 344], roll: 0.003, near: 0.82, note: 'the airlock door in the hatch room' }),
   solved('18', 'hatch', [0, 1.3], [-5.754, 3.958, 6.128], [-2.2404, 3.673, 2.5821], 2371.66, { c: [800, -314.52], roll: 0.0232, near: 6.35, note: 'the hatch room, its door and its well' }),
   solved('18', 'hatch', [0, 1.3], [0, 1.65, 2.2], [0, 1.4, -5], 700, { as: '18door', note: 'through the open door into the hall' }),
@@ -106,7 +107,7 @@ const VIEWS = [
   ].map(([n, eye, look, fov, lean, near, note]) => solved(n, 'bridge', [-1.9, 2.6], eye, look, 450 / Math.tan((fov * Math.PI) / 360), { roll: (lean * Math.PI) / 180, near, note })),
 ];
 // That camera in the ship: the eye, what it looks at, its up, and its lens as the pin takes them.
-function inShip({ room, eye, look, turn = null, roll = 0, f, c = [800, 450], near = null, stand, ...view }) {
+function inShip({ room, eye, look, turn = null, roll = 0, f, c = [800, 450], squeeze = 1, near = null, stand, ...view }) {
   const at = (point) => inRoom(room, point);
   const [yaw, pitch] = turn ?? [Math.atan2(look[0] - eye[0], eye[2] - look[2]), Math.atan2(look[1] - eye[1], Math.hypot(look[0] - eye[0], look[2] - eye[2]))];
   const ahead = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
@@ -117,7 +118,7 @@ function inShip({ room, eye, look, turn = null, roll = 0, f, c = [800, 450], nea
   const from = at(eye);
   return {
     ...view, stand: at([stand[0], 0, stand[1]]), eye: from, look: at(plus(eye, ahead)), up: at(plus(eye, up)).map((v, k) => v - from[k]),
-    fov: (360 / Math.PI) * Math.atan(450 / f), lens: [(800 - c[0]) / 800, (c[1] - 450) / 450], near, wide: true,
+    fov: (360 / Math.PI) * Math.atan(450 / f), lens: [(800 - c[0]) / 800, (c[1] - 450) / 450], squeeze, near, wide: true,
   };
 }
 const INSIDE = VIEWS.map(inShip);
@@ -193,6 +194,7 @@ const pin = (page, view) => page.evaluate(([v, id]) => {
     camera.fov = p.fov;
     camera.near = p.near ?? w.camNear;
     camera.updateProjectionMatrix();
+    camera.projectionMatrix.elements[0] /= p.squeeze ?? 1;
     camera.projectionMatrix.elements[8] = sx;
     camera.projectionMatrix.elements[9] = sy;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
@@ -458,7 +460,7 @@ export default async ({ page, wait, press, point, evalIn }) => {
       eye = look.map((v, i) => v + view.off[i]);
     }
     // A view from a seat is the seat's own camera, as the owner has it sitting there.
-    await pin(page, view.sit ? null : { eye, look, up: view.up, fov: view.fov, lens: view.lens, near: view.near });
+    await pin(page, view.sit ? null : { eye, look, up: view.up, fov: view.fov, lens: view.lens, squeeze: view.squeeze, near: view.near });
     await closePanel(page);
     await bare(page);
     await wait(1300);

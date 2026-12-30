@@ -20,8 +20,8 @@ const BYTES = await read(new URL('./hall.glb', import.meta.url));
 
 // The hall's own colours, as its model has them.
 const TONE = {
-  frame: '#58483A', frameDark: '#3A2D1E', panel: '#7D755F', panelLight: '#938A70', floor: '#552E35', seam: '#230E13',
-  rib: '#304F4A', ribLight: '#43776A', grille: '#3F6361', ceiling: '#5E5E45', beam: '#38291A', lamp: '#D9F08A', ochre: '#675320', blue: '#0C3A50',
+  frame: '#58483A', frameDark: '#3A2D1E', panel: '#7D755F', panelLight: '#938A70', floor: '#532E34', seam: '#230E13',
+  rib: '#304F4A', ribLight: '#467E6F', grille: '#456B69', ceiling: '#5E5E45', beam: '#38291A', lamp: '#D9F08A', ochre: '#675320', blue: '#0C3A50',
 };
 const WALL = [1.12, 1.79];                          // the inboard wall, from the foot of its slope to its back
 const BLUE = { z: LOUNGE_DOOR.at[2], half: 0.66, high: 2.45 };
@@ -32,7 +32,7 @@ const [S0, S1] = SIDE.z;
 ///////////////
 
 // The inboard wall's face, foot to head, [x, y]: it leans out at the foot and in at the head.
-const FACE_LINE = [[1.46, 0], [1.695, 0.592], [1.695, 1.939], [1.194, 2.6]];
+const FACE_LINE = [[1.46, 0], [1.695, 0.66], [1.695, 1.921], [1.194, 2.6]];
 const faceAt = (y) => {
   const k = FACE_LINE.findIndex(([, top]) => top >= y);
   const [[x0, y0], [x1, y1]] = [FACE_LINE[Math.max(0, k - 1)], FACE_LINE[Math.max(1, k)]];
@@ -139,12 +139,14 @@ export function build({ zones, parts }) {
   // The portholes' glass, leaning with the hull's curve.
   const ports = Object.assign(zone.clone(false), { name: 'pe-hall-ports', userData: {} });
   zone.add(ports);
-  // Round, and across the back of the bore, a little wider than it.
+  // Round, and across the back of the bore, a hair wider than it and drawn in on its forward side: past
+  // the bore's lip the rim sinks behind the glass.
   const { half: [high, wide], lean } = LAYOUT.hall.glass;
   const turns = Array.from({ length: 41 }, (_, k) => (k * Math.PI) / 20);
   for (const [x, y, z] of LAYOUT.hall.ports) {
-    windowPane(ports, 'pe-porthole', [0, 1.03].map((r) => turns.map((a) => {
-      const [up, along] = [r * high * Math.sin(a), r * wide * Math.cos(a)];
+    windowPane(ports, 'pe-porthole', [0, 1].map((r) => turns.map((a) => {
+      const out = r * (1.002 - 0.012 * Math.max(0, Math.cos(a)) ** 16);
+      const [up, along] = [out * high * Math.sin(a), out * wide * Math.cos(a)];
       return [x - 0.001 + lean[0] * up + lean[1] * along, y + up, z + along];
     })));
   }
