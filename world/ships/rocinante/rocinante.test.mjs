@@ -27,6 +27,7 @@ const { default: rocinante } = await import('../rocinante.js');
 const { DECKS, ORDER, LOCKERS, GALLEY, CABINS, OPS, inGalley, inCabins, inOps, inLockers, inShop, inEngineering, SHOP, SCREEN } = await import('./plan.js');
 const { create: flightScene, stage } = await import('./burn.js');
 const { doors: roomDoors } = await import('./lockers.js');
+const { flatGlass } = await import('./model.js');
 const { GANTRY } = await import('./hull.js');
 const { ahead } = await import('./ahead.js');
 
@@ -234,6 +235,47 @@ test("Rocinante's airlock doors shut give back the whole hull, and both pairs in
     const [left, right] = pair.map((leaf) => new THREE.Box3().setFromObject(leaf));   // across the doorway, which is the room's z
     assert.ok(Math.abs(left.max.z - right.min.z) < 0.02, `the leaves meet (${left.max.z.toFixed(3)}, ${right.min.z.toFixed(3)})`);
   }
+});
+
+test("Rocinante's airlock doors never stand before the status panel, its keys or the deck's other controls, however far open", () => {
+  const scene = new THREE.Scene();
+  const room = rocinante.interior.build(scene, {});
+  const { model: { root, nodes }, inner, outer } = room.airlock;
+  const glass = flatGlass(nodes.screen_status, 'screen_status');
+  const ray = new THREE.Raycaster();
+  const struck = (from, to) => {
+    const [a, b] = [from, to].map((at) => new THREE.Vector3(...at).applyMatrix4(root.matrixWorld));
+    ray.far = a.distanceTo(b);
+    ray.set(a, b.sub(a).normalize());
+    return ray.intersectObjects([...inner, ...outer], true)[0];
+  };
+  scene.updateMatrixWorld(true);
+  const middle = (name) => root.worldToLocal(new THREE.Box3().setFromObject(root.getObjectByName(name)).getCenter(new THREE.Vector3())).toArray();
+  const keys = ['inner-open', 'inner-close', 'outer-open', 'outer-close'].map((key) => middle(`roci-airlock-${key}`));
+  const others = ['roci-cycle', 'roci-shop-down', 'roci-ladder-down-airlock', 'roci-lift-airlock'].map(middle);
+  let checked = 0;
+  for (const side of ['inner', 'outer']) {
+    for (let step = 0; step <= 20; step += 1) {
+      for (const pair of ['inner', 'outer']) roomDoors(pair === side ? step / 20 : 0, room.airlock, pair);
+      scene.updateMatrixWorld(true);
+      const clear = (from, to, what) => {
+        const hit = struck(from, to);
+        checked += 1;
+        assert.ok(!hit, `${side} doors ${step * 5}% open: ${hit?.object.parent.name} stands before ${what}`);
+      };
+      // Straight through the panel, from half a metre before its glass to the back of its case.
+      for (let u = -0.08; u < 1.1; u += 0.1) {
+        for (let v = -0.02; v < 1.04; v += 0.08) {
+          const [before, behind] = [0.5, -0.09].map((off) => glass.point(u, v).map((x, d) => x + glass.out[d] * off));
+          clear(before, behind, `the panel at ${u.toFixed(2)}, ${v.toFixed(2)}`);
+        }
+      }
+      for (const eye of [[-0.62, 1.68, 2.42], [0, 1.65, 2.2], [0.3, 1.65, 1.6]]) for (const key of keys) clear(eye, key, 'a key');
+      for (const at of others) clear([0, 1.65, 4.9], at, 'a control of the suit store');
+      clear([0.75, 1.65, 4.9], [1.077, 1.55, 3.80], 'the suit board');
+    }
+  }
+  assert.ok(checked > 5000);
 });
 
 test("Rocinante closes each door before equalizing to open the other", () => {
