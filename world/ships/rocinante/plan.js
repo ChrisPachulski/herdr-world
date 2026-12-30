@@ -337,7 +337,7 @@ const SHOP_FLOORS = [
 // The reactor deck's floor: the landing round the ladder and the case on it, and the walk from it
 // round the reactor's near side as far as the pier.
 const ENGINEERING_FLOORS = [
-  { ...polyIn(ENGINEERING_AT)([[-0.88, -1.25], [0.16, -1.25], [0.16, -0.2], [-0.7, -0.2], [-0.72, 0.55], [-0.95, 0.88], [-1.9, 0.88], [-2.0, 1.1], [-2.2, 1.5], [-2.25, 1.9], [-2.2, 2.2], [-2.1, 2.45],
+  { ...polyIn(ENGINEERING_AT)([[-0.88, -1.25], [0.16, -1.25], [0.16, -0.64], [-0.04, -0.62], [-0.04, -0.2], [-0.7, -0.2], [-0.72, 0.55], [-0.95, 0.88], [-1.9, 0.88], [-2.0, 1.1], [-2.2, 1.5], [-2.25, 1.9], [-2.2, 2.2], [-2.1, 2.45],
     [-2.3, 2.5], [-2.5, 2.1], [-2.5, 1.5], [-2.35, 1.2], [-2.1, 0.85], [-1.85, 0.5], [-1.5, 0.22], [-0.88, 0.2]]),
     y: DECKS.engineering, holes: [rectIn(ENGINEERING_AT)(-0.72, 0.02, -1.25, -0.66), rectIn(ENGINEERING_AT)(-0.62, -0.18, -0.45, -0.15)] },
 ];
