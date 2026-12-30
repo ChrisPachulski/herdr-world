@@ -79,6 +79,7 @@ const VIEWS = [
   solved('30', 'hall', [-0.6, 5], [-1.8602, 1.4653, 11.818], [-1.5924, 1.3602, 10.8603], 1445.3, { c: [773, 614.6], roll: -0.01958, note: 'the hall looking aft' }),
   solved('17', 'hatch', [0, 2.4], [0.88, 1.256, 0.29], [-3.4857, 1.256, 2.7274], 1636, { c: [829, 344], near: 0.82, note: 'the airlock door in the hatch room' }),
   solved('18', 'hatch', [0, 1.3], [-5.754, 3.958, 6.128], [-2.2404, 3.673, 2.5821], 2371.66, { c: [800, -314.52], roll: 0.0232, near: 6.35, note: 'the hatch room, its door and its well' }),
+  solved('18', 'hatch', [0, 1.3], [0, 1.65, 2.2], [0, 1.4, -5], 700, { as: '18door', note: 'through the open door into the hall' }),
   solved('53', 'hatch', [0, 2.4], [0.04, 1.295, -2.69], [0.04, 1.295, 2.31], 1761, { c: [810, 428], near: 3.12, note: 'the hatch room\'s service wall' }),
   solved('19', 'passage', [0, 1.5], [0, 1.22, 0.85], [0, 1.22, 9], 908, { c: [800, 555], note: 'the lit passage' }),
   solved('31', 'passage', [-7.2, 11.6], [-8.8, 1.076, 10.4], [0, 1.076, 10.4], 1070, { c: [-379, 493], note: 'the cross passage, its door and consoles' }),
@@ -86,7 +87,7 @@ const VIEWS = [
   solved('36', 'hold', [0, 5], [1.605, 1.245, 5.178], [2.04338, 1.46434, 4.30638], 2700, { note: 'hold ribs, dome lamp and crate' }),
   solved('37', 'hold', [0, 5], [-0.3533, 0.88439, 7.10271], [0.61548, 0.69171, 6.94668], 3259.84, { note: 'the litter tray' }),
   solved('55', 'engine', [0, 1.6], [-0.114, 1.535, -11.3], [-0.114, 1.53035, -10.3], 3720, { near: 11.36, note: 'the two furnaces' }),
-  solved('34', 'engine', [0, 1.6], [-5.234, 1.056, -6.978], [-4.6392, 1.13292, -6.17782], 2490, { c: [811, 452], roll: 0.006, near: 9.5, note: 'the engine room' }),
+  solved('34', 'engine', [0, 1.6], [-3.05, 1.37, -3.45], [-2.45216, 1.41598, -2.6497], 1740, { c: [869, 496], near: 7.37, note: 'the engine room' }),
   solved('32', 'quarters', [0.2, 1.7], [3.1, 1.04, 1.812], [-0.9, 1.04, 1.812], 1000, { note: 'the hammocks and the desk' }),
   solved('33', 'closet', [6, 0.7], [6, 1.4, -1.625], [6, 1.4, 1.91], 1480, { c: [742, 540], near: 1.7, note: 'the supply closet' }),
   solved('39', 'galley', [-1.7, 1], [0, 1.08, 1.08], [0, 1.08, 6.6], 2700, { note: 'the galley table and window' }),
@@ -461,7 +462,7 @@ export default async ({ page, wait, press, point, evalIn }) => {
     await closePanel(page);
     await bare(page);
     await wait(1300);
-    console.log(view.n, 'stood', went, JSON.stringify((await rep(page)).zone));
+    console.log(view.as ?? view.n, 'stood', went, JSON.stringify((({ zone, drawn }) => ({ zone, drawn }))(await rep(page))));
     keep(view, await snap(page, dir, view.as ?? view.n), { as: view.as });
     if (view.sit) {
       await pin(page, null);
