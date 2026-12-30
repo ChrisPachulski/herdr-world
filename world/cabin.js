@@ -347,6 +347,22 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     return room;
   }
 
+  // A room not yet stood in, shown as it is on coming aboard: how many lights are in sight decides
+  // which shaders it needs, and what is in sight is made ready first (hangar.js).
+  function asEntered(room, spec) {
+    const { plan } = spec.interior;
+    if (!room.plan || !plan?.areas || (!plan.pads && !plan.threshold)) return;
+    const { at: [x, y, z], facing } = boardingSpot(plan, plan.threshold || plan.hull ? hullMap(plan) : null);
+    const floor = placeAt(plan, x, z, y, true);
+    if (!floor) return;
+    const eye = camera.clone(false);
+    eye.position.set(x, floor.y + (plan.eye ?? 1.7), z);
+    eye.rotation.set(plan.pads?.room?.pitch ?? spec.interior.entryPitch ?? 0, facing, 0, 'YXZ');
+    eye.updateMatrixWorld();
+    room.scene.updateMatrixWorld();
+    frame(room, floor.zone, eye, zonesAt(plan, x, z, floor.y, true));
+  }
+
   // Which zones to draw from a camera standing in `zone`, and in each of `also`: those and the
   // ones seen through their doorways. Then light them from the pool: every lamp of the zone the
   // eye is in first, then the nearest of the rest.
@@ -1654,7 +1670,9 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       const craft = sorties.craft(key)?.craft;
       const spec = craft?.userData.spec;
       if (!spec?.interior || rooms.has(spec.id)) return null;
-      return roomOf(spec, craft.userData.paint).scene;
+      const room = roomOf(spec, craft.userData.paint);
+      asEntered(room, spec);
+      return room.scene;
     },
     // Board a docked ship. False when it cannot be boarded just now. `area` drops the owner
     // straight into that area of a ship with a floor plan, at its spawn or at `at` facing `facing`.
@@ -1669,7 +1687,9 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       craft.add(cabin);
       const build = spec.cockpit ?? ((g, m) => stockCockpit(g, m, seat));
       const fittings = build(cabin, paint, parts) ?? {};
+      const fresh = !!spec.interior && !rooms.has(spec.id);
       const room = spec.interior ? roomOf(spec, paint) : null;
+      if (fresh && !area) asEntered(room, spec);
       const plan = spec.interior?.plan ?? null;
       const map = plan && (plan.threshold || plan.hull) ? hullMap(plan) : null;
       ship = { key, craft, spec, hull, parts, paint, seat, cabin, fittings, room, map, boarding: spec.boarding ?? stockBoarding(size, seat), inRoom: false, where: 'seat', zone: null, doorsWanted: 0, nearDoors: false, doorsShown: -1, sitting: null, going: null, beaming: null, padArmed: true, still: 0 };

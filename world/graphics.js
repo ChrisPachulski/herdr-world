@@ -26,7 +26,8 @@ export function levelFrom(saved, search) {
 // transmission: whether a glass hull (the Invisible Jet's) shows what is behind it through
 //   three's transmission pass; off, the hull is drawn as solid glossy glass and the pass is skipped;
 // views: whether a ship's rooms the owner stands facing are built and compiled before boarding
-//   (main.js readyFaced); off, they are built and compiled as the ship is boarded, with a pause
+//   (hangar.js readyFaced) from anywhere in the hall; off, only from beside the ship, and not where
+//   its rooms take seconds to build (interior.slow): those wait until it is boarded, with a pause
 //   then. The sky and the cabin's windows (voyage.prerender) are drawn at every level: a flight
 //   cannot go on without them;
 // crew: whether the crew roams the hall: the droids, and the pilots by their ships (people/pilots.js).

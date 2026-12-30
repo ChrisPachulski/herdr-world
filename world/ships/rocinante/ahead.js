@@ -16,13 +16,20 @@ export function picturesOf(root) {
   return found;
 }
 
-// The landing site's shaders, made for a picture as the hull cameras draw it (world/outside.js).
+// The landing site's shaders, made for a picture as the hull cameras draw it (world/outside.js), and
+// each first used once made: that waits for all the graphics card has been sent, and left to the first
+// look at the displays it came on top of drawing the hall for them.
 function readySite(renderer) {
+  const site = landedSite();
   const picture = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
   const was = renderer.getRenderTarget();
   renderer.setRenderTarget(picture);
   try {
-    renderer.compileAsync(landedSite(), new THREE.PerspectiveCamera()).catch(() => {}).finally(() => picture.dispose());
+    renderer.compileAsync(site, new THREE.PerspectiveCamera()).then(() => {
+      site.traverse(({ material }) => {
+        for (const made of [material ?? []].flat()) for (const program of renderer.properties?.get(made).programs?.values() ?? []) program.getUniforms();
+      });
+    }).catch(() => {}).finally(() => picture.dispose());
   } finally {
     renderer.setRenderTarget(was);
   }
