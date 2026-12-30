@@ -304,7 +304,7 @@ def monitor(name, x, y, z, w, h, tilt=0, yaw=0, border=0.027):
 monitor("screen_3", 0, M, D, 0.312, 0.535, border=0.037)
 for s, k in ((1, 1), (-1, 4)):
     monitor(
-        "screen_" + str(k), s * 0.47, M + 0.137, D + 0.026, 0.464, 0.192, border=0.039
+        "screen_" + str(k), s * 0.47, M + 0.137, D + 0.026, 0.464, 0.192, border=0.022
     )
     monitor(
         "screen_" + str(k + 1),
@@ -314,10 +314,35 @@ for s, k in ((1, 1), (-1, 4)):
         0.466,
         0.195,
         9,
-        border=0.041,
+        border=0.024,
     )
+    # Split black reveals follow the tilted lower screens.
+    for side in (-1, 1):
+        lip = kit.box(0.003, 0.185, 0.003, (side*0.239, 0, -0.004), bevel=0)
+        add("edge", kit.move(kit.turn(lip, "x", 9), s * 0.467, M - 0.127, D + 0.011))
+    # Recessed channel at the foot of the wing with a row of vent cuts.
+    box("seam", (s * 0.467, 1.203, 4.336), (0.364, 0.006, 0.006))
+    for i in range(7):
+        inlay("edge", (s * (0.371 + i*0.011), 1.203, 4.332), 0.004, 0.003, -1)
+    for j in range(5):
+        inlay("alloy", (s * (0.594 + j * 0.006), 1.208, 4.332), 0.003, 0.004, -1)
+    # Service fasteners and a split keeper over the pair of wing housings.
+    for u in (0.262, 0.678):
+        for h in (1.47, 1.688):
+            inlay("edge", (s*u, h, D+0.022), 0.007, 0.007, -1)
+            inlay("seam", (s*u, h, D+0.021), 0.004, 0.0015, -1)
+    box("edge", (s * 0.687, 1.447, 4.354), (0.026, 0.043, 0.018))
+    # A dark micro-louvre over the two upper camera apertures. The scope
+    # sits closer to the glass than the three live tiles on the opposite side.
+    # Keep the scales, captions and docking overlay clear.
+    rows = 72
+    pitch = 0.192 * 0.466 / rows
+    depth = 0.0007 if k == 1 else 0.0136
+    for row in range(rows):
+        inlay("black", (s * 0.47, M + 0.137 - 0.029 + (row + 0.5)*pitch,
+                        D + 0.026 - depth), 0.411, pitch * (0.38 if k == 1 else 0.53), -1)
     pipe(
-        "rubber",
+        "black",
         [
             (s * 0.158, 1.68, D + 0.04),
             (s * 0.158, 1.792, D + 0.04),
@@ -609,9 +634,9 @@ def couch(name, x, z):
         "rubber",
         [
             (0.187, 0.93, -0.119),
-            (0.178, 1.157, -0.175),
-            (0.130, 1.248, -0.169),
-            (0.043, 1.273, -0.143),
+            (0.194, 1.157, -0.175),
+            (0.151, 1.254, -0.169),
+            (0.043, 1.281, -0.143),
             (0.008, 1.259, -0.064),
         ],
         0.019,
@@ -769,9 +794,12 @@ def couch(name, x, z):
         10,
         2,
     )
-    block("edge", (-0.036, 1.2, 0.879), (0.037, 0.026, 0.039), 0)
-    block("alloy", (-0.036, 1.211, 0.879), (0.039, 0.004, 0.044))
-    block("scarlet", (-0.036, 1.218, 0.873), (0.026, 0.015, 0.031), 0)
+    block("edge", (-0.036, 1.193, 0.879), (0.037, 0.026, 0.039), 0)
+    block("alloy", (-0.036, 1.204, 0.879), (0.039, 0.004, 0.044))
+    block("scarlet", (-0.036, 1.211, 0.873), (0.026, 0.015, 0.031), 0)
+    for side in (-1, 1):
+        block("alloy", (-0.036 + side*0.022, 1.202, 0.868), (0.007, 0.009, 0.015))
+        block("edge", (-0.036 + side*0.012, 1.214, 0.857), (0.004, 0.008, 0.004))
     node = "cockpit"
 
 
@@ -807,7 +835,11 @@ for s in (-1, 1):
         )
     box("seam", (s * 1.705, 0.003, 2.927), (0.15, 0.012, 3.835))
     for j in range(33):
-        box("edge", (s * 1.705, 0.018, 1.056 + j * 0.115), (0.14, 0.023, 0.012))
+        # Folded tread welded to the sill. Only the three exposed faces.
+        tread = kit.box(0.14, 0.023, 0.012, (s * 1.705, 0.018, 1.056 + j * 0.115), bevel=0)
+        tread.normal_update()
+        bmesh.ops.delete(tread, geom=[f for f in tread.faces if f.normal.y < -0.9 or abs(f.normal.x) > 0.9], context="FACES")
+        add("edge", tread)
     box("lamp_blue", (s * 1.612, 0.009, 2.927), (0.012, 0.014, 3.835))
 box("edge", (0, 0.008, 1.023), (1, 0.016, 0.046))
 
@@ -829,13 +861,23 @@ for (x, y), (u, v) in zip(profile, profile[1:]):
     span = math.hypot(dx, dy)
 
     def skin(m, along, height, z, width, depth, length, b=0):
+        centre = (
+            x + (dx * along - dy * height) / span,
+            y + (dy * along + dx * height) / span,
+            z,
+        )
+        if m == "scarlet":
+            # Single-sided painted stripe follows the exposed plate face.
+            stripe = bmesh.new()
+            stripe.faces.new([
+                stripe.verts.new((u * width / 2, -depth / 2, v * length / 2))
+                for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+            ])
+            add(m, kit.move(kit.turn(stripe, "z", a), *centre))
+            return
         box(
             m,
-            (
-                x + (dx * along - dy * height) / span,
-                y + (dy * along + dx * height) / span,
-                z,
-            ),
+            centre,
             (width, depth, length),
             b,
             a,
@@ -944,10 +986,14 @@ for z, w in ((1.47, 1.061), (1.14, 1.034), (0.86, 0.949)):
             face_z = z
             if s > 0:
                 face_z = {1.47: 1.951, 1.14: 1.927, 0.86: 1.903}[z]
+                # Bring the upper lens beyond the 2.025 m guard. Keep its
+                # visible corner inside the right edge of the aft camera.
+                if top and z == 1.47:
+                    face_z = 2.009
                 x, y = {
-                    1.47: ((0.892, 1.708), (0.944, 1.211)),
-                    1.14: ((0.916, 1.708), (0.971, 1.222)),
-                    0.86: ((0.937, 1.708), (0.995, 1.235)),
+                    1.47: ((0.905, 1.691), (0.934, 1.235)),
+                    1.14: ((0.928, 1.713), (0.961, 1.243)),
+                    0.86: ((0.949, 1.713), (0.986, 1.256)),
                 }[z][0 if top else 1]
             # Bridge the recessed flange to each projecting carrier.
             if s > 0:
@@ -968,13 +1014,13 @@ for z, w in ((1.47, 1.061), (1.14, 1.034), (0.86, 0.949)):
                     "z",
                 )
 
-            lens("panel_map", 0, 0.002, 0.111 if s > 0 else 0.158, 0.095 if s > 0 else 0.119, 0.149)
+            lens("panel_map", 0, 0.002, 0.098 if s > 0 else 0.158, 0.095 if s > 0 else 0.119, 0.149)
             for side in (-1, 1):
                 inlay("alloy", (x + side * (0.042 if s > 0 else 0.053), y, face_z + 0.111), 0.007, 0.009)
-            lens("shell", 0, 0.075, 0.105 if s > 0 else 0.15, 0.091, 0.032)
-            lens("seam", 0, 0.093, 0.097 if s > 0 else 0.131, 0.076, 0.016)
-            lens("lamp_ice", 0, 0.104, 0.067 if top else 0.082, 0.049, 0.01)
-            lens("lamp_white", 0, 0.11, 0.054 if top else 0.069, 0.041, 0.003)
+            lens("shell", 0, 0.075, 0.094 if s > 0 else 0.15, 0.091, 0.032)
+            lens("seam", 0, 0.093, 0.089 if s > 0 else 0.131, 0.076, 0.016)
+            lens("lamp_ice", 0, 0.104, 0.074 if top else 0.082, 0.049, 0.01)
+            lens("lamp_white", 0, 0.11, 0.059 if top else 0.069, 0.041, 0.003)
             for side in (-1, 1):
                 lens("edge", side * (0.046 if s > 0 else 0.063), 0.105, 0.008, 0.06, 0.009)
         for y in (0.74, 1.43):
@@ -1084,7 +1130,7 @@ for s in (-1, 1):
         box("alloy", ladder(0.454 + k * 0.255, s * 0.243), (0.088, 0.01, 0.109))
         box("rubber", ladder(0.482 + k * 0.255, s * 0.243), (0.089, 0.048, 0.117))
     # Raked outer lip ends inside the original ladder stops.
-    pipe("edge", [ladder(y, s * 0.243 + (0.057 if s > 0 else 0.1) * (2.42 - y)) for y in (0.71, 2.53)], 0.018, 8)
+    pipe("edge", [ladder(y, s * 0.243 + (0.057 if s > 0 else 0.12) * (2.42 - y)) for y in (0.71, 2.53)], 0.018, 8)
     # Set the diagonal face of the stringers back from the rung nosings.
     for row in range(3):
         y = 1.32 + 0.37 * row
@@ -1098,12 +1144,12 @@ box("shell", (1.788, 1.824, 0.339), (1.345, 0.386, 0.524))
 for j in range(6):
     x = 1.245 + j * 0.224
     box("seam", (x, 1.779, 0.612), (0.222, 0.325, 0.064))
-    box("lamp_white", (x, 1.839 - 0.016 * j, 0.648), (0.212, 0.188, 0.018))
-    box("black", (x, 1.758 - 0.016 * j, 0.662), (0.014, 0.018, 0.014))
+    box("lamp_white", (x, 1.898 - 0.014 * j, 0.648), (0.212, 0.188, 0.018))
+    box("black", (x, 1.817 - 0.014 * j, 0.662), (0.014, 0.018, 0.014))
 # End diffuser follows the turn onto the starboard bevel.
 box("seam", (2.391, 1.79, 1.005), (0.106, 0.298, 0.791))
-box("lamp_white", (2.328, 1.707, 1.002), (0.023, 0.138, 0.736))
-box("black", (2.31, 1.684, 0.792), (0.017, 0.022, 0.019))
+box("lamp_white", (2.328, 1.842, 1.002), (0.023, 0.116, 0.736))
+box("black", (2.31, 1.789, 0.792), (0.017, 0.022, 0.019))
 # Continuous footing below the sloping ladder on the hull bevel.
 add(
     "shell",
@@ -1133,17 +1179,17 @@ for x, sign in ((1.178, -1), (2.299, 1)):
         for height in (1.144, 1.642):
             inlay("alloy", (x + side * 0.073, height, 2.204), 0.007, 0.009)
     for h in (1.285, 1.471):
-        slope = (20 if h > 1.32 else -11) if sign > 0 else (-9 if h > 1.32 else -7)
+        slope = (20 if h > 1.32 else -20) if sign > 0 else (-9 if h > 1.32 else -7)
         add(
             "lamp_red",
             kit.move(
                 kit.turn(
-                    kit.box((0.008 if sign > 0 else 0.018), (0.202 if sign > 0 else 0.212) if h > 1.32 else (0.114 if sign > 0 else 0.115), 0.034, bevel=0.003),
+                    kit.box((0.014 if sign > 0 else 0.021), (0.202 if sign > 0 else 0.212) if h > 1.32 else (0.114 if sign > 0 else 0.115), 0.034, bevel=0.003),
                     "z",
                     -slope,
                 ),
-                x + ((-0.027 if sign > 0 else 0.042) if h < 1.32 else 0),
-                h + ((0.018 if sign > 0 else -0.016) if h > 1.32 else (-0.002 if sign > 0 else -0.025)),
+                x + ((-0.024 if sign > 0 else 0.042) if h < 1.32 else 0),
+                h + ((0.021 if sign > 0 else -0.016) if h > 1.32 else (-0.002 if sign > 0 else -0.025)),
                 2.226,
             ),
         )
@@ -1177,13 +1223,13 @@ for s in (-1, 1):
         for j, ch in enumerate(rows):
             box(
                 "lamp_white" if ch == "1" else "shell",
-                (s * 2.345, 1.266 + i * 0.054, 2.433 - i * 0.012 + j * 0.069),
-                (0.024, 0.05, 0.064), 0, 6, "x",
+                (s * 2.343, 1.264 + i * 0.054, 2.506 - i * 0.015 + j * 0.078),
+                (0.025, 0.051, 0.073), 0, 6, "x",
             )
     for j in range(5):
         box(
             "seam",
-            (s * 1.954, 2.525, 0.387 + j * 0.313),
+            (s * 1.918, 2.525, 0.387 + j * 0.313),
             (0.665, 0.117, 0.305),
             0,
             45 * s,
@@ -1288,6 +1334,9 @@ for s in (-1, 1):
                 (0.609, 0.042, 0.044),
             )
 
+# Folded sight shield on the inner cheek of the pilot console.
+box("shell", (0.836, 1.464, 2.696), (0.102, 0.65, 0.071), 0, -4)
+box("edge", (0.786, 1.464, 2.696), (0.009, 0.65, 0.071), 0, -4)
 # Sloped return at the left side of the pilot touch panel.
 box("panel_map", (0.843, 1.338, 2.704), (0.102, 2.661, 0.156), 0.009, -18)
 box("edge", (0.788, 1.338, 2.764), (0.012, 2.65, 0.023), 0, -18)
@@ -1295,18 +1344,18 @@ box("seam", (0.787, 1.338, 2.745), (0.011, 2.65, 0.008), 0, -18)
 for y in (0.63, 1.413, 2.1):
     add("alloy", kit.cylinder(0.008, 0.014, (0.896, y, 2.704 - 0.325 * (y - 1.338)), "x", 8, 0))
 # Shallow lens in the return over the sloping forward console.
-box("seam", (-1.864, 1.939, 4.01), (0.921, 0.039, 0.598), 0, -48, "y")
-box("shell", (-1.864, 2.064, 4.01), (0.911, 0.219, 0.576), 0, -48, "y")
+box("seam", (-1.976, 1.939, 3.933), (0.921, 0.039, 0.598), 0, -48, "y")
+box("shell", (-1.976, 2.064, 3.933), (0.911, 0.219, 0.576), 0, -48, "y")
 for j in range(-2, 2):
-    box("seam", (-1.864 - 0.062 * (j + 0.5), 1.866 - 0.019 * (j + 0.5),
-                 4.01 + 0.055 * (j + 0.5)), (0.824, 0.053, 0.010), 0, -48, "y")
+    box("seam", (-1.976 - 0.062 * (j + 0.5), 1.855 - 0.021 * (j + 0.5),
+                 3.933 + 0.055 * (j + 0.5)), (0.824, 0.053, 0.010), 0, -48, "y")
 for i in range(3):
     for j in range(5):
         box(
             "lamp_white",
-            (-1.864 + 0.164 * (i - 1) - 0.062 * (j - 2), 1.844 - 0.019 * (j - 2),
-             4.01 + 0.182 * (i - 1) + 0.055 * (j - 2)),
-            (0.206, 0.017, 0.067), 0, -48, "y",
+            (-1.976 + 0.172 * (i - 1) - 0.062 * (j - 2), 1.849 - 0.021 * (j - 2) - 0.011 * i,
+             3.933 + 0.191 * (i - 1) + 0.055 * (j - 2)),
+            (0.229, 0.017, 0.073), 0, -48, "y",
         )
 box("shell", (0, 2.608, 3.28), (0.648, 0.21, 0.981))
 box("seam", (0, 2.46, 3.28), (0.57, 0.12, 0.89))
@@ -1443,7 +1492,7 @@ for s in (-1, 1):
     for i in range(6):
         inlay("seam", (s * (0.471 + i * 0.009), 1.197, 4.328), 0.004, 0.012, -1)
     for x in (0.247, 0.69):
-        for y in (1.202, 1.429, 1.457, 1.689):
+        for y in (1.209, 1.424, 1.466, 1.693):
             inlay("edge", (s * x, y, 4.344), 0.008, 0.008, -1)
     for x in (0.31, 0.47, 0.63):
         box("seam", (s * x, 1.819, 4.59), (0.011, 0.018, 0.028))
@@ -1849,43 +1898,47 @@ def avionics():
                 by, bx = np.mgrid[:rows, :cols].astype("f")
                 by /= rows
                 bx /= cols
-                # Local camera coordinates, origin at lower left. Paint the
-                # fractured ice, shadowed rock and truss by hand-placed masks.
-                def rock(x, y):
-                    return sum(np.sin((x + 0.3*y)*f + i + np.cos(f*y*0.53))
-                               * np.cos(y*f*1.37+j) / f**0.68
-                               for f in (7, 15, 27, 53, 102, 218, 452))
+                # Warp each survey separately. Slopes facing the low sun
+                # pick up snow highlights along the escarpment.
+                def noise(x, y, frequency):
+                    grid = rng.standard_normal((frequency+4, frequency+4)).astype("f")
+                    u, v = x*frequency, y*frequency
+                    ix, iy = np.floor(u).astype(int), np.floor(v).astype(int)
+                    u, v = u-ix, v-iy
+                    u, v = u*u*(3-2*u), v*v*(3-2*v)
+                    ix, iy = ix % frequency, iy % frequency
+                    return ((1-v)*((1-u)*grid[iy, ix] + u*grid[iy, ix+1])
+                            + v*((1-u)*grid[iy+1, ix] + u*grid[iy+1, ix+1]))
 
-                grain = rock(bx, by) + 0.49*rock(2*by, 2*bx)
-                flecks = rng.normal(0, 0.038, bx.shape)
-                route = by - 0.83*bx - grain*0.34
-                relief = np.clip(0.83 + 8*np.gradient(grain, axis=0) + flecks, 0.17, 1.23)
-                night = np.array((0.061, 0.117, 0.185))
+                warp = noise(bx, by, 4)
+                land = bx + 0.19*by + warp*0.067
+                rise = by - 0.54*bx + noise(bx, by, 6)*0.036
+                field = sum(noise(land, rise, f) * (3/f)**0.75 for f in (3,7,15,31,64,133,271))
+                grain = field*0.094
+                route = by - 0.83*bx - grain
+                night = np.array((0.023, 0.052, 0.092))
                 if lower:
-                    # Glacial apron, broken diagonal fault and sunlit rock spur.
-                    frost = (route > -0.22) | (route < -0.39)
-                    lit = ((route < 0.76) & frost & (grain < 0.48))
-                    shade = (0.02, 0.22, 0.36)
-                    tint = (0.60, 0.86, 1.0)
+                    lit = (route > -0.22) | (route < -0.39)
+                    shade, tint = (0.02, 0.19, 0.29), (0.41, 0.69, 0.81)
                     if j:
                         lit = (route > 0.42) | (route < -0.49)
-                        shade = night
-                        tint = (0.76, 0.62, 0.84)
-                    relief = 0.82 + relief*0.18
+                        shade, tint = night, (0.43, 0.32, 0.33)
                 elif name == "screen_1":
-                    # Three azimuths. The central rift forks round a pale mesa.
                     lit = ((route > 0.25) | (route < -0.06),
                            ((route > -0.12) | (by > 0.73 + grain)) &
                            (abs(bx-0.64 + grain*0.39) > 0.11 - abs(by-0.42)*0.21),
                            (bx > 0.51+grain-0.17*by) | (bx < 0.08+grain))[j]
-                    shade = (0.015, 0.023, 0.073)
-                    tint = ((0.75,0.79,1.0), (0.59,0.48,0.61), (0.44,0.64,0.8))[j]
-                    relief *= np.clip(0.83 + 1.31*grain + 0.2*by, 0.27, 1.18)
+                    shade = (0.009, 0.019, 0.036)
+                    tint = ((0.41, 0.49, 0.59), (0.37, 0.28, 0.23), (0.17, 0.3, 0.25))[j]
                 else:
                     lit = ((bx+grain < 0.65) & (bx+grain > 0.22)) if j == 0 else abs(route-0.07) > 0.113
-                    tint = ((0.035,0.41,0.62), (0.44,0.74,0.93), (0.14,0.23,0.35))[j]
-                    shade = (0.02,0.115,0.224) if j == 1 else night
-                patch[:] = np.where(lit[..., None], relief[..., None]*tint, shade)
+                    tint = ((0.028, 0.168, 0.204), (0.19, 0.41, 0.49), (0.07, 0.12, 0.17))[j]
+                    shade = (0.02, 0.077, 0.119) if j == 1 else night
+                slope, cross = np.gradient(abs(field+0.42))
+                sun = np.clip(0.602 + 0.23*field + 2.4*slope - 1.5*cross, 0.09, 1.2)
+                snow = np.clip((field - 0.56)*1.55, 0, 1)[...,None]
+                albedo = tint*(1-snow) + snow*np.array((0.42, 0.54, 0.61))
+                patch[:] = np.where(lit[..., None], sun[..., None]*albedo, shade)
                 if j == 2 and name == "screen_4":
                     # Shadow side of the hull against the star field.
                     patch[:] = night
@@ -1906,14 +1959,14 @@ def avionics():
                     rect(corner - (0.019 if hsign>0 else 0), v+0.026, 0.02, 0.004, blue)
                 # Small blown-out limb over the lower contact's horizon.
                 if lower and j:
-                    patch[(bx < 0.18 + grain) & (by > 0.61)] = (0.71,0.59,0.78)
+                    patch[(bx < 0.18 + grain) & (by > 0.61)] = (0.27,0.30,0.34)
                 if name == "screen_4" and j == 1:
                     patch[:] = patch * 0.8 + (0.024, 0.085, 0.13)
                 # The upper port tiles have a scalloped edge in deep shadow.
                 if name == "screen_1" and j == 2:
                     patch[bx < 0.48 + grain - 0.21*by] = (0.011, 0.023, 0.052)
                 if lower and not j:
-                    patch[route < -0.39] = (0.55, 0.86, 1)
+                    patch[route < -0.39] *= 1.12
                 if name == "screen_4" and j == 2:
                     # Hull in deep blue shade beneath the attitude ladder.
                     patch[:] = 0.56 * patch + (0.096, 0.137, 0.18)
@@ -2174,6 +2227,10 @@ def avionics():
         a, b, size = tiles[key]
         cell = atlas[b:b+size, a:a+size, :3]
         cell[:] = np.clip(cell, 0, 1)**0.66
+        if key in ("screen_1", "screen_4", "screen_5"):
+            low, high = (0.04, 0.68) if key == "screen_5" else (0.47, 0.86)
+            feeds = cell[int(size*low):int(size*high), int(size*0.05):int(size*0.95)]
+            feeds[:] = feeds**0.86 * (1.4 if key == "screen_5" else 1.49)
     im.pixels.foreach_set(atlas.ravel())
     # Save a contact sheet separately so the packed, transparent image stays lossless.
     scene.render.image_settings.file_format = "JPEG"
