@@ -25,12 +25,12 @@ const BYTES = await read(new URL('./engineering.glb', import.meta.url));
 const MAPS = { panel_map: ['engineering-panel', 1], plate_map: ['engineering-plate', 1], tread_map: ['engineering-tread', 1] };  // blender/<name>-color.jpg and -normal.jpg, and the metres a tile covers
 
 // The lamps that light the room, at the model's own fittings: the cyan strips along the head of
-// either bay, the three pilots over the landing, the blue washes under the deck, the reactor's ring,
-// the warm lamps low on the pier, and the strips' light on the far end.
+// either bay, the three pilots' light on the landing, the blue washes under the deck, the reactor's
+// ring, the warm lamps low on the pier, and the strips' light on the far end.
 const ROOM_LAMPS = [
   { at: [-2.6, 2.5, 0.4], color: '#3CCBD6', power: 5.0, reach: 5.5 },
   { at: [1.9, 2.6, 0.6], color: '#3CCBD6', power: 3.8, reach: 5.5 },
-  { at: [-0.3, 2.55, -0.65], color: '#D8DCC4', power: 6.6, reach: 4.5 },
+  { at: [-0.3, 1.75, -0.65], color: '#D8DCC4', power: 8.0, reach: 4.5 },
   { at: [-2.5, -0.55, 0.0], color: '#2787FF', power: 1.8, reach: 3 },
   { at: [1.9, -0.55, 0.1], color: '#2787FF', power: 2.2, reach: 3.4 },
   { at: [-1.56, 1.9, 1.79], color: '#AFCFFF', power: 1.1, reach: 2.4 },
@@ -47,7 +47,10 @@ const BATTLE = /^lamp(Cyan|Cells|Blue|Pilot)/;
 // from the drum, all the way round (its middle toward +x, +z three quarters across) and from overhead
 // down to underfoot.
 const JACKET = { nickel: ['#4E626B', 0.3], spun: ['#6F9098', 0.28], rim: ['#5A747C', 0.3], collar: ['#2A3A42', 0.3] };
-const PAINT = Object.fromEntries(Object.entries(JACKET).map(([name, [color, rough]]) => [name, { color, finish: [rough, 0.84] }]));
+const PAINT = {
+  ...Object.fromEntries(Object.entries(JACKET).map(([name, [color, rough]]) => [name, { color, finish: [rough, 0.84] }])),
+  plate_map: { color: '#C8D0C6' },                    // the landing's plate, paler than the file has it, as the pilots light it
+};
 const MIRROR = 4;                                    // how strongly it shows it
 function surroundings(pen, w, h) {
   pen.fillStyle = '#06141A';

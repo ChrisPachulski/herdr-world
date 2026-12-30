@@ -343,11 +343,11 @@ const ENGINEERING_FLOORS = [
 ];
 
 // The galley's floor: the landing before the ladder's well and the lift, in at the entry, the mess and
-// the crew passage beside it past the cargo door to its end under the arch, round the table and its
-// stools, and the kitchen's bay past it.
+// the crew passage beside it past the cargo door as far as its arch, round the table and its stools,
+// and the kitchen's bay past it. Beyond the arch the passage leads nowhere, and is only looked into.
 const GALLEY_FLOORS = [
   { ...polyIn(GALLEY_AT)([[-0.95, -0.72], [0.7, -0.72], [0.7, -1.0], [1.55, -1.0], [1.55, -0.32], [0.4, -0.32], [0.4, 0.5], [-0.4, 0.5], [-0.4, -0.32], [-0.95, -0.32]]), y: DECKS.galley },
-  { ...polyIn(GALLEY_AT)([[-3.1, 0.45], [0.75, 0.45], [0.85, 0.8], [1.55, 0.8], [1.6, 0.45], [3.05, 0.45], [3.05, 5.65], [2.08, 5.65], [2.08, 4.6], [1.6, 4.05], [0.95, 3.7], [-0.35, 3.3], [-0.45, 3.15], [-0.95, 3.15],
+  { ...polyIn(GALLEY_AT)([[-3.1, 0.45], [0.75, 0.45], [0.85, 0.8], [1.55, 0.8], [1.6, 0.45], [3.05, 0.45], [3.05, 4.7], [2.08, 4.7], [2.08, 4.6], [1.6, 4.05], [0.95, 3.7], [-0.35, 3.3], [-0.45, 3.15], [-0.95, 3.15],
     [-1.4, 3.4], [-1.8, 4.6], [-1.8, 5.1], [-1.4, 5.6], [-0.6, 5.88], [0.2, 5.88], [0.32, 6.1], [0.53, 6.12], [0.38, 7.1], [-0.2, 7.12], [-0.5, 7.4], [-0.6, 8.25], [-1.5, 8.25], [-2.25, 7.45], [-2.4, 6.2], [-2.58, 5.8],
     [-2.66, 5.5], [-2.7, 4.5], [-3.1, 4.4]]), y: DECKS.galley },
   under(GALLEY.seat.eye, DECKS.galley),
@@ -374,7 +374,7 @@ const MEDBAY_FLOORS = [
 // the displays, along under them and back down the port side.
 const COCKPIT_FLOORS = [
   { ...polyIn(COCKPIT_AT)([[0.32, 1.08], [0.32, 1.28], [0.5, 1.32], [0.5, 1.75], [0.42, 1.85], [0.42, 2.08], [0.605, 2.15], [0.605, 3.2], [0.7, 3.32], [0.92, 3.32], [0.92, 4.0], [1.6, 4.0], [1.6, 4.14],
-    [-1.62, 4.14], [-1.62, 1.15], [-1.42, 1.15], [-1.42, 2.22], [-1.24, 2.32], [-1.2, 2.62], [-1.12, 2.74], [-0.94, 2.84], [-0.7, 2.98], [-0.65, 3.2], [-0.65, 3.95], [-0.45, 4.0], [0.5, 4.0], [0.56, 3.0], [0.5, 2.9], [0.5, 2.25], [0.3, 2.12],
+    [-1.6, 4.14], [-1.6, 1.15], [-1.42, 1.15], [-1.42, 2.22], [-1.24, 2.32], [-1.2, 2.62], [-1.12, 2.74], [-0.94, 2.84], [-0.7, 2.98], [-0.65, 3.2], [-0.65, 3.95], [-0.45, 4.0], [0.5, 4.0], [0.56, 3.0], [0.5, 2.9], [0.5, 2.25], [0.3, 2.12],
     [-0.1, 2.02], [-0.3, 1.8], [-0.5, 1.72], [-0.5, 1.32], [-0.32, 1.28], [-0.32, 1.08]]), y: DECKS.cockpit },
   ...[COCKPIT.pilot, COCKPIT.second].map(({ eye }) => under(eye, DECKS.cockpit)),
 ];
@@ -651,15 +651,15 @@ export const MONITOR = OPS.plot;
 // zones through its hatchways may hold.
 export const BUDGET = {
   spine: 100,      // no more than the fill
-  airlock: 58500,  // the airlock and the suit store: its Blender model is 44,605 of them
-  galley: 50000,   // the galley: its Blender model is 44,392 of them
-  cabins: 52000,   // the crew deck: its Blender model is 44,675 of them
+  airlock: 58500,  // the airlock and the suit store: its Blender model is 44,349 of them
+  galley: 50000,   // the galley: its Blender model is 44,172 of them
+  cabins: 52000,   // the crew deck: its Blender model is 44,643 of them
   medbay: 50000,   // the medical bay: its Blender model is 44,802 of them
-  ops: 52000,      // ops: its Blender model is 44,861 of them
-  cockpit: 50000,  // the cockpit: its Blender model is 44,808 of them
+  ops: 52000,      // ops: its Blender model is 44,877 of them
+  cockpit: 50000,  // the cockpit: its Blender model is 44,992 of them
   service: 12000,  // the crate store and the cargo access
-  shop: 49000,     // the machine shop: its Blender model is 44,638 of them
-  engineering: 46000,  // the reactor deck: its Blender model is 41,850 of them
+  shop: 49000,     // the machine shop: its Blender model is 44,895 of them
+  engineering: 46000,  // the reactor deck: its Blender model is 42,038 of them
   entry: 1500,       // what is hung round the hull outside while boarding
   seen: 186000,
 };

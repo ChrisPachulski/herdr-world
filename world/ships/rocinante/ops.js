@@ -45,6 +45,8 @@ const ROOM_LAMPS = [
   { at: [0, 4.0, 5.7], color: '#2E9ED0', power: 9.5, reach: 11 },
 ];
 const FROSTED = 4;                                  // the first of them, the frosted panels', which stay white at battle stations
+const LADDER = 8;                                   // the one before the companion ladder, whose steel is grey-pink at battle stations, not red (frame 29)
+const ROSE = new THREE.Color('#D49AB4');
 // The lamps that turn red at battle stations; the frosted panels and the spots stay as they are.
 const BATTLE = /^lamp(Strip|Lens|Edge|Rim|Arch|Well)/;
 // The frosted glass is a cold white, which the file has nearer grey; the walls' frames are darker than
@@ -52,6 +54,7 @@ const BATTLE = /^lamp(Strip|Lens|Edge|Rim|Arch|Well)/;
 const PAINT = {
   panel_map: { color: '#282F35' }, panel_map_light: { color: '#525E64' }, grate: { color: '#B0B8B0' }, plate_map: { color: '#3A4448' },
   doorEntry: { color: '#B4D8E6' }, lampFrost: { color: '#D2F6FB' }, lampFrostMid: { color: '#C6F0F8' }, lampFrostDim: { color: '#BCEBF6' },
+  lampStrip: { color: '#6CF6FF' },
 };
 // The panels whose light dies away toward their edges, as the model has it on their corners.
 const FALLOFF = /^lamp(Frost|Lens)/;
@@ -457,6 +460,7 @@ export function idle(t, own, drive = {}) {
     box.visible = !(drive.seated && own.sat === key);
   }
   lit(own, cast, (i) => i < FROSTED);
+  if (cast.battle) own.lights[LADDER].color.copy(ROSE);
   own.sweep.position.x = (PLOT_SIZE[0] / 2 - 0.03) * (1 - 2 * ((t / 3.5) % 1));
   own.berth.visible = phase === 'docked';
   own.projection.visible = phase !== 'lift' && phase !== 'land';
