@@ -53,12 +53,14 @@ const BATTLE = /^lamp_(blue|ice|green)/;
 ///////////////
 
 // Where each display's pictures are on its glass, as fractions across it from the left and up it,
-// and the hull camera in each: with no name, the forward telescope's.
+// and the hull camera in each: with no name, the forward telescope's. The model draws eight pictures in
+// colour there. On the berth only the telescope's is live, in the first of its display's three, and the
+// other seven are the model's; away from it the named cameras' live pictures lie over theirs.
 const THIRDS = [[0.048, 0.349], [0.349, 0.648], [0.648, 0.952]];
 const PICTURES = {
-  screen_1: { up: [0.46, 0.89], views: [['port', THIRDS[0]], ['nadir', THIRDS[1]], ['starboard', THIRDS[2]]] },
-  screen_4: { up: [0.46, 0.89], views: [[null, [0.048, 0.648]]] },
-  screen_5: { up: [0.036, 0.685], views: [['landing', [0.048, 0.5]], ['port', [0.5, 0.952]]] },
+  screen_1: { up: [0.47, 0.86], views: [['port', THIRDS[0]], ['nadir', THIRDS[1]], ['starboard', THIRDS[2]]] },
+  screen_4: { up: [0.47, 0.86], views: [[null, THIRDS[0]]] },
+  screen_5: { up: [0.04, 0.68], views: [['landing', [0.048, 0.5]], ['port', [0.5, 0.952]]] },
 };
 
 // The bracket the ship puts on the planet in orbit, over the telescope's picture.
@@ -137,7 +139,7 @@ function buildThrottle(root) {
 
 export function build({ zones, parts }) {
   const zone = zones.cockpit;
-  const model = deckModel(zone, BYTES, { at: COCKPIT.at, tints: TINTS, gain: { screen_holo: 0.6, screen_glass: 1.25 } });
+  const model = deckModel(zone, BYTES, { at: COCKPIT.at, tints: TINTS, gain: { screen_holo: 0.6, screen_glass: 1.05 } });
   const { root, nodes, materials } = model;
   const own = {
     model, couches: {}, sat: null, satAt: -Infinity, now: 0, burnAt: null, navLit: 0, g: 1, juice: false,
@@ -160,13 +162,17 @@ export function build({ zones, parts }) {
   }
 
   // The hull cameras' pictures, over the ones the model's displays are drawn with.
+  own.away = [];
   for (const [name, { up: [v0, v1], views }] of Object.entries(PICTURES)) {
     const glass = flatGlass(nodes[name], 'screen_glass');
     for (const [view, [u0, u1]] of views) {
       const picture = pane(root, glass, basic('#101C29', { fog: false }), { u0, u1, v0, v1, off: 0.003 });
       picture.userData.outside = 'screen';
-      if (view) picture.userData.view = view;
-      else {
+      if (view) {
+        picture.userData.view = view;
+        picture.visible = false;
+        own.away.push(picture);
+      } else {
         picture.name = 'roci-scope';
         own.bracket = livePane(root, glass, bracketFace, { u0, u1, v0, v1, off: 0.005, ppm: 900, transparent: true });
         own.bracket.visible = false;
@@ -312,5 +318,6 @@ export function idle(t, own, drive = {}) {
   }
   own.projection.visible = !!drive.seated && own.sat === 'pilot' && !own.panes[0].visible;
   own.bracket.visible = phase === 'orbit';
+  for (const picture of own.away) picture.visible = (drive.outside ?? 'hangar') !== 'hangar';
   own.commsLamp.visible = t % 1.6 < 0.8;
 }

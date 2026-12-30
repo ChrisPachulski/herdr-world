@@ -333,6 +333,21 @@ test("Rocinante's landing panes use named rendered cameras and the braking scene
   landing.dispose();
 });
 
+test("Rocinante's cockpit shows the model's own hull pictures on the berth and the live cameras away from it, the telescope's always", () => {
+  const scene = new THREE.Scene();
+  const room = rocinante.interior.build(scene, {});
+  const hull = rocinante.build(new THREE.Group(), kit(rocinante.accent, rocinante.paint));
+  const zone = scene.getObjectByName('zone:cockpit');
+  const views = [];
+  zone.traverse((part) => part.userData.view && views.push(part));
+  assert.equal(views.length, 5);
+  for (const [t, drive, live] of [[1, {}, false], [2, { phase: 'orbit', outside: 'orbit' }, true], [3, { phase: 'land', outside: 'hangar' }, false]]) {
+    rocinante.idle(t, hull, {}, room, drive);
+    assert.ok(views.every(({ visible }) => visible === live), JSON.stringify(drive));
+    assert.ok(zone.getObjectByName('roci-scope').visible);
+  }
+});
+
 test("Rocinante's suit lockers and gun locker swing open on one click and shut on the next", () => {
   const scene = new THREE.Scene();
   const room = rocinante.interior.build(scene, {});
