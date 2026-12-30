@@ -124,8 +124,8 @@ pending = {}
 
 # Stagger the castings along the aisle. The second furnace, its shoulder
 # connections and both animated pulls share the same local frame.
-STAR_X, STAR_Z = -1.694, 4.355
-STAR_SCALE = 0.967
+STAR_X, STAR_Z = -1.588, 5.150
+STAR_SCALE = 0.87
 assembly = None
 
 
@@ -138,31 +138,43 @@ def interpolate(value, anchors):
 
 # Axes of wall sockets, main castings and vertical drops, in metres.
 RACK_X = (
-    (-W, -W), (-3.0, -3.060), (-.4, -.772), (-.14, -.261),
-    (.56, .354), (.88, 1.269), (1.33, 1.678), (1.35, 1.815),
-    (1.62, 2.046), (1.91, 2.092), (2.12, 2.165), (2.6, 2.607), (W, W),
+    (-W, -W), (-3, -2.59), (-1.97, -1.492), (-1.684, -1.188),
+    (-1.39, -.931), (-1.015, -.647), (-.803, -.575), (-.036, .052),
+    (.438, .498), (1.002, .964), (1.33, 1.277), (1.432, 1.291),
+    (1.91, 1.776), (2.284, 2.003), (2.6, 2.388), (W, W),
 )
 RACK_Y = (
-    (0, 0), (1.4, 1.705), (1.926, 2.362), (2.6, 2.846),
-    (3, 3.1654), (H, H),
+    (0, 0), (1.158, .986), (1.926, 1.685), (2.495, 2.035), (2.657, 2.267),
+    (2.941, 2.396), (H, H),
 )
 
 
 def position(x, y, z):
     if assembly in ('starboard', 'starboard mouth'):
         if assembly == 'starboard mouth':
-            y += .203
+            y += .103
         # Keep the flared returns seated at the ceiling.
         shoulder = 3.69
         if y <= shoulder:
-            y *= .963
+            y *= .877
         else:
-            y = H - (H - y) * (H - shoulder * .963) / (H - shoulder)
+            y = H - (H - y) * (H - shoulder * .877) / (H - shoulder)
         return STAR_X + (x + S) * STAR_SCALE, y, STAR_Z + (z - Z) * STAR_SCALE
     if assembly in ('port', 'port mouth'):
-        return x + .068, y - (.054 if assembly == 'port mouth' else 0), z
+        return x + .068, y + (-.022 if assembly == 'port mouth' else 0), z
     if assembly == 'rack':
-        return interpolate(x, RACK_X), interpolate(y, RACK_Y), z
+        # Rack anchors are the centres of the unions in the front elevation.
+        px = interpolate(x, RACK_X)
+        # Plumb the vertical legs between sloping runs and leave their ends flush.
+        h = interpolate(y, RACK_Y)
+        rise = .040 * px * min(1, y, H - y)
+        px -= .040 * (h - 1.64) * min(1, W - abs(px))
+        # Recess the rack inside the room. The unions sit above the entry path.
+        depth = z + 1.85
+        scale = 1 + 1.85 / 6.22
+        px += (px - .27) * (scale - 1) * min(1, W - abs(px))
+        h += (h - 1) * (scale - 1) * min(1, h, H - h)
+        return px, h + scale * rise, depth
     return x, y, z
 
 
@@ -304,7 +316,7 @@ def furnace(x):
     def placard(mat, a, b, low, high, r, n, skew=0):
         def corner(t, y):
             t = max(-0.477, min(0.477, t))
-            return point(t, y - (0.049 if x > 0 else -0.119) - 0.057 * (t / 0.46) ** 2 + 0.006 * t / 0.46, r)
+            return point(t, y - (.023 if x > 0 else -.076) - 0.057 * (t / 0.46) ** 2 + 0.006 * t / 0.46, r)
 
         for i in range(n):
             u, v = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
@@ -329,7 +341,7 @@ def furnace(x):
         offset = max(-.024, min(.263, .526 * a + .025)) if x > 0 else max(-.024, min(.11, .251 * a))
         return px, py, pz - offset
 
-    # Lower the port lintel, inserts and their moving handles together.
+    # Position the port lintel, inserts and their moving handles together.
     assembly = 'port mouth' if x > 0 else 'starboard mouth'
 
     # Recessed firebox, six luminous slits and two pulls.
@@ -369,13 +381,15 @@ def furnace(x):
         pull = 'pull_' + ('port' if x > 0 else 'starboard') + ('_a' if side == 1 else '_b')
         model.node(pull)
         for i in range(3):
-            a = side * (0.165 + i * 0.112) + (0.021 if x < 0 else 0.004)
+            a = side * (0.165 + i * 0.112) + (-0.013 if x < 0 else 0.004)
+            if x > 0 and side > 0:
+                a += (.032, .001, -.024)[i]
             # The shorter side of the front casting is foreshortened in 34.
-            height = (0.301, 0.226, 0.183)[i]
+            height = (0.395, 0.323, 0.248)[i] if x > 0 else (0.248, 0.194, 0.155)[i]
             if side < 0:
-                a -= (0.043, 0.047, 0.047)[i]
+                a -= (0.043, 0.047, 0.047)[i] if x > 0 else (.04, .042, .051)[i]
                 height += 0.009
-            for mat, w, dh, r in [('ember', 0.096, 0.016, 1.425), ('lampSlots', 0.065, 0, 1.437)]:
+            for mat, w, dh, r in [('ember', 0.096, 0.016, 1.425), ('lampSlots', 0.073, 0, 1.437)]:
                 half = (height + dh) / 2
                 outline = [
                     (w * 0.5 * cos(t), sign * (half - w / 2) + w * 0.5 * sin(t))
@@ -385,6 +399,8 @@ def furnace(x):
                 bm = kit.extrude(outline, 0.012, 0, 'xy')
                 # Keep both layers of each insert square to its seat.
                 y = 1.447 - .004 * side - (.009 if side > 0 else .003) * i
+                if x > 0:
+                    y += (.010, -.025, -.028)[i] if side > 0 else .034 + i * .006
                 kit.turn(bm, 'y', -math.degrees(a - 0.067 * x / S))
                 add(mat, kit.move(bm, *firebox(a, y, r)))
         a = side * 0.071
@@ -425,24 +441,30 @@ def furnace(x):
     # Stagger the return pipes so their rims clear one another.
     for a, y, r in ((0.664, 2.310, 0.12), (0.483, 2.155, 0.09)):
         if x < 0:
-            y += .058 if r > .1 else .042
+            y += .434 if r > .1 else .293
         # The starboard stems return close to the centre of the manifold.
         if x < 0:
-            a -= .066
+            a -= .071
         theta = a - 0.067 * x / S
         lean = theta - (0.799 if x < 0 else 0.405)
         px, _, pz = point(a, y, 1.395)
         if x < 0:
-            px += 0.048 if r > 0.1 else 0.035
-            pz -= 0.016
+            px += 0.174 if r > 0.1 else 0.204
+            pz -= .898
         else:
-            px += 0.013 if r > 0.1 else 0.031
+            px += 0.062 if r > 0.1 else 0.083
+            y += .087 if r > .1 else .079
 
         def dial(u, v, depth):
             return (px + u * cos(lean) + depth * sin(lean), y + v, pz + u * sin(lean) - depth * cos(lean))
 
-        elbow('iron', [(px, y, pz), (px, 1.875, pz), point(a, 1.875, 1.295)], 0.019)
-        radial('coupling', a, 1.875, 1.338, 0.036, 0.046, 12)
+        # The long capillaries return at different levels so the elbows clear.
+        landing = 1.875 if x > 0 or r > .1 else 1.801
+        elbow('iron', [(px, y, pz), (px, landing, pz), point(a, landing, 1.295)], .019)
+        if x < 0:
+            disk('coupling', (px, landing, pz + .154), .032, .054, 'z', 8)
+            disk('iron', (px, landing, pz + .182), .034, .009, 'z', 8)
+        radial('coupling', a, landing, 1.338, 0.036, 0.046, 12)
         disk('iron', (px, y - r, pz), 0.036, 0.07, n=10)
         for mat, radius, d, h, steps in [
             ('flange', r, 0, 0.119, 22),
@@ -464,13 +486,13 @@ def furnace(x):
         ('ring', 0.460, 1.402, 0.05),
         ('flange', 0.410, 1.43, 0.035),
     ]:
-        radial(mat, 0.067 * x / S, 3.385, d, r, h, 36)
+        radial(mat, 0.067 * x / S, 3.385, d, r, h, 32)
     for i in range(8):
         t = TAU * i / 8
         disk('stud', (x + 0.371 * sin(t), 3.385 + 0.371 * cos(t), Z - 1.469), 0.026, 0.021, 'z', 9)
     # Dark gasket and a turned lip on the removable cover.
-    radial('ink', .067 * x / S, 3.385, 1.451, .403, .008, 36)
-    radial('flange', .067 * x / S, 3.385, 1.456, .389, .009, 36)
+    radial('ink', .067 * x / S, 3.385, 1.451, .403, .008, 32)
+    radial('flange', .067 * x / S, 3.385, 1.456, .389, .009, 32)
     stack = Z - 0.525
     disk('flange', (x, 3.622, stack), 0.21, 0.172, n=24)
     disk('iron', (x, (H + 3.622) / 2, stack), 0.158, H - 3.622, n=20)
@@ -599,16 +621,16 @@ box('grout', (0, -0.045, L / 2), (2 * W, 0.08, L))
 
 def tile_x(x, z):
     # The two long joints diverge towards the front rack in 55.
-    return x if abs(x) > 2 else x * (1 + 0.122 * (3.748 - z))
+    return x if abs(x) > 2 else x * (1 + 0.035 * (4.58 - z))
 
 
-joints = [-W, -3.12, -1.072, 1.08, 3.12, W]
+joints = [-W, -3.12, -1.231, 1.156, 3.12, W]
 for a, b in zip(joints, joints[1:]):
-    for lo, hi in zip([0, 3.145, 7.20], [3.145, 7.20, L]):
+    for lo, hi in zip([0, 3.947, 7.62], [3.947, 7.62, L]):
         # Grid for the baked light pools. Shared edges keep the top a single smooth tile.
         tile = bmesh.new()
         rows = []
-        nx, nz = math.ceil((b - a) / 0.42), math.ceil((hi - lo) / 0.42)
+        nx, nz = math.ceil((b - a) / 0.52), math.ceil((hi - lo) / 0.52)
         for j in range(nz + 1):
             z = lo + 0.006 + j * (hi - lo - 0.012) / nz
             left, right = tile_x(a, z) + 0.006, tile_x(b, z) - 0.006
@@ -776,12 +798,12 @@ for i in range(40):
         face(
             mat,
             [
-                (-1.684 + 0.124 * sin(t), y, 0.175 - 0.124 * cos(t))
+                (-1.684 + 0.119 * sin(t), y, 0.175 - 0.119 * cos(t))
                 for t, y in ((a, low), (b, low), (b, high), (a, high))
             ],
             (sin(a), 0, -cos(a)),
         )
-disk('coupling', (-1.684, 2.493, 0.175), 0.146, 0.237, n=32)
+disk('coupling', (-1.684, 2.493, 0.175), 0.141, 0.237, n=32)
 elbow('pipe', [(-1.015, H, P), (-1.015, 2.495, P), (-1.69, 2.495, 0.175)], 0.04)
 elbow('coupling', [(-1.015, 2.627, P), (-1.015, 2.495, P), (-1.124, 2.495, P)], 0.059)
 
@@ -850,7 +872,7 @@ for x, y, r, half in [
     for end in (x - half, x + half):
         disk('iron', (end, y, 0.19 if x == -1.495 else P), r + 0.004, 0.012, 'x', 16)
 for y in (2.374, 2.612):
-    disk('iron', (-1.684, y, 0.175), 0.148, 0.015, n=32)
+    disk('iron', (-1.684, y, 0.175), 0.143, 0.015, n=32)
 disk('iron', (-1.57, 2.495, 0.19), 0.071, 0.014, 'x', 18)
 disk('coupling', (-1.495, 2.495, 0.19), 0.068, 0.144, 'x', 18)
 disk('iron', (0.438, 2.595, P), 0.059, 0.014, n=20)
@@ -891,7 +913,7 @@ drip(1.801, 1.225, P - 0.064, 0.086, 0.054)
 drip(1.36, 1.239, P - 0.091, 0.041, 0.061)
 # Two iron retaining beads straddle the broad riser union.
 for level in (2.374, 2.612):
-    disk('ink', (-1.684, level, .175), .149, .012, n=18)
+    disk('ink', (-1.684, level, .175), .144, .012, n=18)
 assembly = None
 # Raised keys on the hot door and the unions on the two horizontal runs.
 for x in (-S, S):
@@ -930,13 +952,13 @@ disk('hatch', (W - 0.041, 2.431, M), 0.46, 0.02, 'x', 48)
 for i in range(8):
     t = TAU * (i + .5) / 8
     disk('iron', (W - .19, 2.431 + .476 * cos(t), M + .476 * sin(t)), .016, .013, 'x', 7)
-for z in (M - 0.657, M - 0.150):
-    elbow('iron', [(W - 0.295, 0, z), (W - 0.295, 2.373, z), (W - 0.165, 2.373, z)], 0.037)
-    disk('iron', (W - 0.175, 2.373, z), 0.048, 0.046, 'x', 14)
-    disk('coupling', (W - 0.295, 0.022, z), 0.045, 0.044, n=12)
+for z in (M - 0.68, M - 0.173):
+    elbow('iron', [(W - 0.244, 0, z), (W - 0.244, 2.186, z), (W - 0.165, 2.186, z)], 0.037)
+    disk('iron', (W - 0.175, 2.186, z), 0.048, 0.046, 'x', 14)
+    disk('coupling', (W - 0.244, 0.022, z), 0.045, 0.044, n=12)
 # Track the rim of the circular return with both ladder sockets.
-for i in range(5):
-    disk('iron', (W - 0.295, (0.154, 0.518, 0.874, 1.245, 1.625)[i], M - 0.4035), 0.024, 0.508, 'z', 12)
+for h in (.154, .524, .889, 1.265, 1.65, 2.012):
+    disk('iron', (W - 0.244, h, M - 0.4265), 0.024, 0.508, 'z', 12)
 # The ladder rim projects far enough to clear the horizontal joint under it.
 loop('steel', (W - 0.185, 2.431, M), 0.461, 0.015, 'x', 32)
 for mat, r, d in [('flange', 0.455, 0.02), ('glass', 0.369, 0.046)]:
@@ -976,11 +998,13 @@ for z in (3.37, 3.518):
 rim_heights = [2.431 + 0.438 * sin(i * math.pi / 36) for i in range(-10, 16)]
 path = [(M - math.sqrt(0.438**2 - (h - 2.431)**2), h) for h in rim_heights]
 for i, h in reversed(list(enumerate(rim_heights[1:-1], 1))):
-    path.append((path[i][0] + 0.402 * sin(math.pi * i / 25), h))
-face('hatchLight', [(W - 0.158, h, z) for z, h in path], (-1, 0, 0))
-for z in (M - 0.657, M - 0.150):
+    path.append((path[i][0] + 0.469 * sin(math.pi * i / 25), h))
+face('hatchLight', [(W - 0.066, h, z) for z, h in path], (-1, 0, 0))
+for z in (M - 0.68, M - 0.173):
     for h in (0.28, 1.49):
         disk('coupling', (W - 0.048, h, z), 0.055, 0.093, 'x', 10)
+    for level in (.28, 1.49):
+        disk('coupling', (W - .222, level, z), .047, .032, 'x', 10)
     disk('iron', (W - 0.19, 0.28, z), 0.03, 0.209, 'x', 8)
     disk('iron', (W - 0.19, 1.49, z), 0.03, 0.209, 'x', 8)
 for i in range(4):
@@ -1081,6 +1105,21 @@ for z in (2.657, 2.757):
     box('iron', (W - 0.117, 1.846, z), (0.02, 0.072, 0.018), node='switch_engine')
 for y in (1.206, 1.306, 1.406):
     box('bronze', (W - 0.196, y, 4.23), (0.018, 0.009, 0.225))
+
+# Slats on the lower grille and the shadow edge of the recessed switchboard.
+for h in (1.875, 1.964, 2.053):
+    disk('iron', (W - .204, h - .576, 4.246), .006, .182, 'z', 6)
+for z in (3.068, 4.052):
+    box('iron', (W - .17, 1.474, z), (.009, 1.085, .013))
+for h in (.932, 2.012):
+    box('iron', (W - .17, h, 3.56), (.009, .013, .993))
+
+# Mounting straps on the three dial boxes and catches on the indicator door.
+for z in (3.766, 3.987, 4.2):
+    for sign in (-1, 1):
+        box('iron', (W - .165, 1.793 + sign * .203, z), (.158, .022, .081))
+for h in (1.064, 1.33):
+    box('bronze', (W - .204, h, 3.188), (.022, .026, .067))
 
 for (mat, smooth, node), bm in pending.items():
     bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=0.00001)

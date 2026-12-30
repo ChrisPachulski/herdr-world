@@ -74,11 +74,12 @@ const LAUNCH = { n: '42', eye: [28, 2.1, -12.1], look: [0, 7.55, -2.65], fov: 50
 // still drawn narrower than it stands; `near`, to look through the wall behind the camera; `cut`
 // [[point, into], ...], planes that take away all that lies behind them, where one distance from the
 // lens cannot part what is in the way from what is in the still, all but the lowest `floor` metres of
-// the room; `bars`, the black at either side of a 4:3 still, in pixels of the 1600.
+// the room; `without`, two corners of a box whose contents are left out; `bars`, the black at either side of a 4:3 still, in pixels of the 1600.
 // `stand` is where the feet are put, in the same model, so the room the frame was taken in is drawn.
 // `by` moves a room's own coordinates.
 const solved = (n, room, stand, eye, aim, f, more = {}) => ({ n, room, stand, eye, ...(aim.length === 3 ? { look: aim } : { turn: aim }), f, ...more });
 const PORT_CORNER = [[[0, 0, 0.42], [0, 0, 1]], [[-3.24, 0, 0], [1, 0, 0]]];   // the engine room without its door's wall, that wall's pipes and its starboard wall
+const RACK = [[-4.3, -0.1, 1.86], [4.3, 4.6, 2.34]];   // and the pipes that stand across it, which 55 looks through and 34 has none of
 const VIEWS = [
   solved('16', 'hall', [-0.6, 5], [2.50904, 1.57929, 8.93818], [-0.79774, -0.07549], 1491.5, { c: [764.34, 333.25], roll: 0.027, squeeze: 0.999036, near: 3.405, note: 'the hall, toward its after door' }),
   solved('30', 'hall', [-0.6, 5], [-1.87554, 1.68639, 9.88589], [0.37006, 0.1433], 1087.1, { c: [754.46, 254.07], roll: -0.02791, squeeze: 1.111231, note: 'the hall looking aft' }),
@@ -91,8 +92,8 @@ const VIEWS = [
   solved('52', 'passage', [-7.2, 11.6], [-8.8, 1.076, 10.4], [0, 1.076, 10.4], 1070, { c: [425, 493], note: 'the cross passage' }),
   solved('36', 'hold', [0, 5], [1.605, 1.245, 5.178], [2.04338, 1.46434, 4.30638], 2700, { roll: 0.00475, note: 'hold ribs, dome lamp and crate' }),
   solved('37', 'hold', [0, 5], [-0.3533, 0.88439, 7.10271], [0.61548, 0.69171, 6.94668], 3259.84, { roll: -0.0022, note: 'the litter tray' }),
-  solved('55', 'engine', [0, 1.6], [0.512, 3.59, -21.5], [0.512, 3.59, -20.5], 5730, { c: [674, -16], near: 21.56, note: 'the two furnaces' }),
-  solved('34', 'engine', [0, 1.6], [-7.0854, 1.74, -8.2533], [2.41707, -0.02916], 2929.66, { c: [710.11, 623], roll: 0.01654, cut: PORT_CORNER, bars: 184, note: 'the engine room and its two furnaces' }),
+  solved('55', 'engine', [0, 1.6], [0.27, 1.175, -6], [0.27, 1.175, -5], 2439.9, { c: [724, 503], roll: -0.04, near: 6.12, note: 'the two furnaces' }),
+  solved('34', 'engine', [0, 1.6], [-6.331, 1.907, -7.93], [2.38162, -0.05204], 2776.05, { c: [545.03, 646.7], roll: 0.03119, cut: PORT_CORNER, without: RACK, bars: 184, note: 'the engine room and its two furnaces' }),
   solved('32', 'quarters', [0.2, 1.7], [3.1, 1.04, 1.812], [-0.9, 1.04, 1.812], 1000, { note: 'the hammocks and the desk' }),
   solved('33', 'closet', [6, 0.7], [6, 1.4, -1.625], [6, 1.4, 1.91], 1480, { c: [742, 540], near: 1.7, note: 'the supply closet' }),
   solved('39', 'galley', [-1.7, 1], [0, 1.08, 1.08], [0, 1.08, 6.6], 2700, { note: 'the galley table and window' }),
@@ -112,7 +113,7 @@ const VIEWS = [
   ].map(([n, eye, look, fov, lean, near, note]) => solved(n, 'bridge', [-1.9, 2.6], eye, look, 450 / Math.tan((fov * Math.PI) / 360), { roll: (lean * Math.PI) / 180, near, note })),
 ];
 // That camera in the ship: the eye, what it looks at, its up, and its lens as the pin takes them.
-function inShip({ room, eye, look, turn = null, roll = 0, f, c = [800, 450], squeeze = 1, near = null, cut = [], floor = null, stand, ...view }) {
+function inShip({ room, eye, look, turn = null, roll = 0, f, c = [800, 450], squeeze = 1, near = null, cut = [], floor = null, without = null, stand, ...view }) {
   const at = (point) => inRoom(room, point);
   const [yaw, pitch] = turn ?? [Math.atan2(look[0] - eye[0], eye[2] - look[2]), Math.atan2(look[1] - eye[1], Math.hypot(look[0] - eye[0], look[2] - eye[2]))];
   const ahead = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
@@ -126,6 +127,7 @@ function inShip({ room, eye, look, turn = null, roll = 0, f, c = [800, 450], squ
     fov: (360 / Math.PI) * Math.atan(450 / f), lens: [(800 - c[0]) / 800, (c[1] - 450) / 450], squeeze, near, wide: true,
     cut: cut.map(([point, into]) => [at(point), at(plus(point, into)).map((v, k) => v - at(point)[k])]),
     floor: floor === null ? null : at([0, floor, 0])[1],
+    without: without && [0, 1, 2].map((k) => without.map((corner) => at(corner)[k]).sort((a, b) => a - b)),
   };
 }
 const INSIDE = VIEWS.map(inShip);
@@ -241,7 +243,27 @@ const pin = (page, view) => page.evaluate(([v, id]) => {
       for (const m of paints) Object.assign(m, { clippingPlanes: cuts, clipIntersection: true });
       renderer.localClippingEnabled = true;
     } else renderer.clippingPlanes = cuts ?? [];
+    // What a still leaves out: each mesh drawn without its triangles that lie wholly in the box.
+    const whole = [];
+    if (cam === camera && p?.without) {
+      w.thinned ??= new Map();
+      scene.traverse(({ geometry, matrixWorld }) => {
+        if (!geometry?.index || !geometry.attributes.position) return;
+        if (!w.thinned.has(geometry)) {
+          const { index, attributes: { position } } = geometry;
+          const inside = Array.from({ length: position.count }, (_, i) => new V().fromBufferAttribute(position, i).applyMatrix4(matrixWorld).toArray().every((v, k) => v >= p.without[k][0] && v <= p.without[k][1]));
+          const left = index.array.filter((_, i) => { const a = i - (i % 3); return ![0, 1, 2].every((j) => inside[index.array[a + j]]); });
+          w.thinned.set(geometry, left.length === index.count ? null : new index.constructor(left, 1));
+        }
+        const thin = w.thinned.get(geometry);
+        if (thin) {
+          whole.push([geometry, geometry.index]);
+          geometry.index = thin;
+        }
+      });
+    }
     const done = render(scene, cam);
+    for (const [geometry, index] of whole) geometry.index = index;
     renderer.clippingPlanes = [];
     renderer.localClippingEnabled = false;
     for (const m of paints) Object.assign(m, { clippingPlanes: null, clipIntersection: false });
@@ -488,7 +510,7 @@ export default async ({ page, wait, press, point, evalIn }) => {
       eye = look.map((v, i) => v + view.off[i]);
     }
     // A view from a seat is the seat's own camera, as the owner has it sitting there.
-    await pin(page, view.sit ? null : { eye, look, up: view.up, fov: view.fov, lens: view.lens, squeeze: view.squeeze, near: view.near, cut: view.cut, floor: view.floor });
+    await pin(page, view.sit ? null : { eye, look, up: view.up, fov: view.fov, lens: view.lens, squeeze: view.squeeze, near: view.near, cut: view.cut, floor: view.floor, without: view.without });
     await closePanel(page);
     await bare(page);
     await wait(1300);

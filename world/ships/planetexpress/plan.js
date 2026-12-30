@@ -327,7 +327,13 @@ export const ENGINE = {
   id: 'engine', name: 'Engine room', zone: 'engine', budget: 49500, lights: 0,
   spawn: nav('engine', [0, 1.6], 0),
   shapes: [area('engine', [[-3.85, 0.6], [3.42, 0.6], [3.42, 7.95], [-3.85, 7.95]]), SILLS.engine],
-  blocks: [D.engine, ...[[1.973, 7], [-1.694, 4.355]].map(([x, z]) => { const [a, , b] = inRoom('engine', [x, 0, z]); return { at: [a, b], r: 1.88 }; })],   // the furnaces and their mouths
+  blocks: [
+    D.engine,
+    ...[[1.973, 7, 1.88], [-1.588, 5.15, 1.7]].map(([x, z, r]) => { const [a, , b] = inRoom('engine', [x, 0, z]); return { at: [a, b], r }; }),   // the furnaces and their mouths
+    stands('engine', [-1.12, -0.45], [3.05, 3.8]),                       // the starboard furnace's gauges, out before it at the head's height
+    // the pipe rack across the room, either side of the way in under its middle run
+    stands('engine', [-4.0, -0.95], [1.68, 2.37]), stands('engine', [0.85, 4.0], [1.74, 2.41]),
+  ],
   anchors: { pilot: nav('engine', [1.87, 4.6], 0), valve: nav('engine', [3.1, 2.54], starboard) },
 };
 
