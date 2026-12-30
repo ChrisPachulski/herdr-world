@@ -70,10 +70,11 @@ function carried(bytes) {
 
 // The three material for a glTF one. `maps` says which pictures a mapped material is laid with, by
 // the start of its name: { panel_map: ['ops-panel', 1.0], ... }, the file's name and metres a tile.
-function painted(gltf, { maps, gain, tints, falloff }, inside) {
+function painted(gltf, { maps, gain, tints, falloff, paint }, inside) {
   const { name = '', pbrMetallicRoughness: pbr = {}, normalTexture, emissiveTexture, emissiveFactor = [1, 1, 1], extensions, alphaMode } = gltf;
   const [r, g, b, opacity] = pbr.baseColorFactor ?? [1, 1, 1, 1];
-  const color = pbr.baseColorFactor ? new THREE.Color(r, g, b) : new THREE.Color(tints[name] ?? '#FFFFFF');
+  const coat = paint[name];
+  const color = coat ? new THREE.Color(coat.color) : pbr.baseColorFactor ? new THREE.Color(r, g, b) : new THREE.Color(tints[name] ?? '#FFFFFF');
   const clear = alphaMode === 'BLEND';
   let made;
   if (/^(lamp|screen)/.test(name)) {
@@ -85,7 +86,7 @@ function painted(gltf, { maps, gain, tints, falloff }, inside) {
     made.color.copy(color).multiplyScalar(gain[name] ?? 1);
     made.vertexColors = !!falloff?.test(name);
   } else {
-    const [roughness, metalness] = pbr.baseColorTexture && name.startsWith('plate') ? [pbr.roughnessFactor ?? 1, pbr.metallicFactor ?? 1] : FINISH[finishOf(name)];
+    const [roughness, metalness] = coat?.finish ? coat.finish : pbr.baseColorTexture && name.startsWith('plate') ? [pbr.roughnessFactor ?? 1, pbr.metallicFactor ?? 1] : FINISH[finishOf(name)];
     made = new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true, side: THREE.DoubleSide, transparent: clear, opacity: clear ? opacity : 1, depthWrite: !clear });
     const laid = Object.keys(maps).find((start) => name.startsWith(start));
     if (laid) {
@@ -97,6 +98,7 @@ function painted(gltf, { maps, gain, tints, falloff }, inside) {
       if (normalTexture) made.normalMap = inside(normalTexture, false);
     }
     made.userData.laid = !!laid || !!pbr.baseColorTexture;
+    made.userData.own = !!coat?.finish;
   }
   made.name = name;
   return made;
@@ -116,7 +118,7 @@ function join(node) {
   const heaps = new Map();
   for (const mesh of [...node.children]) {
     const { material: m, geometry: g } = mesh;
-    if (!mesh.isMesh || !m.isMeshStandardMaterial || m.userData.laid || m.transparent || !g.attributes.color) continue;
+    if (!mesh.isMesh || !m.isMeshStandardMaterial || m.userData.laid || m.userData.own || m.transparent || !g.attributes.color) continue;
     const finish = finishOf(m.name);
     if (!heaps.has(finish)) heaps.set(finish, []);
     heaps.get(finish).push(mesh);
@@ -154,16 +156,17 @@ function join(node) {
 // The model `bytes` in `parent`, its origin at `at` in the room and turned by `turn`. Gives
 // { root, nodes, materials }: the nodes by their names and the lamps' and screens' materials by
 // theirs. `gain` makes a lamp brighter or dimmer than its own colour, by name; `tints` colours a
-// pictured surface the file gives no colour of its own. The lamps whose names `falloff` matches take
-// their light at each corner from the file.
-export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {}, falloff = null }) {
+// pictured surface the file gives no colour of its own; `paint` gives a surface or a lamp another
+// colour than the file's, by name, and with `finish` its own [roughness, metalness]. The lamps whose
+// names `falloff` matches take their light at each corner from the file.
+export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {}, falloff = null, paint = {} }) {
   const root = new THREE.Group();
   root.position.set(...at);
   root.rotation.y = turn;
   const inside = carried(bytes);
   const materials = {};
   root.add(...parse(bytes, (gltf) => {
-    const made = painted(gltf, { maps, gain, tints, falloff }, inside);
+    const made = painted(gltf, { maps, gain, tints, falloff, paint }, inside);
     materials[made.name] = made;
     return made;
   }));
