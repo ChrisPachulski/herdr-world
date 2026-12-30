@@ -658,7 +658,7 @@ export const BUDGET = {
   ops: 52000,      // ops: its Blender model is 44,877 of them
   cockpit: 50000,  // the cockpit: its Blender model is 44,992 of them
   service: 12000,  // the crate store and the cargo access
-  shop: 49000,     // the machine shop: its Blender model is 44,638 of them
+  shop: 49000,     // the machine shop: its Blender model is 44,895 of them
   engineering: 46000,  // the reactor deck: its Blender model is 42,038 of them
   entry: 1500,       // what is hung round the hull outside while boarding
   seen: 186000,
