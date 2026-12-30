@@ -46,7 +46,7 @@ test("Rocinante's airlock joins the doorway, the chamber and the locker room, an
   const joins = [
     ...legs('outer doorway through the lock to the suit store', 0, [[0, -2.7], [0, 0.6], [0, 3.0], [0, 4.7]].map(at), opened),
     ...legs('suit store to the recess with its ladder and lift', 0, [[0, 4.7], [0, 5.875], [-2.7, 5.875]].map(at)),
-    ...legs('suit store to the store at its far end', 0, [[0, 4.7], [-0.1, 7.1]].map(at)),
+    ...legs('suit store to its far end', 0, [[0, 4.7], [-0.1, 7.1]].map(at)),
   ];
   // Ops as its model has it: its own ladder up ahead, the lift behind door 36-A round the well.
   const [x, y, z] = plan.areas.find((area) => area.id === 'ops').spawn.at;
@@ -117,8 +117,8 @@ test('A continuous outward stride from the chamber crosses onto the docked gangw
   }
 });
 
-test("Rocinante's plan has its six decks as areas, then the service rooms, one to a zone", () => {
-  assert.deepEqual(plan.areas.map((area) => area.zone), [...ORDER, 'crate-store', 'cargo', 'shop', 'engineering']);
+test("Rocinante's plan has its six decks as areas, then the cargo access and the decks below, one to a zone", () => {
+  assert.deepEqual(plan.areas.map((area) => area.zone), [...ORDER, 'cargo', 'shop', 'engineering']);
 });
 
 test('Rocinante has one helm seat, a depart and a home control, and no two controls share an id', () => {
@@ -201,7 +201,7 @@ test("Rocinante's lift takes longer the more decks it crosses, about 1.2 seconds
   for (const { id, part, to } of controls.filter((c) => c.act === 'go')) {
     let zone = scene.getObjectByName(part);
     while (!zone.userData.zone) zone = zone.parent;
-    const home = { 'crate-store': 'airlock', cargo: 'galley' }[zone.userData.zone] ?? zone.userData.zone;
+    const home = { cargo: 'galley' }[zone.userData.zone] ?? zone.userData.zone;
     const decks = Math.abs(levels.indexOf(home) - levels.indexOf(levelOf(to.at[1])));
     assert.ok(decks <= 1 || (to.seconds ?? 0) >= 2, `${id} crosses ${decks} decks in ${to.seconds} s`);
   }
@@ -623,7 +623,7 @@ test("Rocinante's galley, crew deck and medical bay join their spawns to every f
 test("Rocinante's galley, crew deck and medical bay controls each name a part in their own deck", () => {
   const scene = new THREE.Scene();
   rocinante.interior.build(scene, {});
-  const decks = { airlock: ['airlock-cycle', 'airlock-inner-open', 'airlock-inner-close', 'airlock-outer-open', 'airlock-outer-close', 'airlock-store', 'shop-down', 'airlock-down'], 'crate-store': ['store-out'], shop: ['shop-up', 'shop-stair', 'shop-stair-down', 'engineering-down', 'shop-diagnostics'], engineering: ['engineering-up', 'reactor-status'], galley: ['galley-coffee', 'galley-comms', 'galley-table', 'galley-cargo', 'galley-up', 'galley-down', 'galley-lift'], cargo: ['cargo-out', 'cargo-hatch'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-holden', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
+  const decks = { airlock: ['airlock-cycle', 'airlock-inner-open', 'airlock-inner-close', 'airlock-outer-open', 'airlock-outer-close', 'shop-down', 'airlock-down'], shop: ['shop-up', 'shop-stair', 'shop-stair-down', 'engineering-down', 'shop-diagnostics'], engineering: ['engineering-up', 'reactor-status'], galley: ['galley-coffee', 'galley-comms', 'galley-table', 'galley-cargo', 'galley-up', 'galley-down', 'galley-lift'], cargo: ['cargo-out', 'cargo-hatch'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-holden', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
   for (const [zone, ids] of Object.entries(decks)) {
     for (const id of ids) {
       const control = controls.find((c) => c.id === id);

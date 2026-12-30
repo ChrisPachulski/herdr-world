@@ -15,8 +15,7 @@
 // What this file gives, as every part of the inside does (stock.js, rooms):
 //   AREAS and DOORWAYS       from plan.js
 //   build({ zones, parts })  fills the airlock's zone and returns what idle moves
-//   controls                 the lock's panels, the suit bays, the gun locker, the deck's hatch and
-//                            the store's door
+//   controls                 the lock's panels, the suit bays, the gun locker and the deck's hatch
 //   idle(t, own, drive)      the status panel and the lock's lamps, and the lamps in battle
 //   doors(ajar, own, side)   a pair of the lock's doors, set by rocinante.js
 //   cockpit(g)               the lamps round the doorway outside while boarding
@@ -285,7 +284,6 @@ export function build({ zones, parts }) {
   parts.spine.lifts.airlock = trunk(root, 'airlock', { at: [-3.66, 0, 5.875], turn: Math.PI / 2, half: 0.74, high: 2.28, apron: 0.56 });
   callPanel(root, [-3.36, 1.22, 5.135]);
   hitBox(root, 'roci-lift-airlock', 0.2, 0.36, 0.14, -3.36, 1.22, 5.18);
-  hitBox(root, 'roci-crate-store', 0.9, 1.9, 0.16, -0.1, 1.05, 7.86);
   return own;
 }
 
@@ -355,7 +353,6 @@ export const controls = [
       if (own?.hatch) own.hatch.rotation.z = LID * lifted(p);
     },
   },
-  { id: 'airlock-store', part: 'roci-crate-store', kind: 'door', act: 'go', label: 'Crate store: go in', to: LOCKERS.toStore },
 ];
 
 export function idle(t, own, drive = {}) {

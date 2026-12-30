@@ -23,7 +23,7 @@ const { rep, walkTo, route, until, key, legs, fps, board, face } = await rigModu
 const { PORCH, DECKS, STOPS, COCKPIT, inShop, inEngineering, inOps, inLockers, inGalley, inCabins, inMedbay } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
 const { GANTRY, SILL } = await import(path.join(LANE, 'world/ships/rocinante/hull.js'));
 
-const PARTS = ['roci-shop-stair', 'roci-shop-stair-down', 'roci-ladder-down-airlock', 'roci-ladder-up-airlock', 'roci-lift-airlock', 'roci-shop-down', 'roci-crate-store', 'roci-store-out', 'roci-shop-up', 'roci-engineering-down', 'roci-engineering-up', 'roci-ladder-up-ops', 'roci-ladder-down-cockpit', 'roci-locker-holden', 'roci-locker-nagata', 'roci-locker-kamal', 'roci-locker-burton', 'roci-gun-locker', 'roci-cycle', 'roci-airlock-inner-open', 'roci-airlock-inner-close', 'roci-airlock-outer-open', 'roci-airlock-outer-close', 'roci-shop-diagnostics', 'roci-reactor-status', 'roci-cargo-hatch', 'roci-cargo-out', 'roci-galley-cargo', 'roci-ladder-up-galley', 'roci-ladder-down-galley', 'roci-lift-galley', 'roci-coffee', 'roci-galley-comms', 'roci-table', 'roci-door-kamal', 'roci-door-burton', 'roci-door-head', 'roci-door-holden', 'roci-bunk', 'roci-autodoc-display', 'roci-autodoc-bed', 'roci-couch-command', 'roci-couch-station', 'roci-couch-tactical', 'roci-couch-nav', 'roci-ladder-up-gantry', 'roci-ladder-down-gantry', 'roci-ladder-down-ops', 'roci-lift-ops', 'roci-pdc-panel', 'roci-plot', 'roci-nav', 'roci-couch-copilot', 'roci-touch-toggle', 'roci-comms', 'roci-pilot', 'roci-throttle', 'roci-nav-cockpit', 'roci-lift-cabins', 'roci-lift-medbay', ...STOPS.flatMap((deck) => STOPS.filter((to) => to !== deck).map((to) => `roci-lift-${deck}-${to}`))];
+const PARTS = ['roci-shop-stair', 'roci-shop-stair-down', 'roci-ladder-down-airlock', 'roci-ladder-up-airlock', 'roci-lift-airlock', 'roci-shop-down', 'roci-shop-up', 'roci-engineering-down', 'roci-engineering-up', 'roci-ladder-up-ops', 'roci-ladder-down-cockpit', 'roci-locker-holden', 'roci-locker-nagata', 'roci-locker-kamal', 'roci-locker-burton', 'roci-gun-locker', 'roci-cycle', 'roci-airlock-inner-open', 'roci-airlock-inner-close', 'roci-airlock-outer-open', 'roci-airlock-outer-close', 'roci-shop-diagnostics', 'roci-reactor-status', 'roci-cargo-hatch', 'roci-cargo-out', 'roci-galley-cargo', 'roci-ladder-up-galley', 'roci-ladder-down-galley', 'roci-lift-galley', 'roci-coffee', 'roci-galley-comms', 'roci-table', 'roci-door-kamal', 'roci-door-burton', 'roci-door-head', 'roci-door-holden', 'roci-bunk', 'roci-autodoc-display', 'roci-autodoc-bed', 'roci-couch-command', 'roci-couch-station', 'roci-couch-tactical', 'roci-couch-nav', 'roci-ladder-up-gantry', 'roci-ladder-down-gantry', 'roci-ladder-down-ops', 'roci-lift-ops', 'roci-pdc-panel', 'roci-plot', 'roci-nav', 'roci-couch-copilot', 'roci-touch-toggle', 'roci-comms', 'roci-pilot', 'roci-throttle', 'roci-nav-cockpit', 'roci-lift-cabins', 'roci-lift-medbay', ...STOPS.flatMap((deck) => STOPS.filter((to) => to !== deck).map((to) => `roci-lift-${deck}-${to}`))];
 const STAIR = (GANTRY.x[0] + GANTRY.x[1]) / 2;
 // The stair is walked square on, off its foot and onto it a step out on the deck: a newel post
 // stands at each corner of the foot (plan.js PORCH.blocks), and the straight line between the
@@ -193,8 +193,6 @@ export default async ({ page, wait, shot, press, point }) => {
   const climb = async (label, id, zone) => {
     const part = {
       'shop-down': 'roci-shop-down',
-      'airlock-store': 'roci-crate-store',
-      'store-out': 'roci-store-out',
       'shop-up': 'roci-shop-up',
       'shop-stair': 'roci-shop-stair',
       'shop-stair-down': 'roci-shop-stair-down',
@@ -330,11 +328,8 @@ export default async ({ page, wait, shot, press, point }) => {
   await leaves(true, false);
   await to('back into the suit store', lock(0, 5.4), 'airlock');
 
-  // The crate store past the door at the far end.
-  await to('to the door at the far end', lock(-0.1, 7.1), 'airlock');
-  await climb('into the crate store', 'airlock-store', 'crate-store');
-  await shot('rocinante-1-crate-store');
-  await climb('back out to the suit store', 'store-out', 'airlock');
+  await to('to the door at the far end, which is shut', lock(-0.1, 7.1), 'airlock');
+  await shot('rocinante-1-far-end');
 
   // Out through the chamber and the outer doors, down the gantry's stair to the porch, and back.
   await to('through the inner doors into the lock', lock(0, 2.0), 'airlock');
@@ -573,5 +568,5 @@ export default async ({ page, wait, shot, press, point }) => {
   await leg('out through the outer doors', await route(page, [[-4.6, 0, 0]], { label: 'out', tol: 0.3, where: 'porch' }), 'porch');
   await leg('down the stair to the porch', await route(page, GANTRY_DOWN, { label: 'stair 2', tol: 0.35 }), 'porch');
   console.log('final', JSON.stringify(await rep(page)));
-  sum(['airlock', 'crate-store', 'shop', 'engineering', 'galley', 'cargo', 'cabins', 'medbay', 'ops', 'cockpit']);
+  sum(['airlock', 'shop', 'engineering', 'galley', 'cargo', 'cabins', 'medbay', 'ops', 'cockpit']);
 };

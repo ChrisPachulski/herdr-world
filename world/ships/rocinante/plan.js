@@ -101,12 +101,11 @@ const placedAt = (at) => ([x, y, z]) => [round(x + at[0]), round(y + at[1]), rou
 
 // The airlock deck as blender/lockers.py models it, turned a quarter so its length, inboard along
 // its own +z, runs along the room's +x, past a tube from the hull's doorway, and its own +x is the room's -z.
-// The ladder and the lift are in the recess on its keel side. The crate store is a room of its own
-// past the door at its far end, built by service.js `shift` away from where its own metres have it.
+// The ladder and the lift are in the recess on its keel side. The door at its far end is
+// shut for good.
 const TUBE = 2.6;                                     // from the hull's doorway to the lock's outer doors, over which the eye comes down to the room's scale
 const LOCKERS_AT = [THRESHOLD.room[0] + TUBE, 0, 0];
 export const inLockers = ([x, y, z]) => [round(z + LOCKERS_AT[0]), round(y), round(-x)];
-const STORE_SHIFT = [5.8, 0, 0];
 export const LOCKERS = {
   at: LOCKERS_AT,
   turn: PI / 2,
@@ -116,8 +115,6 @@ export const LOCKERS = {
   ladder: { at: inLockers([-2.7, 0, 5.875]), facing: 0 },    // out of the recess, looking across the suit store
   guns: [-3.17, 0, 4.38],                                     // the gun locker's back, in the model, on the wall by the recess
   hatch: { at: [-2.066, 5.165], half: [0.501, 0.501] },       // the lid in the deck down to the machine shop, in the model; it is shut but while it is worked, and walked over
-  toStore: { at: [2.43 + STORE_SHIFT[0], 0, 2.36], facing: PI, seconds: 1.4, how: 'dip' },
-  fromStore: { at: inLockers([-0.1, 0, 7.1]), facing: PI / 2, seconds: 1.4, how: 'dip' },
 };
 
 ///////////////
@@ -678,22 +675,19 @@ export const BUDGET = {
   medbay: 50000,   // the medical bay: its Blender model is 44,815 of them
   ops: 52000,      // ops: its Blender model is 44,889 of them
   cockpit: 50000,  // the cockpit: its Blender model is 44,900 of them
-  service: 12000,  // the crate store and the cargo access
+  service: 12000,  // the cargo access
   shop: 49000,     // the machine shop: its Blender model is 44,971 of them
   engineering: 46000,  // the reactor deck: its Blender model is 42,640 of them
   entry: 1500,       // what is hung round the hull outside while boarding
   seen: 186000,
 };
 
-// The two small stores service.js builds, each in its own metres and stood `shift` away, turned by
-// `turn`: the opening it is come in by, and its floor.
-const storesEntry = { at: [2.43, 1.06, 1.85], span: [1.02, 2.12], facing: 0 };
+// The small room service.js builds, in its own metres and stood `shift` away, turned by `turn`: the
+// opening it is come in by, and its floor.
 const cargoEntry = { at: [0.95, DECKS.galley + 1.1, 1.40], span: [1.05, 2.2], facing: 0 };
 const cargoFloor = rect(0.10, 2.15, 1.40, 2.50);
-const storeFloor = rect(1.90, 3.14, 1.83, 3.0);
 
 export const REBUILD_LAYOUT = {
-  store: { entry: storesEntry, floor: { ...storeFloor, y: 0 }, shift: STORE_SHIFT },
   cargo: { entry: cargoEntry, floor: { ...cargoFloor, y: DECKS.galley }, shift: CARGO_AT, turn: PI / 2 },
 };
 const cargoRect = (x0, x1, z0, z1) => {
@@ -707,9 +701,6 @@ const targetArea = (id, name, budget, lights, spawn, shapes, blocks = [], zone =
 
 export const REBUILD_AREAS = {
   service: [
-    targetArea('crate-store', 'Crate store', 4200, 1, LOCKERS.toStore.at, [{ ...rectIn(STORE_SHIFT)(1.90, 3.14, 2.02, 3.0), y: 0 }], [
-      [1.90, 2.14, 1.80, 3.0], [2.60, 3.14, 1.80, 3.0], [1.90, 3.14, 2.60, 3.0],
-    ].map((block) => rectIn(STORE_SHIFT)(...block))),
     targetArea('cargo', 'Dorsal cargo access', 4500, 2, GALLEY.toCargo.at, [{ ...cargoRect(0.10, 2.15, 1.62, 2.50), y: DECKS.galley }], [
       [1.7, 2.16, 1.75, 2.52], [0.10, 2.16, 2.20, 2.52], [0.10, 0.90, 1.40, 2.52], [1.24, 2.16, 1.40, 1.75],
     ].map((block) => cargoRect(...block)), 'cargo', PI / 2),
