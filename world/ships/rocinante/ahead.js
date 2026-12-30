@@ -29,13 +29,16 @@ function readySite(renderer) {
 }
 
 // What readies the inside in `scene`, a step each time it is called with the cabin's `drive`, whose
-// renderer is there from the first frame drawn aboard. A picture still being fetched is left for a
-// later step. `areas` are the plan's, whose spawns give each deck's floor.
+// renderer is there from the first frame drawn aboard. While the world holds the picture for the
+// inside's shaders (world/hangar.js) nothing is drawn, and nothing is sent to slow them. A picture
+// still being fetched is left for a later step. `areas` are the plan's, whose spawns give each deck's floor.
 export function ahead(scene, areas) {
   let decks = null;
   let left = true;
+  let frame = -1;
   return ({ renderer, feet } = {}) => {
-    if (!left || !renderer) return;
+    if (!left || !renderer || renderer.info.render.frame === frame) return;
+    frame = renderer.info.render.frame;
     decks ??= areas.map(({ id, zone = id, spawn }) => ({ floor: spawn.at[1], pictures: picturesOf(scene.children.find(({ userData }) => userData.zone === zone)) }));
     const far = ({ floor }) => Math.abs(floor - (feet?.y ?? 0));
     decks.sort((a, b) => far(a) - far(b));

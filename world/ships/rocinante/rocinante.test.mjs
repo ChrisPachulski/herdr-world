@@ -733,20 +733,24 @@ test("Rocinante's decks have their pictures sent up one a frame, the owner's dec
   const sent = [];
   const made = [];
   let target = 'the screen';
+  const info = { render: { frame: 0 } };
   const renderer = {
+    info,
     initTexture: ({ name }) => sent.push(name),
     getRenderTarget: () => target,
     setRenderTarget: (to) => { target = to; },
     compileAsync: (what) => { made.push([what, target]); return Promise.resolve(); },
   };
-  const step = ahead(scene, [{ id: 'up', spawn: { at: [0, 7, 0] } }, { id: 'here', spawn: { at: [0, 0, 0] } }]);
+  const ready = ahead(scene, [{ id: 'up', spawn: { at: [0, 7, 0] } }, { id: 'here', spawn: { at: [0, 0, 0] } }]);
+  const step = (drive) => { info.render.frame += 1; ready(drive); };
   const feet = { x: 0, y: 0, z: 0 };
   step({ feet });
   step();
   assert.deepEqual(sent, [], 'nothing before there is a renderer');
   for (const count of [1, 2, 3]) {
     step({ renderer, feet });
-    assert.equal(sent.length, count, 'one a frame');
+    ready({ renderer, feet });
+    assert.equal(sent.length, count, 'one a frame, and none while no frame is drawn');
   }
   assert.deepEqual(sent, ['near', 'shared', 'far'], 'the owner\'s deck first, a shared picture once, and none the world draws into');
   step({ renderer, feet });
