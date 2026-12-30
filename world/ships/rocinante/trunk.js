@@ -4,7 +4,7 @@
 // The same recess without a ladder is what lies behind a door that is looked through and not walked
 // through, and a bulkhead closes the end of a deck its model leaves open.
 import { THREE, basic, std } from '../../../storyboard/rig.js';
-import { bin, cube, mesh, quad, rod, hitBox } from './kit.js';
+import { bin, cube, mesh, pipe, quad, rod, hitBox } from './kit.js';
 
 let made = null;
 const paints = () => (made ??= {
@@ -60,6 +60,30 @@ export function alcove(parent, { at, turn = 0, half, high, deep = 0.9 }) {
   recess(bins, half + 0.04, high, -deep);
   panels(bins, 0, half * 1.7, high, -deep + 0.004);
   paintIn(stood(parent, at, turn), bins);
+}
+
+// A tube through `sections`, each { z, half, high } across and up from its floor's middle, clad between
+// a rib at each and lit along both sides; its floor runs from `floor[0]` to `floor[1]`, `tread` either side.
+export function tunnel(parent, sections, { floor, tread }) {
+  const bins = heaps();
+  const CUT = 0.32;                                 // how far its upper corners are cut off
+  const outline = ({ z, half, high }) => [[-half, 0, z], [-half, high - CUT, z], [-half + CUT, high, z], [half - CUT, high, z], [half, high - CUT, z], [half, 0, z]];
+  const inward = [[1, 0, 0], [0.7, -0.7, 0], [0, -1, 0], [-0.7, -0.7, 0], [-1, 0, 0]];
+  sections.forEach((section, i) => {
+    const near = outline(section);
+    pipe(bins.frame, near, 0.055, 8);
+    if (!i) return;
+    const far = outline(sections[i - 1]);
+    inward.forEach((way, k) => quad(bins.wall, [near[k], near[k + 1], far[k + 1], far[k]], way));
+    for (const k of [0, 5]) {
+      const lift = ([x, , z], from) => [x * 0.97, 0.12, z + (from - z) * 0.14];
+      rod(bins.strip, lift(near[k], far[k][2]), lift(far[k], near[k][2]), 0.018, 6);
+      const rail = ([x, , z]) => [x * 0.95, 1.05, z];
+      rod(bins.red, rail(near[k]), rail(far[k]), 0.022, 8);
+    }
+  });
+  quad(bins.dark, [[-tread, -0.004, floor[0]], [tread, -0.004, floor[0]], [tread, -0.004, floor[1]], [-tread, -0.004, floor[1]]], [0, 1, 0]);
+  paintIn(parent, bins, 'roci-tunnel');
 }
 
 // A bulkhead across the end of a deck, `half` either side of `at` and `high`: two shut leaves in

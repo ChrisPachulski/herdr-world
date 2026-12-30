@@ -1,8 +1,8 @@
 // The Rocinante's floor plan: how its rooms line up with its hull, where the owner stands outside,
 // the doorway of the crew airlock, and every area, hatchway, block, seat, ladder and fitting of the
 // inside. Every file in this folder reads its measurements from here and none changes them. The
-// areas and hatchways are written here, each under the file that builds it (AREAS.lower,
-// DOORWAYS.lower, ...); that file hands them on as its own AREAS and DOORWAYS, and rocinante.js puts
+// areas and hatchways are written here, each under the file that builds it (AREAS.airlock,
+// DOORWAYS.airlock, ...); that file hands them on as its own AREAS and DOORWAYS, and rocinante.js puts
 // them together.
 //
 // The room's coordinates: metres, the airlock deck's floor at y = 0, the ship's long axis at x = 0
@@ -14,16 +14,14 @@
 // A facing is a yaw: 0 looks toward -z (the keel), PI toward +z (the dorsal face), -PI / 2 toward
 // +x (starboard).
 //
-// The ship is a tower: its decks are stacked from the drive up to the nose, each 3.5 m over the one
-// below as far as ops, and joined by the ladder in the keel spine, which climbs through a hatch in every deck,
-// and by the crew lift beside it. Bottom to top: the airlock deck (the airlock and the suit
-// lockers), the galley, the crew deck, the medical bay, ops, and the cockpit in the nose. The
-// machine shop, engineering and the reactor lie under the airlock deck.
+// The ship is a tower: its decks are stacked from the drive up to the nose. Bottom to top: the
+// airlock deck (the lock and the suit store), the galley, the crew deck, the medical bay, ops, and
+// the cockpit in the nose; the machine shop, engineering and the reactor lie under the airlock deck.
+// Each has its own way to the ladder and the lift: a recess (trunk.js) or the model's own.
 //
-// The inside follows the show and may be bigger than the hull. Ops and the cockpit are modelled in
-// Blender at the size their frames give them (OPS, COCKPIT): ops is 11 m long, 8.7 m wide and 5 m to
-// the roof over its gantry, so it stands out past the hull's lining, and the cockpit is over that
-// roof, higher than the hull has it.
+// The inside follows the show and may be bigger than the hull. All six decks are modelled in
+// Blender at the size their frames give them (LOCKERS, GALLEY, CABINS, MEDBAY, OPS, COCKPIT), so
+// they stand out past the hull's lining, and the cockpit is over ops' roof, higher than the hull has it.
 import { hullMap } from '../../floorplan.js';
 import { SILL, DOOR, GANTRY, approachY, section } from './hull.js';
 import { landedSite } from './approach.js';
@@ -43,14 +41,9 @@ export const DECKS = {
   airlock: 0, galley: 3.5, cabins: 7.0, medbay: 10.9, ops: 14.72, gantry: 17.67, cockpit: 20.5,
 };
 export const ORDER = ['airlock', 'galley', 'cabins', 'medbay', 'ops', 'cockpit'];
-export const MODELLED = ['galley', 'cabins', 'medbay', 'ops', 'cockpit'];         // the decks that are a Blender model whole
 export const NAMES = { airlock: 'the airlock deck', galley: 'the galley', cabins: 'the crew deck', medbay: 'the medical bay', ops: 'ops', cockpit: 'the cockpit' };
-export const HEADROOM = 3.0;                        // floor to ceiling on the decks built here; a deck modelled in Blender has its own roof
-export const CEILING = { airlockChamber: 3.25 };    // the airlock chamber's ceiling, raised over its doorway
 export const EYE = 1.7;                             // the owner's eye over the floor
 export const CLIMB = 0.45;                          // the highest step the feet take
-export const OFF = 0.28;                            // how far a floor stops short of a wall across it, so the eye keeps clear of it
-export const CLEAR = 0.3;                           // how far a deck's floor stops short of the hull's lining
 
 ///////////////
 // The doorway, and how the room lines up with the hull
@@ -86,74 +79,13 @@ export function wall(y, inset = 0.12) {
   return { hw: (s.hw - inset) * GROW, zf: (s.zf - inset) * GROW, zb: (s.zb + inset) * GROW, c: s.c * GROW };
 }
 
-// How far a floor at height y may reach: the nearer of the wall just over the floor and the wall
-// at the eye, so where the hull leans in over a deck (the shoulder) the eye is kept off it too.
-export function reach(y) {
-  const [a, b] = [wall(y + 0.3), wall(y + EYE + 0.1)];
-  return { hw: Math.min(a.hw, b.hw), zf: Math.min(a.zf, b.zf), zb: Math.max(a.zb, b.zb), c: Math.max(a.c, b.c) };
-}
-
 // The corners [x, z] of an octagon `w`, going round.
 export function octagon({ hw, zf, zb, c }, grow = 0) {
   const [w, f, b] = [hw + grow, zf + grow, zb - grow];
   return [[w - c, f], [w, f - c], [w, b + c], [w - c, b], [-w + c, b], [-w, b + c], [-w, f - c], [-w + c, f]];
 }
 
-// A polygon cut to the side of x = `from` toward +x.
-export function clipFrom(points, from) {
-  const out = [];
-  for (let i = 0; i < points.length; i += 1) {
-    const [a, b] = [points[i], points[(i + 1) % points.length]];
-    const [ina, inb] = [a[0] >= from, b[0] >= from];
-    if (ina) out.push(a);
-    if (ina !== inb) {
-      const k = (from - a[0]) / (b[0] - a[0]);
-      out.push([from, a[1] + (b[1] - a[1]) * k]);
-    }
-  }
-  return out;
-}
-
 const round = (v) => Math.round(v * 1000) / 1000;
-
-// A deck's floor at height y, `clear` off the lining, as a poly; with `from`, only the part of it
-// to starboard of x = from.
-export function deckOutline(y, clear = CLEAR, from = null) {
-  const points = octagon(reach(y), -clear);
-  return (from === null ? points : clipFrom(points, from)).map(([x, z]) => [round(x), round(z)]);
-}
-
-///////////////
-// Where each part of the inside goes
-///////////////
-
-// Points and sizes in the room. These are the joints between the files: each file builds what is
-// named for it and places it here, and the blocks and controls of the plan are placed by the same
-// numbers.
-export const LAYOUT = {
-  // spine.js: the keel spine on every deck.
-  well: { x: [-0.6, 0.4], z: [-2.4, -0.9] },                 // the ladder well, cut in every floor from the galley up
-  ladder: { x: -0.1, rungs: -2.38, foot: -1.95, head: -0.55 },  // the rungs on its keel face, where a climb sets off from and steps out
-  lift: { x: [0.6, 1.7], z: [-2.4, -1.3], door: 1.15, landing: -0.7, top: 'ops' },  // the crew lift's shaft, its door's middle, where it sets the owner down
-  // hatch.js: the airlock chamber and its doors.
-  chamber: { x: [-3.94, -2.3], half: 0.95 },                 // the chamber between the outer door and the bulkhead at x = -2.3
-  inner: { x: -2.3, half: 0.7, high: 2.4 },                  // the inner door pair in that bulkhead
-  cycle: [-2.25, 1.4, 1.85],                                 // the cycle panel on the bulkhead's inner face, past where the open doors' leaves stand
-  gauge: [-2.81, 1.75, -0.885],                              // the pressure gauge on the chamber's keel-side wall, facing across it
-  // lower.js: the locker room.
-  lockers: { x: [-1.6, 2.4], z: 2.9, names: ['HOLDEN', 'NAGATA', 'KAMAL', 'BURTON'] },  // four vac-suit lockers on the dorsal wall, 0.9 x 2.1 each
-  gunLocker: { x: 3.85, z: [-0.4, 1.2] },                    // on the starboard wall
-  floorHatch: [2.4, 0, -1.9],                                // the sealed hatch down to the machine shop and engineering
-  lamps: {},                                                 // each deck's lamps, [x, z] under the ceiling
-  gratings: {},                                              // each deck's grating, [x0, x1, z0, z1]
-};
-
-// The airlock deck's lamps, let into the ceiling between its beams, the first over the chamber. The
-// modelled decks have their own.
-LAYOUT.lamps = {
-  airlock: [[-3.1, 0], [0.4, 1.3], [2.4, -0.2], [-0.9, -0.3]],
-};
-LAYOUT.gratings.airlock = [[-3.75, -2.45, -0.55, 0.55]];     // through the airlock chamber
 
 ///////////////
 // The modelled decks
@@ -162,6 +94,30 @@ LAYOUT.gratings.airlock = [[-3.75, -2.45, -0.55, 0.55]];     // through the airl
 // Points of a deck modelled in Blender, given in the model's own metres, carried into the room:
 // `at` is where the model's origin is there, and the model is turned as it was modelled.
 const placedAt = (at) => ([x, y, z]) => [round(x + at[0]), round(y + at[1]), round(z + at[2])];
+
+///////////////
+// The airlock deck
+///////////////
+
+// The airlock deck as blender/lockers.py models it, turned a quarter so its length, inboard along
+// its own +z, runs along the room's +x, past a tube from the hull's doorway, and its own +x is the room's -z.
+// The ladder and the lift are in the recess on its keel side. The crate store is a room of its own
+// past the door at its far end, built by service.js `shift` away from where its own metres have it.
+const TUBE = 2.6;                                     // from the hull's doorway to the lock's outer doors, over which the eye comes down to the room's scale
+const LOCKERS_AT = [THRESHOLD.room[0] + TUBE, 0, 0];
+export const inLockers = ([x, y, z]) => [round(z + LOCKERS_AT[0]), round(y), round(-x)];
+const STORE_SHIFT = [5.8, 0, 0];
+export const LOCKERS = {
+  at: LOCKERS_AT,
+  turn: PI / 2,
+  tube: TUBE,
+  outer: LOCKERS_AT[0],                                      // the plane of the lock's outer doors
+  inner: inLockers([0, 0, 3.55])[0],                         // the plane of the lock's inner doors
+  ladder: { at: inLockers([-2.7, 0, 5.875]), facing: 0 },    // out of the recess, looking across the suit store
+  guns: [-3.17, 0, 4.38],                                     // the gun locker's back, in the model, on the wall by the recess
+  toStore: { at: [2.43 + STORE_SHIFT[0], 0, 2.36], facing: PI, seconds: 1.4, how: 'dip' },
+  fromStore: { at: inLockers([-0.1, 0, 7.1]), facing: PI / 2, seconds: 1.4, how: 'dip' },
+};
 
 ///////////////
 // The galley
@@ -276,22 +232,17 @@ export const OPS = {
 // Ladders and the lift
 ///////////////
 
-// Where the ladder and the lift set the owner down on each modelled deck, in front of the way they
-// came by; on a deck built here, before the rungs and before the lift's doors. Each is a short dip
-// to the deck it goes to.
+// Where the ladder and the lift set the owner down on each deck, in front of the way they came by.
+// Each is a short dip to the deck it goes to.
 const LANDINGS = {
+  airlock: { ladder: LOCKERS.ladder, lift: LOCKERS.ladder },
   galley: { ladder: GALLEY.stand, lift: GALLEY.stand },
   cabins: { ladder: CABINS.stand, lift: CABINS.lift },
   medbay: { ladder: MEDBAY.stand, lift: MEDBAY.stand },
   ops: { ladder: { at: inOps([0, 0, 3.62]), facing: PI }, lift: OPS.lift },
 };
-const { ladder: L, lift: F } = LAYOUT;
-const landings = (deck) => LANDINGS[deck] ?? {
-  ladder: { at: [L.x, DECKS[deck], L.head], facing: 0 },
-  lift: { at: [F.door, DECKS[deck], F.landing], facing: PI },
-};
-export const ladderTo = (deck) => ({ ...landings(deck).ladder, seconds: 1.4, how: 'dip' });
-export const liftTo = (deck) => ({ ...landings(deck).lift, seconds: 1.4, how: 'dip' });
+export const ladderTo = (deck) => ({ ...LANDINGS[deck].ladder, seconds: 1.4, how: 'dip' });
+export const liftTo = (deck) => ({ ...LANDINGS[deck].lift, seconds: 1.4, how: 'dip' });
 
 ///////////////
 // Floors and blocks
@@ -305,19 +256,22 @@ function pierced(x0, x1, z0, z1, [ex, ez], g = 0.06) {
   return [rect(x0, x1, z0, ez - g), rect(x0, x1, ez + g, z1), rect(x0, ex - g, ez - g, ez + g), rect(ex + g, x1, ez - g, ez + g)];
 }
 
-// What stands on the airlock deck: the lift shaft in the keel, with its door frame and call panel
-// standing proud of it, and the rungs on the well's keel face. Each block reaches far enough past
-// what it stands for that the eye stays clear of it.
-const SHAFT = rect(F.x[0] - 0.33, F.x[1] + 0.25, F.z[0] - 0.5, F.z[1] + 0.3);
-const RUNGS = rect(LAYOUT.well.x[0] - 0.25, LAYOUT.well.x[1] + 0.25, -3.0, L.rungs + 0.23);
 
-const C = LAYOUT.chamber;
 
 // A shape in a modelled deck's own metres, carried into the room, its origin there `at`.
 const rectIn = (at) => (x0, x1, z0, z1) => rect(x0 + at[0], x1 + at[0], z0 + at[2], z1 + at[2]);
 const polyIn = (at) => (points) => ({ kind: 'poly', points: points.map(([x, z]) => [round(x + at[0]), round(z + at[2])]) });
 // The floor under an eye sat where the feet cannot walk.
 const under = ([x, , z], y) => ({ ...rect(x - 0.06, x + 0.06, z - 0.06, z + 0.06), y });
+
+// The airlock deck's floor: the tube and the outer doorway, walked only while the doors are open;
+// the lock beside its cases, and through its inner doors the suit store round the bench and the gun
+// locker, with the recess the ladder is in.
+const LOCKERS_FLOORS = [
+  { ...rect(THRESHOLD.room[0] - SILL_OVERLAP, LOCKERS_AT[0] + 0.185, -0.5, 0.5), y: 0, door: true },
+  { kind: 'poly', points: [[-0.65, 0.185], [0.65, 0.185], [0.6, 0.45], [0.28, 0.7], [0.28, 2.95], [0.55, 3.1], [0.62, 3.95], [0.9, 4.15], [1.55, 4.2], [1.6, 6.05], [2.1, 6.15], [2.1, 6.6], [1.85, 6.75], [1.85, 7.3], [-2.75, 7.3],
+    [-2.75, 6.42], [-3.45, 6.42], [-3.45, 5.33], [-2.5, 5.25], [-2.5, 4.0], [-1.65, 4.0], [-1.55, 4.3], [-1.0, 4.3], [-0.55, 3.95], [-0.5, 3.1], [-0.85, 2.7], [-0.85, 0.75]].map(([x, z]) => inLockers([x, 0, z])).map(([x, , z]) => [x, z]), y: 0 },
+];
 
 // The galley's floor: in at its entry, the mess and the crew passage beside it round the table and
 // its stools, and the kitchen's bay past it.
@@ -392,34 +346,21 @@ const OPS_BLOCKS = [
 
 export const AREAS = {
   get service() { return REBUILD_AREAS.service; },
-  lower: [
+  airlock: [
     {
       id: 'airlock',
       name: 'The airlock and the suit lockers',
       zone: 'airlock',
-      budget: 89000,
-      lights: 4,
-      spawn: { at: [-1.6, DECKS.airlock, 0], facing: -PI / 2 },
-      shapes: [
-        // The chamber, the strip in the outer doorway walked only while the doors are open, the
-        // strip through the inner doors the same, and the locker room aft of the bulkhead.
-        { ...rect(C.x[0], -2.55, -(C.half - CLEAR), C.half - CLEAR), y: 0 },
-        { ...rect(THRESHOLD.room[0] - SILL_OVERLAP, C.x[0], -0.5, 0.5), y: 0, door: true },
-        { ...rect(-2.6, -1.95, -0.45, 0.45), y: 0 },
-        { kind: 'poly', points: deckOutline(DECKS.airlock, CLEAR, -1.98), y: 0 },
-      ],
-      blocks: [
-        SHAFT,
-        RUNGS,
-        rect(-2.1, LAYOUT.lockers.x[1] + 0.35, 2.1, 3.1),                                                   // the suit lockers, their frames and the boot rack under them
-        rect(LAYOUT.gunLocker.x - 0.7, 4.2, LAYOUT.gunLocker.z[0] - 0.2, LAYOUT.gunLocker.z[1] + 0.2),      // the gun locker
-        rect(-2.2, -1.05, -3.0, -2.35),                                                                     // the panel box on the keel wall by the bulkhead
-      ],
+      budget: 52000,
+      lights: 10,
+      spawn: { at: inLockers([0, 0, 4.7]), facing: -PI / 2 },
+      shapes: LOCKERS_FLOORS,
+      blocks: [],
       anchors: {
-        door: { at: [-3.0, 0, 0], facing: PI / 2 },
-        lockers: { at: [0.4, 0, 1.4], facing: PI },
-        lift: { at: [F.door, 0, -0.75], facing: 0 },
-        ladder: { at: [L.x, 0, -0.6], facing: 0 },
+        door: { at: inLockers([0, 0, 1.0]), facing: PI / 2 },
+        lockers: { at: inLockers([1.3, 0, 6.0]), facing: 0 },
+        ladder: LOCKERS.ladder,
+        store: { at: inLockers([-0.1, 0, 7.1]), facing: -PI / 2 },
       },
     },
   ],
@@ -509,14 +450,8 @@ export const AREAS = {
 };
 
 export const DOORWAYS = {
-  lower: [],
-  get service() {
-    const suitDeck = AREAS.lower.some(({ id }) => id === 'suits') ? 'suits' : 'airlock';
-    return REBUILD_DOORWAYS.service.map((way) => ({
-      ...way,
-      between: way.between.map((id) => id === 'suits' ? suitDeck : id),
-    }));
-  },
+  airlock: [],
+  get service() { return REBUILD_DOORWAYS.service; },
   galley: [],
   cabins: [],
   medbay: [],
@@ -608,14 +543,13 @@ export const MONITOR = OPS.plot;
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its hatchways may hold.
 export const BUDGET = {
-  spine: 63000,    // every deck's shell but ops' and its dressing, floor, coffered ceiling, ladder, lift and lamps
-  hatch: 6900,     // the airlock chamber and its doors
-  lower: 30600,    // the locker room
-  galley: 50000,   // the galley: its Blender model is 31,010 of them, and 45,000 at the most
+  spine: 100,      // no more than the fill
+  airlock: 52000,  // the airlock and the suit store: its Blender model is 36,139 of them
+  galley: 50000,   // the galley: its Blender model is 37,762 of them
   cabins: 52000,   // the crew deck: its Blender model is 44,662 of them
-  medbay: 50000,   // the medical bay: its Blender model is 43,016 of them
+  medbay: 50000,   // the medical bay: its Blender model is 43,480 of them
   ops: 57000,      // ops: its Blender model is 47,727 of them
-  cockpit: 50000,  // the cockpit: its Blender model is 30,956 of them, and 45,000 at the most
+  cockpit: 50000,  // the cockpit: its Blender model is 44,140 of them
   service: 97000, // the crate store, cargo chamber, shop and engineering
   entry: 1500,       // what is hung round the hull outside while boarding
   seen: 186000,
@@ -628,19 +562,16 @@ const shopStair = { x: [-2.05, -1.05], z: [-1.48, 0.72], bottom: serviceDecks.sh
 const shopTread = (shopStair.z[1] - shopStair.z[0]) / shopStair.steps;
 const shopStairY = (z) => shopStair.bottom + shopStair.rise * Math.min(shopStair.steps, Math.floor((z - shopStair.z[0]) / shopTread + 1e-8) + 1);
 const landing = { at: [2.4, serviceDecks.mezzanine, -1.48], facing: 0 };
-const serviceHatch = { at: LAYOUT.floorHatch, half: [0.44, 0.45], deckFoot: [2.4, 0, -1.30] };
+const serviceHatch = { at: [2.4, 0, -1.9], half: [0.44, 0.45] };
 const reactorHatch = { at: [1.10, serviceDecks.shop, -1.40], half: [0.40, 0.40] };
 const reactor = { at: [-0.35, 0.38], radius: 0.69, high: 1.45 };
-const chamberExit = { at: [-2.3, 1.2, 0], span: [1.4, 2.4], facing: PI / 2 };
-const lockerEntry = { at: [-0.95, 1.15, 0], span: [1.4, 2.3], facing: PI / 2 };
 const storesEntry = { at: [2.43, 1.06, 1.85], span: [1.02, 2.12], facing: 0 };
 const cargoEntry = { at: [0.95, DECKS.galley + 1.1, 1.40], span: [1.05, 2.2], facing: 0 };
 const cargoFloor = rect(0.10, 2.15, 1.40, 2.50);
-const storeFloor = rect(1.90, 3.14, 1.83, 2.52);
+const storeFloor = rect(1.90, 3.14, 1.83, 3.0);
 
 export const REBUILD_LAYOUT = {
-  airlock: { chamber: LAYOUT.chamber, inner: chamberExit, passage: lockerEntry, store: storesEntry },
-  suitRack: { x: [-0.99, 1.57], z: 2.02, count: 5, bay: [0.66, 2.12], bench: [0.27, 1.34] },
+  store: { entry: storesEntry, floor: { ...storeFloor, y: 0 }, shift: STORE_SHIFT },
   cargo: { entry: cargoEntry, floor: { ...cargoFloor, y: DECKS.galley }, shift: CARGO_SHIFT },
   shop: { decks: serviceDecks, stairs: shopStair, landing, hatch: serviceHatch, bench: [0.63, serviceDecks.shop + 0.94, 1.43] },
   engineering: { reactor, ladder: [reactorHatch.at[0], serviceDecks.engineering, -1.72], hatch: reactorHatch },
@@ -652,31 +583,14 @@ const targetArea = (id, name, budget, lights, spawn, shapes, blocks = [], zone =
 const floor = (y, x0, x1, z0, z1) => ({ ...rect(x0, x1, z0, z1), y });
 const portal = (id, a, b, shape) => ({ id, between: [a, b], ...shape });
 
-const targetDeck = (deck, holes = []) => ({ kind: 'poly', points: deckOutline(DECKS[deck]), y: DECKS[deck], holes });
 const apertureRect = ({ at: [x, , z], half }) => ({ kind: 'rect', at: [x, z], half });
-
-// Keep the source decks' collision and the service deck's portals in agreement. The cutouts
-// also make an entrant switch to the service zone, even when both floors have the same height.
-const shopOpening = apertureRect(serviceHatch);
-const cutServiceFloor = (area, ...holes) => ({
-  ...area,
-  shapes: area.shapes.map((shape) => ({ ...shape, holes: [...shape.holes ?? [], ...holes] })),
-});
-Object.assign(AREAS.lower[0], cutServiceFloor(AREAS.lower[0], storeFloor, shopOpening));
-// The locker fronts and bench stop short of the route to the starboard store.
-AREAS.lower[0].blocks = AREAS.lower[0].blocks.filter((b) => !(b.at[0] === 0.325 && b.at[1] === 2.6));
-AREAS.lower[0].blocks.push(rect(-0.51, 1.05, 1.14, 1.56), rect(-2.10, 1.98, 1.60, 3.10), rect(1.70, 2.16, 1.50, 1.96),
-  rect(-1.67, -1.18, 1.46, 1.68), rect(2.66, 3.60, 1.50, 3.10), rect(2.80, 3.70, -2.60, -1.30));
-// The two locker columns each side of the passage, one block a side that reaches the west wall and
-// stands 0.07 m proud of the drawn faces, so the eye never rests nearer than the near plane to one.
-AREAS.lower[0].blocks.push(rect(-2.05, -0.74, -1.31, -0.70), rect(-2.05, -0.74, 0.70, 1.31));
 
 // Each room takes on its target floor and aperture coordinates when its geometry is rebuilt.
 export const REBUILD_AREAS = {
   service: [
-    targetArea('crate-store', 'Crate store', 4200, 1, [2.43, 0, 2.12], [{ ...storeFloor, y: 0 }], [
-      rect(1.90, 2.14, 1.80, 2.52), rect(2.66, 3.14, 1.80, 2.52), rect(1.90, 3.14, 2.18, 2.52),
-    ]),
+    targetArea('crate-store', 'Crate store', 4200, 1, LOCKERS.toStore.at, [{ ...rectIn(STORE_SHIFT)(1.90, 3.14, 2.02, 3.0), y: 0 }], [
+      [1.90, 2.14, 1.80, 3.0], [2.60, 3.14, 1.80, 3.0], [1.90, 3.14, 2.60, 3.0],
+    ].map((block) => rectIn(STORE_SHIFT)(...block))),
     targetArea('cargo', 'Dorsal cargo access', 4500, 2, GALLEY.toCargo.at, [{ ...rectIn(CARGO_SHIFT)(0.10, 2.15, 1.62, 2.50), y: DECKS.galley }], [
       [1.7, 2.16, 1.75, 2.52], [0.10, 2.16, 2.20, 2.52], [0.10, 0.90, 1.40, 2.52], [1.24, 2.16, 1.40, 1.75],
     ].map((block) => rectIn(CARGO_SHIFT)(...block))),
@@ -725,8 +639,6 @@ export const REBUILD_AREAS = {
 
 export const REBUILD_DOORWAYS = {
   service: [
-    portal('store-entry', 'suits', 'crate-store', storesEntry),
-    portal('shop-access', 'suits', 'shop', { at: [serviceHatch.at[0], -0.25, serviceHatch.at[2]], span: [0.88, 0.90], facing: PI }),
     portal('reactor-access', 'shop', 'engineering', { at: [reactorHatch.at[0], serviceDecks.shop - 0.25, reactorHatch.at[2]], span: [0.80, 0.72], facing: PI }),
   ],
 };

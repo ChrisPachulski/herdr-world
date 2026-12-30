@@ -24,7 +24,7 @@ const lane = process.env.LANE || path.resolve(import.meta.dirname, '../..');
 const rig = process.env.ROCI_RIG || path.resolve(lane, '..', 'rig');
 const rigModule = (file) => import(pathToFileURL(path.join(rig, file)).href);
 const { until, key, board, closePanel } = await rigModule('common.mjs');
-const { DECKS, HELM, inOps, inCockpit, inGalley, inCabins, inMedbay } = await import(path.join(lane, 'world/ships/rocinante/plan.js'));
+const { DECKS, HELM, inOps, inCockpit, inLockers, inGalley, inCabins, inMedbay } = await import(path.join(lane, 'world/ships/rocinante/plan.js'));
 
 // The walk's own page-only berth, which makes room in a full bay.
 const { docked } = await import('./w-rocinante.mjs');
@@ -200,34 +200,31 @@ export default async ({ page, wait, press, stand, evalIn }) => {
   };
   const needs = (list) => list.some(want);
   await wait(3000);                                        // the room's shaders are made as it is boarded; a picture taken before they are first used is unlit
-  if (want('18')) {
-    await stand([-3.36, 0, 0.10], 0);
-    await aim({ at: [-3.59, 1.56, 0.25], look: [-2.92, 1.57, 0.88], fov: 42 });
-    await size('18');
-    await press('airlock-outer-open');
-    await page.waitForFunction(() => window.herdrWorld.voyage.scene()
-      ?.getObjectByName('roci-airlock-status')?.userData.equalizing, null, { timeout: 8000, polling: 'raf' });
-    await wait(185);
-    await capture('18');
-    await free();
-  }
-  await inRoom('19', { feet: [-3.36, 0, 0.1], at: [-3.85, 1.72, 0.63], look: [-2.65, 2.04, -0.43], fov: 74 });
-  if (want('20')) {
-    await stand([-3.36, 0, 0.1], 0);
-    await aim({ at: [-3.68, 1.56, 0.09], look: [-0.81, 1.20, -0.15], fov: 68 });
-    await size('20');
+  const deckShot = (nn, feet, into, eye, look, fov, roll = 0, near = undefined) => inRoom(nn, { feet, at: into(eye), look: into(look), fov, roll, near });
+  const shut = (name) => page.waitForFunction((leaf) => Math.abs(window.herdrWorld.voyage.scene()?.getObjectByName(leaf)?.position.x ?? 0) > 0.9175, name, { timeout: 8000, polling: 'raf' });
+  if (needs(['18', '19', '20'])) {                         // in the lock, facing along neither pair of its doors, with both shut
+    await stand(inLockers([-0.7, 0, 1.5]), 0);
+    await press('airlock-inner-close');
     await press('airlock-outer-close');
+    await shut('door_inner');
+    await shut('door_outer');
+  }
+  await deckShot('18', null, inLockers, [-1.3875, 0.96425, 2.01858], [-1.0084, 1.39105, 2.83958], 35.999, 11.688);
+  await deckShot('19', null, inLockers, [-0.43, 1.242, 2.78], [0.2796, 1.4719, 2.1139], 50.001, -1.203);
+  if (want('20')) {
+    await aim({ at: inLockers([0.193, 1.381, 1.519]), look: inLockers([0.3525, 1.3136, 2.5039]), fov: 48.067, roll: 4.698 });
+    await size('20');
     await press('airlock-inner-open');
-    await page.waitForFunction(() => {
-      const leaf = window.herdrWorld.voyage.scene()?.getObjectByName('roci-pressure-inner-starboard');
-      return leaf && leaf.position.z > leaf.userData.rest + 0.15 && leaf.position.z < leaf.userData.rest + 0.45;
+    await page.waitForFunction(() => {                     // the leaves 0.66 m apart, as they pass
+      const x = Math.abs(window.herdrWorld.voyage.scene()?.getObjectByName('door_inner')?.position.x ?? 0);
+      return x > 0.45 && x < 0.72;
     }, null, { timeout: 8000, polling: 'raf' });
     await capture('20');
     await free();
   }
-  await inRoom('22', { feet: 'airlock', at: [-1.05, 2.14, -0.34], look: [0.48, 0.74, 1.24], fov: 77 });
+  await deckShot('22', 'airlock', inLockers, [-2.749, 2.202, 7.261], [-1.9055, 1.7479, 6.9742], 54.903, 0.59);
   if (needs(['21', '44', '45'])) {
-    await stand([2.4, 0, -1.30], 0);
+    await stand('airlock', null);
     await press('shop-down');
     await until(page, (r) => r.zone === 'shop' && !r.going, 8000);
     await inRoom('44', { feet: [0, -3.9, -0.85], at: [0.37, -3.11, -1.57], look: [-0.57, -1.94, 0.68], fov: 71 });
@@ -314,7 +311,6 @@ export default async ({ page, wait, press, stand, evalIn }) => {
   ]) await inRoom(nn, { feet: 'ops', at: inOps(eye), look: inOps(eye.map((v, i) => v + dir[i] * 5)), fov });
   // The medical bay and the cockpit, the same way (blender/medbay.py, cockpit.py). 39 is taken from
   // beyond the room's end wall, cut away by the near plane.
-  const deckShot = (nn, feet, into, eye, look, fov, roll = 0, near = undefined) => inRoom(nn, { feet, at: into(eye), look: into(look), fov, roll, near });
   await deckShot('35', 'galley', inGalley, [1.440, 1.680, 1.170], [1.3404, 1.6094, 2.1625], 33.525, -0.24);
   await deckShot('36', 'galley', inGalley, [-2.006, 1.237, 3.460], [-1.9496, 1.2200, 4.4583], 32.963, 0.02);
   await deckShot('37', 'galley', inGalley, [-1.524, 1.1245, 3.128], [-2.4004, 1.3542, 3.5513], 30.682, 2.431);

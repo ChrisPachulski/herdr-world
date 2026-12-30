@@ -3,10 +3,9 @@
 //
 // She stands on her tail on her berth, drive down and nose up, her decks stacked like a tower, the
 // berth stair and level truss gangway beside her port flank. The owner crosses the gangway, the
-// airlock cycles, its doors part, and they walk through the chamber into the locker room; from there
-// the ladder in the keel spine climbs through a hatch in every deck (the galley, the crew deck, the
-// medical bay, ops) to the cockpit in the nose, and the crew lift beside it runs from the airlock
-// deck to ops. The Tachi has no windows: Alex's crash couch faces the wall of displays at the
+// airlock cycles, its doors part, and they walk through the lock into the suit store; from there the
+// ladder goes up by every deck (the galley, the crew deck, the medical bay, ops) to the cockpit in
+// the nose, and the crew lift beside it runs from the airlock deck to ops. The Tachi has no windows: Alex's crash couch faces the wall of displays at the
 // head of the cockpit, which carry the hull cameras' pictures of what lies outside. This file
 // puts together the hull and the inside from the files in rocinante/ beside it, each of which
 // builds one part; plan.js there is the floor plan every part is placed by and how the rooms, built
@@ -19,8 +18,7 @@ import { surfaces, merge } from './rocinante/kit.js';
 import { create as burnFlight, SECONDS as BURN_SECONDS, stage } from './rocinante/burn.js';
 import { vent } from './rocinante/drive.js';
 import * as spine from './rocinante/spine.js';
-import * as hatch from './rocinante/hatch.js';
-import * as lower from './rocinante/lower.js';
+import * as lockers from './rocinante/lockers.js';
 import * as galley from './rocinante/galley.js';
 import * as cabins from './rocinante/cabins.js';
 import * as medbay from './rocinante/medbay.js';
@@ -33,8 +31,7 @@ import * as airlock from './rocinante/airlock.js';
 // built on them.
 const inside = rooms([
   ['spine', spine],
-  ['hatch', hatch],
-  ['lower', lower],
+  ['airlock', lockers],
   ['galley', galley],
   ['cabins', cabins],
   ['medbay', medbay],
@@ -93,16 +90,16 @@ export default {
     controls: inside.controls,
     airlock: {
       advance(dt, room, state) {
-        const { lock } = room.hatch;
+        const { lock } = room.airlock;
         airlock.advance(lock, dt, state);
-        hatch.doors(lock.inner, room.hatch, 'inner');
+        lockers.doors(lock.inner, room.airlock, 'inner');
         return lock.outer;
       },
-      allows: (room, x, y, z) => airlock.allows(room.hatch.lock, x, y, z) && cabins.allows(room.cabins, x, y, z),
+      allows: (room, x, y, z) => airlock.allows(room.airlock.lock, x, y, z) && cabins.allows(room.cabins, x, y, z),
     },
     doors(ajar, parts, room) {
       doors(ajar, parts);
-      hatch.doors(ajar, room?.hatch);
+      lockers.doors(ajar, room?.airlock);
     },
     helm: { at: HELM.eye },
     door: { at: THRESHOLD.room },

@@ -24,59 +24,39 @@ const { kit } = await import('../../../storyboard/shipkit.js');
 const { standAt, walkStep, within, doorwayOf, hullMap } = await import('../../floorplan.js');
 const { missedJoins } = await import('../testkit.mjs');
 const { default: rocinante } = await import('../rocinante.js');
-const { DECKS, ORDER, LAYOUT, MODELLED, GALLEY, CABINS, OPS, inGalley, inCabins, inOps, SCREEN } = await import('./plan.js');
+const { DECKS, ORDER, LOCKERS, GALLEY, CABINS, OPS, inGalley, inCabins, inOps, inLockers, SCREEN } = await import('./plan.js');
 const { create: flightScene, stage } = await import('./burn.js');
-const { doors: roomDoors } = await import('./hatch.js');
+const { doors: roomDoors } = await import('./lockers.js');
 const { GANTRY } = await import('./hull.js');
 
 const plan = rocinante.interior.plan;
 const controls = rocinante.interior.controls;
 
 // A way through a room that turns, as a join from each of its corners to the next.
-const legs = (label, y, corners) => corners.slice(1).map(([x, , z], i) => [`${label}, leg ${i + 1}`, plan, y, [corners[i][0], corners[i][2]], [x, z]]);
+const legs = (label, y, corners, on = plan) => corners.slice(1).map(([x, , z], i) => [`${label}, leg ${i + 1}`, on, y, [corners[i][0], corners[i][2]], [x, z]]);
 
 // The plan with every door open: its door strips walked like any floor.
 const opened = { ...plan, areas: plan.areas.map((area) => ({ ...area, shapes: area.shapes.map(({ door, ...shape }) => shape) })) };
 
 test("Rocinante's airlock joins the doorway, the chamber and the locker room, and every deck's spawn joins its ladder and lift", () => {
-  const { ladder: L, lift: F } = LAYOUT;
+  const at = ([x, z]) => inLockers([x, 0, z]);
   const joins = [
-    ['outer doorway to the chamber', opened, 0, [-4.05, 0], [-3.4, 0]],
-    ['chamber through the inner doors to the lockers', opened, 0, [-2.7, 0], [-1.6, 0]],
+    ...legs('outer doorway through the lock to the suit store', 0, [[0, -2.7], [0, 0.6], [0, 3.0], [0, 4.7]].map(at), opened),
+    ...legs('suit store to the recess with its ladder and lift', 0, [[0, 4.7], [0, 5.875], [-2.7, 5.875]].map(at)),
+    ...legs('suit store to the store at its far end', 0, [[0, 4.7], [-0.1, 7.1]].map(at)),
   ];
-  for (const area of plan.areas.filter((a) => ORDER.includes(a.zone))) {
-    const [x, y, z] = area.spawn.at;
-    if (area.id === 'ops') {
-      // Laid out as its model has it: its own ladder up ahead, the lift behind door 36-A round the well.
-      const [up, lift, beside] = [OPS.climb.up.from, OPS.lift.at, inOps([1, 0, 0])[0]];
-      joins.push(['ops to its ladder', plan, y, [x, z], [up[0], up[2]]], ['ops to beside its well', plan, y, [x, z], [beside, z]],
-        ['along the well', plan, y, [beside, z], [beside, lift[2]]], ['round it to the lift', plan, y, [beside, lift[2]], [lift[0], lift[2]]]);
-      continue;
-    }
-    if (MODELLED.includes(area.zone)) continue;     // set down where its ladder and lift are
-    joins.push([`${area.id} to its ladder`, plan, y, [x, z], [L.x, L.head]]);
-    joins.push([`${area.id} to its lift`, plan, y, [x, z], [F.door, F.landing]]);
-  }
+  // Ops as its model has it: its own ladder up ahead, the lift behind door 36-A round the well.
+  const [x, y, z] = plan.areas.find((area) => area.id === 'ops').spawn.at;
+  const [up, lift, beside] = [OPS.climb.up.from, OPS.lift.at, inOps([1, 0, 0])[0]];
+  joins.push(['ops to its ladder', plan, y, [x, z], [up[0], up[2]]], ['ops to beside its well', plan, y, [x, z], [beside, z]],
+    ['along the well', plan, y, [beside, z], [beside, lift[2]]], ['round it to the lift', plan, y, [beside, lift[2]], [lift[0], lift[2]]]);
   joins.push(
-    ['crate store to the suit deck', plan, 0, [2.43, 2.12], [2.43, 1.3]],
     ...legs('galley to the crew passage and the dorsal cargo access', DECKS.galley, [[0, 1.0], [2.85, 1.2], [2.88, 5.2]].map(([x, z]) => inGalley([x, 0, z]))),
     ['shop ladder to the east run', plan, DECKS.mezzanine, [2.4, -1.48], [2.35, 1.02]],
     ['east run to the stair head', plan, DECKS.mezzanine, [2.35, 1.02], [-1.52, 1.02]],
     ['engineering ladder to the east aisle', plan, DECKS.engineering, [1.1, -1.05], [1.1, 1.25]],
   );
   assert.deepEqual(missedJoins(joins), []);
-});
-
-test('The crate-store entrance is to the left of all five suits when viewed from the aisle', () => {
-  const room = new THREE.Scene();
-  rocinante.interior.build(room, kit(rocinante.paint));
-  const store = plan.doorways.find(({ id }) => id === 'store-entry');
-  const lockers = [];
-  room.traverse((part) => {
-    if (part.name === 'roci-locker-diffuser') lockers.push(part.getWorldPosition(new THREE.Vector3()).x);
-  });
-  assert.equal(lockers.length, 5);
-  assert.ok(lockers.every((x) => x < store.at[0] - store.span[0] / 2));
 });
 
 test("Rocinante's airlock floor is not there while its doors are shut", () => {
@@ -240,24 +220,26 @@ test("Rocinante's airlock doors shut give back the whole hull, and both pairs in
   const hull = rocinante.build(new THREE.Group(), kit(rocinante.accent, rocinante.paint));
   rocinante.interior.doors(1, hull, room);
   assert.ok(hull.opened.visible && hull.crossing.every((mesh) => !mesh.visible));
-  assert.ok(room.hatch.outer.every((leaf) => Math.abs(leaf.position.z) > 0.9));
+  assert.ok(room.airlock.outer.every((leaf) => leaf.position.x === 0));
   rocinante.interior.doors(0, hull, room);
   assert.ok(!hull.opened.visible && hull.crossing.every((mesh) => mesh.visible));
-  for (const pair of [room.hatch.outer, room.hatch.inner]) {
-    assert.ok(pair.every((leaf) => Math.abs(Math.abs(leaf.position.z) - Math.abs(leaf.userData.rest)) < 1e-9));
+  scene.updateMatrixWorld(true);
+  for (const pair of [room.airlock.outer, room.airlock.inner]) {
+    const [left, right] = pair.map((leaf) => new THREE.Box3().setFromObject(leaf));   // across the doorway, which is the room's z
+    assert.ok(Math.abs(left.max.z - right.min.z) < 0.02, `the leaves meet (${left.max.z.toFixed(3)}, ${right.min.z.toFixed(3)})`);
   }
 });
 
 test("Rocinante closes each door before equalizing to open the other", () => {
   const room = rocinante.interior.build(new THREE.Scene(), {});
-  const { lock } = room.hatch;
+  const { lock } = room.airlock;
   const { airlock } = rocinante.interior;
-  const context = { feet: { x: -3.2, y: 0, z: 0.2, yaw: 0 }, where: 'room', still: true, requested: false };
+  const context = { feet: { x: LOCKERS.inner - 1.6, y: 0, z: 0.2, yaw: 0 }, where: 'room', still: true, requested: false };
   const press = (id, count = 1) => controls.find((control) => control.id === `airlock-${id}`).move(0, room, { count });
   const tick = () => {
     airlock.advance(0.02, room, context);
     assert.equal(lock.inner * lock.outer, 0);
-    assert.equal(airlock.allows(room, -2.22, 0, 0), lock.inner >= 0.99);
+    assert.equal(airlock.allows(room, LOCKERS.inner, 0, 0), lock.inner >= 0.99);
   };
   press('outer-open');
   for (let i = 0; i < 100; i += 1) tick();
@@ -280,6 +262,15 @@ test("Rocinante closes each door before equalizing to open the other", () => {
   for (let i = 0; i < 30; i += 1) tick();
   assert.equal(lock.inner, 0);
   assert.equal(lock.outer, 0);
+});
+
+test("Rocinante's outer doors open for anyone in the tube beyond them, whichever way they face", () => {
+  const room = rocinante.interior.build(new THREE.Scene(), {});
+  for (const yaw of [-Math.PI / 2, 0, Math.PI / 2]) {
+    Object.assign(room.airlock.lock, { inner: 0, outer: 0.4, pressure: 1, want: null, automatic: null });
+    for (let i = 0; i < 100; i += 1) rocinante.interior.airlock.advance(0.02, room, { feet: { x: LOCKERS.outer - 0.7, y: 0, z: 0, yaw }, where: 'room', still: true, requested: false });
+    assert.equal(room.airlock.lock.outer, 1);
+  }
 });
 
 test("Rocinante's room controls animate the exterior fittings while aboard", () => {
@@ -336,20 +327,18 @@ test("Rocinante's landing panes use named rendered cameras and the braking scene
   landing.dispose();
 });
 
-test("Rocinante's suit lockers and gun locker swing open on one click and shut on the next, and the suit board follows", () => {
+test("Rocinante's suit lockers and gun locker swing open on one click and shut on the next", () => {
   const scene = new THREE.Scene();
   const room = rocinante.interior.build(scene, {});
-  const own = room.lower;
+  const own = room.airlock;
   const press = (id, on) => controls.find((control) => control.id === id).move(1, room, { on, count: on ? 1 : 2 });
   for (const id of ['airlock-suit', 'airlock-suit-nagata', 'airlock-suit-kamal', 'airlock-suit-burton', 'airlock-guns']) {
     assert.ok(scene.getObjectByName(controls.find((control) => control.id === id).part), `${id} has its part in the room`);
   }
   press('airlock-suit', true);
-  assert.ok(own.lockers.holden.hinge.rotation.y > 1.5 && own.lockers.nagata.hinge.rotation.y === 0);
-  assert.deepEqual(own.open, [true, false, false, false]);
+  assert.ok(own.bays.holden.hinge.rotation.y > 1.5 && own.bays.nagata.hinge.rotation.y === 0);
   press('airlock-suit', false);
-  assert.equal(own.lockers.holden.hinge.rotation.y, 0);
-  assert.deepEqual(own.open, [false, false, false, false]);
+  assert.equal(own.bays.holden.hinge.rotation.y, 0);
   press('airlock-guns', true);
   assert.ok(own.guns.every((leaf) => Math.abs(leaf.rotation.y) > 1.5));
   assert.ok(own.guns[0].rotation.y * own.guns[1].rotation.y < 0, 'the two leaves swing apart');
@@ -378,7 +367,7 @@ test("Rocinante's galley, crew deck and medical bay join their spawns to every f
 test("Rocinante's galley, crew deck and medical bay controls each name a part in their own deck", () => {
   const scene = new THREE.Scene();
   rocinante.interior.build(scene, {});
-  const decks = { galley: ['galley-coffee', 'galley-comms', 'galley-table', 'galley-cargo'], cargo: ['cargo-out', 'cargo-hatch'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-holden', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
+  const decks = { airlock: ['airlock-cycle', 'airlock-inner-open', 'airlock-inner-close', 'airlock-outer-open', 'airlock-outer-close', 'airlock-store', 'shop-down'], 'crate-store': ['store-out'], galley: ['galley-coffee', 'galley-comms', 'galley-table', 'galley-cargo'], cargo: ['cargo-out', 'cargo-hatch'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-holden', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
   for (const [zone, ids] of Object.entries(decks)) {
     for (const id of ids) {
       const control = controls.find((c) => c.id === id);
@@ -615,7 +604,7 @@ function cabinWalk() {
   const scene = new THREE.Scene();
   const room = rocinante.interior.build(scene, {});
   rocinante.interior.doors(1, rocinante.build(new THREE.Group(), kit(rocinante.accent, rocinante.paint)), room);
-  roomDoors(1, room.hatch, 'inner');
+  roomDoors(1, room.airlock, 'inner');
   const faces = drawn(scene);
   const { threshold } = plan;
   // The eye over the feet, grown by the room's scale just inside the doorway as the cabin grows it.

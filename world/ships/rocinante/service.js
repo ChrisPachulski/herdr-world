@@ -1,13 +1,11 @@
 // The decks under the suit lockers and the two stores off the crew decks. Floors and access
 // points come from plan.js. Keep the static metal in bins and the worked equipment separate.
-import { THREE, basic, canvasTex, fitFont, sign, text } from '../../../storyboard/rig.js';
+import { THREE, basic, fitFont, sign, text } from '../../../storyboard/rig.js';
 import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import {
-  FACE, LAMPS, REBUILD_COLOURS, bars, bin, block, corners, cube, deckLamps, deckPlate, grating,
-  hash, hitBox, lamps, mesh, meshes, pipe, plate, quad, rod, screenFrame, surfaces,
+  FACE, REBUILD_COLOURS, bars, bin, block, corners, cube, deckLamps, grating, hash, hitBox, lamps, mesh, meshes, pipe, plate, quad, rod, screenFrame, surfaces,
 } from './kit.js';
-import { AREAS as PLAN, DOORWAYS as WAYS, LAYOUT as LIVE, REBUILD_LAYOUT as LAYOUT, GROW, GALLEY, toRoom, wall } from './plan.js';
-import { command } from './airlock.js';
+import { AREAS as PLAN, DOORWAYS as WAYS, REBUILD_LAYOUT as LAYOUT, GROW, GALLEY, LOCKERS, ladderTo, toRoom } from './plan.js';
 import { CARGO_HATCH, CARGO_SWING } from './hull.js';
 
 export const AREAS = PLAN.service;
@@ -18,10 +16,6 @@ const { shop: S, engineering: E } = LAYOUT;
 const { shop: SHOP, mezzanine: MEZZ, engineering: ENGINE } = S.decks;
 const [sx, sy, sz] = S.hatch.at;
 const [ex, ey, ez] = E.hatch.at;
-const DOOR_BUTTONS = [
-  ['inner', true, 0.151, -0.29], ['inner', false, 0.151, 0.29],
-  ['outer', true, 0.861, -0.29], ['outer', false, 0.861, 0.29],
-];
 const entry = (id) => AREAS.find((area) => area.id === id);
 const bins = () => Object.fromEntries([
   'lining', 'ceiling', 'plating', 'grate', 'pressureShell', 'paintedFrame', 'servicePanel',
@@ -135,9 +129,6 @@ function pressed(shape, depth, bevel) {
   made.translate(0, 0, e - depth / 2);
   return smoothed(made, 0.9);
 }
-// A shape drawn across [z, y], standing in the plane of the airlock's doors at `x`.
-const athwart = (x, y = 0, z = 0) => new THREE.Matrix4().makeRotationY(-PI / 2).setPosition(x, y, z);
-
 // A chamfered bulkhead frame in one piece, centred at its sill, as the kit's is laid out.
 function frameRound(into, lights, { at: [x, y, z], width, height, corner, depth = 0.16, rim = 0.13 }) {
   const half = width / 2;
@@ -156,28 +147,6 @@ function drum(into, x, z, low, up, lower, upper, ease = 0.012) {
   const profile = [[0.001, low], [lower - e, low], ...turn(lower, low + e * 0.3), [lower, low + e],
     [upper, up - e], ...turn(upper, up - e * 0.3), [upper - e, up], [0.001, up]];
   add(into, smoothed(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), small ? 14 : 48), small ? 0.9 : 0.6), placed(x, 0, z));
-}
-
-// A sleeve or a trouser leg from a to b, narrowing from `ra` to `rb`, its ends round and its cloth
-// gathered in folds along it.
-function limb(into, a, b, ra, rb, folds = 2) {
-  const [from, to] = [new THREE.Vector3(...a), new THREE.Vector3(...b)];
-  const long = from.distanceTo(to);
-  const profile = [[0.001, -ra * 0.6], [ra * 0.72, -ra * 0.36]];
-  const rows = folds * 2 + 1;
-  for (let i = 0; i <= rows; i += 1) {
-    const t = i / rows;
-    profile.push([(ra + (rb - ra) * t) * (i % 2 ? 1.045 : 0.955), t * long]);
-  }
-  profile.push([rb * 0.72, long + rb * 0.36], [0.001, long + rb * 0.6]);
-  const at = new THREE.Matrix4().makeRotationFromQuaternion(
-    new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize())).setPosition(from);
-  add(into, new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 10), at);
-}
-
-// A soft band round an upright sleeve.
-function drumBand(into, x, y, z, radius, high) {
-  add(into, new THREE.LatheGeometry([[radius - 0.01, -0.5], [radius, -0.3], [radius, 0.3], [radius - 0.01, 0.5]].map(([r, t]) => new THREE.Vector2(r, t * high)), 14), placed(x, y, z));
 }
 
 // What the finish of this file's own materials shares with the ship's (kit.js).
@@ -329,10 +298,20 @@ function narrowShell(zone, b, area, entryWay, top) {
   cube(b.strip, x1 - x0 - 0.21, 0.033, 0.057, middle, y + top - 0.067, z1 - 0.15);
 }
 
+// The door a store is come in by, shut in its frame at `y`, to be pointed at as `part`.
+function backDoor(zone, b, { at: [x, , z], span: [wide, high] }, y, part) {
+  soft(b.pressureShell, wide, high, 0.05, x, y + high / 2, z - 0.035, 0.02, 2);
+  for (const [up, tall] of [[0.62, 0.86], [1.6, 0.8]]) soft(b.paintedFrame, wide - 0.26, tall, 0.03, x, y + up, z - 0.005, 0.012, 2);
+  soft(b.bareMetal, 0.05, 0.24, 0.05, x + wide / 2 - 0.07, y + 1.06, z + 0.01, 0.018, 2);
+  hitBox(zone, part, wide, 1.9, 0.12, x, y + 1.05, z);
+}
+
+// The crate store past the suit store's far door: built in its own metres and stood beyond it.
 function store(zone, mats) {
   const b = bins();
-  const area = entry('crate-store');
-  const way = LAYOUT.airlock.store;
+  zone.position.set(...LAYOUT.store.shift);
+  const area = { shapes: [LAYOUT.store.floor] };
+  const way = LAYOUT.store.entry;
   const [x, , sill] = way.at;
   const [left, right, , back] = extents(area.shapes[0]);
   narrowShell(zone, b, area, way, 2.37);
@@ -341,7 +320,8 @@ function store(zone, mats) {
   crate(zone, b, right - 0.19, 0.35, back - 0.20, 0.36, 0.30, 0.28, '06');
   label(zone, b.dark, 'MCRN TACHI', 'LOCKER STORE / C3', 0.40, 0.17, [x, 2.25, sill - 0.078], PI);
   consoleFace(zone, b, 'STORES', 'ACCESS READY', 0.12, 0.18, [x + 0.53, 1.36, sill - 0.093]);
-  deckLamps(b.strip, { at: [x, 0.014, 2.10], rows: 4, columns: 5, pitch: 0.050, size: 0.018 });
+  backDoor(zone, b, way, 0, 'roci-store-out');
+  deckLamps(b.strip, { at: [x, 0.014, 2.36], rows: 4, columns: 5, pitch: 0.050, size: 0.018 });
   lamp(zone, '#CCEAF0', 2.8, x, 1.9, 2.21);
   meshes(zone, b, mats, 'crate-store');
 }
@@ -378,44 +358,13 @@ function cargo(zone, mats) {
     deckLamps(b.strip, { at: [cx + side * 0.28, y + 0.017, 1.98], rows: 5, columns: 4, pitch: 0.048, size: 0.017 });
   }
   crate(zone, b, 1.94, y, 2.18, 0.34, 0.49, 0.41, '05');
-  // The door back to the galley, shut in its frame.
-  const [doorX, , sillZ] = LAYOUT.cargo.entry.at;
-  const [doorWide, doorHigh] = LAYOUT.cargo.entry.span;
-  soft(b.pressureShell, doorWide, doorHigh, 0.05, doorX, y + doorHigh / 2, sillZ - 0.035, 0.02, 2);
-  for (const [up, high] of [[0.62, 0.86], [1.6, 0.8]]) soft(b.paintedFrame, doorWide - 0.26, high, 0.03, doorX, y + up, sillZ - 0.005, 0.012, 2);
-  soft(b.bareMetal, 0.05, 0.24, 0.05, doorX + doorWide / 2 - 0.07, y + 1.06, sillZ + 0.01, 0.018, 2);
-  hitBox(zone, 'roci-cargo-out', doorWide, 1.9, 0.12, doorX, y + 1.05, sillZ);
+  backDoor(zone, b, LAYOUT.cargo.entry, y, 'roci-cargo-out');
   const status = consoleFace(zone, b, 'HATCH 05', 'SEALED', 0.22, 0.29, [1.77, y + 1.31, 2.36]);
   hitBox(zone, 'roci-cargo-hatch', 0.27, 0.35, 0.12, 1.77, y + 1.31, 2.33);
   lamp(zone, '#D4EEFF', 5.4, 0.70, y + 2.12, 1.74);
   lamp(zone, '#55D4ED', 2.4, 1.32, y + 0.45, 2.21);
   meshes(zone, b, mats, 'cargo');
   return { lid, status, progress: 0, target: 0, time: null };
-}
-
-// The flight-free side of the airlock floor: open the commissioned hatch into a short ladder.
-function shopEntry(zone, b, mats) {
-  const shape = { kind: 'rect', at: [sx, sz], half: S.hatch.half };
-  const floor = zone.getObjectByName('roci-airlock-spine-plating');
-  if (floor) {
-    const cut = bin();
-    deckPlate(cut, sy, [shape]);
-    mesh(zone, cut, floor.material, floor.name);
-    floor.removeFromParent();
-    floor.geometry.dispose();
-  }
-  // The earlier suite drew a sealed hatch at this same coaming. Replace only its cover.
-  for (const child of zone.children) {
-    if (child.isMesh && child.geometry.type === 'PlaneGeometry' &&
-      Math.abs(child.position.x - sx) < 0.01 && Math.abs(child.position.z - sz) < 0.01 &&
-      Math.abs(child.position.y - sy) < 0.025) child.visible = false;
-  }
-  hatchRim(b, S.hatch.at, S.hatch.half);
-  frameRail(b, [[sx - 0.47, sz + 0.34], [sx - 0.47, sz - 0.46], [sx + 0.47, sz - 0.46], [sx + 0.47, sz + 0.34]], sy);
-  const [ax, , az] = S.hatch.deckFoot;
-  hitBox(zone, 'roci-shop-down', 0.77, 0.43, 0.55, ax, sy + 0.22, az - 0.32);
-  label(zone, b.dark, 'MACHINE SHOP', 'LADDER / LOWER DECKS', 0.47, 0.15, [sx, 0.75, sz - 0.44]);
-  meshes(zone, b, mats, 'service-hatch');
 }
 
 // A leaf of the salad beds from its root at `at`: up, over and out toward `turn`, creased down its
@@ -670,363 +619,8 @@ function engineering(zone, mats) {
   return { monitor, ringMaterial };
 }
 
-function cycleReadout(display, lock) {
-  display.userData.equalizing = lock.equalizing;
-  const { image } = display.material.map;
-  const { width: w, height: h } = image;
-  const pen = image.getContext('2d');
-  const teal = '#8DDFEA';
-  const pink = '#C54E7A';
-  const darkPink = '#582541';
-  const rows = [
-    ['AIRLOCK INNER DOORS', lock.inner, 0.06],
-    ['AIRLOCK OUTER DOORS', lock.outer, 0.77],
-  ];
-  pen.fillStyle = '#0B2436';
-  pen.fillRect(0, 0, w, h);
-  for (const [title, aperture, y] of rows) {
-    caption(pen, title, w, h * y, h * 0.030, teal);
-    for (const [x, word] of [[0.07, 'OPEN'], [0.65, 'CLOSE']]) {
-      const active = word === (aperture > 0 ? 'OPEN' : 'CLOSE');
-      pen.fillStyle = active ? pink : darkPink;
-      pen.fillRect(w * x, h * (y + 0.036), w * 0.28, h * 0.112);
-      pen.strokeStyle = '#D687A9';
-      pen.lineWidth = 1;
-      pen.strokeRect(w * (x + 0.012), h * (y + 0.042), w * 0.256, h * 0.10);
-      text(pen, word, w * (x + 0.14), h * (y + 0.091), {
-        font: `700 ${Math.round(h * 0.032)}px ${FACE}`, color: '#FFF1F6', align: 'center', base: 'middle',
-      });
-    }
-    for (let k = 0; k < 9; k += 1) {
-      pen.fillStyle = k === 4 ? '#DB738F' : ['#6B9EAC', '#436273'][k % 2];
-      pen.fillRect(w * (0.39 + k % 3 * 0.076), h * (y + 0.041 + Math.floor(k / 3) * 0.034), w * 0.059, h * 0.025);
-    }
-  }
-  caption(pen, 'INNER / OUTER DOOR STATUS', w, h * 0.265, h * 0.026, teal);
-  const status = (aperture) => aperture >= 0.99 ? 'OPEN' : aperture > 0 ? 'MOVING' : 'LOCKED';
-  const target = lock.want === 'outer' ? 0 : 1;
-  const equal = 1 - Math.abs(lock.pressure - target);
-  const atmosphere = 0.8 + lock.pressure * 0.2;
-  const summary = lock.equalizing ? 'LOCKED  /  EQUALIZING' : `${status(lock.inner)} / ${status(lock.outer)}`;
-  const meters = [[summary, 0.304, 0.083, 1], [`${atmosphere.toFixed(2)} ATMOSPHERE`, 0.477, 0.037, atmosphere],
-    [`${Math.round(equal * 100)}% EQUALIZED`, 0.613, 0.037, equal]];
-  for (const [word, y, height, value] of meters) {
-    pen.fillStyle = darkPink;
-    pen.fillRect(w * 0.08, h * y, w * 0.84, h * height);
-    pen.fillStyle = pink;
-    pen.fillRect(w * 0.08, h * y, w * 0.84 * value, h * height);
-    caption(pen, word, w, h * (y + height / 2), h * height * 0.64, '#FFF0F7');
-  }
-  for (const [word, y] of [['OXYGEN', 0.421], ['PRESSURE', 0.557]]) {
-    text(pen, word, w * 0.09, h * y, { font: `700 ${Math.round(h * 0.021)}px ${FACE}`, color: teal });
-    for (let i = 0; i < 15; i += 1) {
-      pen.fillStyle = i < 15 * (y < 0.5 ? atmosphere : equal) ? '#6EAAA2' : '#273F50';
-      pen.fillRect(w * (0.08 + i * 0.056), h * (y + 0.017), w * 0.035, h * 0.010);
-    }
-  }
-  display.material.map.needsUpdate = true;
-}
 
-// The outlines of a leaf's two sunk panels, across it and down it from its top, as shares of each.
-const LEAF_PANELS = [
-  [[0.15, 0.11], [0.68, 0.11], [0.90, 0.19], [0.90, 0.32], [0.58, 0.32]],
-  [[0.10, 0.58], [0.87, 0.58], [0.87, 0.76], [0.31, 0.89], [0.10, 0.81]],
-];
-
-function leafFace(pen, w, h, side, inner) {
-  pen.fillStyle = '#A9B3B9';
-  pen.fillRect(0, 0, w, h);
-  const inset = (points, edge) => {
-    pen.beginPath();
-    points.forEach(([u, v], i) => {
-      const x = w * (side < 0 ? u : 1 - u);
-      if (i === 0) pen.moveTo(x, h * v);
-      else pen.lineTo(x, h * v);
-    });
-    pen.closePath();
-    pen.fillStyle = '#29343C';
-    pen.fill();
-    pen.strokeStyle = edge;
-    pen.lineWidth = w * 0.050;
-    pen.stroke();
-  };
-  inset(LEAF_PANELS[0], inner ? '#973C4D' : '#43505B');
-  inset(LEAF_PANELS[1], '#973C4D');
-  pen.fillStyle = '#57636C';
-  pen.fillRect(w * (side < 0 ? 0.94 : 0.02), 0, w * 0.04, h);
-  for (let i = 0; i < 6; i += 1) {
-    pen.fillStyle = '#1E2A31';
-    pen.fillRect(w * (side < 0 ? 0.53 - i * 0.03 : 0.27), h * (0.36 + i * 0.021), w * (0.20 + i * 0.03), h * 0.008);
-  }
-  caption(pen, inner ? side < 0 ? '36-' : 'MCRN TACHI' : side < 0 ? 'PORT' : 'AIRLOCK 01', w, h * 0.69, w * 0.14, '#D2E3EB');
-  caption(pen, inner && side > 0 ? 'C3' : 'PRESSURE BOUNDARY', w, h * 0.76, w * 0.084, '#9DB6C3');
-}
-
-function chamber(zone, mats, hatch) {
-  const b = bins();
-  const { x } = LIVE.inner;
-  const { half } = LIVE.chamber;
-  const [start] = LIVE.chamber.x;
-  for (const group of [...hatch.outer, ...hatch.inner]) {
-    const outer = hatch.outer.includes(group);
-    const { side, rest } = group.userData;
-    const [body, , handle] = group.children;
-    const { height, depth } = body.geometry.parameters;
-    body.material = mats.white;
-    group.userData.travel = depth - (outer ? 0.12 : 0.075);
-    const [bevel, edging, frame] = [bin(), bin(), bin()];
-    for (const face of [-1, 1]) {
-      const angle = face * PI / 2;
-      const skin = sign(group, depth - 0.035, height - 0.045, (pen, w, h) => leafFace(pen, w, h, side * face, !outer), {
-        x: face * 0.028, ry: angle, ppm: 360,
-      });
-      const original = skin.material;
-      skin.material = wear(new THREE.MeshStandardMaterial({ map: original.map, roughness: 0.73, metalness: 0.13 }),
-        { ...WORN, grime: 0.34, set: 'plastic', setScale: 0.6, setStrength: [1.5, 3, 1.6] });
-      original.dispose();
-      const rim = [[-depth / 2 + 0.013, -height / 2 + 0.026], [depth / 2 - 0.013, -height / 2 + 0.026],
-        [depth / 2 - 0.013, height / 2 - 0.026], [-depth / 2 + 0.013, height / 2 - 0.026]];
-      add(bevel, member(rim, 0.03, 0.044, { closed: true, radius: 0.03, bevel: 0.011 }), athwart(face * 0.024));
-      // The two sunk panels drawn on the skin stand behind a moulded rim.
-      LEAF_PANELS.forEach((points, i) => {
-        const run = points.map(([u, v]) => [((side * face < 0 ? u : 1 - u) - 0.5) * (0.035 - depth) * face, (0.5 - v) * (height - 0.045)]);
-        add(i || !outer ? edging : frame, member(run, depth * 0.05, 0.016, { closed: true, radius: 0.045, bevel: 0.007 }), athwart(face * 0.031));
-      });
-    }
-    mesh(group, bevel, mats.bareMetal, 'roci-pressure-leaf-rim');
-    mesh(group, edging, mats.wornRed, 'roci-pressure-leaf-edging');
-    mesh(group, frame, mats.paintedFrame, 'roci-pressure-leaf-frame');
-    handle.position.z = -Math.sign(rest) * (depth / 2 - 0.07);
-    handle.position.y = -0.13;
-  }
-
-  // A nested frame around the inner opening and two illuminated, chamfered passage ribs.
-  for (const [px, wide, height] of [[x - 0.11, 1.54, 2.47], [x + 0.17, 1.54, 2.49],
-    [x + 0.64, 1.54, 2.55], [x + 1.25, 1.64, 2.52]]) {
-    const path = [
-      [px, 0.08, -wide / 2], [px, 0.40, -wide / 2 - 0.21], [px, height - 0.37, -wide / 2 - 0.21],
-      [px, height, -wide / 2 + 0.09], [px, height, wide / 2 - 0.09], [px, height - 0.37, wide / 2 + 0.21],
-      [px, 0.40, wide / 2 + 0.21], [px, 0.08, wide / 2],
-    ];
-    const run = path.map(([, y, z]) => [z, y]);
-    add(b.paintedFrame, member(run, px < x ? 0.198 : 0.14, 0.14, { radius: 0.05, bevel: 0.02 }), athwart(px));
-    if (px < x) add(b.bareMetal, member(run, 0.139, 0.041, { radius: 0.05, bevel: 0.014 }), athwart(px - 0.081));
-    for (let i = 1; i < path.length; i += 1) {
-      const [a] = path.slice(i - 1, i + 1);
-      if (i === 2 || i === 6) {
-        const z = a[2] * 0.94;
-        soft(b.cyan, 0.026, 0.30, 0.022, px + 0.07, 1.94, z, 0.01, 2);
-        if (px < x) {
-          const corners = [[px - 0.073, 0.46, z - 0.042], [px - 0.073, 0.46, z + 0.042],
-            [px - 0.073, 1.53, z + 0.042], [px - 0.073, 1.53, z - 0.042]];
-          quad(b.caution, corners, [-1, 0, 0], [[0, 0], [0, 1], [6, 1], [6, 0]]);
-        }
-      }
-    }
-  }
-  // The painted jambs' and lintel's inner faces, a skin over where the bulkhead comes flush with them.
-  const { half: jamb, high } = LIVE.inner;
-  for (const side of [-1, 1]) cube(b.trim, 0.096, high, 0.008, x - 0.016, high / 2, side * (jamb - 0.002));
-  cube(b.trim, 0.096, 0.008, 2 * jamb, x - 0.016, high - 0.002, 0);
-  for (const z of [-0.50, 0.50]) {
-    cube(b.rib, 1.03, 0.062, 0.18, start + 0.72, 2.88, z);
-    cube(b.bareMetal, 0.95, 0.019, 0.136, start + 0.72, 2.842, z);
-    cube(b.cyan, 0.83, 0.016, 0.078, start + 0.72, 2.829, z);
-  }
-  const oct = [[-0.29, -0.19], [-0.19, -0.30], [0.19, -0.30], [0.29, -0.19],
-    [0.29, 0.19], [0.19, 0.30], [-0.19, 0.30], [-0.29, 0.19]];
-  add(b.paintedFrame, member(oct, 0.081, 0.065, { closed: true, radius: 0.05, bevel: 0.02 }), placed(start + 0.47, 1.49, -half + 0.064));
-  add(b.wornRed, member(oct, 0.022, 0.018, { closed: true, radius: 0.05, bevel: 0.007 }), placed(start + 0.47, 1.49, -half + 0.099));
-  soft(b.dark, 0.28, 0.17, 0.064, start + 1.31, 1.47, -half + 0.038, 0.02, 2);
-  for (const dx of [-0.077, 0, 0.077]) {
-    soft(b.wornRed, 0.050, 0.050, 0.027, start + 1.31 + dx, 1.48, -half + 0.083, 0.011, 2);
-    soft(b.amber, 0.027, 0.010, 0.012, start + 1.31 + dx, 1.53, -half + 0.076, 0.005);
-  }
-  for (const px of [-3.73, -3.15, -2.56, -1.94, -1.35]) {
-    for (const side of [-1, 1]) deckLamps(b.strip, { at: [px, 0.015, side * 0.39], rows: 4, columns: 8, pitch: 0.056, size: 0.022 });
-  }
-
-  const [cx, cy, cz] = [start + 1.04, 1.57, half - 0.074];
-  const status = sign(zone, 0.42, 0.73, () => {}, { x: cx, y: cy, z: cz, ry: PI, ppm: 560, fog: false });
-  status.name = 'roci-airlock-status';
-  soft(b.pressureShell, 0.46, 0.79, 0.05, cx, cy, cz + 0.028, 0.02, 2);
-  add(b.paintedFrame, member([[-0.21, -0.365], [0.21, -0.365], [0.21, 0.365], [-0.21, 0.365]], 0.028, 0.026, { closed: true, radius: 0.02, bevel: 0.009 }), placed(cx, cy, cz));
-  for (const [side, open, row, across] of DOOR_BUTTONS) {
-    hitBox(zone, `roci-airlock-${side}-${open ? 'open' : 'close'}`, 0.111, 0.087, 0.043,
-      cx - across * 0.42, cy + 0.73 * (0.5 - row), cz - 0.018);
-  }
-  soft(b.wornRed, 0.045, 1.56, 0.032, cx + 0.31, 1.54, cz + 0.006, 0.013, 2);
-  const glow = bin();
-  const red = basic('#ED244A', { fog: false });
-  soft(glow, 0.026, 1.38, 0.019, cx + 0.31, 1.54, cz - 0.017, 0.009, 2);
-  mesh(zone, glow, red, 'roci-airlock-red-jamb');
-  cycleReadout(status, hatch.lock);
-  meshes(zone, b, mats, 'airlock-refit');
-  return { hatch, status, red, readout: '' };
-}
-
-function clearPreviousFittings(zone) {
-  const back = wall(1.5).zf;
-  const [min, max] = LIVE.lockers.x;
-  for (const object of [...zone.children]) {
-    if (!object.name.startsWith('roci-airlock-lockers-')) continue;
-    const { position, normal, uv } = object.geometry.attributes;
-    const kept = bin();
-    for (let i = 0; i < position.count; i += 3) {
-      const indices = [i, i + 1, i + 2];
-      const inLocker = (j) => position.getX(j) >= min - 0.12 && position.getX(j) <= max + 0.12 &&
-        position.getZ(j) >= back - 0.65 && position.getY(j) <= 2.61;
-      const onCover = (j) => Math.abs(position.getX(j) - sx) < 0.20 &&
-        Math.abs(position.getZ(j) - sz) < 0.18 && Math.abs(position.getY(j) - sy) < 0.055;
-      if (indices.every(inLocker) || indices.every(onCover)) continue;
-      for (const j of indices) {
-        kept.position.push(position.getX(j), position.getY(j), position.getZ(j));
-        kept.normal.push(normal.getX(j), normal.getY(j), normal.getZ(j));
-        kept.uv.push(uv.getX(j), uv.getY(j));
-      }
-    }
-    mesh(zone, kept, object.material, object.name);
-    object.geometry.dispose();
-    object.removeFromParent();
-  }
-  for (const object of [...zone.children]) {
-    if (object.geometry?.type !== 'PlaneGeometry') continue;
-    const { width, height } = object.geometry.parameters;
-    const isNameBoard = Math.abs(object.position.z - back + 0.61) < 0.004 && Math.abs(object.position.y - 2.72) < 0.004;
-    const isSealedIndicator = width === 0.34 && height === 0.46 && object.position.y === 1.47;
-    if (!isNameBoard && !isSealedIndicator) continue;
-    object.geometry.dispose();
-    object.material.map?.dispose();
-    object.material.dispose();
-    object.removeFromParent();
-  }
-}
-
-function emptySuit(b, x, z) {
-  const y = 0.18;
-  for (const side of [-1, 1]) {
-    const foot = x + side * 0.095;
-    soft(b.dark, 0.13, 0.104, 0.26, foot, y + 0.052, z - 0.038, 0.045, 2);
-    soft(b.rib, 0.138, 0.026, 0.27, foot, y + 0.013, z - 0.038, 0.011);
-    limb(b.sleeve, [foot, y + 0.11, z], [foot, y + 0.52, z], 0.066, 0.072);
-    limb(b.cloth, [foot, y + 0.52, z], [x + side * 0.107, y + 0.91, z], 0.080, 0.098);
-    soft(b.bareMetal, 0.092, 0.10, 0.045, foot, y + 0.51, z - 0.070, 0.02, 2);
-    const arm = x + side * 0.218;
-    limb(b.cloth, [arm, y + 1.42, z], [arm + side * 0.028, y + 1.12, z], 0.071, 0.058);
-    limb(b.sleeve, [arm + side * 0.028, y + 1.12, z], [arm + side * 0.014, y + 0.89, z - 0.03], 0.057, 0.047);
-    rod(b.bareMetal, [arm + side * 0.015, y + 0.895, z - 0.029], [arm + side * 0.0135, y + 0.872, z - 0.032], 0.053, 14);
-    soft(b.dark, 0.085, 0.112, 0.097, arm + side * 0.013, y + 0.825, z - 0.030, 0.037, 2);
-    drumBand(b.wornRed, arm + side * 0.003, y + 1.37, z, 0.075, 0.036);
-    soft(b.bareMetal, 0.035, 0.30, 0.044, x + side * 0.139, y + 1.27, z - 0.135, 0.015, 2);
-    pipe(b.dark, [[x + side * 0.105, y + 1.36, z - 0.155], [x + side * 0.115, y + 1.45, z - 0.165], [x + side * 0.068, y + 1.545, z - 0.085]], 0.014, 8);
-  }
-  soft(b.sleeve, 0.31, 0.29, 0.25, x, y + 1.03, z, 0.09, 2);
-  soft(b.cloth, 0.39, 0.39, 0.27, x, y + 1.32, z, 0.095, 2);
-  soft(b.dark, 0.27, 0.16, 0.05, x, y + 1.28, z - 0.143, 0.022, 2);
-  soft(b.bareMetal, 0.15, 0.077, 0.044, x - 0.024, y + 1.38, z - 0.155, 0.018, 2);
-  soft(b.cyan, 0.020, 0.010, 0.006, x + 0.026, y + 1.388, z - 0.177, 0.003);
-  drum(b.bareMetal, x, z, y + 1.50, y + 1.58, 0.127, 0.123, 0.014);
-  drum(b.dark, x, z, y + 1.575, y + 1.60, 0.112, 0.108, 0.008);
-  // The helmet, its visor and the gasket round it.
-  const head = [x, y + 1.72, z];
-  const egg = (into, geometry, [w, h, d], dz) => add(into, geometry, placed(head[0], head[1], head[2] + dz).scale(new THREE.Vector3(w, h, d)));
-  egg(b.paintedFrame, new THREE.SphereGeometry(0.145, 22, 14), [0.95, 1.08, 1.12], 0);
-  egg(b.visor, new THREE.SphereGeometry(0.119, 24, 14), [1.02, 0.66, 0.61], -0.101);
-  egg(b.dark, new THREE.TorusGeometry(0.119, 0.009, 5, 22), [1.02, 0.67, 1.3], -0.094);
-  for (const side of [-1, 1]) {
-    const ear = x + side * 0.131;
-    rod(b.bareMetal, [ear, head[1] - 0.03, z + 0.025], [ear + side * 0.018, head[1] - 0.03, z + 0.025], 0.036, 16);
-    ball(b.dark, [ear + side * 0.008, head[1] - 0.03, z + 0.025], 0.024);
-  }
-}
-
-function suitDeck(zone, mats, lower) {
-  clearPreviousFittings(zone);
-  const b = bins();
-  const { x: [first, last], z: front, bench, bay: [width, height], count } = LAYOUT.suitRack;
-  const saved = Object.entries(lower.lockers);
-  // Two tubes behind a ribbed diffuser, falling off to its edges.
-  const backlight = basic('#E5F1F0', { fog: false });
-  backlight.map = canvasTex(128, 384, (pen, w, h) => {
-    pen.fillStyle = '#93AAB0';
-    pen.fillRect(0, 0, w, h);
-    for (const at of [0.27, 0.73]) {
-      const fall = pen.createLinearGradient(w * (at - 0.25), 0, w * (at + 0.25), 0);
-      [[0, 'rgba(236,246,246,0)'], [0.36, 'rgba(236,246,246,0.75)'], [0.5, '#FFFFFF'], [0.64, 'rgba(236,246,246,0.75)'], [1, 'rgba(236,246,246,0)']]
-        .forEach(([t, colour]) => fall.addColorStop(t, colour));
-      pen.fillStyle = fall;
-      pen.fillRect(w * (at - 0.25), h * 0.02, w * 0.5, h * 0.96);
-    }
-    pen.fillStyle = 'rgba(38,58,66,0.30)';
-    for (let i = 0; i < 48; i += 1) pen.fillRect(0, (i * h) / 48, w, h / 160);
-  });
-  const glass = new THREE.MeshPhysicalMaterial({
-    color: '#A8D4EC', transparent: true, opacity: 0.09, roughness: 0.16, metalness: 0.37, depthWrite: false,
-  });
-  for (let i = 0; i < count; i += 1) {
-    const x = first + i * (last - first) / (count - 1);
-    const z = front;
-    const rack = new THREE.Group();
-    rack.position.set(x, 0, z);
-    zone.add(rack);
-    const frame = bins();
-    soft(frame.paintedFrame, width - 0.04, 0.071, 0.44, 0, 0.126, 0.21, 0.02, 2);
-    soft(frame.paintedFrame, width - 0.04, 0.071, 0.44, 0, height + 0.116, 0.21, 0.02, 2);
-    for (const side of [-1, 1]) {
-      soft(frame.pressureShell, 0.053, height, 0.44, side * (width / 2 - 0.04), height / 2 + 0.08, 0.21, 0.018, 2);
-      soft(frame.strip, 0.027, height - 0.21, 0.017, side * (width / 2 - 0.094), height / 2 + 0.116, 0.319, 0.008, 2);
-    }
-    const lit = bin();
-    cube(lit, width - 0.174, height - 0.15, 0.021, 0, height / 2 + 0.088, 0.430);
-    mesh(rack, lit, backlight, 'roci-locker-diffuser');
-    const [wide, tall] = [width - 0.174, height - 0.15];
-    add(frame.paintedFrame, member([[-wide / 2, -tall / 2], [wide / 2, -tall / 2], [wide / 2, tall / 2], [-wide / 2, tall / 2]],
-      0.042, 0.03, { closed: true, radius: 0.03, bevel: 0.012 }), placed(0, height / 2 + 0.088, 0.417));
-    emptySuit(frame, 0, 0.22);
-    meshes(rack, frame, mats, 'vac-suit-bay');
-
-    const [id, retained] = saved[i] ?? [];
-    const hinge = retained?.hinge ?? new THREE.Group();
-    for (const child of [...hinge.children]) {
-      child.geometry.dispose();
-      child.material.map?.dispose();
-      child.material.dispose();
-      child.removeFromParent();
-    }
-    hinge.position.set(-width / 2 + 0.035, 0.13, -0.029);
-    rack.add(hinge);
-    const door = bin();
-    const pressing = outline([[0.004, 0.002], [width - 0.062, 0.002], [width - 0.062, height - 0.001], [0.004, height - 0.001]], 0.03);
-    pressing.holes.push(outline([[0.032, 0.066], [0.032, height - 0.065], [width - 0.09, height - 0.065], [width - 0.09, 0.066]], 0.035, new THREE.Path()));
-    add(door, pressed(pressing, 0.044, 0.012));
-    const grip = width - 0.105;
-    soft(door, 0.058, 0.20, 0.022, grip, 1.00, -0.016, 0.009, 2);
-    pipe(door, [[grip, 0.925, -0.02], [grip, 0.925, -0.068], [grip, 1.075, -0.068], [grip, 1.075, -0.02]], 0.013, 12);
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.15, height - 0.11), glass);
-    pane.position.set(width / 2 - 0.028, height / 2, -0.014);
-    pane.rotation.y = PI;
-    hinge.add(pane);
-    label(hinge, door, id ? id.toUpperCase() : 'SPARE', `BAY 0${i + 1}`, 0.24, 0.071, [width / 2 - 0.028, height - 0.09, -0.031], PI);
-    mesh(hinge, door, mats.bareMetal, 'roci-glazed-locker-frame');
-    if (retained) zone.getObjectByName(`roci-locker-${id}`).position.set(x, 1.12, z - 0.08);
-  }
-  const [bx, bz] = bench;
-  soft(b.bareMetal, 1.55, 0.046, 0.42, bx, 0.45, bz, 0.02, 3);
-  soft(b.paintedFrame, 1.49, 0.025, 0.38, bx, 0.413, bz, 0.01);
-  for (const offset of [-0.65, 0.65]) {
-    pipe(b.bareMetal, [[bx + offset, 0.025, bz - 0.17], [bx + offset, 0.14, bz - 0.19],
-      [bx + offset, 0.35, bz - 0.12], [bx + offset, 0.415, bz - 0.03],
-      [bx + offset, 0.415, bz + 0.09], [bx + offset, 0.027, bz + 0.18]], 0.023, 7);
-  }
-  cube(b.paintedFrame, 0.13, 2.36, 0.11, -1.42, 1.24, 1.73);
-  cube(b.cyan, 0.045, 1.98, 0.035, -1.42, 1.24, 1.664);
-  for (const x of [-1.02, -0.26, 0.50, 1.26, 2.02, 2.78]) {
-    for (const z of [0.36, 0.94]) deckLamps(b.strip, { at: [x, 0.014, z], rows: 5, columns: 7, pitch: 0.054, size: 0.022 });
-  }
-  meshes(zone, b, mats, 'suit-deck-refit');
-}
-
-export function build({ zones, parts }) {
+export function build({ zones }) {
   const mats = { ...surfaces(), ...lamps(),
     plant: new THREE.MeshStandardMaterial({ color: '#436D46', roughness: 0.83 }),
     visor: new THREE.MeshStandardMaterial({ color: '#263A49', roughness: 0.21, metalness: 0.45 }),
@@ -1038,12 +632,8 @@ export function build({ zones, parts }) {
   wear(mats.sleeve, weave);
   wear(mats.plant, { ...WORN, grime: 0.1, set: 'leather', setScale: 0.12, setStrength: [0.4, 1.5, 0.8], mirror: 0.1, fill: 1.4 });
   wear(mats.visor, { ...WORN, grime: 0.08, spread: 0.08, relief: 0.04, mirror: 0.9, fill: 1 });
-  const suits = zones.suits ?? zones.airlock;
-  shopEntry(suits, bins(), mats);
-  suitDeck(suits, mats, parts.lower);
   store(zones['crate-store'], mats);
   return {
-    airlock: chamber(zones.airlock, mats, parts.hatch),
     cargo: cargo(zones.cargo, mats),
     shop: shop(zones.shop, mats),
     engineering: engineering(zones.engineering, mats),
@@ -1055,23 +645,11 @@ const transit = (id, label, to) => ({ id, part: `roci-${id}`, kind: 'ladder', ac
 const smooth = (p) => p * p * (3 - 2 * p);
 
 export const controls = [
-  transit('shop-down', 'Climb down to the machine shop', climb(S.landing.at, [sx, 0, sz + 0.04], 2.0)),
-  transit('shop-up', 'Climb up to the suit deck', climb(S.hatch.deckFoot, [sx, MEZZ, sz + 0.10], 2.0)),
+  { ...transit('shop-down', 'Ladder: climb down to the machine shop', { at: S.landing.at, facing: 0, seconds: 1.4, how: 'dip' }), part: 'roci-ladder-down-airlock' },
+  transit('shop-up', 'Climb up to the suit store', ladderTo('airlock')),
+  { id: 'store-out', part: 'roci-store-out', kind: 'door', act: 'go', label: 'Door: back to the suit store', to: LOCKERS.fromStore },
   transit('engineering-down', 'Climb down to engineering', climb([ex, ENGINE, ez + 0.35], [ex, ey, ez], 2.4)),
   transit('engineering-up', 'Climb up to the machine shop', climb([ex, ey, ez + 0.52], [ex, ENGINE, ez - 0.06], 2.4)),
-  ...DOOR_BUTTONS.map(([side, open]) => ({
-    id: `airlock-${side}-${open ? 'open' : 'close'}`,
-    part: `roci-airlock-${side}-${open ? 'open' : 'close'}`,
-    kind: 'button',
-    label: `Airlock: ${open ? 'open' : 'close'} ${side} doors`,
-    move(p, own, { count }) {
-      const { lock } = own.airlock.hatch;
-      const key = side + open;
-      if (lock.counts[key] === count) return;
-      lock.counts[key] = count;
-      command(lock, side, open);
-    },
-  })),
   {
     id: 'shop-diagnostics', part: 'roci-shop-diagnostics', kind: 'button', label: 'Workstation: run diagnostics',
     move(p, own, state) {
@@ -1095,7 +673,7 @@ export const controls = [
 
 export function idle(t, own, drive) {
   if (!own) return;
-  const { airlock, cargo } = own;
+  const { cargo } = own;
   if (cargo.progress !== cargo.target) {
     const delta = Math.min(Math.abs(cargo.target - cargo.progress), Math.max(0, t - (cargo.time ?? t)) / 0.9);
     cargo.progress += Math.sign(cargo.target - cargo.progress) * delta;
@@ -1103,13 +681,6 @@ export function idle(t, own, drive) {
     if (cargo.progress === cargo.target) diagnostic(cargo.status, 'HATCH 05', cargo.target ? 'DORSAL HATCH OPEN' : 'SEALED', !!cargo.target);
   }
   cargo.time = t;
-  const { lock } = airlock.hatch;
-  const readout = [lock.inner, lock.outer, lock.pressure].map((value) => Math.round(value * 100)).join('/') + `/${lock.equalizing}/${lock.want}`;
-  if (readout !== airlock.readout) {
-    cycleReadout(airlock.status, lock);
-    airlock.readout = readout;
-    airlock.red.color.set(lock.inner || lock.outer ? '#78BAD2' : '#ED244A');
-  }
   if (drive.zone !== 'engineering') return;
   const strength = 0.87 + 0.13 * Math.sin(t * 1.4);
   own.engineering.ringMaterial.color.setRGB(0.31 * strength, 0.71 * strength, strength);
