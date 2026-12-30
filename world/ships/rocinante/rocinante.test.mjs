@@ -24,7 +24,7 @@ const { kit } = await import('../../../storyboard/shipkit.js');
 const { standAt, walkStep, within, doorwayOf, hullMap } = await import('../../floorplan.js');
 const { missedJoins } = await import('../testkit.mjs');
 const { default: rocinante } = await import('../rocinante.js');
-const { DECKS, ORDER, LOCKERS, GALLEY, CABINS, OPS, inGalley, inCabins, inOps, inLockers, inShop, inEngineering, SCREEN } = await import('./plan.js');
+const { DECKS, ORDER, LOCKERS, GALLEY, CABINS, OPS, inGalley, inCabins, inOps, inLockers, inShop, inEngineering, SHOP, SCREEN } = await import('./plan.js');
 const { create: flightScene, stage } = await import('./burn.js');
 const { doors: roomDoors } = await import('./lockers.js');
 const { GANTRY } = await import('./hull.js');
@@ -57,7 +57,7 @@ test("Rocinante's airlock joins the doorway, the chamber and the locker room, an
     ...legs('shop entry to the repair display', DECKS.shop, [[0, 0.75], [-2.8, 1.0]].map(shop)),
     ...legs('shop entry along the platform to the machine hall', DECKS.shop, [[0, 0.75], [2.7, 1.0], [2.85, 6.0], [2.6, 8.8], [-2.0, 9.2]].map(shop)),
     ...legs('shop entry to the foot of the steps', DECKS.shop, [[0, 0.75], [1.3, 2.55]].map(shop)),
-    ...legs('steps to the hatch and the foot of the stair', DECKS.platform, [[1.3, 4.4], [-0.47, 4.95], [0, 6.5]].map(shop)),
+    ...legs('steps to the hatch and the foot of the stair', DECKS.platform, [[1.3, 4.4], [0, 4.95], [0, 6.9]].map(shop)),
     ...legs('bridge to the mezzanine', DECKS.mezzanine, [[0, 8.4], [0, 11.2], [2.8, 11.2]].map(shop)),
     ...legs('engineering ladder to the terminal and round the reactor', DECKS.engineering, [[-0.8, -0.4], [-0.85, 0.3], [-1.05, 0.7], [-1.9, 0.75], [-2.3, 1.6], [-2.25, 2.35]].map(([x, z]) => inEngineering([x, 0, z]))),
   );
@@ -455,6 +455,21 @@ test("Rocinante's ops is its Blender model: four couches to sit in, each over it
   assert.ok(Math.abs(stores.position.x) > 0.6);
   press('ops-stores', 1, false);
   assert.ok(Math.abs(stores.position.x) < 1e-9);
+});
+
+test("Rocinante's machine shop hatch is shut over its opening, is what the way down is worked on, and is walked over", () => {
+  const scene = new THREE.Scene();
+  rocinante.interior.build(scene, {});
+  scene.updateMatrixWorld(true);
+  const zone = scene.getObjectByName('zone:shop');
+  const boxOf = (name) => new THREE.Box3().setFromObject(zone.getObjectByName(name));
+  const { at: [x, y, z], half, node, pan } = SHOP.hatch;
+  const plate = boxOf(node);
+  const [low, high] = [[-1, -1], [1, 1]].map(([sx, sz]) => inShop([x + sx * half[0], y, z + sz * half[1]]));
+  for (const [drawn, planned] of [[plate.min.x, low[0]], [plate.max.x, high[0]], [plate.min.z, low[2]], [plate.max.z, high[2]], [plate.max.y, high[1]]]) assert.ok(Math.abs(drawn - planned) < 0.01, `the plate's edge ${drawn} is where the plan has it, ${planned}`);
+  assert.ok(plate.intersectsBox(boxOf(controls.find((c) => c.id === 'engineering-down').part)));
+  const [px, py, pz] = inShop([x, pan, z]);
+  assert.equal(standAt(plan, px, pz, DECKS.platform)?.y, py);
 });
 
 ///////////////

@@ -37,7 +37,7 @@ const PI = Math.PI;
 
 // Each deck's floor, bottom to top, and the order they are climbed in.
 export const DECKS = {
-  engineering: -9.7, shop: -6.2, platform: -4.96, mezzanine: -3.4,
+  engineering: -9.7, shop: -6.2, landing: -5.02, platform: -4.96, mezzanine: -3.4,
   airlock: 0, galley: 3.5, cabins: 7.0, medbay: 10.9, ops: 14.72, gantry: 17.67, cockpit: 20.5,
 };
 export const ORDER = ['airlock', 'galley', 'cabins', 'medbay', 'ops', 'cockpit'];
@@ -126,19 +126,21 @@ export const LOCKERS = {
 // The machine shop as blender/shop.py models it, its origin on the floor in its entry and its length
 // along +z: the repair bay, six steps up to the working platform, the steep stair from that to the
 // bridge and the mezzanine, and under them the machine hall. The suit store's ladder comes down behind
-// its entry; the framed plate in the platform is the hatch down to the reactor deck.
+// its entry; the plate in the platform, a node of its own over its opening, is the hatch down to the
+// reactor deck. It stays shut and is walked over: its pan lies a little under the platform's floor,
+// and so does the landing between it and the stair's foot.
 const SHOP_AT = [0, DECKS.shop, -6];
 export const inShop = placedAt(SHOP_AT);
-const [PLATFORM_Y, BRIDGE_Y] = [DECKS.platform - DECKS.shop, DECKS.mezzanine - DECKS.shop];
+const [LANDING_Y, PLATFORM_Y, BRIDGE_Y] = [DECKS.landing, DECKS.platform, DECKS.mezzanine].map((y) => round(y - DECKS.shop));
 export const SHOP = {
   at: SHOP_AT,
   steps: { at: 1.30, half: 0.28, foot: 2.655, tread: 0.25, count: 6, rise: PLATFORM_Y / 6 },   // up to the platform
-  hatch: { at: [-0.475, PLATFORM_Y, 6.05], half: [0.955, 0.6] },
+  hatch: { node: 'hatch', at: [0, PLATFORM_Y, 6.05], half: [0.521, 0.6], pan: 1.15 },
   stand: { at: inShop([0, 0, 0.75]), facing: PI },
-  fromBelow: { at: inShop([-0.47, PLATFORM_Y, 4.95]), facing: PI, seconds: 1.4, how: 'dip' },
+  fromBelow: { at: inShop([0, PLATFORM_Y, 4.95]), facing: PI, seconds: 1.4, how: 'dip' },
   climb: {
-    up: { at: inShop([0, BRIDGE_Y, 8.4]), from: inShop([0, PLATFORM_Y, 6.5]), facing: PI, turn: true, pitch: 0, seconds: 1.8, how: 'climb' },
-    down: { at: inShop([0, PLATFORM_Y, 6.5]), from: inShop([0, BRIDGE_Y, 8.3]), facing: PI, turn: true, pitch: 0, seconds: 1.8, how: 'climb' },
+    up: { at: inShop([0, BRIDGE_Y, 8.4]), from: inShop([0, LANDING_Y, 6.9]), facing: PI, turn: true, pitch: 0, seconds: 1.8, how: 'climb' },
+    down: { at: inShop([0, LANDING_Y, 6.9]), from: inShop([0, BRIDGE_Y, 8.3]), facing: PI, turn: true, pitch: 0, seconds: 1.8, how: 'climb' },
   },
 };
 
@@ -197,7 +199,7 @@ export const inMedbay = placedAt(MEDBAY_AT);
 export const MEDBAY = {
   at: MEDBAY_AT,
   overhead: { at: [0.12, -0.56], half: [0.36, 0.48] },        // the way on up the ladder
-  chair: { node: 'chair_2', eye: inMedbay([1.6, 1.42, 3.67]), look: inMedbay([-2.2, 1.6, 2.4]), stand: inMedbay([-0.4, 0, 3.6]) },
+  chair: { node: 'chair_2', eye: inMedbay([1.57, 1.36, 3.63]), look: inMedbay([-2.2, 1.6, 2.4]), stand: inMedbay([-0.4, 0, 3.6]) },
   stand: { at: inMedbay([0, 0, 0.8]), facing: PI },
 };
 
@@ -306,17 +308,21 @@ const LOCKERS_FLOORS = [
 ];
 
 // The machine shop's floors: the repair bay, round the steps and along the platform's side to the
-// machine hall under the mezzanine; the steps; the platform, as far as the opening
-// before the stair's foot; the bridge; and the mezzanine.
+// machine hall under the mezzanine; the steps; the platform, with the hatch's pan and the landing
+// before the stair's foot let into it; the bridge; and the mezzanine.
 const shopPoly = polyIn(SHOP_AT);
 const shopRect = rectIn(SHOP_AT);
+const HATCH_PAN = shopRect(-0.45, 0.46, 5.5, 6.64);
+const STAIR_LANDING = shopRect(-0.54, 0.55, 6.64, 7.3);
 const SHOP_FLOORS = [
   { ...shopPoly([[-3.0, 0.4], [3.45, 0.4], [3.45, 4.0], [3.3, 4.2], [3.3, 10.4], [3.05, 10.5], [3.05, 12.2], [-3.05, 12.2], [-3.05, 10.5], [-3.35, 10.4], [-3.35, 8.35], [1.1, 8.35], [1.1, 7.45], [2.45, 7.3],
     [2.45, 4.2], [2.05, 3.95], [2.05, 2.5], [0.45, 2.5], [0.45, 3.7], [-0.95, 3.7], [-0.95, 2.55], [-1.65, 2.45], [-1.65, 1.28], [-3.0, 1.28]]),
     y: DECKS.shop, holes: [shopRect(-0.85, 1.05, 9.7, 12.4)] },                              // round the milling machine
   { ...shopRect(SHOP.steps.at - SHOP.steps.half, SHOP.steps.at + SHOP.steps.half, 2.5, 4.16),
     floor: (_, z) => DECKS.shop + SHOP.steps.rise * Math.min(SHOP.steps.count, Math.max(0, Math.floor((z - SHOP_AT[2] - SHOP.steps.foot) / SHOP.steps.tread + 1e-8) + 1)) },
-  { ...shopPoly([[1.02, 4.16], [1.58, 4.16], [1.58, 4.35], [2.1, 4.4], [2.1, 7.0], [0.75, 7.0], [0.75, 6.58], [-2.1, 6.58], [-2.1, 4.4], [1.02, 4.35]]), y: DECKS.platform },
+  { ...shopPoly([[1.02, 4.16], [1.58, 4.16], [1.58, 4.35], [2.1, 4.4], [2.1, 7.0], [-1.45, 7.0], [-1.6, 6.58], [-2.1, 6.58], [-2.1, 4.4], [1.02, 4.35]]), y: DECKS.platform, holes: [HATCH_PAN, STAIR_LANDING] },
+  { ...HATCH_PAN, y: round(DECKS.shop + SHOP.hatch.pan) },
+  { ...shopRect(-0.54, 0.55, 6.64, 7.0), y: DECKS.landing },
   { ...shopRect(-0.28, 0.28, 8.12, 11.0), y: DECKS.mezzanine },
   { ...shopPoly([[-3.15, 11.0], [3.15, 11.0], [3.15, 11.4], [1.85, 11.4], [1.85, 12.2], [0.95, 12.2], [0.95, 11.55], [-0.95, 11.55], [-0.95, 12.2], [-1.85, 12.2], [-1.85, 11.4], [-3.15, 11.4]]), y: DECKS.mezzanine },
 ];
@@ -351,8 +357,8 @@ const CABINS_FLOORS = [
 // The medical bay's floor: the hatch, the length of the room before the chairs, and the bays between them.
 const MEDBAY_FLOORS = [
   { ...rectIn(MEDBAY_AT)(-0.2, 0.2, -0.3, 0.45), y: DECKS.medbay },
-  { ...polyIn(MEDBAY_AT)([[-1.7, 0.42], [1.8, 0.42], [1.8, 0.85], [0.8, 0.92], [0, 1.15], [-0.1, 1.9], [0.35, 2.12], [0.9, 2.3], [1.75, 2.32], [1.75, 2.95], [0.85, 3.0], [0, 3.2], [-0.1, 3.4],
-    [-0.1, 3.95], [0.1, 4.12], [0.8, 4.32], [1.9, 4.38], [1.9, 5.1], [1.7, 5.2], [1.7, 5.65], [0.8, 5.7], [0.1, 5.88], [-0.1, 6.1], [-0.1, 6.65], [-1.7, 6.65]]), y: DECKS.medbay },
+  { ...polyIn(MEDBAY_AT)([[-1.7, 0.42], [1.8, 0.42], [1.8, 0.85], [0.8, 0.92], [0, 1.15], [-0.1, 1.9], [0.35, 2.15], [0.9, 2.34], [1.75, 2.36], [1.75, 2.93], [0.85, 2.97], [0, 3.17], [-0.14, 3.4],
+    [-0.14, 3.95], [0.1, 4.15], [0.8, 4.36], [1.9, 4.42], [1.9, 5.1], [1.7, 5.2], [1.7, 5.65], [0.8, 5.7], [0.1, 5.88], [-0.1, 6.1], [-0.1, 6.65], [-1.7, 6.65]]), y: DECKS.medbay },
   under(MEDBAY.chair.eye, DECKS.medbay),
 ];
 
@@ -407,7 +413,7 @@ export const AREAS = {
       id: 'shop',
       name: 'Machine shop',
       zone: 'shop',
-      budget: 38000,
+      budget: 49000,
       lights: 10,
       spawn: SHOP.stand,
       shapes: SHOP_FLOORS,
@@ -640,11 +646,11 @@ export const BUDGET = {
   airlock: 52000,  // the airlock and the suit store: its Blender model is 36,139 of them
   galley: 50000,   // the galley: its Blender model is 37,762 of them
   cabins: 52000,   // the crew deck: its Blender model is 44,662 of them
-  medbay: 50000,   // the medical bay: its Blender model is 43,480 of them
+  medbay: 50000,   // the medical bay: its Blender model is 44,716 of them
   ops: 62000,      // ops: its Blender model is 50,991 of them
   cockpit: 50000,  // the cockpit: its Blender model is 44,140 of them
   service: 12000,  // the crate store and the cargo access
-  shop: 38000,     // the machine shop: its Blender model is 33,116 of them
+  shop: 49000,     // the machine shop: its Blender model is 44,559 of them
   engineering: 30000,  // the reactor deck: its Blender model is 25,392 of them
   entry: 1500,       // what is hung round the hull outside while boarding
   seen: 186000,

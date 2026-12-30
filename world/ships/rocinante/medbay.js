@@ -22,7 +22,6 @@ export const AREAS = ALL.medbay;
 export const DOORWAYS = WAYS.medbay;
 
 const BYTES = await read(new URL('./medbay.glb', import.meta.url));
-const TINTS = { panel_map: '#354148', plate_map: '#93A6A8', grille_map: '#263C40' };  // the paint under the baked pictures, as blender/medbay.py has it
 
 const clamp = (v) => Math.min(1, Math.max(0, v));
 const ease = (a, b, x) => {
@@ -123,7 +122,7 @@ function scan(p, own) {
 
 export function build({ zones, parts }) {
   const zone = zones.medbay;
-  const model = deckModel(zone, BYTES, { at: MEDBAY.at, tints: TINTS, gain: { lampStrip: 1.5 } });
+  const model = deckModel(zone, BYTES, { at: MEDBAY.at, gain: { lampStrip: 1.5 } });
   const { root, nodes, materials } = model;
   const own = {
     model, now: 0, burnAt: null,
@@ -140,7 +139,7 @@ export function build({ zones, parts }) {
   own.scan = { face, key: '', doneAt: null };
   hitBox(zone, 'roci-autodoc-display', 0.12, 0.5, 0.8, ...inMedbay(glass.point(0.5, 0.5)));
   const [x, y, z] = MEDBAY.chair.eye;
-  own.chair = hitBox(zone, 'roci-autodoc-bed', 1.7, 1.0, 0.7, x - 0.45, y - 0.75, z);
+  own.chair = hitBox(zone, 'roci-autodoc-bed', 1.7, 1.0, 0.74, x - 0.42, y - 0.75, z);
 
   // The hatch: its leaves shut while the lift takes the owner, and the ladder behind it, up and down.
   parts.spine.lifts.medbay = [[nodes.door_left, 1], [nodes.door_right, -1]].map(([leaf, side]) => {
