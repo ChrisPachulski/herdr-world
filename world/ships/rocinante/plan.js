@@ -115,6 +115,7 @@ export const LOCKERS = {
   ladder: { at: inLockers([-2.7, 0, 5.875]), facing: 0 },    // out of the recess, looking across the suit store
   guns: [-3.17, 0, 4.38],                                     // the gun locker's back, in the model, on the wall by the recess
   hatch: { at: [-2.066, 5.165], half: [0.501, 0.501] },       // the lid in the deck down to the machine shop, in the model; it is shut but while it is worked, and walked over
+  fromShop: { at: inLockers([-1.3, 0, 4.7]), facing: 0, seconds: 1.4, how: 'dip' },   // up out of that hatch, beside it
 };
 
 ///////////////
@@ -123,18 +124,21 @@ export const LOCKERS = {
 
 // The machine shop as blender/shop.py models it, its origin on the floor in its entry and its length
 // along +z: the repair bay, six steps up to the working platform, the steep stair from that to the
-// bridge and the mezzanine, and under them the machine hall. The suit store's ladder comes down behind
-// its entry; the plate in the platform, a node of its own over its opening, is the hatch down to the
+// bridge and the mezzanine, and under them the machine hall. Its entry door is shut for good: the way
+// up to the suit store is the ladder on the machine hall's wall, straight under that deck's hatch. The plate in the platform, a node of its own over its opening, is the hatch down to the
 // reactor deck. It stays shut and is walked over: its pan lies a little under the platform's floor,
 // and so does the landing between it and the stair's foot.
 const SHOP_AT = [0, DECKS.shop, -6];
 export const inShop = placedAt(SHOP_AT);
+const SHOP_LADDER = 8.066;                          // along the hall, under the suit store's hatch
 const [LANDING_Y, PLATFORM_Y, BRIDGE_Y] = [DECKS.landing, DECKS.platform, DECKS.mezzanine].map((y) => round(y - DECKS.shop));
 export const SHOP = {
   at: SHOP_AT,
   steps: { at: 1.30, half: 0.28, foot: 2.655, tread: 0.25, count: 6, rise: PLATFORM_Y / 6 },   // up to the platform
   hatch: { node: 'hatch', at: [0, PLATFORM_Y, 6.05], half: [0.521, 0.6], pan: 1.15 },
   stand: { at: inShop([0, 0, 0.75]), facing: PI },
+  ladder: { at: [3.49, 0, SHOP_LADDER], wall: 3.813, high: 5.7 },    // its rungs, in the model, and the wall and the ceiling it stands to
+  foot: { at: inShop([2.8, 0, SHOP_LADDER]), facing: PI / 2, seconds: 1.4, how: 'dip' },
   fromBelow: { at: inShop([0, PLATFORM_Y, 4.95]), facing: PI, seconds: 1.4, how: 'dip' },
   climb: {
     up: { at: inShop([0, BRIDGE_Y, 8.4]), from: inShop([0, LANDING_Y, 6.9]), facing: PI, turn: true, pitch: 0, seconds: 1.8, how: 'climb' },

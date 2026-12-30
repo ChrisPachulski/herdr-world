@@ -4,16 +4,17 @@
 // and the bridge to the mezzanine; and the machine hall under its fan of lamps.
 //
 // What this file adds to the model is what moves, lights up or changes: the lamps that light the
-// room, and the repair display's diagnostics once they are run. The hatch in the platform stays shut
-// over its opening, and the other displays keep what the model draws on them.
+// room, the repair display's diagnostics once they are run, and the ladder up to the suit store. The
+// hatch in the platform and the entry door stay shut, and the other displays keep what the model draws on them.
 //
 // What this file gives, as every part of the inside does (stock.js, rooms):
 //   AREAS and DOORWAYS       from plan.js
 //   build({ zones, parts })  fills the shop's zone and returns what idle moves
 //   controls                 the ways up and down, the stair and the repair display
 //   idle(t, own, drive)      the lamps in battle
-import { AREAS as ALL, DOORWAYS as WAYS, SHOP, ENGINEERING, inShop, ladderTo } from './plan.js';
-import { hitBox } from './kit.js';
+import { std } from '../../../storyboard/rig.js';
+import { AREAS as ALL, DOORWAYS as WAYS, SHOP, ENGINEERING, LOCKERS } from './plan.js';
+import { bin, cube, hitBox, mesh, quad, rod } from './kit.js';
 import { read, deckModel, roomLamps, livePane } from './model.js';
 import { readings } from './faces.js';
 import { glowing, castOf, lit } from './cast.js';
@@ -48,10 +49,38 @@ const HEX = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`lampHex${i}
 // The repair display's glass, on the wall by the bench: `u` across it from the reader's left, `v` up it.
 const GLASS = { point: (u, v) => [-3.63, 0.864 + 1.056 * v, 2.195 - 0.416 * u], out: [1, 0, 0], columns: 1 };
 
+// The ladder up the hall's wall to the suit store's hatch, which shows shut in the ceiling over it.
+function ladder(root) {
+  const { at: [x, , z], wall, high } = SHOP.ladder;
+  const [steel, lid] = [bin(), bin()];
+  for (const side of [-0.24, 0.24]) {
+    rod(steel, [x, 0, z + side], [x, high, z + side], 0.021, 8);
+    for (const y of [0.35, 1.9, 3.45, 5.0]) cube(steel, wall - x, 0.03, 0.03, (x + wall) / 2, y, z + side);
+  }
+  for (let y = 0.27; y < high - 0.1; y += 0.27) rod(steel, [x, y, z - 0.24], [x, y, z + 0.24], 0.014, 6);
+  // The hatch: its lid, its frame round it and the wheel under it.
+  const [x0, x1] = [3.14, wall];
+  cube(lid, x1 - x0, 0.03, 0.96, (x0 + x1) / 2, high - 0.02, z);
+  for (const side of [-0.5, 0.5]) cube(steel, x1 - x0 + 0.05, 0.06, 0.05, (x0 + x1) / 2 - 0.025, high - 0.03, z + side);
+  cube(steel, 0.05, 0.06, 1.0, x0 - 0.025, high - 0.03, z);
+  mesh(root, steel, std('#8FA0A8', { rough: 0.4, metal: 0.5 }), 'roci-shop-ladder');
+  mesh(root, lid, std('#2C3942', { rough: 0.7, metal: 0.1 }), 'roci-shop-ladder-lid');
+  hitBox(root, 'roci-shop-up', 0.2, 2.2, 0.62, x - 0.03, 1.3, z);
+}
+
+// The entry door, shut for good: the leaf is brought out in front of the wall's own plate, which runs
+// behind half of it, and the frame is closed behind it.
+function shutEntry(root, leaf) {
+  leaf.position.z += 0.04;
+  const back = bin();
+  quad(back, [[-0.72, 0, 0.057], [0.72, 0, 0.057], [0.72, 2.32, 0.057], [-0.72, 2.32, 0.057]], [0, 0, 1]);
+  mesh(root, back, std('#3A464E', { rough: 0.72, metal: 0.05 }), 'roci-shop-entry-back');
+}
+
 export function build({ zones, parts }) {
   const zone = zones.shop;
   const model = deckModel(zone, BYTES, { at: SHOP.at, paint: PAINT, gain: HEX });
-  const { root, materials } = model;
+  const { root, nodes, materials } = model;
   const own = { model, burnAt: null, lights: roomLamps(zone, SHOP.at, ROOM_LAMPS), glows: glowing(materials, BATTLE) };
   parts.spine.lights.shop = own.lights;             // spine.js's idle gives them the ship's cast with every other deck's
 
@@ -60,7 +89,8 @@ export function build({ zones, parts }) {
   own.repair.visible = false;
   hitBox(root, 'roci-shop-diagnostics', 0.12, 1.06, 0.46, ...GLASS.point(0.5, 0.5));
 
-  hitBox(root, 'roci-shop-up', 1.2, 2.1, 0.14, 0, 1.1, 0.12);
+  ladder(root);
+  shutEntry(root, nodes.entry);
   const [x, y, z] = SHOP.hatch.at;
   hitBox(root, 'roci-engineering-down', SHOP.hatch.half[0] * 2, 0.08, SHOP.hatch.half[1] * 2, x, y + 0.03, z);
   hitBox(root, 'roci-shop-stair', 0.8, 1.5, 0.3, 0, 2.05, 7.75);
@@ -71,8 +101,7 @@ export function build({ zones, parts }) {
 const go = (id, part, label, to) => ({ id, part, kind: 'ladder', act: 'go', label, to });
 
 export const controls = [
-  go('airlock-down', 'roci-ladder-down-airlock', 'Ladder: climb down to the machine shop', { ...SHOP.stand, seconds: 1.4, how: 'dip' }),
-  go('shop-up', 'roci-shop-up', 'Climb up to the suit store', ladderTo('airlock')),
+  go('shop-up', 'roci-shop-up', 'Ladder: climb up to the suit store', LOCKERS.fromShop),
   go('shop-stair', 'roci-shop-stair', 'Stair: up to the bridge', SHOP.climb.up),
   go('shop-stair-down', 'roci-shop-stair-down', 'Stair: down to the platform', SHOP.climb.down),
   go('engineering-down', 'roci-engineering-down', 'Climb down to engineering', ENGINEERING.stand),

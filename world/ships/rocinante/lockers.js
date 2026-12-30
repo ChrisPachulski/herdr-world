@@ -348,7 +348,7 @@ export const controls = [
   })),
   {
     id: 'shop-down', part: 'roci-shop-down', kind: 'ladder', act: 'go', label: 'Deck hatch: climb down to the machine shop', seconds: 1.4,
-    to: { ...SHOP.stand, seconds: 1.4, how: 'dip' },
+    to: SHOP.foot,
     move: (p, own) => {
       if (own?.hatch) own.hatch.rotation.z = LID * lifted(p);
     },

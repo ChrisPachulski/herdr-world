@@ -57,7 +57,7 @@ test("Rocinante's airlock joins the doorway, the chamber and the locker room, an
     ...legs('galley from its ladder to its lift', DECKS.galley, [GALLEY.stand.at, inGalley([0.5, 0, -0.5]), GALLEY.lift.at]),
     ...legs('galley in from the landing to the crew passage and the dorsal cargo access', DECKS.galley, [[-0.1, -0.45], [0, 1.0], [2.85, 1.7], [2.95, 4.6], [2.2, 4.6]].map(([x, z]) => inGalley([x, 0, z]))),
     ...legs('shop entry to the repair display', DECKS.shop, [[0, 0.75], [-2.8, 1.0]].map(shop)),
-    ...legs('shop entry along the platform to the machine hall', DECKS.shop, [[0, 0.75], [2.7, 1.0], [2.85, 6.0], [2.6, 8.8], [-2.0, 9.2]].map(shop)),
+    ...legs('shop entry along the platform to the machine hall and its ladder', DECKS.shop, [[0, 0.75], [2.7, 1.0], [2.85, 6.0], [2.8, 8.066], [2.6, 8.8], [-2.0, 9.2]].map(shop)),
     ...legs('shop entry to the foot of the steps', DECKS.shop, [[0, 0.75], [1.3, 2.55]].map(shop)),
     ...legs('steps to the hatch and the foot of the stair', DECKS.platform, [[1.3, 4.4], [0, 4.95], [0, 6.9]].map(shop)),
     ...legs('bridge to the mezzanine', DECKS.mezzanine, [[0, 8.4], [0, 11.2], [2.8, 11.2]].map(shop)),
@@ -656,7 +656,7 @@ test("Rocinante's galley, crew deck and medical bay join their spawns to every f
 test("Rocinante's galley, crew deck and medical bay controls each name a part in their own deck", () => {
   const scene = new THREE.Scene();
   rocinante.interior.build(scene, {});
-  const decks = { airlock: ['airlock-cycle', 'airlock-inner-open', 'airlock-inner-close', 'airlock-outer-open', 'airlock-outer-close', 'shop-down', 'airlock-down'], shop: ['shop-up', 'shop-stair', 'shop-stair-down', 'engineering-down', 'shop-diagnostics'], engineering: ['engineering-up', 'reactor-status'], galley: ['galley-coffee', 'galley-comms', 'galley-table', 'galley-cargo', 'galley-up', 'galley-down', 'galley-lift'], cargo: ['cargo-out', 'cargo-hatch'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-holden', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
+  const decks = { airlock: ['airlock-cycle', 'airlock-inner-open', 'airlock-inner-close', 'airlock-outer-open', 'airlock-outer-close', 'shop-down'], shop: ['shop-up', 'shop-stair', 'shop-stair-down', 'engineering-down', 'shop-diagnostics'], engineering: ['engineering-up', 'reactor-status'], galley: ['galley-coffee', 'galley-comms', 'galley-table', 'galley-cargo', 'galley-up', 'galley-down', 'galley-lift'], cargo: ['cargo-out', 'cargo-hatch'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-holden', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
   for (const [zone, ids] of Object.entries(decks)) {
     for (const id of ids) {
       const control = controls.find((c) => c.id === id);
@@ -735,6 +735,28 @@ test("Rocinante's ops is its Blender model: four couches to sit in, each over it
   rideLift(room, 'ops-lift', ({ p }) => { if (p < 0.4) widest = Math.max(widest, Math.min(left.position.x, -right.position.x)); });
   assert.ok(widest > 0.7, 'door 36-A parts for the lift');
   assert.ok(Math.abs(left.position.x) + Math.abs(right.position.x) < 1e-9, 'and shuts behind it');
+});
+
+test("Rocinante's machine shop ladder stands straight under the suit store's hatch, and the entry door shuts its whole frame", () => {
+  const scene = new THREE.Scene();
+  rocinante.interior.build(scene, {});
+  scene.updateMatrixWorld(true);
+  const boxOf = (name) => new THREE.Box3().setFromObject(scene.getObjectByName(name));
+  const hatch = boxOf('floor_hatch');
+  const rungs = boxOf('roci-shop-up').getCenter(new THREE.Vector3());
+  assert.ok(rungs.x > hatch.min.x && rungs.x < hatch.max.x && rungs.z > hatch.min.z && rungs.z < hatch.max.z, 'under the hatch');
+  const shop = scene.getObjectByName('zone:shop');
+  const drawn = [];
+  shop.traverse((o) => { if (o.isMesh && [o.material].flat()[0].visible !== false) drawn.push(o); });
+  const ray = new THREE.Raycaster();
+  for (let x = -0.68; x <= 0.69; x += 0.02) {
+    for (const y of [0.05, 0.6, 1.1, 1.7, 2.1, 2.19, 2.24]) {
+      const [from, to] = [inShop([x, y, 1.2]), inShop([x, y, -0.05])];
+      ray.set(new THREE.Vector3(...from), new THREE.Vector3(0, 0, -1));
+      ray.far = from[2] - to[2];
+      assert.ok(ray.intersectObjects(drawn, false).length, `nothing drawn at ${x.toFixed(2)}, ${y}`);
+    }
+  }
 });
 
 test("Rocinante's machine shop hatch is shut over its opening, is what the way down is worked on, and is walked over", () => {
