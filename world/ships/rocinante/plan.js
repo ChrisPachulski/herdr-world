@@ -250,7 +250,7 @@ const opsCouch = (id, node, side, z, control, label) => ({
 });
 export const OPS = {
   at: OPS_AT,
-  wells: { entry: { at: [0, 2.28], half: [0.53, 0.88] }, far: { at: [-0.51, 10.11], half: [0.53, 0.64] } },
+  well: { at: [0, 2.28], half: [0.53, 0.88] },
   couches: [
     opsCouch('command', 'couch_2', -1, 6.62, 'ops-couch', 'Command couch: strap in'),
     opsCouch('station', 'couch_4', -1, 5.20, 'ops-station', "Naomi's couch: strap in at engineering"),
@@ -400,7 +400,7 @@ const COCKPIT_FLOORS = [
   ...[COCKPIT.pilot, COCKPIT.second].map(({ eye }) => under(eye, DECKS.cockpit)),
 ];
 
-// Ops' floors: the grated aisle with its two wells and the open floor panel cut out of it, wide
+// Ops' floors: the grated aisle with its well and the open floor panel cut out of it, wide
 // between the stations and narrower where the walls lean in at either end; the side deck by the
 // couches either side, a step up over the lit strips; and the gantry over the far end, back to the
 // bulkhead behind its two seats. `opsRect` takes the model's metres; a block `onDeck` or `onGantry`
@@ -414,7 +414,7 @@ const wellOf = ({ at: [x, z], half: [w, l] }) => opsRect(x - w, x + w, z - l, z 
 const PORT_SIDE = [[-0.24, 6.75], [-0.24, 7.2], [-0.55, 7.35], [-0.66, 7.95], [-0.86, 8.12], [-0.86, 10.45]];
 const OPS_FLOORS = [
   { ...opsPoly([[-1.1, 0.45], [1.1, 0.45], [1.1, 3.4], [1.55, 3.95], [1.55, 7.5], [1.1, 8.3], [1.1, 10.75], [-1.1, 10.75], [-1.1, 8.3], [-1.55, 7.5], [-1.55, 3.95], [-1.1, 3.4]]),
-    y: DECKS.ops, holes: [wellOf(OPS.wells.entry), wellOf(OPS.wells.far), opsRect(-1.48, -0.58, 0.80, 1.64)] },
+    y: DECKS.ops, holes: [wellOf(OPS.well), opsRect(-1.48, -0.58, 0.80, 1.64)] },
   ...[-1, 1].map((side) => ({ ...opsRect(side * 1.55, side * 2.55, 3.95, 7.5), y: DECKS.ops + 0.092 })),
   { ...opsPoly([...PORT_SIDE, ...PORT_SIDE.map(([x, z]) => [-x, z]).reverse()]), y: DECKS.gantry },
 ];
@@ -424,7 +424,7 @@ const OPS_BLOCKS = [
   ...[-1, 1].map((side) => opsRect(side * 2.15, side * 3.5, 3.5, 4.45)),   // the netted cases by the lens panels
   opsRect(-0.72, 0.72, 1.24, 3.24),                                        // the entry well and its rail
   opsRect(-1.6, -0.46, 0.66, 1.80),                                        // the open floor panel, its lid stood up beside it
-  opsRect(-1.24, 0.22, 9.32, 10.9),                                        // the far well, its rail and the ladder hung over it
+  opsRect(-1.24, 0.22, 9.32, 10.9),                                        // the far well, shut for good: its rail and the ladder hung over it
   opsRect(-0.68, 0.68, 4.72, 6.24),                                        // the companion ladder
   opsRect(-0.90, 0.46, 7.5, 8.62),                                         // the plot table
 ].map(onDeck).concat([

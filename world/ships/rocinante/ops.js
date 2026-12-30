@@ -13,7 +13,7 @@
 //   controls                 the couches, the stations, the plot, the ladders and the doors
 //   idle(t, own, drive)      the plot, the stations, and the lamps in battle
 import { THREE, basic, sign, std, text } from '../../../storyboard/rig.js';
-import { AREAS as ALL, DOORWAYS as WAYS, OPS, inOps, ladderTo } from './plan.js';
+import { AREAS as ALL, DOORWAYS as WAYS, OPS, inOps } from './plan.js';
 import { surfaces, lamps, bin, quad, pipe, mesh, meshes, hitBox, hash, screenFrame, SCREEN as INK, LAMPS } from './kit.js';
 import { read, deckModel, roomLamps, spill, spillLight, glassOf, pane, livePane, blank } from './model.js';
 import { frame, holder, redraw, ink, rings, readout, fittedText, hullCameras } from './faces.js';
@@ -376,12 +376,11 @@ export function build({ zones, parts }) {
   own.stores = nodes.door_far;
   hitBox(zone, 'roci-door-stores', 0.76, 1.95, 0.12, ...inOps([0.585, 1.06, 11.07]));
 
-  // The ladders' handles: the companion ladder, the two wells, and up on the gantry its head and
+  // The ladders' handles: the companion ladder, the entry well, and up on the gantry its head and
   // the bulkhead the cockpit lies behind.
   hitBox(zone, 'roci-ladder-up-ops', 0.8, 2.2, 0.5, ...inOps([0, 1.25, 5.35]));
-  const { entry, far } = OPS.wells;
-  hitBox(zone, 'roci-ladder-down-ops', 1.0, 0.6, 1.6, ...inOps([entry.at[0], 0.25, entry.at[1]]));
-  hitBox(zone, 'roci-ladder-aft-ops', 1.0, 0.6, 1.2, ...inOps([far.at[0], 0.25, far.at[1]]));
+  const [wellX, wellZ] = OPS.well.at;
+  hitBox(zone, 'roci-ladder-down-ops', 1.0, 0.6, 1.6, ...inOps([wellX, 0.25, wellZ]));
   hitBox(zone, 'roci-ladder-down-gantry', 0.8, 0.9, 0.4, ...inOps([0, 3.35, 6.35]));
   hitBox(zone, 'roci-ladder-up-gantry', 2.4, 1.7, 0.2, ...inOps([0, 3.95, 11.6]));
   return own;
@@ -441,7 +440,6 @@ export const controls = [
   { id: 'ops-up', part: 'roci-ladder-up-ops', kind: 'ladder', act: 'go', label: 'Ladder: climb up to the gantry', to: OPS.climb.up },
   { id: 'gantry-down', part: 'roci-ladder-down-gantry', kind: 'ladder', act: 'go', label: 'Ladder: climb down to ops', to: OPS.climb.down },
   { id: 'gantry-up', part: 'roci-ladder-up-gantry', kind: 'ladder', act: 'go', label: 'Forward hatch: up to the cockpit', to: OPS.climb.cockpit },
-  { id: 'ops-aft-down', part: 'roci-ladder-aft-ops', kind: 'ladder', act: 'go', label: 'Aft ladder: down to the medical bay', to: ladderTo('medbay') },
   {
     id: 'ops-stores',
     part: 'roci-door-stores',
