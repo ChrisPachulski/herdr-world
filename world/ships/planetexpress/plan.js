@@ -337,7 +337,7 @@ export const ENGINE = {
   anchors: { pilot: nav('engine', [1.8, 4.6], 0), valve: nav('engine', [3.1, 2.54], starboard) },
 };
 
-export const COUCH = { eye: inBlue([-0.92, 1.15, 4.7]), look: inBlue([0.55, 0.5, 4.6]), stand: inBlue([-1.7, 0, 4.7]) };
+export const COUCH = { eye: inBlue([-0.92, 1.2, 4.7]), look: inBlue([0.55, 0.5, 4.6]), stand: inBlue([-1.7, 0, 4.7]) };
 export const LOUNGE = {
   id: 'lounge', name: 'Blue room', zone: 'lounge', budget: 49500, lights: 0,
   spawn: nav('blueroom', [0, 2.62], port),

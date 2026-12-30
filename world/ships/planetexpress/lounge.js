@@ -21,7 +21,7 @@ const REDRAW = 0.1;                                 // seconds between two pictu
 const CHANNELS = ['off', 'THE RACE IS ON', 'THE LAST LAP'];
 // The board on the table, in the model: its two ends, [z, left, right, height]. Like the table under it,
 // it narrows and rises toward the door.
-const BOARD = [[3.22, -0.421, 0.412, 0.805], [5.9, -0.455, 0.564, 0.764]];
+const BOARD = [[3.22, -0.421, 0.412, 0.767], [5.9, -0.455, 0.564, 0.757]];
 // The place `u` across it and `v` along it, 0 to 1 each, `up` over its top.
 const onBoard = (u, v, up = 0) => {
   const [z, left, right, y] = BOARD[0].map((from, k) => from + (BOARD[1][k] - from) * v);
@@ -31,17 +31,17 @@ const MIDDLE = onBoard(0.5, 0.5);
 const LIFT = 0.003;                                 // the pieces in play over the board's face
 // What the model has printed on its board, too thin to draw cleanly seen edge on: the face drawn here
 // takes its place.
-const PRINTED = { box: [[-0.5, 0.6], [0.76, 0.825], [3.2, 5.95]], on: ([, y, z]) => y > onBoard(0, (z - BOARD[0][0]) / (BOARD[1][0] - BOARD[0][0]))[1] - 0.003, of: ['trackGreen', 'trackYellow', 'trackPurple', 'trackPink', 'pieceBlue', 'pieceRed', 'pieceLilac', 'line'] };
+const PRINTED = { box: [[-0.5, 0.6], [0.745, 0.79], [3.2, 5.95]], on: ([, y, z]) => y > onBoard(0, (z - BOARD[0][0]) / (BOARD[1][0] - BOARD[0][0]))[1] - 0.003, of: ['trackGreen', 'trackYellow', 'trackPurple', 'trackPink', 'pieceBlue', 'pieceRed', 'pieceLilac', 'line'] };
 const SCREEN = { at: [0.076, 2.33, 8.722], wide: 1.42, high: 1.15 };  // the monitor's glass
 // The model's pieces: the box each lies in and its paint there, the middle of its foot, and the square
 // it is set out on.
 const PIECES = {
-  piece_blue: { box: [[-0.19, -0.065], [0.765, 0.905], [5.385, 5.505]], of: ['pieceBlue'], foot: [-0.128, 0.771, 5.444], home: 4 },
-  piece_red: { box: [[0.03, 0.14], [0.79, 0.92], [3.63, 3.745]], of: ['pieceRed'], foot: [0.084, 0.798, 3.686], home: 34 },
-  piece_orange: { box: [[-0.42, -0.275], [0.76, 0.865], [5.5, 5.65]], of: ['pieceOrange'], foot: [-0.347, 0.769, 5.574], home: 0 },
+  piece_blue: { box: [[-0.19, -0.065], [0.755, 0.895], [5.385, 5.505]], of: ['pieceBlue'], foot: [-0.128, 0.76, 5.444], home: 4 },
+  piece_red: { box: [[0.03, 0.14], [0.76, 0.89], [3.63, 3.745]], of: ['pieceRed'], foot: [0.084, 0.766, 3.686], home: 34 },
+  piece_orange: { box: [[-0.42, -0.275], [0.75, 0.855], [5.5, 5.65]], of: ['pieceOrange'], foot: [-0.347, 0.758, 5.574], home: 0 },
 };
 // The string of beads by the board, which jumps and spins as a turn is taken.
-const BEADS = { box: [[0.375, 0.5], [0.79, 0.816], [5.155, 5.31]], of: ['pieceRed', 'white'], at: [0.437, 0.795, 5.232] };
+const BEADS = { box: [[0.375, 0.5], [0.755, 0.78], [5.155, 5.31]], of: ['pieceRed', 'white'], at: [0.437, 0.76, 5.232] };
 
 const smooth = (p) => p * p * (3 - 2 * p);
 
@@ -159,10 +159,10 @@ function boardGame({ root, nodes, lamps }) {
   monitor.name = 'pe-game-monitor';
   monitor.position.set(...SCREEN.at);
   root.add(monitor);
-  hitBox(root, 'lounge-game', [1.02, 0.24, 2.68], [MIDDLE[0], 0.86, MIDDLE[2]]);
+  hitBox(root, 'lounge-game', [1.02, 0.24, 2.68], [MIDDLE[0], 0.83, MIDDLE[2]]);
   const game = {
     board, monitor, standby, material, texture, pen: texture.image.getContext('2d'), w, h,
-    halo: glow(root, '#C8F8A0', 1.9, MIDDLE[0], 0.97, MIDDLE[2], 0),
+    halo: glow(root, '#C8F8A0', 1.9, MIDDLE[0], 0.94, MIDDLE[2], 0),
     pieces: Object.entries(PIECES).map(([name, piece]) => ({ ...piece, node: nodes[name] })),
     beads: nodes.beads, channel: 0, drawn: -1, draws: 0, shown: false,
   };
