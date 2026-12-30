@@ -20,10 +20,10 @@ const BYTES = await read(new URL('./hall.glb', import.meta.url));
 
 // The hall's own colours, as its model has them.
 const TONE = {
-  frame: '#5F4E3C', frameDark: '#3A2D1E', panel: '#84795C', panelLight: '#9A8E6E', floor: '#583136', seam: '#2E171B',
-  rib: '#2C4C49', ribLight: '#43776A', grille: '#3F6361', ceiling: '#5E5E45', beam: '#38291A', lamp: '#D9F08A', ochre: '#675320', blue: '#0C3A50',
+  frame: '#58483A', frameDark: '#3A2D1E', panel: '#7D755F', panelLight: '#938A70', floor: '#552E35', seam: '#230E13',
+  rib: '#304F4A', ribLight: '#43776A', grille: '#3F6361', ceiling: '#5E5E45', beam: '#38291A', lamp: '#D9F08A', ochre: '#675320', blue: '#0C3A50',
 };
-const WALL = [1.2, 1.79];                           // the inboard wall, from the foot of its slope to its back
+const WALL = [1.12, 1.79];                          // the inboard wall, from the foot of its slope to its back
 const BLUE = { z: LOUNGE_DOOR.at[2], half: 0.66, high: 2.45 };
 const [S0, S1] = SIDE.z;
 
@@ -32,7 +32,7 @@ const [S0, S1] = SIDE.z;
 ///////////////
 
 // The inboard wall's face, foot to head, [x, y]: it leans out at the foot and in at the head.
-const FACE_LINE = [[1.46, 0], [1.695, 0.565], [1.695, 1.9], [1.27, 2.6]];
+const FACE_LINE = [[1.46, 0], [1.695, 0.592], [1.695, 1.939], [1.194, 2.6]];
 const faceAt = (y) => {
   const k = FACE_LINE.findIndex(([, top]) => top >= y);
   const [[x0, y0], [x1, y1]] = [FACE_LINE[Math.max(0, k - 1)], FACE_LINE[Math.max(1, k)]];
