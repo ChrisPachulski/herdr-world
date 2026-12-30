@@ -17,6 +17,7 @@
 // loose   { name: box }: what of the model lies wholly in the box becomes a node of that name, for a
 //         lever or a lamp the game moves that the model has among its fixed parts; or { box, of: [material
 //         names] }, where something else stands in the box
+// shaded  the screens and lamps that keep the fall of light baked on them all the same
 // without the nodes left out; only, the nodes taken
 //
 // What the game itself adds to a room (a door's jambs, a ladder, a button) is drawn the same way with
@@ -29,7 +30,7 @@ export { read } from '../hullglb.js';
 // The paint of a room: every colour carried on the corners.
 export const flatPaint = () => new THREE.MeshBasicMaterial({ color: '#FFFFFF', vertexColors: true, side: THREE.DoubleSide, fog: false, toneMapped: false });
 
-// A lamp and a screen glow in their own colour; the rest take the baked shade.
+// A lamp and a screen glow in their own colour, but for the `shaded`; the rest take the baked shade.
 const GLOWS = /^(lamp|screen)/;
 
 ///////////////
@@ -122,7 +123,7 @@ function apartFrom(list, box) {
 // The room's model
 ///////////////
 
-export function roomModel(parent, bytes, { place, name = 'room', apart = [], cut = [], loose = {}, without = [], only = null }) {
+export function roomModel(parent, bytes, { place, name = 'room', apart = [], cut = [], loose = {}, shaded = [], without = [], only = null }) {
   const root = new THREE.Group();
   root.name = `model:${name}`;
   root.position.set(...place.at);
@@ -146,7 +147,7 @@ export function roomModel(parent, bytes, { place, name = 'room', apart = [], cut
     for (const { geometry, material } of node.isMesh ? [node] : node.children) {
       const own = apart.includes(material.name) ? material.name : '';
       if (!heaps.has(own)) heaps.set(own, []);
-      let list = corners(geometry, own ? new THREE.Color(1, 1, 1) : material.color, !GLOWS.test(material.name));
+      let list = corners(geometry, own ? new THREE.Color(1, 1, 1) : material.color, !GLOWS.test(material.name) || shaded.includes(material.name));
       for (const [called, { box, of = null }] of taken) {
         if (of && !of.includes(material.name)) continue;
         const [inside, rest] = apartFrom(list, box);

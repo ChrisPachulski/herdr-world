@@ -19,16 +19,17 @@ export const { areas: AREAS, doorways: DOORWAYS } = OWN.lounge;
 const BYTES = await read(new URL('./blueroom.glb', import.meta.url));
 const REDRAW = 0.1;                                 // seconds between two pictures of the board in play
 const CHANNELS = ['off', 'THE RACE IS ON', 'THE LAST LAP'];
-const BOARD = { at: [0.066, 0.754, 3.285], wide: 1.03, deep: 1.55 };   // the board on the table, in the model
-const SCREEN = { at: [0.085, 2.34, 8.722], wide: 1.42, high: 1.15 };   // the monitor's glass
-// The model's pieces: the box each lies in, the middle of its foot, and the square it is set out on.
+const BOARD = { at: [0.0675, 0.757, 3.115], wide: 1.037, deep: 1.87 };   // the board on the table, in the model
+const SCREEN = { at: [0.081, 2.333, 8.722], wide: 1.42, high: 1.15 };  // the monitor's glass
+// The model's pieces: the box each lies in and its paint there, the middle of its foot, and the square
+// it is set out on.
 const PIECES = {
-  piece_blue: { box: [[-0.2, 0], [0.7512, 0.92], [3.69, 3.83]], foot: [-0.1, 0.75, 3.76], home: 5 },
-  piece_red: { box: [[0.12, 0.3], [0.7512, 0.92], [2.77, 2.93]], foot: [0.215, 0.75, 2.845], home: 34 },
-  piece_orange: { box: [[-0.37, -0.19], [0.74, 0.78], [3.67, 3.82]], foot: [-0.28, 0.75, 3.745], home: 0 },
+  piece_blue: { box: [[-0.18, -0.02], [0.74, 0.92], [3.73, 3.87]], of: ['pieceBlue'], foot: [-0.1, 0.75, 3.8], home: 4 },
+  piece_red: { box: [[0.11, 0.27], [0.74, 0.92], [2.37, 2.51]], of: ['pieceRed'], foot: [0.19, 0.75, 2.438], home: 38 },
+  piece_orange: { box: [[-0.36, -0.18], [0.74, 0.78], [3.71, 3.88]], of: ['pieceOrange'], foot: [-0.27, 0.75, 3.796], home: 0 },
 };
 // The string of beads by the board, which jumps and spins as a turn is taken.
-const BEADS = { box: [[0.42, 0.55], [0.7525, 0.78], [3.6, 3.68]], at: [0.482, 0.75, 3.635] };
+const BEADS = { box: [[0.4, 0.53], [0.7525, 0.78], [3.58, 3.66]], of: ['pieceRed', 'white'], at: [0.461, 0.75, 3.62] };
 
 const smooth = (p) => p * p * (3 - 2 * p);
 
@@ -36,9 +37,11 @@ const smooth = (p) => p * p * (3 - 2 * p);
 // other, in board units (0 to 1 across, 0 to 1 deep).
 const STEPS = 40;
 const TRACK = new THREE.CatmullRomCurve3([
-  [-0.2, 3.65], [-0.115, 3.565], [-0.03, 3.655], [0.03, 3.8], [0.17, 3.9], [0.32, 3.815], [0.38, 3.59], [0.275, 3.47], [0.125, 3.45], [0.125, 3.305], [0.295, 3.24],
-  [0.425, 3.265], [0.415, 3.15], [0.345, 3.065], [0.215, 3.07], [0.015, 3.21], [-0.145, 3.32], [-0.265, 3.17], [-0.27, 3.0], [-0.15, 2.765], [-0.015, 2.765], [0.18, 2.86], [0.33, 2.79], [0.315, 2.67],
-].map(([x, z]) => new THREE.Vector3((x - BOARD.at[0]) / BOARD.wide + 0.5, 0, (z - BOARD.at[2]) / BOARD.deep + 0.5)));
+  [0.224, 0.796], [0.276, 0.689], [0.376, 0.688], [0.44, 0.793], [0.499, 0.859], [0.568, 0.89], [0.637, 0.895], [0.708, 0.875], [0.775, 0.809], [0.81, 0.74],
+  [0.794, 0.66], [0.733, 0.63], [0.658, 0.608], [0.593, 0.608], [0.541, 0.6], [0.537, 0.545], [0.585, 0.485], [0.669, 0.458], [0.762, 0.482], [0.826, 0.507],
+  [0.849, 0.455], [0.816, 0.374], [0.705, 0.347], [0.59, 0.377], [0.491, 0.425], [0.409, 0.479], [0.343, 0.514], [0.251, 0.532], [0.191, 0.465], [0.168, 0.384],
+  [0.184, 0.257], [0.237, 0.184], [0.356, 0.15], [0.478, 0.18], [0.567, 0.22], [0.655, 0.229], [0.716, 0.208], [0.752, 0.143], [0.729, 0.07], [0.682, 0.06],
+].map(([u, v]) => new THREE.Vector3(u, 0, v)));
 const PATH = TRACK.getSpacedPoints(STEPS - 1).map(({ x, z }) => [x, z]);
 const HUES = ['#E8443A', '#F2A03A', '#F2E04A', '#4AC46A', '#3A8EE8', '#9A5AD8'];
 
@@ -95,6 +98,7 @@ function tune(game, t) {
   game.texture.needsUpdate = true;
   game.board.visible = game.channel > 0;
   game.monitor.material = game.channel ? game.material : game.standby;
+  game.monitor.visible = game.channel > 0;          // else the model's own blue glass shows
   game.drawn = t;
   game.draws += 1;
 }
@@ -141,7 +145,8 @@ export function build({ scene, zones }) {
     place: PLACES.blueroom,
     name: 'blueroom',
     apart: ['screenMonitor'],
-    loose: { ...Object.fromEntries(Object.entries(PIECES).map(([name, { box }]) => [name, box])), beads: BEADS.box },
+    shaded: ['screenMonitor'],                      // the blue glass darkens to its edges
+    loose: { ...PIECES, beads: BEADS },
     without: ['passage_view'],                      // what the still shows through its doorway: the hall itself is there
   });
   const { root, nodes } = model;

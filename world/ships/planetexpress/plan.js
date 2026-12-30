@@ -331,12 +331,12 @@ export const ENGINE = {
 export const LOUNGE = {
   id: 'lounge', name: 'Blue room', zone: 'lounge', budget: 49500, lights: 0,
   spawn: nav('blueroom', [0, 2.5], port),
-  shapes: [area('blueroom', [[-2.8, 2.2], [2.8, 2.2], [2.8, 7.99], [-2.8, 7.99]]), SILLS.lounge],
+  shapes: [area('blueroom', [[-2.8, 2.2], [2.8, 2.2], [2.8, 7.78], [-2.8, 7.78]]), SILLS.lounge],
   blocks: [
     D.lounge,
-    stands('blueroom', [-0.62, 0.76], [2.56, 4.5]),                       // the table, its near end over the way round it
-    stands('blueroom', [0.7, 1.4], [2.46, 4.58]),
-    ...seated('blueroom', [-1.26, -0.6], [2.46, 4.58], inBlue([-0.88, 1.15, 3.42]), 0.06),
+    stands('blueroom', [-0.62, 0.76], [2.56, 4.65]),                      // the table, its near end over the way round it
+    stands('blueroom', [0.7, 1.4], [2.18, 4.58]),
+    ...seated('blueroom', [-1.26, -0.6], [2.42, 4.58], inBlue([-0.88, 1.15, 3.42]), 0.06),
     stands('blueroom', [-3.0, -1.98], [5.0, 6.15]),                       // the crates
   ],
   anchors: { door: nav('blueroom', [0, 2.45], port), couch: nav('blueroom', [-1.6, 3.42], port), monitor: nav('blueroom', [0.1, 6.7], port) },
