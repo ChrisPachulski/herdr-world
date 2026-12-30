@@ -394,7 +394,7 @@ const PORT_SIDE = [[-0.24, 6.75], [-0.24, 7.2], [-0.55, 7.35], [-0.66, 7.95], [-
 const OPS_FLOORS = [
   { ...opsPoly([[-1.1, 0.45], [1.1, 0.45], [1.1, 3.4], [1.55, 3.95], [1.55, 7.5], [1.1, 8.3], [1.1, 10.75], [-1.1, 10.75], [-1.1, 8.3], [-1.55, 7.5], [-1.55, 3.95], [-1.1, 3.4]]),
     y: DECKS.ops, holes: [wellOf(OPS.wells.entry), wellOf(OPS.wells.far), opsRect(-1.48, -0.58, 0.80, 1.64)] },
-  ...[-1, 1].map((side) => ({ ...opsRect(side * 1.55, side * 2.68, 3.95, 7.5), y: DECKS.ops + 0.092 })),
+  ...[-1, 1].map((side) => ({ ...opsRect(side * 1.55, side * 2.55, 3.95, 7.5), y: DECKS.ops + 0.092 })),
   { ...opsPoly([...PORT_SIDE, ...PORT_SIDE.map(([x, z]) => [-x, z]).reverse()]), y: DECKS.gantry },
 ];
 const couchBlocks = ({ side, z, seat: { eye } }) => pierced(...[1.62, 3.5].map((x) => side * x + OPS_AT[0]).sort((a, b) => a - b), z - 0.48 + OPS_AT[2], z + 0.54 + OPS_AT[2], [eye[0], eye[2]]);
@@ -655,7 +655,7 @@ export const BUDGET = {
   galley: 50000,   // the galley: its Blender model is 44,172 of them
   cabins: 52000,   // the crew deck: its Blender model is 44,643 of them
   medbay: 50000,   // the medical bay: its Blender model is 44,802 of them
-  ops: 52000,      // ops: its Blender model is 44,877 of them
+  ops: 52000,      // ops: its Blender model is 44,889 of them
   cockpit: 50000,  // the cockpit: its Blender model is 44,992 of them
   service: 12000,  // the crate store and the cargo access
   shop: 49000,     // the machine shop: its Blender model is 44,895 of them

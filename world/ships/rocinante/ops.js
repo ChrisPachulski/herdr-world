@@ -58,7 +58,7 @@ const PAINT = {
 };
 // The panels whose light dies away toward their edges, as the model has it on their corners.
 const FALLOFF = /^lamp(Frost|Lens)/;
-const GAIN = { lampFrost: 1.25, lampFrostMid: 1.25, lampFrostDim: 1.25, lampLens: 1.4, lampLensHot: 1.4, lampLensLow: 1.4 };
+const GAIN = { lampFrost: 0.9, lampFrostMid: 0.9, lampFrostDim: 0.9, lampLens: 1.1, lampLensHot: 1.1, lampLensLow: 1.1 };
 
 ///////////////
 // Live faces
