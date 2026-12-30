@@ -623,7 +623,7 @@ test("Rocinante's galley, crew deck and medical bay join their spawns to every f
 test("Rocinante's galley, crew deck and medical bay controls each name a part in their own deck", () => {
   const scene = new THREE.Scene();
   rocinante.interior.build(scene, {});
-  const decks = { airlock: ['airlock-cycle', 'airlock-inner-open', 'airlock-inner-close', 'airlock-outer-open', 'airlock-outer-close', 'airlock-store', 'shop-down', 'airlock-down'], 'crate-store': ['store-out'], shop: ['shop-up', 'shop-stair', 'shop-stair-down', 'engineering-down', 'shop-diagnostics'], engineering: ['engineering-up', 'reactor-status'], galley: ['galley-coffee', 'galley-comms', 'galley-table', 'galley-cargo', 'galley-up', 'galley-down', 'galley-lift'], cargo: ['cargo-out', 'cargo-hatch'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-holden', 'cabins-entry', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
+  const decks = { airlock: ['airlock-cycle', 'airlock-inner-open', 'airlock-inner-close', 'airlock-outer-open', 'airlock-outer-close', 'airlock-store', 'shop-down', 'airlock-down'], 'crate-store': ['store-out'], shop: ['shop-up', 'shop-stair', 'shop-stair-down', 'engineering-down', 'shop-diagnostics'], engineering: ['engineering-up', 'reactor-status'], galley: ['galley-coffee', 'galley-comms', 'galley-table', 'galley-cargo', 'galley-up', 'galley-down', 'galley-lift'], cargo: ['cargo-out', 'cargo-hatch'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-holden', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
   for (const [zone, ids] of Object.entries(decks)) {
     for (const id of ids) {
       const control = controls.find((c) => c.id === id);

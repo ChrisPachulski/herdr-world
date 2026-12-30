@@ -15,7 +15,7 @@
 //   idle(t, own, drive)      the berth out of the pointer's reach while lain in, and the lamps in battle
 //   allows(own, x, y, z)     whether the feet may stand there: not in the cabin's doorway while it is shut
 import { AREAS as ALL, DOORWAYS as WAYS, CABINS, inCabins } from './plan.js';
-import { hitBox, part } from './kit.js';
+import { hitBox } from './kit.js';
 import { read, deckModel, roomLamps, callPanel } from './model.js';
 import { glowing, castOf, lit } from './cast.js';
 import { alcove } from './trunk.js';
@@ -92,17 +92,14 @@ export function build({ zones, parts }) {
   setDoor(own.doors.holden, 1);                     // which stands open until it is shut
 
   // The ladder up through the deck, its upper part to point at going up and its lower going down;
-  // the lift behind the door at the end; and the door the corridor is entered by at the other.
+  // and the lift behind the door at the end. The door at the other end is shut for good.
   hitBox(zone, 'roci-ladder-up-cabins', 0.5, 1.2, 0.5, ...inCabins([0, 1.75, 8.1]));
   hitBox(zone, 'roci-ladder-down-cabins', 0.5, 1.1, 0.5, ...inCabins([0, 0.58, 8.1]));
-  for (const leaf of [nodes.door_end, nodes.door_entry]) Object.assign(leaf.userData, { rest: 0, side: 1, travel: SLIDE });
+  Object.assign(nodes.door_end.userData, { rest: 0, side: 1, travel: SLIDE });
   parts.spine.lifts.cabins = [nodes.door_end];
   alcove(root, { at: [0, 0, 12.69], turn: Math.PI, half: 0.47, high: 2.11, deep: 1.1 });
   callPanel(root, [-0.68, 1.22, 12.55], Math.PI);
   hitBox(zone, 'roci-lift-cabins', 0.2, 0.36, 0.14, ...inCabins([-0.68, 1.22, 12.52]));
-  own.entry = [nodes.door_entry];
-  alcove(root, { at: [0, 0, -0.08], half: 0.47, high: 2.11 });
-  hitBox(zone, 'roci-door-entry', 0.86, 2.0, 0.16, ...inCabins([0, 1.05, -0.02]));
 
   const [x, y, z] = CABINS.berth.eye;
   own.berth = hitBox(zone, 'roci-bunk', 1.0, 0.5, 2.0, x, y - 0.25, z - 0.4);
@@ -137,14 +134,6 @@ export const controls = [
   door('burton', "Burton's cabin: open or shut the door"),
   door('head', 'Head: open or shut the door'),
   door('holden', "Holden and Naomi's cabin: shut or open the door", true),
-  {
-    id: 'cabins-entry',
-    part: 'roci-door-entry',
-    kind: 'door',
-    label: 'Keel passage: open or shut the door',
-    seconds: 0.9,
-    move: (p, own, state) => part(own?.entry, ease(state?.on ? p : 1 - p)),
-  },
   {
     id: 'cabins-bunk',
     part: 'roci-bunk',
