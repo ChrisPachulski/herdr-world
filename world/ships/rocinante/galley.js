@@ -251,8 +251,8 @@ function buildCup(root) {
 // The thickness of the wall at the cargo door, from the galley's side of it to the cargo access's frame.
 function sill(root) {
   const { at: [, z], half } = GALLEY.cargoDoor;
-  const [x0, x1, x2, high] = [3.58, 3.77, 3.9, 2.2];   // the walls and head end at the frame, the floor at the plate past it
-  const [a, b] = [z - half - 0.02, z + half + 0.02];
+  const [x0, x1, x2, high] = [3.5, 3.77, 3.9, 2.2];    // from inside the shut leaf; the walls and head end at the frame, the floor at the plate past it
+  const [a, b] = [z - half + 0.012, z + half - 0.012]; // over the model's own jamb, two of whose faces lie in one plane
   const lining = bin();
   quad(lining, [[x0, 0, a], [x2, 0, a], [x2, 0, b], [x0, 0, b]], [0, 1, 0]);
   quad(lining, [[x0, high, a], [x1, high, a], [x1, high, b], [x0, high, b]], [0, -1, 0]);
@@ -346,6 +346,23 @@ function slideCargo({ cargo, cargoBack }, open) {
 // The way through it, at p, from either room: open before the owner comes to it, and shut behind them.
 export const throughCargo = (p, own) => own?.cargo && slideCargo(own, Math.min(1, p / 0.3, (1 - p) / 0.15));
 
+// The engine lights a room from ten lamps, the owner's zone's own first, which are all the galley's until
+// they are through the door: so on the way in the two furthest from it stand in for the cargo access's
+// (`cargoLamps`, service.js), `k` of their power, and are the galley's again once that room has its own.
+const LENT = [8, 9];
+function lend(own, k) {
+  own.lent ??= LENT.map((i) => {
+    const light = own.lights[i];
+    return { light, at: light.position.clone(), distance: light.distance, decay: light.decay, userData: light.userData };
+  });
+  own.lent.forEach(({ light, at, distance, decay, userData }, i) => {
+    const lamp = own.cargoLamps[i];
+    if (k > 0) lamp.getWorldPosition(light.position);
+    else light.position.copy(at);
+    Object.assign(light, k > 0 ? { distance: lamp.distance, decay: lamp.decay, userData: { rest: lamp.color, power: lamp.intensity * k } } : { distance, decay, userData });
+  });
+}
+
 export const controls = [
   {
     id: 'galley-coffee',
@@ -382,7 +399,11 @@ export const controls = [
     label: 'Dorsal cargo access: go through',
     seconds: GALLEY.toCargo.seconds,
     to: GALLEY.toCargo,
-    move: throughCargo,
+    move: (p, own) => {
+      if (!own?.cargo) return;
+      throughCargo(p, own);
+      lend(own, p < 1 ? Math.min(1, p / 0.3) : 0);
+    },
   },
 ];
 

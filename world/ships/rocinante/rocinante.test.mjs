@@ -696,6 +696,7 @@ test("Rocinante's cargo door opens on the cargo access itself from either side, 
       return ray.intersectObjects(drawn, false).length;
     }));
   };
+  const lampsIn = () => room.galley.lights.filter((light) => light.position.x > 3.7).length;
   for (const id of ['galley-cargo', 'cargo-out']) {
     const { move, to } = controls.find((c) => c.id === id);
     assert.ok(struck().every((hits) => hits > 0), 'shut across the whole doorway');
@@ -705,8 +706,10 @@ test("Rocinante's cargo door opens on the cargo access itself from either side, 
       move(p, room, { on: true, count: 1 });
       assert.deepEqual(struck().filter(Boolean), [], `${id} at ${p}`);
       assert.deepEqual([seen('galley'), seen('cargo')], [2, 2]);
+      assert.equal(lampsIn(), id === 'galley-cargo' ? 2 : 0, 'the room ahead is lit on the way in');
     }
     move(1, room, { on: true, count: 1 });
+    assert.equal(lampsIn(), 0);
     assert.ok(standAt(plan, to.from[0], to.from[2], to.from[1]), `${id} starts through from a floor`);
   }
 });

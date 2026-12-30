@@ -255,16 +255,15 @@ function cargo(zone, mats) {
   const door = backDoor(zone, mats, LAYOUT.cargo.entry, y, 'roci-cargo-out');
   const status = consoleFace(zone, b, 'HATCH 05', 'SEALED', 0.22, 0.29, [1.77, y + 1.31, 2.36]);
   hitBox(zone, 'roci-cargo-hatch', 0.27, 0.35, 0.12, 1.77, y + 1.31, 2.33);
-  lamp(zone, '#D4EEFF', 5.4, 0.70, y + 2.12, 1.74);
-  lamp(zone, '#55D4ED', 2.4, 1.32, y + 0.45, 2.21);
+  const lights = [lamp(zone, '#D4EEFF', 5.4, 0.70, y + 2.12, 1.74), lamp(zone, '#55D4ED', 2.4, 1.32, y + 0.45, 2.21)];
   meshes(zone, b, mats, 'cargo');
-  return { door, lid, status, progress: 0, target: 0, time: null };
+  return { door, lights, lid, status, progress: 0, target: 0, time: null };
 }
 
 
 export function build({ zones, parts }) {
   const made = cargo(zones.cargo, { ...surfaces(), ...lamps() });
-  parts.galley.cargoBack = made.door;
+  Object.assign(parts.galley, { cargoBack: made.door, cargoLamps: made.lights });
   return { cargo: made, galley: parts.galley };
 }
 
