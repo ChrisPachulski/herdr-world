@@ -320,7 +320,7 @@ const opsPoly = polyIn(OPS_AT);
 const onDeck = (block) => ({ ...block, high: DECKS.ops + 1 });
 const onGantry = (block) => ({ ...block, low: DECKS.ops + 1 });
 const wellOf = ({ at: [x, z], half: [w, l] }) => opsRect(x - w, x + w, z - l, z + l);
-const PORT_SIDE = [[-0.24, 6.75], [-0.24, 7.2], [-0.55, 7.35], [-0.66, 7.95], [-0.86, 8.12], [-0.86, 11.05]];
+const PORT_SIDE = [[-0.24, 6.75], [-0.24, 7.2], [-0.55, 7.35], [-0.66, 7.95], [-0.86, 8.12], [-0.86, 10.45]];
 const OPS_FLOORS = [
   { ...opsPoly([[-1.1, 0.45], [1.1, 0.45], [1.1, 3.4], [1.55, 3.95], [1.55, 7.5], [1.1, 8.3], [1.1, 10.75], [-1.1, 10.75], [-1.1, 8.3], [-1.55, 7.5], [-1.55, 3.95], [-1.1, 3.4]]),
     y: DECKS.ops, holes: [wellOf(OPS.wells.entry), wellOf(OPS.wells.far), opsRect(-1.48, -0.58, 0.80, 1.64)] },
@@ -337,7 +337,7 @@ const OPS_BLOCKS = [
   opsRect(-0.68, 0.68, 4.72, 6.24),                                        // the companion ladder
   opsRect(-1.02, 0.60, 7.5, 8.62),                                         // the plot table
 ].map(onDeck).concat([
-  opsRect(-0.86, -0.12, 9.72, 10.28), opsRect(0.27, 0.99, 9.72, 10.28),    // the two seats on the gantry
+  opsRect(-0.86, -0.18, 9.80, 10.45), opsRect(0.42, 1.10, 9.80, 10.45),    // the two seats on the gantry, at the desks along its end
 ].map(onGantry));
 
 ///////////////
@@ -548,7 +548,7 @@ export const BUDGET = {
   galley: 50000,   // the galley: its Blender model is 37,762 of them
   cabins: 52000,   // the crew deck: its Blender model is 44,662 of them
   medbay: 50000,   // the medical bay: its Blender model is 43,480 of them
-  ops: 57000,      // ops: its Blender model is 47,727 of them
+  ops: 62000,      // ops: its Blender model is 50,991 of them
   cockpit: 50000,  // the cockpit: its Blender model is 44,140 of them
   service: 97000, // the crate store, cargo chamber, shop and engineering
   entry: 1500,       // what is hung round the hull outside while boarding
