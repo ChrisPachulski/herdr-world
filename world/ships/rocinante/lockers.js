@@ -44,7 +44,7 @@ const smooth = (p) => p * p * (3 - 2 * p);
 // strips, the wash over the docking collar, the backs of the suit bays, the lit deck, the strips in
 // the suit store's ceiling, and the uprights at its far end and by the trunk.
 const ROOM_LAMPS = [
-  { at: [0.1, 2.1, 1.6], color: '#86CEE2', power: 4.0, reach: 5 },
+  { at: [0.1, 2.1, 1.6], color: '#86CEE2', power: 7.0, reach: 5 },
   { at: [-0.85, 0.9, 2.2], color: '#58C4EC', power: 1.3, reach: 3 },
   { at: [0, 1.5, -1.9], color: '#78B4CC', power: 6.0, reach: 4 },
   { at: [2.35, 1.4, 5.3], color: '#DCEFE8', power: 2.6, reach: 4 },
@@ -57,7 +57,12 @@ const ROOM_LAMPS = [
 ];
 const CHAMBER = 0;                                  // the first is the lock's, which takes the cycle's colour
 const BAYS = [3, 4];                                // the suit bays' light, which stays white at battle stations
+// The inner leaves carry a deep blue shade from their baking: drawn paler and warmer, they are the show's grey (frame 20).
+const PALER = [2.6, 1.6, 1.35];
 const BATTLE = /^lamp_(strip|pin)/;
+const LOW = inLockers([0.1, 2.1, 0.7]);             // where it hangs, dimmed, while both pairs of doors are shut: over the outer pair
+const INTERLOCK = 1;                                // and the ribs' own, which goes red with it
+const CRIMSON = new THREE.Color('#FF1034');
 const GREEN = new THREE.Color(LAMPS.green);
 const AMBER = new THREE.Color(LAMPS.amber);
 
@@ -201,7 +206,7 @@ function hangHatch(root, lid) {
 
 export function build({ zones, parts }) {
   const zone = zones.airlock;
-  const model = deckModel(zone, BYTES, { at: LOCKERS.at, turn: LOCKERS.turn, gain: { lamp_deck: 0.24, screen_status: 0.115 } });
+  const model = deckModel(zone, BYTES, { at: LOCKERS.at, turn: LOCKERS.turn, gain: { lamp_deck: 0.3, screen_status: 0.115 } });
   const { root, nodes, materials } = model;
   // The way in from the hull's doorway, as tall as that is, to the model's docking collar: over it the
   // eye comes down from the hull's scale to the room's (floorplan.js).
@@ -209,7 +214,7 @@ export function build({ zones, parts }) {
   tunnel(root, [{ z: door, half: 0.95, high: 3.12 }, { z: door * 0.72, half: 1.2, high: 2.9 }, { z: -1.22, half: 1.41, high: 2.52 }],
     { floor: [door - SILL_OVERLAP, -0.6], tread: 1.0 });
   const own = {
-    model, now: 0, burnAt: null, lock: interlock(), shown: '',
+    model, now: 0, burnAt: null, lock: interlock(), sealed: 1, hung: inLockers(ROOM_LAMPS[CHAMBER].at), shown: '',
     lights: roomLamps(zone, [0, 0, 0], ROOM_LAMPS.map((lamp) => ({ ...lamp, at: inLockers(lamp.at) }))),
     glows: glowing(materials, BATTLE),
     telltale: materials.screen_ink,
@@ -224,6 +229,11 @@ export function build({ zones, parts }) {
   for (const [side, [left, right, shut]] of Object.entries(PAIRS)) {
     own[side] = [[left, -shut], [right, shut]].map(([name, by]) => Object.assign(nodes[name], { userData: { shut: by } }));
     doors(0, own, side);
+  }
+  for (const mesh of own.inner.flatMap((leaf) => leaf.children)) {
+    if (!mesh.material.isMeshStandardMaterial || mesh.material.transparent) continue;
+    mesh.material = mesh.material.clone();
+    mesh.material.color.multiply(new THREE.Color(...PALER));
   }
 
   // The status panel: its keys each a box to point at, and what it reads drawn live between them.
@@ -311,6 +321,7 @@ export const controls = [
 
 export function idle(t, own, drive = {}) {
   if (!own?.lock) return;
+  const since = Math.min(0.1, Math.max(0, t - own.now));
   own.now = t;
   const { lock } = own;
   const shown = [lock.inner > 0, lock.outer > 0, Math.round(lock.pressure * 50), lock.equalizing].join();
@@ -322,5 +333,13 @@ export function idle(t, own, drive = {}) {
   const color = Math.max(lock.inner, lock.outer) >= 0.99 ? GREEN : AMBER;
   own.telltale.color.copy(color);
   own.lights[CHAMBER].color.lerp(color, 0.2);
+  // Sealed at both ends, the lock's work lamp goes down and the interlock's red comes up (frame 18),
+  // until one of the pairs is asked to open.
+  const sealed = lock.inner === 0 && lock.outer === 0 && !lock.want ? 1 : 0;
+  own.sealed += Math.sign(sealed - own.sealed) * Math.min(Math.abs(sealed - own.sealed), since / 0.4);
+  own.lights[CHAMBER].intensity *= 1 - 0.68 * own.sealed;
+  own.lights[CHAMBER].position.set(...own.hung.map((v, d) => v + (LOW[d] - v) * own.sealed));
+  own.lights[INTERLOCK].color.lerp(CRIMSON, 0.7 * own.sealed);
+  own.lights[INTERLOCK].intensity *= 1 - 0.4 * own.sealed;
   lit(own, castOf(t, own, drive), (i) => BAYS.includes(i));
 }
