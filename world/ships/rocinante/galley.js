@@ -5,7 +5,8 @@
 //
 // What this file adds to the model is what moves, lights up or changes: the lamps that light the
 // room, the feed on the display, a cup under the coffee machine, the dark of the ladder's well over
-// and under the landing before the entry, and the lift's door and the cargo door, which slide.
+// and under the landing before the entry, the lamps mirrored in the table's glass, and the lift's
+// door and the cargo door, which slide.
 //
 // What this file gives, as every part of the inside does (stock.js, rooms):
 //   AREAS and DOORWAYS       from plan.js
@@ -14,8 +15,9 @@
 //   idle(t, own, drive)      the display's feed, and the lamps in battle
 import { THREE, basic, canvasTex, fitFont, std, text } from '../../../storyboard/rig.js';
 import { AREAS as ALL, DOORWAYS as WAYS, GALLEY, inGalley } from './plan.js';
-import { hitBox, hash, part, lifted, screenFrame, FACE, SCREEN as INK, LAMPS } from './kit.js';
+import { hitBox, hash, lifted, screenFrame, FACE, SCREEN as INK, LAMPS } from './kit.js';
 import { read, deckModel, roomLamps, glassOf, livePane, shaft } from './model.js';
+import { alcove } from './trunk.js';
 import { redraw } from './faces.js';
 import { glowing, castOf, lit } from './cast.js';
 
@@ -50,6 +52,91 @@ const ROOM_LAMPS = [
 ];
 const PLANTS = [4, 5];                              // the plant windows' own light, which stays white at battle stations
 const BATTLE = /^lamp(Strip|Ice|Shelf|Dot)/;
+
+///////////////
+// The table's glass
+///////////////
+
+// The lamps mirrored in the table: each a flat face in the model, its middle, half of it across and
+// half of it up, the material whose colour it has, and whether it is round.
+const MIRRORED = [
+  { at: [-0.952, 2.334, 1.76], across: [0.769, 0, 0], up: [0, 0, 0.0585], lamp: 'lampStrip' },      // the ceiling's strips
+  { at: [-0.718, 2.275, 2.766], across: [0.552, 0, 0], up: [0, 0, 0.08], lamp: 'lampStrip' },
+  { at: [0.017, 2.27, 4.734], across: [0.401, 0, 0], up: [0, 0, 0.0475], lamp: 'lampStrip' },
+  { at: [2.68, 2.268, 4.423], across: [0, 0, 0.615], up: [0.05, 0, 0], lamp: 'lampStrip' },         // the passage's
+  { at: [1.791, 1.36, 4.799], across: [0.0165, 0, 0], up: [0, 0.554, 0], lamp: 'lampStrip' },       // the strips on the posts
+  { at: [1.242, 1.05, 6.015], across: [0.0165, 0, 0], up: [0, 0.8265, 0], lamp: 'lampIce' },
+  { at: [-1.15, 1.566, 9.138], across: [0.45, 0, 0], up: [0, 0.44, 0], lamp: 'lampGarden', disc: true },   // the round plant window
+  { at: [-0.23, 1.53, 9.16], across: [0.27, 0, 0], up: [0, 0.19, 0], lamp: 'lampShelf' },           // the taps' recess
+];
+
+const SHEEN = '0.6';                                // how strongly the table mirrors them
+
+// What the table's glass mirrors, laid over its own light: along the way each point of the top sends
+// the eye's line, each lamp's face it meets, softer at its edges the further off the lamp stands.
+function mirrorGlass(materials) {
+  const vectors = (key) => ({ value: MIRRORED.map((lamp) => new THREE.Vector3(...lamp[key])) });
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      at: vectors('at'), across: vectors('across'), up: vectors('up'),
+      disc: { value: MIRRORED.map(({ disc = false }) => disc) },
+      light: { value: MIRRORED.map(({ lamp }) => materials[lamp].color) },   // the lamps' own colours, so battle stations shows in it
+    },
+    vertexShader: `
+      varying vec3 place;
+      varying vec3 eye;
+      varying float level;
+      void main() {
+        place = position;
+        eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz;
+        level = normal.y;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }
+    `,
+    fragmentShader: `
+      #define LAMPS ${MIRRORED.length}
+      varying vec3 place;
+      varying vec3 eye;
+      varying float level;
+      uniform vec3 at[LAMPS];
+      uniform vec3 across[LAMPS];
+      uniform vec3 up[LAMPS];
+      uniform vec3 light[LAMPS];
+      uniform bool disc[LAMPS];
+      float within(float k, float soft) {
+        return smoothstep(-1. - soft, -1. + soft, k) * (1. - smoothstep(1. - soft, 1. + soft, k));
+      }
+      void main() {
+        if (level < 0.9) discard;
+        vec3 way = normalize(place - eye);
+        way.y = abs(way.y);
+        vec3 seen = vec3(0.);
+        for (int i = 0; i < LAMPS; i += 1) {
+          vec3 face = normalize(cross(across[i], up[i]));
+          float toward = dot(way, face);
+          if (abs(toward) < 1e-4) continue;
+          float far = dot(at[i] - place, face) / toward;
+          if (far <= 0.) continue;
+          vec3 off = place + way * far - at[i];
+          float wide = dot(across[i], across[i]);
+          float high = dot(up[i], up[i]);
+          float haze = 0.015 + 0.04 * far;
+          vec2 soft = haze / sqrt(vec2(wide, high));
+          // A lamp thinner than the haze is spread over it, and is that much dimmer.
+          vec2 thin = min(vec2(1.), 1. / soft);
+          vec2 part = vec2(dot(off, across[i]) / wide, dot(off, up[i]) / high);
+          float met = disc[i] ? within(length(part), max(soft.x, soft.y)) : within(part.x, soft.x) * within(part.y, soft.y);
+          seen += light[i] * met * thin.x * thin.y;
+        }
+        float sheen = 0.05 + 0.95 * pow(1. - way.y, 5.);
+        gl_FragColor = vec4(seen * sheen * ${SHEEN}, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+  });
+}
 
 ///////////////
 // The display's feed
@@ -123,7 +210,7 @@ const relay = (time) => (pen, w, h) => incomingRelay(pen, 0, 0, w, h, time);
 
 // A cup under the nearer coffee machine's spout, the stream of coffee into it, the coffee rising in
 // it and the steam off it; none of them there until one is poured. Places in the model.
-const SPOUT = [-1.722, 1.15, 8.55];
+const SPOUT = [-1.739, 1.15, 8.532];
 const TRAY = 0.945;
 function buildCup(root) {
   const enamel = std('#D9DEE0', { rough: 0.45, side: THREE.DoubleSide, flat: false });
@@ -165,8 +252,9 @@ function buildCup(root) {
 
 export function build({ zones, parts }) {
   const zone = zones.galley;
-  const model = deckModel(zone, BYTES, { at: GALLEY.at, gain: { lampStrip: 1.25, lampTable: 0.62 } });
+  const model = deckModel(zone, BYTES, { at: GALLEY.at, gain: { lampStrip: 1.25, lampTable: 0.62 }, falloff: /^lampTable$/ });
   const { root, nodes, materials } = model;
+  materials.lampTable.color.multiply(new THREE.Color().setRGB(0.76, 1, 1.06));   // the table's light is cold in the stills
   const own = {
     model, now: 0, burnAt: null, relayAt: 0, news: false,
     lights: roomLamps(zone, GALLEY.at, ROOM_LAMPS),
@@ -183,18 +271,22 @@ export function build({ zones, parts }) {
   const [x, , z] = GALLEY.seat.eye;
   own.seat = hitBox(zone, 'roci-table', 0.5, 0.9, 0.6, x, inGalley([0, 0.5, 0])[1], z);
 
+  const top = nodes.galley.children.find(({ material }) => material === materials.lampTable);
+  const mirror = new THREE.Mesh(top.geometry, mirrorGlass(materials));
+  mirror.name = 'roci-table-mirror';
+  root.add(mirror);
+
   // The landing's ladder in its well, up and down, and its lift; and the door to the dorsal cargo access.
   const { well, liftDoor, cargoDoor } = GALLEY;
   shaft(root, well, -0.28, -1.3);
   shaft(root, well, 2.83, 3.3);
   hitBox(root, 'roci-ladder-up-galley', 0.66, 1.1, 0.16, well.at[0], 1.85, -2.34);
   hitBox(root, 'roci-ladder-down-galley', 0.66, 1.1, 0.16, well.at[0], 0.7, -2.34);
-  const slides = (node, { at: [x, z], half }, name) => {
-    hitBox(root, name, half * 2, 2.1, 0.16, x, 1.08, z);
-    return [Object.assign(node, { userData: { rest: 0, side: 1, travel: half * 2 } })];
-  };
-  parts.spine.lifts.galley = slides(nodes.lift_door, liftDoor, 'roci-lift-galley');
-  own.cargo = slides(nodes.cargo_door, cargoDoor, 'roci-galley-cargo');
+  hitBox(root, 'roci-lift-galley', liftDoor.half * 2, 2.1, 0.16, liftDoor.at[0], 1.08, liftDoor.at[1]);
+  parts.spine.lifts.galley = [Object.assign(nodes.lift_door, { userData: { rest: 0, side: 1, travel: liftDoor.half * 2 } })];
+  hitBox(root, 'roci-galley-cargo', 0.16, 2.1, cargoDoor.half * 2, cargoDoor.at[0], 1.08, cargoDoor.at[1]);
+  own.cargo = nodes.cargo_door;
+  alcove(root, { at: [3.6, 0, cargoDoor.at[1]], turn: -PI / 2, half: cargoDoor.half, high: 2.2, deep: 0.3 });
   return own;
 }
 
@@ -229,6 +321,11 @@ function pour(p, own) {
   c.steamMat.opacity = 0.45 * bump(0.6, 0.72, 1, p);
   c.glass.color.set(p < 0.78 ? LAMPS.amber : LAMPS.green);
   c.doneAt = p >= 1 ? own.now : null;
+}
+
+// The cargo door at `open` of its way: back out of its frame, then along behind the wall's panels.
+function slideCargo(door, open) {
+  door.position.set(0.06 * ease(0, 0.2, open), 0, GALLEY.cargoDoor.half * 2 * open);
 }
 
 export const controls = [
@@ -267,7 +364,7 @@ export const controls = [
     label: 'Dorsal cargo access: go through',
     seconds: 1.4,
     to: GALLEY.toCargo,
-    move: (p, own) => part(own?.cargo, lifted(p)),
+    move: (p, own) => own?.cargo && slideCargo(own.cargo, lifted(p)),
   },
 ];
 

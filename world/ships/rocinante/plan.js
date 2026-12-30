@@ -160,22 +160,23 @@ export const ENGINEERING = {
 
 // The galley as blender/galley.py models it, its origin on the floor in the entry at its keel end
 // and its length along +z. Before the entry, toward the keel, is the landing with the ladder in its
-// well and the lift's door. The dorsal cargo access is a room of its own through the door in the bay
-// at the end of the crew passage, built by service.js `shift` away from where its own metres have it,
-// its doorway a stride past that door.
+// well and the lift's door. The dorsal cargo access is a room of its own through the door in the crew
+// passage's side wall, built by service.js in its own metres and turned a quarter (inCargo), so that
+// its own +z runs on through that door along the room's +x, its doorway a stride past it.
 const GALLEY_AT = [-0.1, DECKS.galley, -0.4];
 export const inGalley = placedAt(GALLEY_AT);
-const CARGO_SHIFT = [1.83, 0, 4.7];
+const CARGO_AT = [2.39, 0, 2.25];
+const inCargo = ([x, y, z]) => [round(z + CARGO_AT[0]), round(y), round(-x + CARGO_AT[2])];
 export const GALLEY = {
   at: GALLEY_AT,
   seat: { eye: inGalley([0.2, 1.3, 3.9]), look: inGalley([-0.7, 1.25, 8.5]), stand: inGalley([-0.1, 0, 3.25]) },  // the middle stool on the near side of the table
   well: { at: [-0.1, -1.65], half: [0.5, 0.75] },              // the ladder's, through the deck and the ceiling, in the model
   liftDoor: { at: [1.15, -1.3], half: 0.555 },
-  cargoDoor: { at: [2.8655, 6.14], half: 0.53 },
+  cargoDoor: { at: [3.508, 1.7], half: 0.53 },                  // in the side wall, facing -x
   stand: { at: inGalley([-0.1, 0, -0.45]), facing: PI },       // on the landing with the well behind, looking in through the entry
   lift: { at: inGalley([1.15, 0, -0.75]), facing: PI * 0.75 }, // out of the lift, turned toward the entry
-  toCargo: { at: [1.15 + CARGO_SHIFT[0], DECKS.galley, 1.85 + CARGO_SHIFT[2]], facing: PI, seconds: 1.4, how: 'dip' },
-  fromCargo: { at: inGalley([2.87, 0, 5.5]), facing: 0, seconds: 1.4, how: 'dip' },
+  toCargo: { at: inCargo([1.15, DECKS.galley, 1.85]), facing: -PI / 2, seconds: 1.4, how: 'dip' },
+  fromCargo: { at: inGalley([2.85, 0, 1.7]), facing: PI / 2, seconds: 1.4, how: 'dip' },
 };
 
 ///////////////
@@ -342,13 +343,13 @@ const ENGINEERING_FLOORS = [
 ];
 
 // The galley's floor: the landing before the ladder's well and the lift, in at the entry, the mess and
-// the crew passage beside it as far as the cargo door, round the table and its stools, and the
-// kitchen's bay past it.
+// the crew passage beside it past the cargo door to its end, round the two posts there and the table
+// and its stools, and the kitchen's bay past it.
 const GALLEY_FLOORS = [
   { ...polyIn(GALLEY_AT)([[-0.95, -0.72], [0.7, -0.72], [0.7, -1.0], [1.55, -1.0], [1.55, -0.32], [0.4, -0.32], [0.4, 0.5], [-0.4, 0.5], [-0.4, -0.32], [-0.95, -0.32]]), y: DECKS.galley },
-  { ...polyIn(GALLEY_AT)([[-3.1, 0.45], [0.75, 0.45], [0.85, 0.8], [1.55, 0.8], [1.6, 0.45], [3.05, 0.45], [3.05, 5.85], [2.68, 5.85], [2.62, 4.72], [2.58, 4.05], [1.6, 4.05], [0.95, 3.7], [-0.35, 3.3], [-0.45, 3.15], [-0.95, 3.15],
+  { ...polyIn(GALLEY_AT)([[-3.1, 0.45], [0.75, 0.45], [0.85, 0.8], [1.55, 0.8], [1.6, 0.45], [3.05, 0.45], [3.05, 5.65], [2.08, 5.65], [2.08, 4.6], [1.6, 4.05], [0.95, 3.7], [-0.35, 3.3], [-0.45, 3.15], [-0.95, 3.15],
     [-1.4, 3.4], [-1.8, 4.6], [-1.8, 5.1], [-1.4, 5.6], [-0.6, 5.88], [0.2, 5.88], [0.32, 6.1], [0.53, 6.12], [0.38, 7.1], [-0.2, 7.12], [-0.5, 7.4], [-0.6, 8.25], [-1.5, 8.25], [-2.25, 7.45], [-2.4, 6.2], [-2.58, 5.8],
-    [-2.66, 5.5], [-2.7, 4.5], [-3.1, 4.4]]), y: DECKS.galley },
+    [-2.66, 5.5], [-2.7, 4.5], [-3.1, 4.4]]), y: DECKS.galley, holes: [rectIn(GALLEY_AT)(2.3, 2.87, 4.72, 5.42)] },
   under(GALLEY.seat.eye, DECKS.galley),
 ];
 
@@ -651,7 +652,7 @@ export const MONITOR = OPS.plot;
 export const BUDGET = {
   spine: 100,      // no more than the fill
   airlock: 56000,  // the airlock and the suit store: its Blender model is 42,027 of them
-  galley: 50000,   // the galley: its Blender model is 38,494 of them
+  galley: 50000,   // the galley: its Blender model is 39,884 of them
   cabins: 52000,   // the crew deck: its Blender model is 44,120 of them
   medbay: 50000,   // the medical bay: its Blender model is 44,812 of them
   ops: 52000,      // ops: its Blender model is 44,651 of them
@@ -663,8 +664,8 @@ export const BUDGET = {
   seen: 186000,
 };
 
-// The two small stores service.js builds, each in its own metres and stood `shift` away: the opening it
-// is come in by, and its floor.
+// The two small stores service.js builds, each in its own metres and stood `shift` away, turned by
+// `turn`: the opening it is come in by, and its floor.
 const storesEntry = { at: [2.43, 1.06, 1.85], span: [1.02, 2.12], facing: 0 };
 const cargoEntry = { at: [0.95, DECKS.galley + 1.1, 1.40], span: [1.05, 2.2], facing: 0 };
 const cargoFloor = rect(0.10, 2.15, 1.40, 2.50);
@@ -672,11 +673,15 @@ const storeFloor = rect(1.90, 3.14, 1.83, 3.0);
 
 export const REBUILD_LAYOUT = {
   store: { entry: storesEntry, floor: { ...storeFloor, y: 0 }, shift: STORE_SHIFT },
-  cargo: { entry: cargoEntry, floor: { ...cargoFloor, y: DECKS.galley }, shift: CARGO_SHIFT },
+  cargo: { entry: cargoEntry, floor: { ...cargoFloor, y: DECKS.galley }, shift: CARGO_AT, turn: PI / 2 },
+};
+const cargoRect = (x0, x1, z0, z1) => {
+  const [a, b] = [inCargo([x0, 0, z0]), inCargo([x1, 0, z1])];
+  return rect(a[0], b[0], a[2], b[2]);
 };
 
-const targetArea = (id, name, budget, lights, spawn, shapes, blocks = [], zone = id) => ({
-  id, name, zone, budget, lights, spawn: { at: spawn, facing: 0 }, shapes, blocks,
+const targetArea = (id, name, budget, lights, spawn, shapes, blocks = [], zone = id, facing = 0) => ({
+  id, name, zone, budget, lights, spawn: { at: spawn, facing }, shapes, blocks,
 });
 
 export const REBUILD_AREAS = {
@@ -684,8 +689,8 @@ export const REBUILD_AREAS = {
     targetArea('crate-store', 'Crate store', 4200, 1, LOCKERS.toStore.at, [{ ...rectIn(STORE_SHIFT)(1.90, 3.14, 2.02, 3.0), y: 0 }], [
       [1.90, 2.14, 1.80, 3.0], [2.60, 3.14, 1.80, 3.0], [1.90, 3.14, 2.60, 3.0],
     ].map((block) => rectIn(STORE_SHIFT)(...block))),
-    targetArea('cargo', 'Dorsal cargo access', 4500, 2, GALLEY.toCargo.at, [{ ...rectIn(CARGO_SHIFT)(0.10, 2.15, 1.62, 2.50), y: DECKS.galley }], [
+    targetArea('cargo', 'Dorsal cargo access', 4500, 2, GALLEY.toCargo.at, [{ ...cargoRect(0.10, 2.15, 1.62, 2.50), y: DECKS.galley }], [
       [1.7, 2.16, 1.75, 2.52], [0.10, 2.16, 2.20, 2.52], [0.10, 0.90, 1.40, 2.52], [1.24, 2.16, 1.40, 1.75],
-    ].map((block) => rectIn(CARGO_SHIFT)(...block))),
+    ].map((block) => cargoRect(...block)), 'cargo', PI / 2),
   ],
 };

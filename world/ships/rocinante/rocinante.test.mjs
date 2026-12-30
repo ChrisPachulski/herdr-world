@@ -54,7 +54,7 @@ test("Rocinante's airlock joins the doorway, the chamber and the locker room, an
     ['along the well', plan, y, [beside, z], [beside, lift[2]]], ['round it to the lift', plan, y, [beside, lift[2]], [lift[0], lift[2]]]);
   joins.push(
     ...legs('galley from its ladder to its lift', DECKS.galley, [GALLEY.stand.at, inGalley([0.5, 0, -0.5]), GALLEY.lift.at]),
-    ...legs('galley in from the landing to the crew passage and the dorsal cargo access', DECKS.galley, [[-0.1, -0.45], [0, 1.0], [2.85, 1.2], [2.87, 5.5]].map(([x, z]) => inGalley([x, 0, z]))),
+    ...legs('galley in from the landing to the crew passage and the dorsal cargo access', DECKS.galley, [[-0.1, -0.45], [0, 1.0], [2.85, 1.7], [2.95, 5.5], [2.2, 5.5]].map(([x, z]) => inGalley([x, 0, z]))),
     ...legs('shop entry to the repair display', DECKS.shop, [[0, 0.75], [-2.8, 1.0]].map(shop)),
     ...legs('shop entry along the platform to the machine hall', DECKS.shop, [[0, 0.75], [2.7, 1.0], [2.85, 6.0], [2.6, 8.8], [-2.0, 9.2]].map(shop)),
     ...legs('shop entry to the foot of the steps', DECKS.shop, [[0, 0.75], [1.3, 2.55]].map(shop)),
@@ -382,7 +382,10 @@ test("Rocinante's ways between rooms stand on the model's own doors and lids, wh
     move(0.5, room, { on: true, count: 1 });
     const open = boxOf(zone, node);
     if (node === 'floor_hatch') assert.ok(open.max.y > 0.9, 'the lid stands up on its hinge');
-    else assert.ok(open.min.x >= shut.max.x - 0.01, `${node} clears its doorway`);
+    else {
+      const along = node === 'cargo_door' ? 'z' : 'x';            // the cargo door is in the passage's side wall
+      assert.ok(open.min[along] >= shut.max[along] - 0.01, `${node} clears its doorway`);
+    }
     move(1, room, { on: true, count: 1 });
     assert.ok(boxOf(zone, node).min.distanceTo(shut.min) < 1e-6, `${node} is shut again`);
   }
