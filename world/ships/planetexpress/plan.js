@@ -317,7 +317,9 @@ export const PASSAGE = {
     ]),
     SILLS.passage, SILLS.quarters, SILLS.engine, SILLS.closet,
   ],
-  blocks: [D.passage, D.quarters, D.engine, D.closet, stands('passage', [-1.75, -1.0], [5.5, 6.3])],
+  blocks: [D.passage, D.quarters, D.engine, D.closet, stands('passage', [-1.75, -1.0], [5.5, 6.3]),
+    // the far end of the vault seen on through the arch: its side comes to the floor and its crown to the head
+    stands('passage', [-0.5, 0.45], [12.5, 13.75]), stands('passage', [0.4, 1.45], [13.0, 13.75])],
   anchors: { engine: nav('passage', [-8.6, 15.4], 0), cross: nav('passage', [-7.2, 11.6], starboard), vault: nav('passage', [0, 1.0], starboard) },
 };
 
