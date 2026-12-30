@@ -280,8 +280,8 @@ def maps() -> None:
     lift = np.clip((1 - (u / 0.46) ** 2 - (v / 0.13) ** 2) * 2.2, 0, 1)
     worn = np.clip(noise(n, PLATE_TILE, 0.004, 0.12, 6, 1.2) * 0.35 + 0.55, 0, 1)
     fine = noise(n, PLATE_TILE, 0.0008, 0.005, 7, 0.6)
-    h = 0.0011 * lift + 0.00002 * fine
-    tone = 0.88 + 0.015 * fine + 0.027 * noise(n, PLATE_TILE, 0.03, 0.3, 8, 1.2) + 0.114 * np.clip(lift * 1.6 - 0.6, 0, 1) * (0.61 + 0.39 * worn)
+    h = 0.00074 * lift + 0.000010 * fine
+    tone = 0.9 + 0.007 * fine + 0.013 * noise(n, PLATE_TILE, 0.03, 0.3, 8, 1.2) + 0.066 * np.clip(lift * 1.6 - 0.6, 0, 1) * (0.61 + 0.39 * worn)
     tile('plate', h, PLATE_TILE, tone[..., None] * np.array([0.88, 0.943, 0.93], np.float32))
 
     # Perforated metal in the overhead trays, 12 mm pitch.
@@ -297,12 +297,12 @@ map_files=[ROOT/f'medbay-{name}-{suffix}.jpg'
 if EXPORT or 'maps' in ARGS or not all(f.exists() for f in map_files):
     maps()
 
-colors = dict(panel_map='354148', plate_map='c3c8c9', grille_map='263c40', reveal='a6c8cd', arch='54666a', edge='637177',
+colors = dict(panel_map='354148', plate_map='d8dedf', grille_map='263c40', reveal='a6c8cd', arch='54666a', edge='637177',
               void='090f14', dark='19242b', black='10181e', steel='95acb0', rubber='202b31',
-              pearl='d5e1e6', ivory='edf6fc', seat='415859', cord='839398', garnet='772339',
+              pearl='d5e1e6', ivory='edf6fc', seat='587373', cord='839398', garnet='772339',
               ink='364551', gold='bf9c58', print='bfccd1', lampStrip='bafaff', lampLens='e2edff',
               lampRed='ff2154', lampBlue='277dff', lampWell='a9e3ec', screen='131f36', screenData='598db4', screenLine='83204b', screenGrid='273a56', navy='17488a')
-model = kit.Model('medbay', {k:(linear('#'+v), .313 if k=='plate_map' else .31 if k in ('seat','pearl') else .57,
+model = kit.Model('medbay', {k:(linear('#'+v), .202 if k=='plate_map' else .215 if k=='seat' else .31 if k=='pearl' else .57,
                              .29 if k=='plate_map' else .55 if k=='steel' else .06) for k,v in colors.items()},
                   dict(rays=20 if EXPORT else 5, reach=.34, floor=0))
 node='medbay'
@@ -335,7 +335,31 @@ def label(m,t,p,u,v,h):
 W,H,L=2.4,2.46,7.12
 RIBS=[.43,2.29,5.01,6.93]
 STATIONS=[1.61,3.63,6.37]
-box('plate_map',(0,-.024,L/2),(2*W,.048,L))
+# Keep the deck flush. Concentrate vertices along the return of the
+# port strip and across the patch of light falling through the hatch.
+def deck_mesh():
+    mesh=bmesh.new()
+    last=[]
+    for z in (0,.18,.42,1.02,1.6,2.25,3,3.9,4.95,6.2,L):
+        axis=-2.158+.387*(z-.665)
+        xs=[-W]+[axis+t for t in (-.47,-.18,-.07,0,.07,.18,.47)
+                 if -W+.02<axis+t<-.52]+[-.5,-.36,-.18,.12,.37,.54,.83,1.55,W]
+        row=[mesh.verts.new((x,0,z)) for x in xs]
+        if last:
+            # Stitch successive rows even where the strip exits the deck.
+            i=j=0
+            while i+1<len(last) or j+1<len(row):
+                if j+1==len(row) or (i+1<len(last) and last[i+1].co.x<row[j+1].co.x):
+                    mesh.faces.new((last[i],row[j],last[i+1]))
+                    i+=1
+                else:
+                    mesh.faces.new((last[i],row[j],row[j+1]))
+                    j+=1
+        last=row
+    return mesh
+
+box('plate_map',(0,-.025,L/2),(2*W,.046,L))
+add('plate_map',deck_mesh())
 box('dark',(0,H+.15,L/2),(2*W,.08,L))
 box('panel_map',(0,1.27,L+.04),(2*W,2.54,.08))
 for side in [-1,1]:
@@ -397,9 +421,10 @@ box('lampWell',(0,2.354,-1.029),(.838,.062,.023))
 node='ladder'
 model.node(node)
 for x in [-.14,.38]:
-    box('edge',(x,1.29,-.57),(.035,2.55,.052))
+    box('dark' if x<0 else 'edge',(x,1.29,-.57),(.035,2.55,.052))
 for i in range(9):
-    box('edge',(.13,.213+i*.27,-.57),(.53,.029,.055))
+    box('edge',(.13,.213+i*.27,-.57),(.53,.023,.055))
+    box('steel',(.13,.224+i*.27,-.542),(.49,.004,.004))
 node='medbay'
 # Close the strips between the chamfered fascia and the outer shell.
 box('dark',(0,2.525,3.55),(4.32,.022,7.10))
@@ -490,7 +515,7 @@ for z in RIBS:
                 box('edge',(s*.896,y+.012,strip_z),(1.79,.03,.054))
             box('lampStrip',(s*.896+(.043 if z==RIBS[0] else .028),y-.014,strip_z),(1.748,.011,.024))
         if z in RIBS[2:]:
-            box('lampStrip',(s*(2.209 if s<0 else 2.218),1.323 if z==RIBS[2] else 1.245,z),(.021,1.369,.021))
+            box('lampStrip',(s*(2.194 if s<0 else 2.218),1.299 if z==RIBS[2] else 1.245,z),(.021,1.328,.021))
         if z==RIBS[1]:
             # This station light faces the beds. Its baffle hides it from the end of the aisle.
             box('arch',(2.08,1.25,z-.099),(.045,1.515,.107))
@@ -498,10 +523,10 @@ for z in RIBS:
             box('lampStrip',(2.044,1.185,z-.106),(.02,1.443,.018))
         elif z==RIBS[0]:
             # Narrow wash along the forward lip of the recess.
-            light_x=s*(2.135 if s<0 else 2.213)
+            light_x=s*(2.155 if s<0 else 2.213)
             box('reveal',(light_x,1.23,z+.204),(.068,1.53,.019))
             box('dark',(light_x,1.245,z+.224),(.025,1.451,.022))
-            box('lampStrip',(light_x,1.25,z+.237),(.011,1.405,.009))
+            box('lampStrip',(light_x,1.25,z+.237),(.014,1.405,.009))
             for h in [.535,1.955]:
                 box('edge',(light_x,h,z+.237),(.028,.014,.012))
         for h in [.484,1.987]:
@@ -534,26 +559,35 @@ for a,b in zip(RIBS,RIBS[1:]):
                 box('dark',(side*2.327,.222+k*.028,z),(.018,.011,.182))
         box('dark',(side*2.335,1.926,(a+b)/2),(.081,.033,b-a))
     box('dark',(-2.34,.239,(a+b)/2),(.105,.045,b-a))
-    for h in [.085,.157]:
+    for h in [.052,.109]:
         line('dark',(-2.299,h,a),(-2.299,h,b),.017)
 box('arch',(-2.186,.857,3.635),(.419,.051,1.018),.009)
 box('pearl',(-2.18,.883,3.635),(.44,.026,1.023),.007)
 label('ink','TRAY 3',(-1.958,.882,3.215),(0,0,-1),Y,.022)
-box('garnet',(-2.22,.404,3.708),(.334,.804,.826),.01)
+box('dark',(-2.22,.404,3.708),(.334,.804,.826),.01)
 for k in range(3):
     box('dark',(-2.041,.16+k*.147,3.708),(.04,.022,.668))
 box('dark',(-2.307,.4,.88),(.124,.736,.176))
 line('steel',(-2.238,.113,.882),(-2.238,.61,.882),.015)
 # Frame 43, caddy at the end of the row. Double syringe block, feed manifold and hanging lines.
-for z in [5.27,6.79]:
+for z in [4.969,6.79]:
     box('edge',(2.241,1.31,z),(.1,.418,.194))
     for j in [-1,1]:
-        disc('pearl',(2.164,1.328,z+j*.044),.029,.278,'y')
+        disc('pearl',(2.164,1.332,z+j*.044),.029,.278,'y')
         disc('lampBlue',(2.143,1.346,z+j*.044),.018,.133,'y')
     box('steel',(2.121,1.208,z),(.142,.068,.27),.006)
     for j in [-1,1]:
         add('cord',pipe([(2.096,1.18,z+j*.077),(2.05,.97,z+j*.1),(2.12,.8,z+.22),(2.25,.956,z+.368),
                          (2.347,1.351,z+.277)],.008,6,.087))
+    for side in (-1,1):
+        # Compression nuts and the metering collars below the reservoir.
+        disc('ink',(2.102,1.158,z+side*.077),.024,.031,'y',8)
+        disc('steel',(2.121,1.198,z+side*.138),.014,.032,'z',6)
+        for h in (1.403,1.418,1.433):
+            box('ink',(2.134,h,z+side*.044),(.004,.003,.026))
+    if z<6:
+        add('navy',pipe([(2.048,1.182,z-.04),(2.018,.863,z+.02),
+                         (2.079,.764,z+.183),(2.141,.783,z+.293)],.011,5,.075))
     box('dark',(2.186,.22,z+.128),(.346,.093,.7))
     for j in range(3):
         box('ink',(2.087,.29+j*.081,z+.19),(.20,.065,.309))
@@ -606,11 +640,11 @@ for n,z in enumerate(STATIONS):
         disc('rubber',(2.27,.054,z+s*.113),.031,.023)
     if n==1:
         # A second lead follows the high swivel down to the cable keeper behind chair 2.
-        add('cord',pipe([(2.106,1.754,a),(2.103,1.689,3.178),(2.097,1.675,3.296),
+        add('cord',pipe([(2.106,1.754,a),(2.103,1.689,3.178),(2.097,1.675,3.347),
                          (2.29,1.16,3.45),(2.29,.32,3.55),(2.133,.091,3.48)],.008,5,.045))
-        box('steel',(2.237,1.697,3.338),(.199,.077,.131))
-        disc('rubber',(2.13,1.697,3.338),.044,.039,'x')
-        pts=[(2.132+.017*cos(t*.25*pi),1.716-t*.00415,3.338+.017*sin(t*.25*pi)) for t in range(128)]
+        box('steel',(2.237,1.697,3.389),(.199,.077,.131))
+        disc('rubber',(2.13,1.697,3.389),.044,.039,'x')
+        pts=[(2.132+.021*cos(t*.25*pi),1.716-t*.00415,3.389+.021*sin(t*.25*pi)) for t in range(128)]
         add('pearl',kit.tube(pts[::2],.005,4,1),68)
         add('cord',pipe([pts[-1],(2.136,.791,3.384),(2.015,.121,3.45),(1.83,.08,z-.18)],.009,6,.06))
 
@@ -689,8 +723,8 @@ def screen(name,p,u,v,w,h):
     block('screenLine',0,-.397*h,.98*w,.018*h)
     if name=='scan':
         for j in range(5):
-            curve=[(.082+.129*cos(a)*(.81+.035*sin(a*5)+.074*j),
-                    .132*sin(a)*(.92+.03*j)+.007*cos(3*a)) for a in [pi*k/12 for k in range(24)]]
+            curve=[(.082+.129*cos(a)*(.81+.068*sin(a*5)+.074*j+.075*cos(a*3+j)),
+                    .132*sin(a)*(.92+.03*j)+.013*cos(3*a)+.006*sin(a*7+j)) for a in [pi*k/12 for k in range(24)]]
             add('screenData',stood(ring(curve,.002,.05+j*.0002),p,u,v))
         block('lampRed',.067,.086,.009,.013,.053)
         for j in range(3):
@@ -705,7 +739,7 @@ def screen(name,p,u,v,w,h):
             block('screenData' if j%4 else 'screenLine',(-.24+j*.04)*w,(a-.326)*h,.008,.009,.051)
     node='medbay'
 
-screen('scan',(-2.261,1.637,2.174),(0,0,-1),Y,.742,.390)
+screen('scan',(-2.261,1.61,2.064),(0,0,-1),Y,.742,.390)
 def cushion(m,centre,angle,length,width,depth,flare=0,crown=0,n=16):
     """Contoured upholstery. A waisted stack of superellipses rolls into a raised bolster at the edges."""
     # Cross-sections along the long axis let the foam roll over the ends
@@ -719,7 +753,8 @@ def cushion(m,centre,angle,length,width,depth,flare=0,crown=0,n=16):
     sections=[dict(y=t*depth,rx=length/2-(1-w)*radius*1.6,
                    rz=width/2-(1-w)*min(width*.42,radius),n=3.2 if head else 5.2)
               for t,w in profile]
-    mesh=kit.loft(sections,n)
+    # Reduce subdivision on the auxiliary chair beyond the two camera crops.
+    mesh=kit.loft(sections, max(8,n-4) if node=='chair_3' else n)
     for v in mesh.verts:
         x,y,z=v.co
         along=2*x/length
@@ -736,7 +771,7 @@ def cushion(m,centre,angle,length,width,depth,flare=0,crown=0,n=16):
 def cuff(x,y,z,s):
     """Open padded bore with two rolled lips, inspection port, cross and pressure keys."""
     def sleeve(m,profile):
-        mesh=kit.turn(kit.lathe(profile,18,closed=True),'z',-90)
+        mesh=kit.turn(kit.lathe(profile,12 if node=='chair_3' else 18,closed=True),'z',-90)
         for v in mesh.verts:
             v.co.x+=v.co.y*.19
             if m=='ivory':
@@ -755,6 +790,11 @@ def cuff(x,y,z,s):
         for l,w in [(h,h*.34),(h*.34,h)]:
             bm=kit.box(l,w,.001,bevel=0)
             add(mat,kit.move(kit.turn(bm,'z',-24),x,y,z+s*d))
+    if node=='chair_2':
+        # A second marking faces the aisle, across the concave side of the shell.
+        for mat,h,d in [('garnet',.064,.132),('ivory',.047,.134)]:
+            for l,w in [(h,h*.34),(h*.34,h)]:
+                add(mat,kit.move(kit.turn(kit.box(l,w,.001),'z',-24),x,y,z-s*d))
     for j in range(3):
         disc('ink',(x-.033+.014*j,y-.053-.006*j,z+s*.127),.006,.005,'z',6)
     for j in [-1,1]:
@@ -767,39 +807,47 @@ def chair(index,z):
     model.node(node)
     # A narrow runner lies under the hydraulic shroud.
     plinth=1.295 if index==2 else 1.53
-    box('rubber',(plinth,.017,z),(.74,.034,.56),.012)
-    box('dark',(plinth,.057,z),(.64,.06,.51),.014)
+    runner_z=z-.752 if index==2 else z
+    run=1.014 if index==2 else .56
+    box('rubber',(plinth,.020,runner_z),(.74,.040,run),.012)
+    box('dark',(plinth,.066,runner_z),(.64,.064,run-.05),.014)
     lift=.048 if index==2 else 0
+    base_z=z-.33 if index==2 else z
     base_start=len(model.nodes[node]['pieces'])
-    base_z=z-.214 if index==2 else z
     add('pearl',kit.extrude([(1.183,.138 if index==2 else .072),(1.096,.367+lift),(1.539,.262+lift),(1.551,.168),(1.443,.138 if index==2 else .072)],.324 if index==2 else .432,.019,'xy',(0,0,base_z)))
     box('steel',(1.45,.344+lift,(z+base_z)/2),(.42,.134,.47+z-base_z),.011)
     # Pedestal collar under the tilting pan and the two slide runners.
-    disc('rubber',(1.515,.067,z),.296,.021,'y',18)
-    disc('edge',(1.515,.084,z),.261,.018,'y',18)
+    spindle=len(model.nodes[node]['pieces'])
+    disc('rubber',(1.515,.067,runner_z),.296,.021,'y',14)
+    disc('edge',(1.515,.084,runner_z),.261,.018,'y',14)
+    slides=len(model.nodes[node]['pieces'])
     for side in (-1,1):
         add('steel',bar((1.23,.09,base_z+side*.194),(1.36,.392+lift,base_z+side*.194),.034,.046,Z))
         line('rubber',(1.347,.365,base_z+side*.184),(1.708,.305,base_z+side*.184),.012)
 
     if index==2:
-        for piece in model.nodes[node]['pieces'][base_start:]:
+        for piece in model.nodes[node]['pieces'][base_start:spindle]+model.nodes[node]['pieces'][slides:]:
             for vertex in piece.data.vertices:
                 v=vertex.co
                 v.x-=.173
                 if v.y>.07:
                     v.y=.193+(v.y-.07)*.63
-                    v.z=z+(v.z-z)*.61
-        box('rubber',(1.126,.112,z-.081),(.212,.158,.236),.014)
+                    v.z=z-.19+(v.z-z)*.61
+        for piece in model.nodes[node]['pieces'][spindle:slides]:
+            for vertex in piece.data.vertices:
+                vertex.co.x-=.173
+        box('rubber',(1.126,.112,z-.47),(.212,.158,.236),.014)
         # Broad lift cover and kick plate on the aisle side.
-        add('steel',kit.extrude([(1.098,.194),(1.043,.412),(1.49,.298),(1.374,.193)],.324,.012,'xy',(0,0,z-.039)))
-        box('rubber',(1.203,.109,z-.035),(.212,.204,.228))
+        add('steel',kit.extrude([(1.098,.216),(1.043,.412),(1.49,.30),(1.374,.215)],.324,.012,'xy',(0,0,z-.225)))
+        box('arch',(1.203,.132,z-.377),(.212,.208,.253))
+        box('steel',(1.23,.135,z-.297),(.25,.117,.402),.01)
     # Each segment has an independently moulded pan, gasket, piping and a tapered pad.
     sections=[(1.33,.521,.667,-15,.62,.02,.028),(.738,.398,.553,41,.56,.06,.021),
               (.397,.169,.247,34,.51,.04,.014),(1.756,.833,.789,54,.63,.12,.046),
               (2.004 if index==1 else 2.038,1.344 if index==1 else 1.21,.293,77,.479,-.17,.018)]
     if index==2:
-        sections[:4]=[(1.231,.472,.791,-16,.665,.02,.028),(.702,.458,.485,40,.56,.06,.021),
-                      (.407,.201,.224,34,.51,.04,.014),(1.724,.755,.744,54,.518,.08,.026)]
+        sections[:4]=[(1.226,.476,.791,-16,.665,.02,.028),(.702,.452,.485,40,.56,.06,.021),
+                      (.411,.184,.224,34,.51,.04,.014),(1.724,.755,.744,53,.548,.08,.026)]
     elif index==1:
         sections[3]=(1.716,.814,.789,61,.63,.12,.046)
         sections[1]=(.881,.154,.309,23,.56,.06,.021)
@@ -812,8 +860,8 @@ def chair(index,z):
             l=.279
             w=.392
         if j==4 and index==1:
-            x-=.068
-            y-=.025
+            x-=.056
+            y-=.011
             a=73
             l=.336
             w=.45
@@ -854,14 +902,14 @@ def chair(index,z):
         add('pearl',bar(p,(1.59,.75,z+dz),.089,.067))
         add('steel',bar((1.59,.702 if index!=2 else .755,z+dz),(1.12,.754 if index!=2 else .823,z+dz),.083,.023))
         cushion('pearl',(1.476,.778 if index==2 else .689,z+dz),-14,.74,.164,.058,n=14)
-        cushion('seat',(1.476,.846 if index==2 else .754,z+dz),-14,.733,.156,.078,n=16)
+        cushion('seat',(1.476,.825 if index==2 else .754,z+dz),-14,.733,.156,.078,n=16)
         for j in range(3):
             box('steel',(1.248+j*.045,.456-j*.009,z+s*.317),(.035,.04,.015))
         if (s<0 and index in (1,2)) or (s>0 and index==3):
-            cuff(1.551 if index==2 else 1.342,1.024 if index==2 else .802,z+dz+.008,s)
+            cuff(1.591 if index==2 else 1.342,.978 if index==2 else .802,z+dz+.008,s)
         elif index!=1:
             # The touch surface and the LEDs sit in the same pitched frame as the bezel.
-            p=Vector((1.317 if index==2 else 1.225,.983 if index==2 else .826,z+dz-(.231 if index==2 else 0)))
+            p=Vector((1.389 if index==2 else 1.225,.968 if index==2 else .826,z+dz-(.181 if index==2 else 0)))
             if index==3:
                 p=Vector((1.31,.869,z+dz))
             up=Vector((.94,.514 if index==2 else .271,0)).normalized()
@@ -880,7 +928,7 @@ def chair(index,z):
                 for vertex in piece.data.vertices:
                     v=vertex.co
                     v.y+=-.026+.041*max(0,1.55-v.x)
-                    v.x+=-.014 if s<0 else .048
+                    v.x+=-.014 if s<0 else .034
                     if s<0 and v.x<1.43:
                         v.x+=.14*(1.43-v.x)
                     if s<0:
@@ -896,7 +944,7 @@ def chair(index,z):
         if index==1 and s>0:
             for piece in model.nodes[node]['pieces'][first_piece:]:
                 for vertex in piece.data.vertices:
-                    vertex.co.y-=.064
+                    vertex.co.y-=.035
                     vertex.co.z+=.041
                     vertex.co.y+=.018*max(0,1.6-vertex.co.x)
         if index==3:
@@ -924,7 +972,8 @@ def chair(index,z):
         # Dial bezel and a recessed key row below the upholstery seam.
         for t in (1.095,1.142,1.189):
             box('edge',(t,.485-(t-1.09)*.34,z+.363),(.036,.043,.02))
-            box('pearl',(t,.481-(t-1.09)*.34,z+.377),(.022,.028,.01))
+            box('steel',(t,.481-(t-1.09)*.34,z+.377),(.020,.022,.01))
+            box('ink',(t,.486-(t-1.09)*.34,z+.384),(.011,.004,.004))
         line('rubber',(.466,.244,z+.282),(.588,.353,z+.282),.011,8)
         for side in (-1,1):
             disc('edge',(.847,.619,z+.032+side*.307),.030,.052,'z',12)
@@ -950,13 +999,13 @@ def surgical(index,z):
     x=2.187 if index==1 else 2.175
     k=1.763 if index==1 else 1.723
     p=(x,k,a)
-    q=[(2.091,1.795,1.134),(2.269,1.998,3.522),(2.188,1.983,z+.47)][index-1]
+    q=[(2.053,1.791,1.124),(2.212,1.972,3.513),(2.188,1.983,z+.47)][index-1]
     plate('dark',(2.352,1.456,a),Z,Y,.143,.40,.023,.048)
     box('steel',(2.248,1.42,a),(.248,.067,.082))
     add('pearl',bar((2.18,1.42,a),p,.045,.051,Z))
     add('steel',bar((2.132,1.369,a),(x-.027,k-.04,a),.019,.032,Z))
     # Parallel link, pivot journals and two recessed dark insulating joints.
-    joint=(2.181,2.027,2.92) if index==2 else p
+    joint=(2.190,1.974,2.899) if index==2 else p
     if index==2:
         add('pearl',bar(p,joint,.045,.042,X))
         disc('ivory',joint,.031,.056,'x',12)
@@ -965,7 +1014,7 @@ def surgical(index,z):
     add('steel',bar((joint[0],joint[1]-.026,joint[2]),(q[0],q[1]-.026,q[2]),.032,.008,X))
     if index==2:
         # Swivel collar and cable clips.
-        disc('steel',(2.226,1.987,3.468),.043,.028,'y',12)
+        disc('steel',(2.179,1.964,3.487),.043,.028,'y',12)
         for dz in (-.062,.062):
             box('rubber',(2.167,1.692,3.339+dz),(.062,.066,.018))
     for c in (p,q):
@@ -981,12 +1030,14 @@ def surgical(index,z):
         disc('steel',(p[0]-.035,p[1]+side*.023,p[2]),.006,.01,'x',6)
     # Local lamp frame: pitch the lens cluster towards the patient.
     def head(m,b):
-        kit.turn(b,'z',-37 if index==1 else -28)
+        kit.turn(b,'z',-34 if index==1 else -19)
         kit.turn(b,'y',-10 if index==1 else -34)
         if index==2:
-            kit.scale(b,1.43,1.11,1.15)
-            kit.turn(b,'x',-24)
+            kit.scale(b,1.34,.8,1.12)
+            kit.turn(b,'x',-4)
         add(m,kit.move(b,*q),48)
+    for k in range(2):
+        head('steel',kit.box(.008,.018,.119,(-.061+k*.095,-.059,0)))
     head('pearl',kit.extrude([(-.206,-.046),(-.195,-.017),(-.164,.009),(-.114,.028),(-.056,.031),
                            (.061,.022),(.099,.005),(.112,-.019),(.108,-.072),(.081,-.085),
                            (-.071,-.085),(-.084,-.059),(-.087,-.026),(-.131,-.019),(-.158,-.033)],
@@ -997,17 +1048,17 @@ def surgical(index,z):
     head('lampLens',kit.box(.096,.011,.032,at=(-.156,-.039,0),bevel=.004))
     head('edge',kit.box(.148,.018,.117,at=(.013,-.088,0),bevel=.008))
     for u,v in [(-.034,0),(.037,-.031),(.037,.031)]:
-        head('dark',rod(.03,.015,(u,-.098,v),'y',10))
-        head('lampLens',kit.move(rod(.024,.008,axis='y',segments=12),u,-.108,v))
-        head('lampLens',kit.move(rod(.019,.006,axis='y',segments=8),u,-.114,v))
+        head('dark',rod(.03,.015,(u,-.098,v),'y',7 if index==3 else 10))
+        head('lampLens',kit.move(rod(.024,.008,axis='y',segments=8 if index==3 else 12),u,-.108,v))
+        head('lampLens',kit.move(rod(.019,.006,axis='y',segments=6 if index==3 else 8),u,-.114,v))
     if index==2:
         # Parallel underside grip on the wide head.
-        head('pearl',kit.box(.17,.021,.053,(-.117,-.061,.054),.008))
-        head('lampLens',kit.box(.14,.014,.042,(-.124,-.076,.054),.004))
+        head('pearl',kit.box(.213,.021,.053,(-.1385,-.061,.054),.008))
+        head('lampLens',kit.box(.183,.014,.042,(-.1455,-.076,.054),.004))
     if index==2:
         # Insulated pull tab and twin guide strips beside the swivel.
-        add('pearl',bar((1.992,1.988,3.362),(2.247,1.972,3.45),.034,.026,Z))
-        add('lampLens',bar((1.992,1.977,3.362),(2.247,1.961,3.45),.012,.029,Z))
+        add('pearl',bar((1.883,2.015,3.372),(2.247,1.972,3.45),.034,.026,Z))
+        add('lampLens',bar((1.883,2.004,3.372),(2.247,1.961,3.45),.012,.029,Z))
         add('steel',bar((2.247,1.972,3.45),q,.027,.026,Z))
         # Angled inspection window in a raised yoke. The lip shields the doorway.
         start=Vector((2.213,2.133,3.337))
@@ -1024,7 +1075,7 @@ def surgical(index,z):
                      (2.244,.64,z+.122),(2.271,.086,z+.10)],.009,6,.074))
 
 for i,z in enumerate(STATIONS):
-    offset=(-.33,-.729,.29)[i]
+    offset=(-.364,-.705,.29)[i]
     screen(str(i+1),(2.015,2.25 if i==1 else 2.223,z+offset),Z,(-.57,.42,0),.888 if i else 1.042,.301)
     chair(i+1,z)
     surgical(i+1,z)
@@ -1058,18 +1109,31 @@ for i,z in enumerate(STATIONS):
     else:
         add('ink',bar((1.935,1.134,z),(1.931 if i==0 else 1.924,1.354 if i==0 else 1.18,z),.144,.04,Z))
     label('ink','M-'+str(i+1),(1.35,.417+rise,z+.338),X,Y,.019)
+    if i==1:
+        # Lift the treatment assembly on its telescopic pedestal. The runner
+        # stays on the deck and the upper back stays under the exam head.
+        for part in model.nodes[node]['pieces']:
+            for pt in part.data.vertices:
+                v=pt.co
+                lift=min(1,max(0,(v.y-.08)/.22))
+                lower=min(1,max(0,(1.32-v.y)/.56))
+                toe=min(1,max(0,(.855-v.x)/.29))
+                v.x-=.018+.047*lower-.125*toe
+                v.y+=lift*(.006+.056*lower-.017*toe)
+
     node='medbay'
 # Narrow louvers screen the longitudinal view along the aisle.
 for x in [-.893,.893]:
-    box('arch',(x,2.403,3.365),(1.79,.12,.019))
-box('arch',(1.348,2.331,2.192),(.224,.02,.015))
-box('arch',(1.348,2.422,2.224),(.224,.067,.32))
-box('edge',(1.386,2.38,2.035),(.159,.039,.052))
-box('lampStrip',(1.386,2.363,2.02),(.121,.014,.021))
+    box('dark',(x,2.453,3.365),(1.79,.054,.019))
+box('dark',(1.348,2.396,2.192),(.224,.02,.015))
+box('dark',(1.37,2.436,2.184),(.144,.067,.28))
+box('edge',(1.431,2.389,2.019),(.136,.039,.052))
+box('lampStrip',(1.431,2.372,2.004),(.115,.014,.021))
 # Ceiling carrier between the near and far arches.
 for s in [-1,1]:
-    box('arch',(s*.902,H+.080,3.41),(1.801,.165,.22))
-    box('lampStrip',(s*.902+.004,H-.015,3.41),(1.748,.008,.018))
+    box('dark',(s*.902,2.403,3.295),(1.801,.057,.038))
+    box('arch',(s*.902,H+.059,3.41),(1.801,.169,.22))
+    box('lampStrip',(s*.902+.004,H-.018,3.41),(1.748,.008,.018))
 
 # The closer return shares the overhead carrier at 3.41. Its toe turns under the cables.
 near=[(1.912,0),(1.912,.131)]
@@ -1083,8 +1147,8 @@ near.append((1.76,2.441))
 add('arch',swept(near,3.275,3.516,-.149,.178),50)
 add('reveal',swept(near,3.516,3.542,-.148,.174),55)
 box('arch',(2.221,1.115,3.55),(.144,1.44,.066))
-box('dark',(2.192,1.138,3.582),(.048,1.467,.024))
-box('lampStrip',(2.188,1.16,3.598),(.012,1.304,.011))
+box('reveal',(2.178,1.155,3.582),(.048,1.467,.024))
+box('lampStrip',(2.178,1.162,3.601),(.017,1.316,.012))
 
 if EXPORT:
     # Each closed emitter before joining. Bounds are in game metres, including aimed lights.
@@ -1112,6 +1176,44 @@ for key,ob in model.made.items():
         for k in poly.loop_indices:
             v=1 if glow else .38+.62*data[k].color[0]
             data[k].color=(v,v,v,1)
+            surface=me.materials[poly.material_index].name
+            # Kit.finish has already turned the joined geometry Z-up.
+            x,minus_z,y=me.vertices[me.loops[k].vertex_index].co
+            z=-minus_z
+            if surface in ('pearl','ivory','steel') and key in ('chair_1','chair_2'):
+                factor=.21 if key=='chair_1' else .49
+                if key=='chair_2' and z<3.55:
+                    factor=.43
+                if key=='chair_2' and z>3.87 and y<.65:
+                    factor=.42
+                data[k].color=(v*factor,v*factor,v*factor,1)
+            if key=='medbay' and surface in ('ivory','pearl','steel','arch','edge','cord','print','reveal','dark'):
+                tone=.2 if x>1.8 and z>1.9 else .31
+                data[k].color=(v*tone,v*tone,v*tone,1)
+            if surface=='panel_map':
+                tone=.15 if x<-2.25 or z<.22 else .68
+                data[k].color=(v*tone,v*tone,v*tone,1)
+            if key=='medbay' and surface=='arch' and (z<.85 or x<-2):
+                data[k].color=(v*.145,v*.145,v*.145,1)
+            if key=='medbay' and surface in ('garnet','ivory','edge') and x<-1.98:
+                data[k].color=(v*.108,v*.108,v*.108,1)
+            if surface=='seat':
+                # The exam light grazes the top roll of the treatment cushion.
+                rim=math.exp(-((z-3.939)/.086)**2-((x-1.29)/.42)**4-((y-.68)/.185)**2)
+                side=.29 if key=='chair_1' else .89
+                if key=='chair_2' and z<3.55:
+                    side=.52
+                data[k].color=tuple(min(1,v*(side+rim*c)) for c in (1.08,1.15,1.16))+(1,)
+            if surface=='plate_map' and abs(y)<.0001 and z>=0:
+                # Diffuse strip return with a tighter core, in linear RGB.
+                dx=x+2.158-.387*(z-.665)
+                strip=math.exp(-((z-4.12)/1.54)**2)
+                streak=strip*(.64*math.exp(-(dx/.058)**2)+.15*math.exp(-(dx/.245)**2))
+                spill=.58*math.exp(-((x+.03)/.46)**4-((z-.83)/.83)**2)
+                pool=.145*math.exp(-((x-.54)/1.37)**2-((z-4)/2)**2)
+                base=.355+pool
+                bounce=streak+spill
+                data[k].color=tuple(min(1,v*(base+c*bounce)) for c in (.98,1,1.065))+(1,)
     for p in me.polygons:
         if me.materials[p.material_index].name in ('plate_map','grille_map'):
             for k in p.loop_indices:
@@ -1174,6 +1276,8 @@ def preview():
     def light(p,t,power,w,h,color=(.285,.745,1)):
         l=bpy.data.lights.new('diffuser','AREA')
         l.use_shadow = w>.2 and h>.11 and p[2]<5.1 and w<1.5
+        if p[0]>1 and p[2]>2.5 and p[1]<1.75:
+            l.diffuse_factor=.33
         l.energy,l.shape,l.size,l.size_y,l.color=power,'RECTANGLE',w,h,color
         ob=bpy.data.objects.new('diffuser',l)
         sc.collection.objects.link(ob)
@@ -1184,7 +1288,7 @@ def preview():
         for s in [-1,1]:
             light((s*.9,2.333,z),(s*.78,.2,z),2.2,1.72,.09)
             if z!=3.41:
-                light((s*2.16,1.23,z),(s*1.65,1.18,z-.25),.45,.08,1.38)
+                light((s*2.16,1.23,z),(s*1.65,1.18,z-.25),.45,.08,1.38).specular_factor=.17
     for s in [-1,1]:
         light((s*1.69,1.64,1.67),(s*1.93,2.18,.59),2,.66,.49)
         light((s*1.92,1.89,1.94),(s*2.09,1.53,.64),.48,.39,1.82,(.58,.84,.94))
@@ -1192,11 +1296,11 @@ def preview():
         light((s*1.75,1.52,1.26),(s*2.19,1.4,.55),1.2,.54,1.64)
     light((2.14,1.17,3.58),(1.32,.64,3.83),1.36,.08,1.4)
     light((2.01,1.21,2.19),(1.96,1.14,1.89),1.8,.08,1.38)
-    for p in [(1.959,1.633,1.169),(2.074,1.838,3.314),(2.147,1.83,6.84)]:
+    for p in [(1.952,1.635,1.146),(2.043,1.83,3.343),(2.147,1.83,6.84)]:
         light(p,(1.35,.615,p[2]+.3),2.8,.23,.14,(.56,.92,1))
-    light((1.27,1.016,4.219),(1.31,.57,3.883),.56,.34,.087,(1,.99,.95))
+    light((1.27,1.099,4.219),(1.31,.57,3.883),.45,.34,.087,(1,.99,.95))
     light((1.25,1.25,4.24),(1.42,.64,4),.94,.72,.18,(.85,.99,1))
-    light((1.22,1.51,3.56),(1.26,.57,3.79),.85,.71,.13,(.75,.98,1))
+    light((1.22,1.68,3.56),(1.26,.57,3.79),.85,.71,.13,(.75,.98,1))
     light((-.1,2.16,2.445),(-.19,0,2.641),17,2.56,1.63)
     light((1.32,.64,4.13),(1.24,.57,3.92),1,.56,.26,(.65,.96,1))
     light((1.151,1.069,3.209),(1.24,.63,3.67),.6,.39,.11,(.82,1,1))
@@ -1210,29 +1314,63 @@ def preview():
     light((-.43,2.31,1.06),(-.38,0,2.75),9,2.4,1.82,(.24,.67,.75))
     deck=light((-.46,.87,.05),(-.42,0,1.35),84,4.6,4.6,(.52,.995,1.034))
     deck.shape='DISK'
-    deck.specular_factor=.075
+    deck.specular_factor=.009
     deck.use_shadow=False
-    deck.diffuse_factor=2.32
+    deck.diffuse_factor=10.82
+    deck.color=(.80,.99,1.23)
     light((.01,.34,-.16),(-.06,0,.95),1,.76,.12,(.84,.94,.98))
-    light((-2.09,1.21,.74),(-1.5,0,2.56),2.25,.041,1.52,(.91,.97,1))
+    strip=light((-2.135,1.19,.75),(-1.5,0,2.56),2.45,.038,1.41,(.95,.94,1))
+    strip.specular_factor=.61
+    strip.diffuse_factor=.045
+    # A grazing return from the lowest segment extends the broken highlight.
+    footlight=light((-2.145,.502,.745),(-1.54,.18,2.7),1.48,.041,.64,(.9,.94,1))
+    footlight.diffuse_factor=.03
+    footlight.use_shadow=False
+    footlight.specular_factor=.025
+    upper=light((-2.152,1.476,.688),(-1.51,.08,2.48),7.36,.032,1.15,(.89,.96,1))
+    upper.diffuse_factor=.015
+    upper.specular_factor=2.63
+    upper.use_shadow=False
+    ladder_return=light((-.02,1.07,-.305),(.04,0,1.35),11,.707,1.16,(.76,.94,1))
+    ladder_return.diffuse_factor=.07
+    ladder_return.specular_factor=.22
+    ladder_return.use_shadow=False
     for s in (-1,1):
-        light((s*2.134,1.25,.72),(s*1.93,1.23,.10),1.76,.099,1.305).use_shadow=False
+        light((s*2.134,1.25,.72),(s*1.93,1.23,.10),1.09,.099,1.305).use_shadow=False
     light((.01,.42,-.26),(.03,.02,-.69),1.2,.81,.23,(.82,.97,1))
     light((.05,.74,-.23),(.04,0,-.51),2,.83,.39,(.74,.9,1))
+    wash=light((-1.819,1.25,.811),(-1.67,1.18,.068),6.85,.079,1.3,(.57,.86,1))
+    wash.specular_factor=0
+    wash.use_shadow=False
     light((-.36,1.63,.82),(-.45,1.03,.14),1.6,.22,1.45,(.7,.98,1))
     light((.39,1.52,.79),(.45,1.06,.14),1.2,.2,1.45,(.7,.98,1))
     light((0,2.18,-.33),(0,0,-.43),.56,.86,.47,(.85,1,.96))
     for s in (-1,1):
         light((s*2.041,1.22,.678),(s*1.74,1.22,.03),.35,.12,1.37)
+    chair_wash=light((1.15,1.59,4.473),(1.18,.60,3.89),2.54,.86,.16,(.84,.98,1))
+    chair_wash.specular_factor=1.31
+    chair_wash.diffuse_factor=.3
+    light((1.373,1.71,4.234),(1.43,.93,3.886),1.04,.45,.086,(.79,.98,1))
+    light((.37,1.54,4.396),(.598,.406,3.748),1.35,.57,.11,(.84,.97,1))
+    light((1.484,1.766,4.19),(1.37,.615,3.79),1.2,.6,.115,(.82,1,1)).diffuse_factor=.12
+    light((1.59,1.53,4.552),(1.23,.66,3.91),2.55,.85,.152,(.91,1,1)).diffuse_factor=.28
+    light((1.62,1.518,4.16),(1.42,.59,3.96),2.7,.84,.264,(.75,.97,1)).diffuse_factor=.15
     for m in model.mats.values():
         tree=m.node_tree
         bs=next(n for n in tree.nodes if n.type=='BSDF_PRINCIPLED')
         if m.name=='plate_map':
-            bs.inputs['Specular IOR Level'].default_value=.24
-            bs.inputs['Coat Weight'].default_value=.24
-            bs.inputs['Coat Roughness'].default_value=.19
+            bs.inputs['Specular IOR Level'].default_value=.39
+            bs.inputs['Coat Weight'].default_value=.30
+            bs.inputs['Coat Roughness'].default_value=.107
         if m.name.startswith(('lamp','screen')):
             continue
+        if m.name in ('pearl','steel','ivory','panel_map','arch','edge','dark','reveal'):
+            bs.inputs['Specular IOR Level'].default_value=.17
+        if m.name=='panel_map':
+            bs.inputs['Specular IOR Level'].default_value=.006
+        if m.name=='seat':
+            bs.inputs['Coat Weight'].default_value=.18
+            bs.inputs['Coat Roughness'].default_value=.16
         i=bs.inputs['Base Color']
         attr=tree.nodes.new('ShaderNodeVertexColor')
         attr.layer_name='shade'

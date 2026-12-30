@@ -365,7 +365,7 @@ const CABINS_FLOORS = [
 // The medical bay's floor: the hatch, the length of the room before the chairs, and the bays between them.
 const MEDBAY_FLOORS = [
   { ...rectIn(MEDBAY_AT)(-0.2, 0.2, -0.3, 0.45), y: DECKS.medbay },
-  { ...polyIn(MEDBAY_AT)([[-1.7, 0.42], [1.8, 0.42], [1.8, 0.66], [0.9, 0.66], [0, 1.06], [-0.1, 1.85], [0.35, 2.07], [0.9, 2.3], [1.75, 2.36], [1.75, 2.98], [0.85, 3.02], [0, 3.2], [-0.12, 3.43],
+  { ...polyIn(MEDBAY_AT)([[-1.7, 0.42], [1.8, 0.42], [1.8, 0.66], [0.9, 0.66], [0, 1.06], [-0.1, 1.85], [0.35, 2.07], [0.8, 2.27], [0.8, 3.04], [0, 3.2], [-0.12, 3.43],
     [-0.12, 3.98], [0.1, 4.18], [0.8, 4.42], [1.9, 4.46], [1.9, 5.1], [1.7, 5.2], [1.7, 5.65], [0.8, 5.7], [0.1, 5.88], [-0.1, 6.1], [-0.1, 6.65], [-1.7, 6.65]]), y: DECKS.medbay },
   under(MEDBAY.chair.eye, DECKS.medbay),
 ];
@@ -654,7 +654,7 @@ export const BUDGET = {
   airlock: 58500,  // the airlock and the suit store: its Blender model is 44,825 of them
   galley: 50000,   // the galley: its Blender model is 44,748 of them
   cabins: 52000,   // the crew deck: its Blender model is 44,582 of them
-  medbay: 50000,   // the medical bay: its Blender model is 44,802 of them
+  medbay: 50000,   // the medical bay: its Blender model is 44,815 of them
   ops: 52000,      // ops: its Blender model is 44,889 of them
   cockpit: 50000,  // the cockpit: its Blender model is 44,900 of them
   service: 12000,  // the crate store and the cargo access
