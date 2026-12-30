@@ -679,7 +679,7 @@ export const BUDGET = {
   spine: 900,      // the lift's car, and its signs and buttons on five decks
   airlock: 58500,  // the airlock and the suit store: its Blender model is 44,632 of them
   galley: 50000,   // the galley: its Blender model is 44,748 of them
-  cabins: 52000,   // the crew deck: its Blender model is 44,582 of them
+  cabins: 52000,   // the crew deck: its Blender model is 44,998 of them
   medbay: 50000,   // the medical bay: its Blender model is 44,915 of them
   ops: 52000,      // ops: its Blender model is 44,797 of them
   cockpit: 50000,  // the cockpit: its Blender model is 44,644 of them
