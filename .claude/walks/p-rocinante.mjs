@@ -227,10 +227,10 @@ export default async ({ page, wait, press, stand, evalIn }) => {
     await stand('airlock', null);
     await press('shop-down');
     await until(page, (r) => r.zone === 'shop' && !r.going, 8000);
-    await deckShot('44', null, inShop, [-0.827, 1.633, 4.18], [-0.91422, 1.68377, 5.17489], 45.0895, 2.2);
+    await deckShot('44', null, inShop, [-0.831, 1.633, 4.16], [-0.91972, 1.68211, 5.15485], 45.1645, 2.01);
     await deckShot('45', null, inShop, [0.255, 1.535, 1.055], [-0.68022, 1.4926, 1.40653], 33.2415, -0.48);
     if (want('21')) {
-      await stand(inShop([-0.47, SHOP.hatch.at[1], 4.95]), Math.PI);
+      await stand(SHOP.fromBelow.at, Math.PI);
       await press('engineering-down');
       await until(page, (r) => r.zone === 'engineering' && !r.going, 8000);
       await deckShot('21', null, inEngineering, [0.47032, 3.1237, 6.17272], [0.264272, 2.819092, 5.242796], 35.765, 11.414, 2.02);
@@ -323,8 +323,8 @@ export default async ({ page, wait, press, stand, evalIn }) => {
   if (want('40')) await press('cabins-holden');
   await deckShot('41', 'cabins', inCabins, [1.564, 1.486, 4.829], [3.239, 1.105, 8.441], 30.409, -1.92, 1.69);
   await deckShot('42', 'cabins', inCabins, [-0.707, 0.541, 0.224], [-0.367, 1.247, 4.147], 40.179, 1.342, 0.045);
-  await deckShot('39', 'medbay', inMedbay, [0.8, 1.25, 8.13], [0.6874, 1.257, 7.1364], 29, -0.23, 1.38);
-  await deckShot('43', 'medbay', inMedbay, [-2.11, 1.226, 0.435], [-1.2641, 1.2999, 0.9632], 24.88, 1.2, 0.05);
+  await deckShot('39', 'medbay', inMedbay, [0.793654, 1.258262, 8.140397], [0.682081, 1.26353, 7.146655], 28.92665, -0.16862, 1.38);
+  await deckShot('43', 'medbay', inMedbay, [-2.133452, 1.23672, 0.432902], [-1.28524, 1.31361, 0.95695], 25.23118, 1.15153, 0.05);
   // The panes of glass before the pilot are up in 34.
   if (want('31')) {                                        // the projection before the pilot is up while he is in his couch
     await stand('cockpit', null);

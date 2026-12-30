@@ -381,13 +381,13 @@ export default async ({ page, wait, shot, press, point }) => {
   await to('back along the platform', shop(2.8, 3.0), 'shop', DECKS.shop);
   await to('to the foot of the steps', shop(1.3, 2.2), 'shop', DECKS.shop);
   await leg('up the steps to the platform', await route(page, [[shop(1.3, 0)[0], 0, shop(0, 4.6)[1]]], { label: 'steps', tol: 0.15 }), 'shop');
-  await to('to the foot of the stair', shop(0, 6.4), 'shop', DECKS.platform);
+  await to('over the hatch to the foot of the stair', shop(0, 6.85), 'shop', DECKS.landing);
   await climb('up the stair to the bridge', 'shop-stair', 'shop');
   await to('along the bridge to the mezzanine', shop(0, 11.2), 'shop', DECKS.mezzanine);
   await shot('rocinante-5b-mezzanine');
   await to('back along the bridge', shop(0, 8.6), 'shop', DECKS.mezzanine);
   await climb('down the stair to the platform', 'shop-stair-down', 'shop');
-  await to('beside the hatch', shop(-0.47, 5.0), 'shop', DECKS.platform);
+  await to('beside the hatch', shop(0, 5.0), 'shop', DECKS.platform);
   await climb('down the hatch to the reactor deck', 'engineering-down', 'engineering');
   await to('to the reactor terminal', reactor(-1.0, 0.75), 'engineering');
   await work('reactor-status', 'roci-reactor-status', 1200);
