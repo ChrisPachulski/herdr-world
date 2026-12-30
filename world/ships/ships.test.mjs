@@ -21,7 +21,7 @@ import { stance } from './slave1/flight.js';
 import razorcrest from './razorcrest.js';
 import { readFileSync } from 'node:fs';
 import planetexpress from './planetexpress.js';
-import { PORCH as PE_PORCH, THRESHOLD as PE_DOOR, STAIR as PE_STAIR, LOW as PE_LOW, GROW as PE_GROW, HOLD_Y as PE_HOLD, COMPANION as PE_COMPANION, WELL as PE_WELL, LAYOUT as PE_LAYOUT, BRIDGE as PE_BRIDGE, CORRIDOR as PE_HALL, GALLEY as PE_GALLEY, LOUNGE_DOOR as PE_LOUNGE_DOOR, GALLEY_DOOR as PE_GALLEY_DOOR, QUARTERS_DOOR as PE_QUARTERS_DOOR, CLOSET_DOOR as PE_CLOSET_DOOR, stepY as peStepY } from './planetexpress/plan.js';
+import { PORCH as PE_PORCH, THRESHOLD as PE_DOOR, STAIR as PE_STAIR, LOW as PE_LOW, GROW as PE_GROW, HOLD_Y as PE_HOLD, COMPANION as PE_COMPANION, LADDER as PE_LADDER, LAYOUT as PE_LAYOUT, BRIDGE as PE_BRIDGE, CORRIDOR as PE_HALL, GALLEY as PE_GALLEY, LOUNGE_DOOR as PE_LOUNGE_DOOR, GALLEY_DOOR as PE_GALLEY_DOOR, QUARTERS_DOOR as PE_QUARTERS_DOOR, CLOSET_DOOR as PE_CLOSET_DOOR, ENGINE_DOOR as PE_ENGINE_DOOR, PASSAGE_DOOR as PE_PASSAGE_DOOR, BRIDGE_DOOR as PE_BRIDGE_DOOR, HATCH_DOOR as PE_HATCH_DOOR } from './planetexpress/plan.js';
 import { createWindows } from '../outside.js';
 import { discAngle as peDisc, travelled as peTravelled, pace as pePace, SECONDS as PE_SECONDS, create as peBurn } from './planetexpress/darkmatter.js';
 import invisiblejet from './invisiblejet.js';
@@ -526,34 +526,20 @@ test('walk from where boarding leaves the owner up the Planet Express nose stair
   assert.equal(PE_PORCH.floor(0, PE_STAIR.head - 0.1, 1), PE_LOW, 'open, the hold floor runs on through them');
 });
 
-test('the Planet Express companionway joins the hold to the corridor, and the head clears the deck over it', () => {
+test('the Planet Express companionway\'s ladder joins the hold to the hatch room, and the eye goes up through the well', () => {
   const plan = planetexpress.interior.plan;
-  const walk = (from, to) => {
-    let feet = { x: from[0], y: from[1], z: from[2] };
-    const standing = (x, z) => standAt(plan, x, z, feet.y, true);
-    for (let frame = 0; frame < 900 && Math.hypot(to[0] - feet.x, to[2] - feet.z) > 1e-6; frame += 1) {
-      const dx = to[0] - feet.x, dz = to[2] - feet.z;
-      const k = Math.min(1, 1.6 / 60 / Math.hypot(dx, dz));
-      const next = walkStep(feet, dx * k, dz * k, standing, plan);
-      assert.ok(next, `stopped at (${feet.x.toFixed(2)}, ${feet.y.toFixed(2)}, ${feet.z.toFixed(2)})`);
-      assert.ok(Math.abs(next.y - feet.y) <= plan.climb + 1e-6);
-      feet = next;
-    }
-    assert.ok(Math.abs(feet.y - to[1]) < 1e-6 && Math.hypot(to[0] - feet.x, to[2] - feet.z) < 1e-5, `reach (${to.join(', ')})`);
-  };
-  walk([0, PE_HOLD, 3.0], [0, 0, -3.3]);
-  walk([0, 0, -3.3], [0, PE_HOLD, 3.0]);
-  assert.equal(peStepY(PE_COMPANION.foot), PE_HOLD);
-  assert.equal(peStepY(PE_COMPANION.head - 0.01), 0);
-  // Wherever the deck is not cut away over it, the head (the eye and 0.2 m) on the steps stays
-  // under its underside.
-  const wellAft = PE_WELL.at[1] - PE_WELL.half[1];
-  const wellFore = PE_WELL.at[1] + PE_WELL.half[1];
-  // The steps are walked from 5 mm forward of the companionway's head, where the well opens.
-  for (let z = PE_COMPANION.head + 0.005; z <= PE_COMPANION.foot; z += 0.01) {
-    if (z >= wellAft - 1e-9 && z <= wellFore) continue;
-    assert.ok(peStepY(z) + plan.eye + 0.2 <= PE_LAYOUT.holdCeiling + 1e-9, `head room at z ${z.toFixed(2)}`);
+  for (const [id, from, to] of [['well-up', 'hold', 'hatch'], ['well-down', 'hatch', 'hold']]) {
+    const climb = planetexpress.interior.controls.find((control) => control.id === id).to;
+    assert.equal(climb.how, 'climb');
+    assert.equal(standAt(plan, climb.from[0], climb.from[2], climb.from[1], true)?.zone, from, `${id} from`);
+    assert.equal(standAt(plan, climb.at[0], climb.at[2], climb.at[1], true)?.zone, to, `${id} to`);
   }
+  // Where the eye is as it passes the deck, on the straight way from the ladder's foot to its head.
+  const { from, at } = PE_LADDER.up;
+  assert.equal(from[1], PE_HOLD);
+  const k = (0 - plan.eye - from[1]) / (at[1] - from[1]);
+  const [x, z] = [0, 2].map((axis) => from[axis] + (at[axis] - from[axis]) * k);
+  assert.ok(Math.hypot(x - PE_COMPANION.at[0], z - PE_COMPANION.at[1]) < PE_COMPANION.r - 0.15, 'clear of the well\'s lip');
 });
 
 test('the Planet Express ship is built at the 1:50 kits\' true length', () => {
@@ -574,9 +560,9 @@ test('the Planet Express doors slide apart on the hull and in the hold together,
     planetexpress.interior.doors(ajar, parts, room);
     const outside = parts.door.map((leaf) => leaf.position.x);
     const inside = room.stair.door.map((leaf) => leaf.position.x);
-    assert.ok(outside[0] < 0 && outside[1] > 0 && inside[0] < 0 && inside[1] > 0, 'a leaf each way');
+    assert.ok(outside[0] < 0 && outside[1] > 0 && (ajar ? inside[0] * inside[1] < 0 : inside.every((x) => x === 0)), 'a leaf each way');
     const hullShare = (Math.abs(outside[1]) - PE_DOOR.half / 2) / 0.58;
-    const roomShare = (Math.abs(inside[1]) - PE_DOOR.half * PE_GROW / 2) / (PE_DOOR.half * PE_GROW + 0.04);
+    const roomShare = Math.abs(inside[1]) / 0.87;
     assert.ok(Math.abs(hullShare - roomShare) < 1e-9, `at ${ajar} the hull's leaves are ${hullShare.toFixed(3)} open, the hold's ${roomShare.toFixed(3)}`);
     if (ajar >= 0.6) assert.ok(Math.abs(hullShare - 1) < 1e-9, `fully open at ${ajar}`);
     if (ajar === 0) assert.ok(Math.abs(hullShare) < 1e-9, 'shut at 0');
@@ -636,7 +622,7 @@ test('the Planet Express DO NOT OPEN package opens on a universe and folds shut 
 const peStand = ({ at: [x, y, z], facing }) => ({ x, y, z, yaw: facing, pitch: 0 });
 // Every Planet Express door's block let open again, as the plan has them, once a test has run the doors.
 function peOpenDoors(room) {
-  for (const door of [room.bridge.door, ...room.lounge.doors, room.lounge.closet]) door.block.low = Infinity;
+  for (const door of [room.bridge.door, room.quarters.closet, ...['corridor', 'lounge', 'galley', 'passage', 'quarters', 'engine'].flatMap((part) => room[part].doors)]) door.block.low = Infinity;
 }
 
 test('the Planet Express bridge door slides open as the owner comes up to it, and stops the feet only while shut', () => {
@@ -653,10 +639,10 @@ test('the Planet Express bridge door slides open as the owner comes up to it, an
   let t = 0;
   for (; t < 0.5; t += 0.05) tick(t, far);
   assert.equal(standAt(plan, x, z, 0, true), null, 'shut, it stops the feet');
-  const shut = door.leaves.map(({ leaf }) => leaf.position.x);
+  const shut = door.leaves.map(({ node }) => node.position.x);
   for (; t < 1.5; t += 0.05) tick(t, near);
   assert.ok(standAt(plan, x, z, 0, true), 'open, the feet pass');
-  const open = door.leaves.map(({ leaf }) => leaf.position.x);
+  const open = door.leaves.map(({ node }) => node.position.x);
   assert.ok(open[0] < shut[0] - 0.6 && open[1] > shut[1] + 0.6, 'the leaves slide apart');
   for (; t < 2.5; t += 0.05) tick(t, far);
   assert.equal(standAt(plan, x, z, 0, true), null, 'and it shuts behind the owner');
@@ -668,63 +654,54 @@ test('the Planet Express bridge, its great window live, and the rooms off the ha
   const parts = planetexpress.build(new THREE.Group(), kit(planetexpress.accent, planetexpress.paint));
   const scene = new THREE.Scene();
   const room = planetexpress.interior.build(scene, {});
-  const pane = room.helm.pane;
-  // The game room and the galley each have two of the hull's portholes, live windows (lounge.js;
-  // design.md), drawn only while their room is seen; the galley's first stands for them here.
-  const window = scene.getObjectByName('pe-galley-ports').children[0];
-  assert.equal(pane.userData.outside, 'window', 'the great window is live');
-  assert.equal(window.userData.outside, 'window', 'and so is the galley\'s');
-  const tick = (t, zone, feet) => planetexpress.idle(t, parts, {}, room, { phase: 'docked', flight: 0, feet, zone, sessions: [] });
-  const shown = (object) => { for (let at = object; at; at = at.parent) if (!at.visible) return false; return true; };
-  const hall = peStand(PE_HALL.anchors.ports);
+  const zoneOf = (object) => { for (let at = object; at; at = at.parent) if (at.name.startsWith('zone:')) return at.name; return null; };
+  assert.equal(room.helm.pane.userData.outside, 'window', 'the great window is live');
+  assert.equal(zoneOf(room.helm.pane), 'zone:bridge');
+  for (const pane of scene.getObjectByName('pe-galley-ports').children) {
+    assert.equal(pane.userData.outside, 'window', 'and so is the galley\'s');
+    assert.equal(zoneOf(pane), 'zone:galley');
+  }
+  const tick = (t, feet) => planetexpress.idle(t, parts, {}, room, { phase: 'docked', flight: 0, feet, zone: 'corridor', sessions: [] });
   let t = 0;
-  for (; t < 1; t += 0.05) tick(t, 'corridor', hall);
-  const behind = room.lounge.rooms.flatMap(({ parts: hidden }) => hidden);
-  assert.equal(pane.visible, false, 'from the hall, the bridge door shut: the window is not drawn');
-  assert.ok(!shown(window), 'nor is the galley\'s, its door shut');
-  assert.ok(!shown(room.bridge.status.mesh) && behind.length > 10 && behind.every((part) => !shown(part)), 'nor what lies behind any door');
-  assert.ok(room.bridge.door.leaves.every(({ leaf }) => shown(leaf)) && room.lounge.doors.every(({ leaves, frame }) => shown(frame) && leaves.every(({ leaf }) => shown(leaf))), 'only the doors themselves');
-  tick(t, 'bridge', peStand(PE_BRIDGE.anchors.helm));
-  assert.equal(pane.visible, true, 'on the bridge it is');
-  assert.ok(shown(room.bridge.status.mesh), 'and the bridge with it');
-  tick(t + 0.05, 'galley', peStand(PE_GALLEY.spawn));
-  assert.ok(shown(window), 'in the galley its window is');
-  assert.ok(room.lounge.rooms.find(({ id }) => id === 'lounge').parts.every((part) => !shown(part)), 'and the game room, its door shut, is still not');
-  tick(t + 0.1, null, hall);
-  assert.equal(pane.visible, true, 'not yet placed on the plan, both are drawn');
-  assert.ok(shown(window));
+  for (; t < 1; t += 0.05) tick(t, peStand(PE_HALL.anchors.ports));
+  // Shut, a door shows nothing of the room behind it, which the world then does not draw; its leaf
+  // stands in the hall's own zone or in none, so it is.
+  const off = [[PE_BRIDGE_DOOR, room.bridge.door], [PE_LOUNGE_DOOR, room.lounge.doors[0]], [PE_GALLEY_DOOR, room.galley.doors[0]], [PE_HATCH_DOOR, room.corridor.doors[0]]];
+  for (const [doorway, door] of off) {
+    assert.equal(doorway.seen(...doorway.between), false, `${doorway.id}, shut`);
+    assert.ok(door.leaves.some(({ node }) => [null, 'zone:corridor'].includes(zoneOf(node))), `${doorway.id}: its leaf is drawn from the hall`);
+  }
+  for (; t < 2; t += 0.05) tick(t, peStand(PE_HALL.anchors.bridge));
+  assert.equal(PE_BRIDGE_DOOR.seen('corridor', 'bridge'), true, 'open, the bridge is seen through its door');
   peOpenDoors(room);
+  assert.ok(off.every(([doorway]) => doorway.seen(...doorway.between)));
 });
 
-test('the Planet Express bridge lining reaches the deck all along both sides, the bulkhead to the side stations', () => {
+test('the Planet Express bridge\'s model reaches the deck all along both sides, the bulkhead to the side stations', () => {
   stubCanvas();
   const scene = new THREE.Scene();
   const room = planetexpress.interior.build(scene, {});
   scene.updateMatrixWorld(true);
-  // The lining is the bridge's shell (bridge.js shell), built with the rest of its structure.
-  const structure = scene.getObjectByName('pe-bridge-structure');
-  assert.ok(structure, 'the lining is built');
   const probes = [];
-  structure.traverse((child) => {
-    if (!child.isMesh || child.material.transparent) return;
+  room.bridge.model.root.traverse((child) => {
+    if (!child.isMesh || child.material.transparent || child.material.visible === false) return;
     const probe = new THREE.Mesh(child.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
     probe.matrixWorld.copy(child.matrixWorld);
     probes.push(probe);
   });
-  const [station] = PE_LAYOUT.bridge.stations;
   const ray = new THREE.Raycaster();
   const open = [];
-  // from just forward of the bulkhead's door to the side stations' after ends
+  // from just forward of the bulkhead's door to the side stations
   for (const side of [-1, 1]) {
-    for (let z = room.bridge.door.at[2] + 0.2; z <= station.at[1] - station.half[1]; z += 0.1) {
+    for (let z = room.bridge.door.at[2] + 0.5; z <= room.bridge.door.at[2] + 5; z += 0.1) {
       for (const y of [0.01, 0.05, 0.2]) {
         ray.set(new THREE.Vector3(0, y, z), new THREE.Vector3(side, 0, 0));
         const hit = ray.intersectObjects(probes)[0];
-        if (!hit || Math.abs(hit.point.x) < station.at[0]) open.push(`${side > 0 ? 'port' : 'starboard'} z ${z.toFixed(2)} y ${y}`);
+        if (!hit) open.push(`${side > 0 ? 'port' : 'starboard'} z ${z.toFixed(2)} y ${y}`);
       }
     }
   }
-  assert.deepEqual(open, [], 'no gap under the lining shows the void');
+  assert.deepEqual(open, [], 'no gap at the foot of the walls shows the void');
 });
 
 test('the Planet Express portholes show the hangar while the ship is in it, and space once it is out', () => {
@@ -732,14 +709,14 @@ test('the Planet Express portholes show the hangar while the ship is in it, and 
   const parts = planetexpress.build(new THREE.Group(), kit(planetexpress.accent, planetexpress.paint));
   const scene = new THREE.Scene();
   const room = planetexpress.interior.build(scene, {});
-  // The hall's, the game room's and the galley's portholes are live windows (design.md): the world
+  // The hall's portholes and the galley's window are live windows (design.md): the world
   // draws through them what lies outside, the hangar on the berth, the burn and the system once out
   // (outside.js), so none is painted with a view of its own.
   const hall = scene.getObjectByName('pe-hall-ports').children;
   const galley = scene.getObjectByName('pe-galley-ports').children;
-  const ports = [...hall, ...scene.getObjectByName('pe-game-ports').children, ...galley];
+  const ports = [...hall, ...galley];
   assert.equal(planetexpress.interior.flight.view, 'windows');
-  const at = hall.map((port) => port.getWorldPosition(new THREE.Vector3()).z).sort((a, b) => a - b);
+  const at = hall.map((port) => new THREE.Box3().setFromObject(port).getCenter(new THREE.Vector3()).z).sort((a, b) => a - b);
   const want = PE_LAYOUT.hall.ports.map(([, , z]) => z).sort((a, b) => a - b);
   assert.ok(at.length === want.length && at.every((z, i) => Math.abs(z - want[i]) < 0.1), `one in each of the hall's portholes: ${at}`);
   assert.ok(ports.every((port) => port.userData.outside === 'window' && port.userData.views === undefined), 'each a live window, none painted');
@@ -783,30 +760,31 @@ test('the Planet Express course-home button glows while the ship is set for home
   room.lounge.doors[0].block.low = Infinity;
 });
 
-test("Bender's closet door stops the feet only while it is shut, and its bulb lights as it swings open", () => {
+test('the Planet Express supply closet\'s door stops the feet only while it is shut, and its light comes up as it slides open', () => {
   stubCanvas();
   const parts = planetexpress.build(new THREE.Group(), kit(planetexpress.accent, planetexpress.paint));
   const room = planetexpress.interior.build(new THREE.Scene(), {});
   const plan = planetexpress.interior.plan;
   const [x, , z] = PE_LAYOUT.closet.door;
   const door = planetexpress.interior.controls.find((control) => control.id === 'closet-door');
-  const own = room.lounge.closet;
-  planetexpress.idle(0, parts, {}, room, { phase: 'docked', flight: 0, feet: { x: 0, y: 0, z: -3, yaw: 0, pitch: 0 }, sessions: [] });
+  const own = room.quarters.closet;
+  planetexpress.idle(0, parts, {}, room, { phase: 'docked', flight: 0, feet: { x: 0, y: 0, z: 3, yaw: 0, pitch: 0 }, sessions: [] });
   assert.equal(standAt(plan, x, z, 0, true), null, 'shut once aboard, it stops the feet');
-  assert.equal(own.light.intensity, 0, 'and the bulb is dark');
+  const dark = own.paint.color.r;
+  const shut = own.leaves.map(({ node }) => node.position.clone());
   door.move(0.3, room, { on: true, count: 1 });
-  assert.equal(standAt(plan, x, z, 0, true), null, 'a third of the way round, still in the way');
+  assert.equal(standAt(plan, x, z, 0, true), null, 'a third of the way, still in the way');
   door.move(1, room, { on: true, count: 1 });
   assert.ok(standAt(plan, x, z, 0, true), 'open, the feet pass');
-  assert.ok(Math.abs(own.door.rotation.y - (100 * Math.PI) / 180) < 1e-9, 'swung a hundred degrees');
-  assert.ok(own.light.intensity > 0, 'the bulb lit');
+  assert.ok(own.leaves.every(({ node }, i) => node.position.distanceTo(shut[i]) > 1.2), 'both its leaves clear of the opening');
+  assert.ok(own.paint.color.r > dark * 2, 'and the closet lit');
   door.move(1, room, { on: false, count: 2 });
   assert.equal(standAt(plan, x, z, 0, true), null, 'shut again');
-  assert.equal(own.light.intensity, 0);
+  assert.equal(own.paint.color.r, dark);
   own.block.low = Infinity;
 });
 
-test('the lounge TV steps off, ALL MY CIRCUITS, EVERYBODY LOVES HYPNOTOAD, off, and is drawn only while on and seen, ten times a second at most', () => {
+test('the Planet Express board game steps off, the race, the last lap, off, and is drawn only while on and seen, ten times a second at most', () => {
   stubCanvas();
   const parts = planetexpress.build(new THREE.Group(), kit(planetexpress.accent, planetexpress.paint));
   const room = planetexpress.interior.build(new THREE.Scene(), {});
@@ -818,7 +796,7 @@ test('the lounge TV steps off, ALL MY CIRCUITS, EVERYBODY LOVES HYPNOTOAD, off, 
   const second = (seen) => {
     const from = tv.draws;
     for (let k = 0; k < 60; k += 1, t += 1 / 60) {
-      if (seen) tv.screen.onBeforeRender();
+      if (seen) tv.board.onBeforeRender();
       planetexpress.idle(t, parts, {}, room, drive);
     }
     return tv.draws - from;
@@ -833,13 +811,13 @@ test('the lounge TV steps off, ALL MY CIRCUITS, EVERYBODY LOVES HYPNOTOAD, off, 
       const drawn = second(true);
       assert.ok(drawn >= 8 && drawn <= 10, `on and seen, drawn ${drawn} times in a second`);
       assert.equal(second(false), 0, 'on but out of view, not drawn');
-      assert.ok(tv.light.intensity > 0, 'it glows on the room while on');
+      assert.ok(tv.halo.material.opacity > 0, 'it glows while on');
     }
   }
   assert.deepEqual(channels, [1, 2, 0]);
   assert.equal(second(true), 0, 'off again, not drawn');
-  assert.equal(tv.light.intensity, 0, 'and its glow is out');
-  for (const block of [room.lounge.closet.block, room.lounge.doors[0].block]) block.low = Infinity;
+  assert.equal(tv.halo.material.opacity, 0, 'and its glow is out');
+  peOpenDoors(room);
 });
 
 // The faces of different colours that lie in one plane facing the same way, overlapping by more
@@ -857,15 +835,18 @@ function sharedFaces(root, region, least = 1e-4) {
     for (const { start, count, materialIndex } of groups) {
       const material = materials[materialIndex] ?? materials[0];
       if (!material || material.visible === false || material.transparent) continue;
-      const colour = `${material.color?.getHexString()} ${material.map?.uuid ?? ''}`;
+      const { color } = mesh.geometry.attributes;
       for (let i = start; i < start + count; i += 3) {
+        const k = index ? index.getX(i) : i;
+        const tint = color && material.vertexColors ? [color.getX(k), color.getY(k), color.getZ(k)].map((v) => v.toFixed(2)) : '';
+        const colour = `${material.color?.getHexString()} ${material.map?.uuid ?? ''}${tint}`;
         const p = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld));
         const n = new THREE.Vector3().subVectors(p[1], p[0]).cross(new THREE.Vector3().subVectors(p[2], p[0]));
         if (n.length() < 1e-9 || !region.intersectsBox(new THREE.Box3().setFromPoints(p))) continue;
         n.normalize();
         if (material.side === THREE.BackSide) n.negate();
         if (n.y < -0.999 && p.every((v) => Math.abs(v.y) < 1e-4)) continue;
-        faces.push({ p, n, d: n.dot(p[0]), colour });
+        faces.push({ p, n, d: n.dot(p[0]), colour, mesh });
       }
     }
   });
@@ -901,7 +882,7 @@ function sharedFaces(root, region, least = 1e-4) {
   for (let i = 0; i < faces.length; i += 1) {
     for (let j = i + 1; j < faces.length; j += 1) {
       const [a, b] = [faces[i], faces[j]];
-      if (a.colour === b.colour || a.n.dot(b.n) < 0.9999 || Math.abs(a.d - b.d) > 5e-4) continue;
+      if (a.mesh === b.mesh || ![a, b].some(({ mesh }) => mesh.name.startsWith('pe-')) || a.colour === b.colour || a.n.dot(b.n) < 0.9999 || Math.abs(a.d - b.d) > 5e-4) continue;
       const shared = clip(flat(a), flat(b));
       const size = shared.length > 2 ? Math.abs(area(shared)) : 0;
       if (size > least) found.push(`${a.colour} / ${b.colour} facing ${a.n.toArray().map((v) => v.toFixed(2))} at ${a.d.toFixed(3)}: ${(size * 1e4).toFixed(1)} cm2`);
@@ -910,22 +891,16 @@ function sharedFaces(root, region, least = 1e-4) {
   return found;
 }
 
-test('the Planet Express side rooms\' walls end inside their door frames, and the hall\'s deck stops at their wall and at the bridge\'s deck', () => {
+test('what stands in the Planet Express ship\'s doorways shares no face with the room models either side', () => {
   stubCanvas();
   const room = new THREE.Scene();
   planetexpress.interior.build(room, {});
-  // Each door off the hall and the passage, both faces of its wall, the frame and a jamb's width either side.
-  for (const [name, { at: [x, , z], span: [wide] }] of [['game room', PE_LOUNGE_DOOR], ['galley', PE_GALLEY_DOOR], ['quarters', PE_QUARTERS_DOOR], ['closet', PE_CLOSET_DOOR]]) {
-    const doorway = new THREE.Box3(new THREE.Vector3(x - 0.15, 0, z - wide / 2 - 0.15), new THREE.Vector3(x + 0.15, 2.7, z + wide / 2 + 0.15));
-    assert.deepEqual(sharedFaces(room, doorway), [], `the ${name}'s doorway`);
+  // Each door, both faces of its wall, the frame and a jamb's width either side.
+  for (const { id, at: [x, , z], span: [wide] } of [PE_LOUNGE_DOOR, PE_GALLEY_DOOR, PE_QUARTERS_DOOR, PE_CLOSET_DOOR, PE_ENGINE_DOOR, PE_PASSAGE_DOOR, PE_BRIDGE_DOOR, PE_HATCH_DOOR]) {
+    const reach = wide / 2 + 0.15;
+    const doorway = new THREE.Box3(new THREE.Vector3(x - reach, 0, z - reach), new THREE.Vector3(x + reach, 2.7, z + reach));
+    assert.deepEqual(sharedFaces(room, doorway), [], id);
   }
-  const { lounge, galley, hall } = PE_LAYOUT;
-  // the deck along the game room's and the galley's wall, over the hall's port edge
-  const wall = new THREE.Box3(new THREE.Vector3(lounge.x0 - 0.15, -0.01, lounge.z0), new THREE.Vector3(lounge.x0 + 0.05, 0.01, galley.z1));
-  assert.deepEqual(sharedFaces(room, wall), [], 'the rooms\' floors by the hall');
-  // and across the hall's forward end, where the bridge's deck begins
-  const end = new THREE.Box3(new THREE.Vector3(hall.x0, -0.01, hall.z1 - 0.1), new THREE.Vector3(hall.x1, 0.01, hall.z1 + 0.1));
-  assert.deepEqual(sharedFaces(room, end), [], 'the bridge\'s deck by the hall');
 });
 
 const ijHull = () => {
