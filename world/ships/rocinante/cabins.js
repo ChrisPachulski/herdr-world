@@ -38,9 +38,9 @@ const ROOM_LAMPS = [
   { at: [0.8, 1.15, 0.55], color: '#1FA8DC', power: 2.4, reach: 3 },
   { at: [-0.75, 1.15, 3.2], color: '#1FA8DC', power: 2.4, reach: 3.2 },
   { at: [0, 1.15, 12.0], color: '#2A98E0', power: 2.4, reach: 3.2 },
-  { at: [3.05, 1.45, 8.9], color: '#DDEDEE', power: 2.2, reach: 4.5 },
-  { at: [2.95, 1.9, 6.9], color: '#9CC8CC', power: 4.0, reach: 4.5 },
-  { at: [2.0, 2.1, 7.6], color: '#A6CCDC', power: 2.4, reach: 4 },
+  { at: [3.4, 1.45, 8.7], color: '#DDEDEE', power: 4.8, reach: 2.9 },
+  { at: [3.3, 1.9, 6.9], color: '#9CC8CC', power: 3.4, reach: 3.2 },
+  { at: [2.0, 2.1, 7.6], color: '#A6CCDC', power: 0.8, reach: 4 },
 ];
 const LOCKERS = [7];                                // the lockers' light, which stays white at battle stations
 const BATTLE = /^lamp(Cyan|White|Diffuser|Deck|Edge)/;
@@ -72,7 +72,7 @@ function setDoor(door, open) {
 
 export function build({ zones, parts }) {
   const zone = zones.cabins;
-  const model = deckModel(zone, BYTES, { at: CABINS.at, gain: { lampWhite: 1.2, lampLocker: 0.85, lampDeck: 1.6 } });
+  const model = deckModel(zone, BYTES, { at: CABINS.at, gain: { lampWhite: 1.2, lampLocker: 0.85, lampDeck: 0.9 } });
   const { root, nodes, materials } = model;
   const own = {
     model, now: 0, burnAt: null, doors: {},
