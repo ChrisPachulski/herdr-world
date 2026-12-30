@@ -3,11 +3,10 @@
 //
 // She stands on her tail on her berth, drive down and nose up, her decks stacked like a tower, the
 // berth stair and level truss gangway beside her port flank. The owner crosses the gangway, the
-// airlock cycles, its doors part, and they walk through the chamber into the locker room; from there
-// the ladder in the keel spine climbs through a hatch in every deck (the galley, the crew deck, the
-// medical bay, ops) to the cockpit in the nose, and the crew lift beside it runs from the airlock
-// deck to ops. The Tachi has no windows: Alex's crash couch faces the wall of displays in the
-// sloping dorsal face, which carry the hull cameras' picture of what lies outside. This file
+// airlock cycles, its doors part, and they walk through the lock into the suit store; from there the
+// ladder goes up by every deck (the galley, the crew deck, the medical bay, ops) to the cockpit in
+// the nose, and the crew lift beside it runs from the airlock deck to ops. The Tachi has no windows: Alex's crash couch faces the wall of displays at the
+// head of the cockpit, which carry the hull cameras' pictures of what lies outside. This file
 // puts together the hull and the inside from the files in rocinante/ beside it, each of which
 // builds one part; plan.js there is the floor plan every part is placed by and how the rooms, built
 // at GROW times the hull, line up with it. She is flown from inside: the owner stays aboard, and the
@@ -19,24 +18,31 @@ import { surfaces, merge } from './rocinante/kit.js';
 import { create as burnFlight, SECONDS as BURN_SECONDS, stage } from './rocinante/burn.js';
 import { vent } from './rocinante/drive.js';
 import * as spine from './rocinante/spine.js';
-import * as hatch from './rocinante/hatch.js';
-import * as helm from './rocinante/helm.js';
-import * as lower from './rocinante/lower.js';
-import * as mid from './rocinante/mid.js';
+import * as lockers from './rocinante/lockers.js';
+import * as galley from './rocinante/galley.js';
+import * as cabins from './rocinante/cabins.js';
+import * as medbay from './rocinante/medbay.js';
 import * as cockpit from './rocinante/cockpit.js';
+import * as ops from './rocinante/ops.js';
 import * as service from './rocinante/service.js';
+import * as shop from './rocinante/shop.js';
+import * as engineering from './rocinante/engineering.js';
 import * as airlock from './rocinante/airlock.js';
+import { ahead } from './rocinante/ahead.js';
 
 // Every part of the inside, built in this order: the decks' shared structure first, then what is
 // built on them.
 const inside = rooms([
   ['spine', spine],
-  ['hatch', hatch],
-  ['helm', helm],
-  ['lower', lower],
-  ['mid', mid],
+  ['airlock', lockers],
+  ['galley', galley],
+  ['cabins', cabins],
+  ['medbay', medbay],
+  ['ops', ops],
   ['cockpit', cockpit],
   ['service', service],
+  ['shop', shop],
+  ['engineering', engineering],
 ].map(([name, piece]) => [name, { ...piece, AREAS: AREAS[name], DOORWAYS: DOORWAYS[name] }]),
 { climb: CLIMB, eye: EYE, threshold: THRESHOLD, porch: PORCH, budget: BUDGET });
 
@@ -61,7 +67,7 @@ function sortieBurn(parts, strength) {
 
 function exteriorFittings(parts, inner) {
   cargoHatch(parts, inner?.service?.cargo.progress ?? 0);
-  const pdc = inner?.cockpit?.pdc;
+  const pdc = inner?.ops?.pdc;
   torpedoAt(parts, pdc?.running ? Math.max(0, (pdc.p - 0.15) / 0.36) : 0);
 }
 
@@ -82,6 +88,7 @@ export default {
       const parts = inside.inside(scene, m);
       const statics = new Set(Object.values(surfaces()));
       for (const zone of scene.children) if (zone.userData.zone) merge(zone, statics);
+      parts.ahead = ahead(scene, inside.plan.areas);
       return parts;
     },
     entry: 'walk',
@@ -89,16 +96,16 @@ export default {
     controls: inside.controls,
     airlock: {
       advance(dt, room, state) {
-        const { lock } = room.hatch;
+        const { lock } = room.airlock;
         airlock.advance(lock, dt, state);
-        hatch.doors(lock.inner, room.hatch, 'inner');
+        lockers.doors(lock.inner, room.airlock, 'inner');
         return lock.outer;
       },
-      allows: (room, x, y, z) => airlock.allows(room.hatch.lock, x, y, z),
+      allows: (room, x, y, z) => airlock.allows(room.airlock.lock, x, y, z) && cabins.allows(room.cabins, x, y, z),
     },
     doors(ajar, parts, room) {
       doors(ajar, parts);
-      hatch.doors(ajar, room?.hatch);
+      lockers.doors(ajar, room?.airlock);
     },
     helm: { at: HELM.eye },
     door: { at: THRESHOLD.room },
@@ -106,6 +113,8 @@ export default {
     // Nothing of the hull is seen from inside: the airlock looks out over the dock, and the
     // cockpit's displays show what the hull cameras see, as if the hull were not there.
     hullInView: false,
+    // The hangar's shadows are kept from one of the telescope's pictures to the next.
+    reuseBerthShadows: true,
     reveal: false,
     // The list of sessions is shown on the plot in ops, and put away once the owner walks off.
     monitor: { at: MONITOR, reach: 7 },
@@ -129,6 +138,7 @@ export default {
   // The inside's own motion; and the hull's: the drive's glow by what the ship is doing.
   idle(t, parts, fittings, inner, drive = {}) {
     inside.idle(t, inner, drive);
+    inner?.ahead?.(drive);
     exteriorFittings(parts, inner);
     const jump = (t - (inner?.spine?.burnAt ?? t)) / BURN_SECONDS;
     burn(parts, driveLevel(drive, t, jump));

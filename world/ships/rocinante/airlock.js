@@ -1,8 +1,8 @@
 // Pressure side 0 is the berth, side 1 is the suit deck.
-import { LAYOUT, THRESHOLD } from './plan.js';
+import { LOCKERS } from './plan.js';
 
-const INNER = LAYOUT.inner.x;
-const OUTER = THRESHOLD.room[0];
+const INNER = LOCKERS.inner;
+const OUTER = LOCKERS.outer;
 const SLIDE = 0.55;
 const EQUALIZE = 1.15;
 const approach = (value, target, step) => value + Math.sign(target - value) * Math.min(Math.abs(target - value), step);
@@ -26,6 +26,8 @@ export function advance(lock, dt, { feet, where, still, requested }) {
         (feet.x < INNER && heading > 0.45)) automatic = 'inner';
     if (feet.x < INNER - 0.24 && heading < -0.45) automatic = 'outer';
   }
+  // The tube beyond the outer pair is a way in and out and no place to be shut in: they open for anyone in it.
+  if (inside && feet.x < OUTER + 0.20) automatic = 'outer';
   if (!still) {
     lock.want = null;
   } else if (automatic !== lock.automatic && automatic) {
@@ -38,7 +40,7 @@ export function advance(lock, dt, { feet, where, still, requested }) {
   lock.requested = still && requested;
 
   const guarded = (side) => inside && Math.abs(feet.z) < 0.77 &&
-    Math.abs(feet.x - (side === 'inner' ? INNER + 0.08 : OUTER)) < 0.20;
+    (side === 'inner' ? Math.abs(feet.x - INNER) < 0.20 : feet.x < OUTER + 0.20);  // the outer pair stays open for all the tube beyond it
   lock.equalizing = false;
   for (const side of ['inner', 'outer']) {
     if (lock.want !== side && !(still && guarded(side))) lock[side] = approach(lock[side], 0, dt / SLIDE);
@@ -57,5 +59,5 @@ export function advance(lock, dt, { feet, where, still, requested }) {
 }
 
 export function allows(lock, x, y, z) {
-  return Math.abs(y) >= 0.1 || Math.abs(z) >= 0.76 || Math.abs(x - INNER - 0.08) >= 0.16 || lock.inner >= 0.99;
+  return Math.abs(y) >= 0.1 || Math.abs(z) >= 0.95 || Math.abs(x - INNER) >= 0.16 || lock.inner >= 0.99;
 }

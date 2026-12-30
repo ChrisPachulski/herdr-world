@@ -1,0 +1,272 @@
+// The airlock deck, as the show has it (frames 17 to 22 of the reference board): modelled in Blender
+// (blender/lockers.py, lockers.glb) and put into the room here. The pressure lock through the port
+// flank, its leaves and its status panel, and past its inner doors the suit store: five backlit
+// bays with a suit in each, a bench before them, and the deck lit through its plates.
+//
+// The model runs inboard along its own +z; it is turned a quarter to stand along the room's +x, its
+// docking collar at the end of a short tube from the hull's doorway.
+//
+// What this file adds to the model is what moves, lights up or changes: the lamps that light the
+// room, the two pairs of doors by the lock (airlock.js), what the status panel reads, the glazing
+// of the suit bays, which swings open, the gun locker (armoury.js), and the ship's trunk in the
+// recess on the keel side with the ladder up and down and the lift (trunk.js).
+//
+// What this file gives, as every part of the inside does (stock.js, rooms):
+//   AREAS and DOORWAYS       from plan.js
+//   build({ zones, parts })  fills the airlock's zone and returns what idle moves
+//   controls                 the lock's panels, the suit bays, the gun locker and the store's door
+//   idle(t, own, drive)      the status panel and the lock's lamps, and the lamps in battle
+//   doors(ajar, own, side)   a pair of the lock's doors, set by rocinante.js
+//   cockpit(g)               the lamps round the doorway outside while boarding
+import { THREE, basic, glow, text } from '../../../storyboard/rig.js';
+import { roundedBox } from '../../../storyboard/shipkit.js';
+import { AREAS as ALL, DOORWAYS as WAYS, LOCKERS, SILL_OVERLAP, inLockers } from './plan.js';
+import { hitBox, FACE, LAMPS } from './kit.js';
+import { read, deckModel, gap, roomLamps, flatGlass, livePane, callPanel } from './model.js';
+import { redraw } from './faces.js';
+import { glowing, castOf, lit } from './cast.js';
+import { trunk, tunnel } from './trunk.js';
+import { gunLocker } from './armoury.js';
+import { command, interlock } from './airlock.js';
+import { SILL, DOOR } from './hull.js';
+
+export const AREAS = ALL.airlock;
+export const DOORWAYS = WAYS.airlock;
+
+const BYTES = await read(new URL('./lockers.glb', import.meta.url));
+
+const clamp = (v) => Math.min(1, Math.max(0, v));
+const smooth = (p) => p * p * (3 - 2 * p);
+
+// The lamps that light the room, at the model's own fittings: the lock's ceiling and its ribs' cyan
+// strips, the red seals at its inner doors, the lit deck, the backs of the suit bays, the strips in
+// the suit store's ceiling, and the uprights at its far end and by the trunk.
+const ROOM_LAMPS = [
+  { at: [0.1, 2.1, 1.2], color: '#86CCEA', power: 3.6, reach: 5 },
+  { at: [-0.85, 0.9, 2.2], color: '#58C4EC', power: 1.3, reach: 3 },
+  { at: [-0.9, 1.9, 3.0], color: '#F0163C', power: 0.4, reach: 1.8 },
+  { at: [2.35, 1.4, 5.3], color: '#DCEFE8', power: 2.6, reach: 4 },
+  { at: [2.2, 1.4, 6.9], color: '#DCEFE8', power: 2.2, reach: 4 },
+  { at: [0, 0.45, 5.9], color: '#A8DCE4', power: 1.8, reach: 3.6 },
+  { at: [0.7, 2.4, 5.6], color: '#7CC4E4', power: 3.2, reach: 5.5 },
+  { at: [-1.7, 2.4, 5.4], color: '#7CC4E4', power: 2.4, reach: 5 },
+  { at: [-0.1, 1.2, 7.2], color: '#58C4EC', power: 2.0, reach: 3.5 },
+  { at: [-3.1, 1.7, 5.9], color: '#A8D4E8', power: 1.4, reach: 3 },
+];
+const CHAMBER = 0;                                  // the first is the lock's, which takes the cycle's colour
+const BAYS = [3, 4];                                // the suit bays' light, which stays white at battle stations
+const BATTLE = /^lamp_(strip|pin)/;
+const GREEN = new THREE.Color(LAMPS.green);
+const AMBER = new THREE.Color(LAMPS.amber);
+
+///////////////
+// The lock
+///////////////
+
+// The model's leaves stand parted; each shuts by this much toward the middle.
+const PAIRS = { outer: ['door_outer', 'door_outer_R', 0.918], inner: ['door_inner', 'door_inner_R', 0.919] };
+
+export function doors(ajar, own, side = 'outer') {
+  const shut = 1 - (side === 'outer' ? smooth(clamp(ajar / 0.6)) : smooth(ajar));
+  for (const leaf of own?.[side] ?? []) leaf.position.x = leaf.userData.shut * shut;
+}
+
+// The part of the status panel that is live, between its two pairs of keys: whether the inner doors
+// are locked, and the air in the lock. In the model's own pinks, as the show has it.
+const PINK = { ground: '#0C2231', rim: '#D5548B', fill: '#7E2850', ice: '#B9F7FB', lime: '#A9D98A' };
+const LIVE = { v0: 0.32, v1: 0.8 };
+const statusFace = ({ inner, outer, pressure, equalizing }) => (pen, w, h) => {
+  const words = (line, x, y, size, color, align = 'center') => text(pen, line, w * x, h * y,
+    { font: `700 ${Math.round(h * size)}px ${FACE}`, color, align, base: 'middle', track: '1px' });
+  pen.fillStyle = PINK.ground;
+  pen.fillRect(0, 0, w, h);
+  const state = equalizing ? 'EQUALIZING' : inner > 0 ? 'OPEN' : outer > 0 ? 'SEALED' : 'LOCKED';
+  words(outer > 0 ? 'OUTER DOORS OPEN' : 'AIRLOCK INNER DOORS STATUS', 0.5, 0.055, 0.066, PINK.ice);
+  pen.fillStyle = inner > 0 ? '#2E7F5C' : PINK.rim;
+  pen.fillRect(w * 0.08, h * 0.125, w * 0.84, h * 0.255);
+  pen.strokeStyle = PINK.lime;
+  pen.lineWidth = h * 0.012;
+  pen.strokeRect(w * 0.07, h * 0.11, w * 0.86, h * 0.285);
+  words(state, 0.5, 0.255, 0.13, PINK.ice);
+  for (const [y, name, value, line] of [
+    [0.51, 'OXYGEN/CO2', 0.8 * pressure, `${(0.8 * pressure).toFixed(1)} ATMOSPHERE`],
+    [0.8, 'PRESSURE', 0.92 * pressure, `${Math.round(100 * pressure)}% EQUALIZED`],
+  ]) {
+    words(name, 0.07, y - 0.025, 0.045, PINK.lime, 'left');
+    pen.fillStyle = PINK.rim;
+    pen.fillRect(w * 0.06, h * (y + 0.01), w * 0.88, h * 0.008);
+    pen.fillStyle = PINK.lime;
+    for (let i = 0; i <= 50; i += 1) pen.fillRect(w * (0.06 + i * 0.0172), h * (y + 0.022), w * 0.003, h * (i % 5 ? 0.012 : 0.022));
+    pen.fillStyle = PINK.fill;
+    pen.fillRect(w * 0.065, h * (y + 0.06), w * 0.87 * value, h * 0.12);
+    pen.strokeStyle = PINK.rim;
+    pen.lineWidth = h * 0.008;
+    pen.strokeRect(w * 0.06, h * (y + 0.055), w * 0.88, h * 0.13);
+    words(line, 0.5, y + 0.122, 0.062, PINK.ice);
+  }
+};
+// The keys the model draws over and under it, each where it is on the panel's glass.
+const KEYS = [['inner', true, 0.21, 0.878], ['inner', false, 0.75, 0.878], ['outer', true, 0.21, 0.166], ['outer', false, 0.75, 0.166]];
+
+///////////////
+// The suit bays
+///////////////
+
+const OWNERS = [
+  ['holden', 'airlock-suit', "Holden's suit bay: open or shut it"],
+  ['nagata', 'airlock-suit-nagata', "Naomi's suit bay: open or shut it"],
+  ['kamal', 'airlock-suit-kamal', "Alex's suit bay: open or shut it"],
+  ['burton', 'airlock-suit-burton', "Amos's suit bay: open or shut it"],
+];
+const SWING = 1.6;                                  // how far a bay's glazing swings open, radians
+
+// The bays' glazing, taken out of the model a pane at a time and hung on its edge in a steel frame.
+function hangBays(root, node) {
+  const mesh = node.children.find((child) => child.material.name === 'locker_glazing');
+  const { position } = mesh.geometry.attributes;
+  mesh.removeFromParent();
+  const steel = new THREE.MeshStandardMaterial({ color: '#6E828E', roughness: 0.4, metalness: 0.5 });
+  const bays = {};
+  for (let i = 0; i < position.count / 4; i += 1) {
+    const [a, b] = [0, 1].map((k) => [position.getX(i * 4 + k), position.getZ(i * 4 + k)]);
+    const [low, high] = [position.getY(i * 4), position.getY(i * 4 + 2)];
+    const wide = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const bay = new THREE.Group();
+    bay.position.set(a[0], low, a[1]);
+    bay.rotation.y = Math.atan2(-(b[1] - a[1]), b[0] - a[0]);
+    root.add(bay);
+    const hinge = new THREE.Group();
+    bay.add(hinge);
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(wide, high - low), mesh.material);
+    glass.position.set(wide / 2, (high - low) / 2, 0);
+    hinge.add(glass);
+    const bar = (w, h, x, y) => {
+      const made = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.022), steel);
+      made.position.set(x, y, 0);
+      hinge.add(made);
+    };
+    for (const x of [0.011, wide - 0.011]) bar(0.022, high - low, x, (high - low) / 2);
+    for (const y of [0.011, high - low - 0.011]) bar(wide, 0.022, wide / 2, y);
+    const [owner] = OWNERS[i] ?? ['spare'];
+    if (owner !== 'spare') hitBox(bay, `roci-locker-${owner}`, wide - 0.06, high - low, 0.16, wide / 2, (high - low) / 2, 0);
+    bays[owner] = { hinge, open: 0 };
+  }
+  return bays;
+}
+
+///////////////
+// Building
+///////////////
+
+export function build({ zones, parts }) {
+  const zone = zones.airlock;
+  const model = deckModel(zone, BYTES, { at: LOCKERS.at, turn: LOCKERS.turn, gain: { lamp_deck: 0.6, screen_status: 0.55 } });
+  const { root, nodes, materials } = model;
+  // The way in from the hull's doorway, as tall as that is, to the model's docking collar: over it the
+  // eye comes down from the hull's scale to the room's (floorplan.js).
+  const door = -LOCKERS.tube;
+  tunnel(root, [{ z: door, half: 0.95, high: 3.12 }, { z: door * 0.72, half: 1.2, high: 2.9 }, { z: -1.22, half: 1.41, high: 2.52 }],
+    { floor: [door - SILL_OVERLAP, -0.6], tread: 1.0 });
+  // The recess on the keel side, shut by a plate in the model, opens onto the ship's trunk.
+  gap(nodes.lockers, 'panel_map', (x) => x < -3.6, [5.13, 6.62]);
+
+  const own = {
+    model, now: 0, burnAt: null, lock: interlock(), shown: '',
+    lights: roomLamps(zone, [0, 0, 0], ROOM_LAMPS.map((lamp) => ({ ...lamp, at: inLockers(lamp.at) }))),
+    glows: glowing(materials, BATTLE),
+    telltale: materials.screen_ink,
+    bays: hangBays(root, nodes.lockers),
+    guns: gunLocker(root, LOCKERS.guns, Math.PI),
+  };
+  parts.spine.lights.airlock = own.lights;          // spine.js's idle gives them the ship's cast with every other deck's
+  for (const [side, [left, right, shut]] of Object.entries(PAIRS)) {
+    own[side] = [[left, -shut], [right, shut]].map(([name, by]) => Object.assign(nodes[name], { userData: { shut: by } }));
+    doors(0, own, side);
+  }
+
+  // The status panel: its keys each a box to point at, and what it reads drawn live between them.
+  const glass = flatGlass(nodes.screen_status, 'screen_status');
+  own.status = livePane(root, glass, statusFace(own.lock), { ...LIVE, off: 0.003, ppm: 1200 });
+  for (const [side, open, u, v] of KEYS) hitBox(root, `roci-airlock-${side}-${open ? 'open' : 'close'}`, 0.12, 0.1, 0.08, ...glass.point(u, v));
+  hitBox(root, 'roci-cycle', 0.22, 0.34, 0.12, 1.915, 1.59, 3.85);
+
+  parts.spine.lifts.airlock = trunk(root, 'airlock', { at: [-3.66, 0, 5.875], turn: Math.PI / 2, half: 0.74, high: 2.28 });
+  callPanel(root, [-3.36, 1.22, 5.135]);
+  hitBox(root, 'roci-lift-airlock', 0.2, 0.36, 0.14, -3.36, 1.22, 5.18);
+  hitBox(root, 'roci-crate-store', 0.9, 1.9, 0.16, -0.1, 1.05, 7.86);
+  return own;
+}
+
+// From outside while boarding, in the hull's coordinates: the lamp along the sill and the two in the
+// dock collar's jambs, and the warm light spilling from the doorway.
+export function cockpit(g) {
+  const strip = basic(LAMPS.strip, { fog: false });
+  const x = SILL[0] - 0.12;
+  const lampAt = (w, h, d, material, y, z) => {
+    const made = new THREE.Mesh(roundedBox(w, h, d, Math.min(w, h, d) * 0.45), material);
+    made.position.set(x, y, z);
+    g.add(made);
+  };
+  lampAt(0.06, 0.03, DOOR.half * 2 - 0.1, strip, DOOR.y0 + 0.02, 0);
+  for (const side of [-1, 1]) lampAt(0.04, 0.5, 0.04, basic(LAMPS.amber, { fog: false }), DOOR.y0 + 1.6, side * (DOOR.half + 0.12));
+  glow(g, '#FFE2B8', 1.6, x - 0.2, DOOR.y0 + 0.4, 0, 0.35);
+  return {};
+}
+
+///////////////
+// Controls and every frame
+///////////////
+
+const swung = (p, state) => (state?.on ? smooth(p) : 1 - smooth(p));
+// Ask something of the lock once for each press.
+const pressed = (own, key, count, ask) => {
+  if (!own?.lock || own.lock.counts[key] === count) return;
+  own.lock.counts[key] = count;
+  ask(own.lock);
+};
+
+export const controls = [
+  ...OWNERS.map(([owner, id, label]) => ({
+    id, part: `roci-locker-${owner}`, kind: 'door', label, seconds: 0.9,
+    move: (p, own, state) => {
+      const bay = own?.bays?.[owner];
+      if (!bay) return;
+      bay.open = swung(p, state);
+      bay.hinge.rotation.y = SWING * bay.open;
+    },
+  })),
+  {
+    id: 'airlock-guns', part: 'roci-gun-locker', kind: 'door', label: 'Gun locker: open or shut it', seconds: 1.0,
+    move: (p, own, state) => {
+      for (const leaf of own?.guns ?? []) leaf.rotation.y = leaf.userData.turn * swung(p, state);
+    },
+  },
+  {
+    id: 'airlock-cycle', part: 'roci-cycle', kind: 'button', label: 'Airlock: cycle the doors',
+    move: (p, own, { count }) => pressed(own, 'cycle', count, (lock) => command(lock, lock.want === 'inner' ? 'outer' : 'inner')),
+  },
+  ...KEYS.map(([side, open]) => ({
+    id: `airlock-${side}-${open ? 'open' : 'close'}`,
+    part: `roci-airlock-${side}-${open ? 'open' : 'close'}`,
+    kind: 'button',
+    label: `Airlock: ${open ? 'open' : 'close'} ${side} doors`,
+    move: (p, own, { count }) => pressed(own, side + open, count, (lock) => command(lock, side, open)),
+  })),
+  { id: 'airlock-store', part: 'roci-crate-store', kind: 'door', act: 'go', label: 'Crate store: go in', to: LOCKERS.toStore },
+];
+
+export function idle(t, own, drive = {}) {
+  if (!own?.lock) return;
+  own.now = t;
+  const { lock } = own;
+  const shown = [lock.inner > 0, lock.outer > 0, Math.round(lock.pressure * 50), lock.equalizing].join();
+  if (shown !== own.shown) {
+    own.shown = shown;
+    redraw(own.status, statusFace(lock));
+  }
+  // The keypads' status keys and the lock's lamp are green with a pair of doors open and amber while it cycles.
+  const color = Math.max(lock.inner, lock.outer) >= 0.99 ? GREEN : AMBER;
+  own.telltale.color.copy(color);
+  own.lights[CHAMBER].color.lerp(color, 0.2);
+  lit(own, castOf(t, own, drive), (i) => BAYS.includes(i));
+}
