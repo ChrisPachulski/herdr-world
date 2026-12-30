@@ -25,7 +25,7 @@ const MAPS = { panel_map: ['engineering-panel', 1], plate_map: ['engineering-pla
 
 // The lamps that light the room, at the model's own fittings: the cyan strips along the head of
 // either bay, the three pilots over the landing, the blue washes under the deck, the reactor's ring,
-// and the warm lamps low on the pier.
+// the warm lamps low on the pier, and the strips' light on the far end.
 const ROOM_LAMPS = [
   { at: [-2.6, 2.5, 0.1], color: '#28C4EC', power: 3.4, reach: 5.5 },
   { at: [1.9, 2.6, 0.2], color: '#28C4EC', power: 3.4, reach: 5.5 },
@@ -35,6 +35,7 @@ const ROOM_LAMPS = [
   { at: [-1.56, 1.9, 1.79], color: '#AFCFFF', power: 1.1, reach: 2.4 },
   { at: [-1.4, 0.35, 2.95], color: '#FFE0C4', power: 0.9, reach: 2.4 },
   { at: [-0.4, 0.5, 2.2], color: '#FFE0C4', power: 0.6, reach: 2.2 },
+  { at: [-2.7, 1.7, 3.3], color: '#4F9CBC', power: 2.6, reach: 3.6 },
   { at: [0.6, 2.3, 3.4], color: '#6FB4C8', power: 4.2, reach: 7 },
 ];
 const WHITE = [2, 5, 6, 7];                         // the landing's, the ring's and the warm lamps, which stay as they are at battle stations

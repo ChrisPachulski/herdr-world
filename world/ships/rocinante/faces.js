@@ -134,7 +134,7 @@ export const readings = (title, sub, on = false) => (pen, w, h) => {
   const values = on ? [0.86, 0.69, 0.94, 0.79, 0.60, 0.90] : [0.65, 0.78, 0.58, 0.83, 0.40, 0.66];
   bars(pen, w * 0.32, h * 0.28, w * 0.56, h * 0.52, values, on ? '#76DD92' : '#61B4C7');
   values.forEach((v, i) => text(pen, String(Math.round(v * 100)).padStart(2, '0') + '%', w * 0.10, h * (0.306 + i * 0.087), {
-    font: `600 ${Math.round(h * 0.056)}px ${FACE}`, color: '#9DC1C8', base: 'middle',
+    font: `600 ${Math.round(Math.min(h * 0.056, w * 0.1))}px ${FACE}`, color: '#9DC1C8', base: 'middle',
   }));
   caption(pen, sub, w, h * 0.90, h * 0.061, on ? '#ACF7AE' : '#8BBBC3');
 };
