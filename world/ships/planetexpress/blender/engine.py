@@ -24,15 +24,15 @@ HEX = {
     'wall': '#42160F',
     'panel': '#39130E',
     'crown': '#2B100B',
-    'seam': '#160605',
+    'seam': '#1B0B09',
     'edge': '#56281C',
     'rivet': '#280B08',
     'flagstone': '#5C3826',
-    'grout': '#432A1C',
-    'lip': '#995336',
+    'grout': '#68351F',
+    'lip': '#B96235',
     'beam': '#1B1705',
     'brass': '#4C3915',
-    'shell': '#1D0608',
+    'shell': '#22080B',
     'shellLight': '#30090B',
     'skirt': '#150305',
     'flange': '#320809',
@@ -52,19 +52,19 @@ HEX = {
     'lampPilotGlass': '#052035',
     'pewter': '#5D6D64',
     'iron': '#271910',
-    'pipe': '#49292A',
+    'pipe': '#462321',
     'pipeShine': '#674344',
     'coupling': '#321D14',
     'pipeShadow': '#341C1A',
     'oil': '#1D140D',
-    'feed': '#231F1B',
+    'feed': '#1D110D',
     'recess': '#0F0808',
-    'controls': '#49321E',
+    'controls': '#422B18',
     'switch': '#A33722',
     'handle': '#79342E',
     'bronze': '#563514',
     'lampButton': '#FA4617',
-    'steel': '#483733',
+    'steel': '#312825',
     'hatchLight': '#68665B',
     'hatch': '#372316',
     'door': '#59201A',
@@ -209,11 +209,14 @@ def furnace(x):
     band('ring', x, [(1.346, 0.21), (1.35, 0.223), (1.34, 0.24), (1.32, 0.24)])
     band('flange', x, [(1.33, 3.285), (1.4, 3.305), (1.4, 3.515), (1.38, 3.535), (1.23, 3.545)])
     band('ring', x, [(1.337, 3.271), (1.363, 3.285), (1.363, 3.31)])
-    for i in range(15):
-        a = (i + 1) * TAU / 15 + (0.149 if x > 0 else 0.178)
-        for y, r in ((0.107, 1.386), (3.41, 1.40)):
+    # Centres from the forward view. The two rows drift out of phase near the sides.
+    for i in range(16):
+        a = i * TAU / 16 + (0.207 if x > 0 else 0.226)
+        if i in (2, 14, 15):
+            a += {2: 0.03, 14: 0.023, 15: -0.013}[i]
+        for y, r in ((0.109, 1.386), (3.41, 1.40)):
             # Bolt shanks are inside the ring. Only the domed heads show.
-            bm = kit.lathe([(0.041, -0.003), (0.034, 0.013), (0, 0.013)], 12)
+            bm = kit.lathe([(0.044, -0.003), (0.036, 0.012), (0, 0.012)], 10)
             add(
                 'stud',
                 kit.move(
@@ -221,6 +224,12 @@ def furnace(x):
                 ),
                 50,
             )
+            # A short dark keyline separates the bolt from the flange.
+            if abs(math.remainder(a, TAU)) < 1.6:
+                face('ink', [
+                    point(a + 0.049 * cos(t) / r, y + 0.049 * sin(t), r + 0.002)
+                    for t in (j * TAU / 12 for j in range(12))
+                ], (sin(a), 0, -cos(a)))
     for a in (-1.09, 0.183, 0.97, 1.89, 3.0, 4.1):
         wrap('ink', a, a + 0.011, 0.23, 3.14, R + 0.003, 1)
     for y in (0.70, 1.69, 2.39):
@@ -243,6 +252,7 @@ def furnace(x):
     # as its backing, including the cropped diagonals at the ends.
     def placard(mat, a, b, low, high, r, n, skew=0):
         def corner(t, y):
+            t = max(-0.459, min(0.459, t))
             return point(t, y - 0.051 * (t / 0.46) ** 2, r)
 
         for i in range(n):
@@ -253,18 +263,18 @@ def furnace(x):
                 (sin(u), 0, -cos(u)),
             )
 
-    placard('ink', -0.457, 0.457, 1.90, 2.65, 1.352, 34)
-    placard('red', -0.45, 0.45, 2.040, 2.505, 1.362, 34)
+    placard('ink', -0.462, 0.462, 1.89, 2.657, 1.352, 34)
+    placard('red', -0.45, 0.45, 2.023, 2.52, 1.362, 34)
     wrap('skirt', -0.79, -0.57, 1.67, 1.976, 1.35, 5)
-    for h in (1.919, 2.503):
+    for h in (1.901, 2.513):
         for i in range(5):
-            a = -0.391 + i * 0.181
-            placard('hazard', a, a + 0.080, h, h + 0.106, 1.369, 5, -0.064)
+            a = -0.405 + i * 0.187 - (0.05 if h < 2 and x > 0 else 0.032 if h < 2 else 0.005)
+            placard('hazard', a, a + 0.082, h, h + 0.113, 1.369, 5, -0.071)
 
     # Recessed firebox, six luminous slits and two pulls.
     def surround(mat, w, h, r, depth):
         # Bow both edges at the centre, tapering into quarter-elliptic ends.
-        arc = 0.172
+        arc = 0.113
         us = [-w + arc * (1 - cos(i * math.pi / 16)) for i in range(8)]
         us += [(-w + arc) * (1 - i / 18) for i in range(19)]
         us += [-v for v in reversed(us[:-1])]
@@ -272,9 +282,9 @@ def furnace(x):
         prev = None
         for u in us:
             end = max(0, (abs(u) - w + arc) / arc)
-            hh = h - 0.078 * (u / w) ** 2 - arc * (1 - math.sqrt(max(0, 1 - end**2)))
+            hh = h - 0.105 * (u / w) ** 2 - arc * (1 - math.sqrt(max(0, 1 - end**2)))
             curr = [
-                bm.verts.new(point(u / r, 1.436 + y, rr))
+                bm.verts.new(point(u / r, 1.427 + y, rr))
                 for y, rr in ((-hh, r - depth), (-hh, r), (hh, r), (hh, r - depth))
             ]
             if prev:
@@ -288,17 +298,21 @@ def furnace(x):
         bm.normal_update()
         add(mat, bm, 40)
 
-    surround('ink', 0.777, 0.315, 1.375, 0.053)
-    surround('flange', 0.761, 0.301, 1.399, 0.024)
-    surround('ink', 0.701, 0.259, 1.408, 0.017)
-    surround('mouth', 0.69, 0.245, 1.416, 0.013)
+    surround('ink', 0.805, 0.32, 1.375, 0.053)
+    surround('flange', 0.79, 0.309, 1.399, 0.024)
+    surround('ink', 0.716, 0.256, 1.408, 0.017)
+    surround('mouth', 0.707, 0.246, 1.416, 0.013)
     for side in (-1, 1):
         pull = 'pull_' + ('port' if x > 0 else 'starboard') + ('_a' if side == 1 else '_b')
         model.node(pull)
         for i in range(3):
-            a = side * (0.153 + i * 0.121)
-            height = (0.268, 0.217, 0.178)[i]
-            for mat, w, dh, r in [('ember', 0.092, 0.026, 1.425), ('lampSlots', 0.063, 0, 1.436)]:
+            a = side * (0.159 + i * 0.113) + (0.025 if x < 0 else -0.003)
+            # The shorter side of the front casting is foreshortened in 34.
+            height = (0.279, 0.216, 0.173)[i]
+            if side < 0:
+                a -= (0.034, 0.044, 0.049)[i]
+                height += 0.016
+            for mat, w, dh, r in [('ember', 0.084, 0.018, 1.425), ('lampSlots', 0.065, 0, 1.436)]:
                 half = (height + dh) / 2
                 outline = [
                     (w * 0.5 * cos(t), sign * (half - w / 2) + w * 0.5 * sin(t))
@@ -306,7 +320,7 @@ def furnace(x):
                     for t in ((j + (8 if sign < 0 else 0)) * math.pi / 8 for j in range(9))
                 ]
                 bm = kit.extrude(outline, 0.012, 0, 'xy')
-                add(mat, kit.move(kit.turn(bm, 'y', -math.degrees(a - 0.067 * x / S)), *point(a, 1.449, r)))
+                add(mat, kit.move(kit.turn(bm, 'y', -math.degrees(a - 0.067 * x / S)), *point(a, 1.453, r)))
         a = side * 0.071
         # The pivot boss, inset pin and handle rotate as one piece.
         for mat, radius, d, depth in [
@@ -315,7 +329,7 @@ def furnace(x):
             ('skirt', 0.028, 1.535, 0.025),
             ('stud', 0.017, 1.55, 0.012),
         ]:
-            bm = turned(radius, depth, axis='z', segments=24)
+            bm = turned(radius, depth, axis='z', segments=16)
             add(
                 mat,
                 kit.move(kit.turn(bm, 'y', -math.degrees(a - 0.067 * x / S)), *point(a, 1.445, d)),
@@ -341,47 +355,51 @@ def furnace(x):
             slab(mat, grip, Z - front, 0.038, node=pull)
 
     # Paired pressure dials on little return pipes.
-    for a, y, r in ((0.595, 2.343, 0.111), (0.469, 2.177, 0.082)):
+    for a, y, r in ((0.638, 2.331, 0.116), (0.5, 2.177, 0.088)):
         p, q, d = point(a, y, 1.421)
         elbow('iron', [(p, y, d), (p, 1.875, d), point(a, 1.875, 1.30)], 0.019)
         radial('coupling', a, 1.875, 1.338, 0.036, 0.046, 12)
         disk('iron', (p, y - r, d), 0.036, 0.07, n=10)
         radial('flange', a, y, 1.388, r, 0.119, 18)
-        radial('ink', a, y, 1.453, r * 0.82, 0.018, 18)
+        radial('ink', a, y, 1.453, r * 0.85, 0.018, 22)
+
+        radial('iron', a, y, 1.466, r * 0.73, 0.008, 22)
 
         def dial(u, v, d):
             return point(a + u / d, y + v, d + u * u / (2 * d))
 
         glass = [
-            dial(r * 0.725 * cos(i * math.pi / 12), r * 0.725 * sin(i * math.pi / 12), 1.47) for i in range(13)
+            dial(r * 0.72 * cos(i * math.pi / 12), r * 0.72 * sin(i * math.pi / 12), 1.474) for i in range(13)
         ]
         face('gauge', glass, (sin(a), 0, -cos(a)))
         line('ink', [dial(0, 0, 1.48), dial(-0.29 * r, 0.69 * r, 1.48)], 0.008, 6)
 
     # Circular maintenance cover, crown stack and paired branches.
     for mat, r, d, h in [
-        ('ink', 0.512, 1.27, 0.26),
-        ('ring', 0.487, 1.402, 0.05),
-        ('flange', 0.444, 1.43, 0.035),
+        ('ink', 0.495, 1.27, 0.26),
+        ('ring', 0.473, 1.402, 0.05),
+        ('flange', 0.425, 1.43, 0.035),
     ]:
         radial(mat, 0.067 * x / S, 3.349, d, r, h, 36)
     for i in range(8):
         t = TAU * i / 8
-        disk('stud', (x + 0.393 * sin(t), 3.349 + 0.393 * cos(t), Z - 1.456), 0.022, 0.02, 'z', 8)
+        disk('stud', (x + 0.383 * sin(t), 3.349 + 0.383 * cos(t), Z - 1.456), 0.026, 0.021, 'z', 10)
     disk('flange', (x, 3.69, Z), 0.21, 0.11, n=24)
-    disk('iron', (x, (H + 3.69) / 2, Z), 0.156, H - 3.69, n=20)
+    disk('iron', (x, (H + 3.69) / 2, Z), 0.158, H - 3.69, n=20)
     for y in (3.68, 3.91, H - 0.06):
         disk('coupling', (x, y, Z), 0.174, 0.045)
     for side in (-1, 1):
         elbow(
             'coupling',
-            [(x + side * 0.66, 3.50, Z), (x + side * 1.19, 3.89, Z), (x + side * 1.19, H, Z)],
+            [(x + side * 0.695, 3.469, Z - 0.252), (x + side * 1.19, 3.87, Z - 0.252), (x + side * 1.19, H, Z - 0.252)],
             0.113,
         )
-        disk('ring', (x + side * 1.19, H - 0.038, Z), 0.16, 0.076)
+        disk('ring', (x + side * 1.19, H - 0.038, Z - 0.252), 0.16, 0.076)
 
-        disk('ring', (x + side * 1.19, 3.959, Z), 0.126, 0.038, n=12)
-        disk('iron', (x + side * 1.19, 4.18, Z), 0.126, 0.038, n=12)
+        disk('ring', (x + side * 1.19, 3.959, Z - 0.252), 0.126, 0.038, n=14)
+        disk('iron', (x + side * 1.19, 4.18, Z - 0.252), 0.126, 0.038, n=14)
+        socket = turned(0.145, 0.06, axis='x', segments=18)
+        add('ring', kit.move(kit.turn(socket, 'z', 37 * side), x + side * 0.884, 3.602, Z - 0.252))
 
 
 # Pilot inspection window. Frame 49 supplies the dark bezel, label and flame.
@@ -490,16 +508,16 @@ box('grout', (0, -0.045, L / 2), (2 * W, 0.08, L))
 
 def tile_x(x, z):
     # The two long joints diverge towards the front rack in 55.
-    return x if abs(x) > 2 else x * (1 + 0.055 * (3.89 - z))
+    return x if abs(x) > 2 else x * (1 + 0.063 * (3.85 - z))
 
 
 joints = [-W, -3.12, -1.072, 1.08, 3.12, W]
 for a, b in zip(joints, joints[1:]):
-    for lo, hi in zip([0, 3.89, 7.20], [3.89, 7.20, L]):
+    for lo, hi in zip([0, 3.866, 7.20], [3.866, 7.20, L]):
         # Grid for the baked light pools. Shared edges keep the top a single smooth tile.
         tile = bmesh.new()
         rows = []
-        nx, nz = math.ceil((b - a) / 0.245), math.ceil((hi - lo) / 0.245)
+        nx, nz = math.ceil((b - a) / 0.375), math.ceil((hi - lo) / 0.375)
         for j in range(nz + 1):
             z = lo + 0.006 + j * (hi - lo - 0.012) / nz
             left, right = tile_x(a, z) + 0.006, tile_x(b, z) - 0.006
@@ -512,7 +530,7 @@ for a, b in zip(joints, joints[1:]):
         add('flagstone', tile)
         face(
             'lip',
-            [(tile_x(a, z) + u, 0.003, z) for u, z in ((0.008, lo), (0.017, lo), (0.017, hi), (0.008, hi))],
+            [(tile_x(a, z) + u, 0.003, z) for u, z in ((0.001, lo), (0.022, lo), (0.022, hi), (0.001, hi))],
             (0, 1, 0),
         )
         face(
@@ -523,7 +541,7 @@ for a, b in zip(joints, joints[1:]):
 
 
 def shoulder_lift(z):
-    return max(0, 0.24 * (1 - z / 3.12))
+    return max(0, 0.35 * (1 - z / 3.12))
 
 
 def lining(origin, u, v, across, high, tint='wall', joints=True):
@@ -534,7 +552,10 @@ def lining(origin, u, v, across, high, tint='wall', joints=True):
     def p(a, h, d):
         q = Vector(origin) + a * u + h * v + d * normal
         if tint == 'crown' and abs(v.x) > .5:
-            q.y += shoulder_lift(q.z) * (1 - h / slope.length)
+            fraction = min(1, max(0, h / slope.length))
+            # The post meets a steep, two-pitch shoulder forward of the overhead glass.
+            rise = min(1, max(0, (3.12 - q.z) / 1.03))
+            q.y += shoulder_lift(q.z) * (1 - fraction) + rise * min(1.67 * fraction, 0.63 * (1 - fraction))
         elif abs(u.z) > .5 and h >= 3.219:
             q.y += shoulder_lift(q.z)
         return q
@@ -546,7 +567,7 @@ def lining(origin, u, v, across, high, tint='wall', joints=True):
         for j, (y, h) in enumerate(zip(high, high[1:])):
             panel(tint if (i + j) % 3 else 'plate', a, b, y, h, 0)
             if joints:
-                for t in (a + 0.044, b - 0.044):
+                for t in (a + 0.048, b - 0.048):
                     for k in (y + 0.055, h - 0.055):
                         c = p(t, k, 0.006)
                         face(
@@ -565,33 +586,33 @@ lining(
     (0, 0, L),
     (-1, 0, 0),
     (0, 1, 0),
-    [-W, -3.88, -2.84, -1.79, -0.053, 2.1, 3.56, W],
-    [0, 1.176, 2.31, 3.50, H],
+    [-W, -3.88, -3.14, -1.79, -0.005, 2.1, 3.56, W],
+    [0, 1.65, 2.85, 3.54, H],
 )
 for side in (1, -1):
     x = side * W
-    breaks = [0, 1.12, 2.27, 3.12, 3.95, 5.24, 6.27, 7.33, L]
-    lining((x, 0, 0), (0, 0, side), (0, 1, 0), sorted(side * t for t in breaks), [0, 1.02, 1.57, 2.548, 3.22])
-    for y in (1.035, 1.585, 2.563):
+    breaks = [0, 0.79, 1.21, 1.875, 3.76, 5.285, 6.38, 7.33, L]
+    lining((x, 0, 0), (0, 0, side), (0, 1, 0), sorted(side * t for t in breaks), [0, 0.965, 1.625, 2.562, 3.22])
+    for y in (0.98, 1.64, 2.577):
         box('edge', (x - side * 0.009, y, L / 2), (0.016, 0.021, L))
     box('panel', (x - side * 0.015, 3.025, L / 2), (0.031, 0.4, L))
-    for z in (0.52, 1.99, 3.12, 4.42, 5.88, 6.915, 8.34):
+    for z in (1.195, 2.816, 4.274, 5.815, 6.875, 8.34):
         box('seam', (x - side * 0.034, 3.025, z), (0.01, 0.4, 0.018))
         for y in (2.86, 3.19):
             for dz in (-0.043, 0.043):
                 disk('rivet', (x - side * 0.04, y, z + dz), 0.015, 0.009, 'x', 7)
     # The front shoulder is steeper in the oblique view.
     slope = Vector((-side * 1.16, 1.16, 0))
-    zs = [0, 1.02, 2.055, 3.12, 4.21, 5.34, 6.52, 7.74, L]
+    zs = [0, 1.26, 2.95, 4.42, 5.637, 7.19, 7.74, L]
     lining(
         (x, 3.22, 0),
         (0, 0, side),
         slope.normalized(),
         sorted(side * t for t in zs),
-        [0, 0.68, slope.length],
+        [0, 0.47, 0.665, slope.length],
         'crown',
     )
-    line('feed', [(x - side * .083, 3.185 + shoulder_lift(z), z) for z in (.04, 3.12, L - .04)], .034)
+    line('feed', [(x - side * .083, 3.15 + shoulder_lift(z), z) for z in (.04, 3.12, L - .04)], .034)
 lining(
     (0, H, 0),
     (1, 0, 0),
@@ -601,11 +622,16 @@ lining(
     'crown',
     False,
 )
-for y in (1.952, 2.108):
+for y in (2.005, 2.165):
     line('feed', [(-W, y, L - 0.067), (W, y, L - 0.067)], 0.04, 12)
     for x in (-3.89, -3.07, -0.6, 2.95, 3.96):
         disk('iron', (x, y, L - 0.067), 0.048, 0.051, 'x', 10)
-box('edge', (0, 0.049, L - 0.012), (2 * W, 0.098, 0.024))
+# The small line picks up at the base of the side wall and passes behind the tanks.
+for side in (-1, 1):
+    line('wall', [(side * (W - 0.048), 0.936, z) for z in (0.04, L - 0.048)], 0.028)
+    for z in (0.925, 2.33, 4.8, 7.46, 8.49):
+        disk('iron', (side * (W - 0.048), 0.936, z), 0.036, 0.05, 'z', 10)
+box('edge', (0, 0.078, L - 0.012), (2 * W, 0.156, 0.024))
 for a, b in [(-W, -0.62), (0.62, W)]:
     box('wall', ((a + b) / 2, H / 2, -0.05), (b - a, H, 0.10))
 box('plate', (0, (H + 2.42) / 2, -0.05), (1.24, H - 2.42, 0.1))
@@ -617,48 +643,49 @@ box('iron', (0, 2.455, 0.016), (1.24, 0.07, 0.075), 0.006)
 # Foreground pipe rack in 55. Keep the central aisle clear at the entrance.
 P = 0.22
 for start, end in [
-    ((W, 2.941, P), (1.166, 2.941, P)),
-    ((1.002, 2.756, P), (1.002, 1.424, P)),
-    ((1.213, 1.148, P), (W, 1.148, P)),
+    ((W, 2.941, P), (1.123, 2.941, P)),
+    ((1.002, 2.769, P), (1.002, 1.393, P)),
+    ((1.184, 1.144, P), (W, 1.144, P)),
 ]:
-    line('pipe', [start, end], 0.058, 20)
+    line('pipe', [start, end], 0.058, 22)
 for path in [
-    [(1.18, 2.941, P), (1.002, 2.941, P), (1.002, 2.765, P)],
-    [(1.002, 1.445, P), (1.002, 1.148, P), (1.232, 1.148, P)],
+    [(1.137, 2.941, P), (1.002, 2.941, P), (1.002, 2.756, P)],
+    [(1.002, 1.405, P), (1.002, 1.144, P), (1.239, 1.144, P)],
 ]:
-    elbow('coupling', path, 0.081)
-line('pipe', [(2.287, 0, P), (2.287, 1.148, P)], 0.098, 18)
-elbow('coupling', [(2.287, 0.972, P), (2.287, 1.148, P), (2.55, 1.148, P)], 0.115)
-disk('coupling', (1.425, 1.148, P), 0.084, 0.156, 'x')
-line('pipe', [(1.425, 0, P), (1.425, 1.148, P)], 0.021)
-disk('coupling', (1.425, 1.05, P), 0.032, 0.088)
-elbow('pipe', [(0.429, H, P), (0.429, 2.581, P), (-0.064, 1.928, P), (-W, 1.928, P)], 0.039)
-for at in [(0.429, 2.62, P), (-0.064, 1.928, P)]:
+    elbow('coupling', path, 0.08)
+line('pipe', [(2.284, 0, P), (2.284, 1.144, P)], 0.098, 18)
+elbow('coupling', [(2.284, 0.942, P), (2.284, 1.144, P), (2.497, 1.144, P)], 0.131)
+disk('iron', (2.284, 0.939, P), 0.136, 0.021, n=24)
+disk('coupling', (1.425, 1.144, P), 0.084, 0.157, 'x')
+line('pipe', [(1.425, 0, P), (1.425, 1.144, P)], 0.019)
+disk('coupling', (1.425, 1.05, P), 0.033, 0.092)
+elbow('pipe', [(0.438, H, P), (0.438, 2.593, P), (-0.036, 1.91, P), (-1.571, 1.91, P)], 0.039)
+for at in [(0.438, 2.588, P), (-0.036, 1.91, P)]:
     if at[0] > 0:
-        disk('coupling', at, 0.053, 0.126)
+        disk('coupling', at, 0.057, 0.14)
     else:
-        elbow('coupling', [(0.018, 2.033, P), at, (-0.163, 1.928, P)], 0.059)
-for a in (-0.812, -1.987):
-    line('pipe', [(a, H, P), (a, 1.928, P)], 0.022)
-    disk('coupling', (a, 1.928, P), 0.059, 0.116, 'x')
-    disk('coupling', (a, 1.993, P), 0.031, 0.072)
+        elbow('coupling', [(0.041, 2.002, P), at, (-0.111, 1.91, P)], 0.059)
+line('pipe', [(-1.795, 1.91, P), (-W, 1.91, P)], 0.039, 14)
+for a in (-0.805, -1.987):
+    line('pipe', [(a, H, P), (a, 1.91, P)], 0.022)
+    disk('coupling', (a, 1.91, P), 0.059, 0.116, 'x')
+    disk('coupling', (a, 1.982, P), 0.031, 0.072)
 # Split the riser at the ferrule. The streaks are part of the tube wall.
 for i in range(40):
     a, b = TAU * i / 40, TAU * (i + 1) / 40
-    mat = 'pipeShine' if i in (2, 3) else 'pipeShadow' if i in (32, 33, 34) else 'pipe'
-    for low, high in ((0, 2.39), (2.618, H)):
+    mat = 'pipeShine' if i in (2, 3) else 'pipeShadow' if i in (31, 32, 33) else 'pipe'
+    for low, high in ((0, 2.375), (2.611, H)):
         face(
             mat,
             [
-                (-1.712 + 0.119 * sin(t), y, 0.175 - 0.119 * cos(t))
+                (-1.684 + 0.124 * sin(t), y, 0.175 - 0.124 * cos(t))
                 for t, y in ((a, low), (b, low), (b, high), (a, high))
             ],
             (sin(a), 0, -cos(a)),
         )
-disk('coupling', (-1.712, 2.504, 0.175), 0.141, 0.24, n=32)
-elbow('pipe', [(-1.021, H, P), (-1.021, 2.489, P), (-1.712, 2.489, 0.175)], 0.04)
-elbow('coupling', [(-1.021, 2.64, P), (-1.021, 2.489, P), (-1.131, 2.489, P)], 0.059)
-disk('coupling', (-1.502, 2.489, 0.190), 0.061, 0.11, 'x')
+disk('coupling', (-1.684, 2.493, 0.175), 0.146, 0.237, n=32)
+elbow('pipe', [(-1.015, H, P), (-1.015, 2.481, P), (-1.69, 2.481, 0.175)], 0.04)
+elbow('coupling', [(-1.015, 2.615, P), (-1.015, 2.481, P), (-1.124, 2.481, P)], 0.059)
 
 
 # Narrow highlights, joint shadows and dark drips are drawn onto the tubing.
@@ -671,19 +698,20 @@ def streak(x, z, radius, bottom, top, a, width, mat):
 
 for x, z, r, lo, hi in [
     (1.002, P, 0.058, 1.46, 2.72),
-    (2.287, P, 0.098, 0, 0.96),
+    (2.284, P, 0.098, 0, 0.96),
 ]:
-    streak(x, z, r, lo, hi, 0.34, 0.205, 'pipeShine')
+    streak(x, z, r, lo, hi, 0.29, 0.232, 'pipeShine')
     streak(x, z, r, lo, hi, -0.93, 0.19, 'pipeShadow')
 for x0, x1, y, r in [
-    (1.231, W, 1.148, 0.058),
-    (-W, -0.163, 1.928, 0.039),
-    (-1.52, -1.1, 2.489, 0.04),
+    (1.189, W, 1.144, 0.058),
+    (-W, -1.79, 1.91, 0.039),
+    (-1.55, -0.111, 1.91, 0.039),
+    (-1.46, -1.07, 2.481, 0.04),
     (1.18, W, 2.941, 0.058),
 ]:
     face(
         'pipeShine',
-        [(x, y + d, P - r + 0.001) for x, d in ((x0, 0.016), (x1, 0.016), (x1, 0.032), (x0, 0.032))],
+        [(x, y + d, P - r - 0.0007) for x, d in ((x0, 0.016), (x1, 0.016), (x1, 0.032), (x0, 0.032))],
         (0, 0, -1),
     )
 
@@ -705,41 +733,42 @@ def drip(x, y, z, w, h):
     slab('oil', [(x + u * w, y + v * h) for u, v in outline], z, 0.003)
 
 
-drip(-1.64, 2.395, 0.032, 0.08, 0.168)
-drip(-1.73, 2.058, 0.049, 0.064, 0.248)
-drip(2.258, 0.979, P - 0.102, 0.048, 0.171)
-drip(2.345, 0.972, P - 0.100, 0.045, 0.162)
-drip(1.785, 1.202, P - 0.062, 0.075, 0.05)
-drip(1.35, 1.231, P - 0.09, 0.043, 0.089)
-drip(0.208, 2.304, P - 0.043, 0.066, 0.14)
+drip(-1.629, 2.391, 0.031, 0.101, 0.128)
+drip(-1.71, 2.106, 0.04, 0.072, 0.224)
+drip(2.259, 0.921, P - 0.102, 0.048, 0.171)
+drip(2.328, 0.921, P - 0.100, 0.045, 0.146)
+drip(1.798, 1.202, P - 0.062, 0.075, 0.05)
+drip(1.37, 1.229, P - 0.088, 0.055, 0.09)
+drip(0.19, 2.275, P - 0.043, 0.068, 0.101)
 line('oil', [(1.034, 2.52, P - 0.054), (1.029, 2.486, P - 0.058), (1.016, 2.454, P - 0.061)], 0.0035, 5)
 
 # Raised ferrules and casting seams on the foreground tees.
 for x, y, r, half in [
-    (1.425, 1.148, 0.084, 0.078),
-    (-0.812, 1.928, 0.059, 0.058),
-    (-1.987, 1.928, 0.059, 0.058),
-    (-1.502, 2.489, 0.061, 0.055),
+    (1.425, 1.144, 0.084, 0.078),
+    (-0.805, 1.91, 0.059, 0.058),
+    (-1.987, 1.91, 0.059, 0.058),
+    (-1.495, 2.481, 0.068, 0.072),
 ]:
     for end in (x - half, x + half):
-        disk('iron', (end, y, 0.19 if x == -1.502 else P), r + 0.004, 0.012, 'x', 24)
-for y in (2.384, 2.624):
-    disk('iron', (-1.712, y, 0.175), 0.144, 0.015, n=28)
-disk('iron', (0.429, 2.557, P), 0.057, 0.014, n=20)
-disk('iron', (1.002, 1.445, P), 0.084, 0.016, n=24)
-disk('iron', (1.002, 2.765, P), 0.084, 0.016, n=24)
+        disk('iron', (end, y, 0.19 if x == -1.49 else P), r + 0.004, 0.012, 'x', 24)
+for y in (2.374, 2.612):
+    disk('iron', (-1.684, y, 0.175), 0.148, 0.015, n=32)
+disk('iron', (-1.57, 2.481, P), 0.071, 0.014, 'x', 18)
+disk('coupling', (-1.495, 2.481, P), 0.068, 0.144, 'x', 18)
+disk('iron', (0.438, 2.531, P), 0.059, 0.014, n=20)
+disk('iron', (1.002, 1.397, P), 0.084, 0.016, n=24)
+disk('iron', (1.002, 2.756, P), 0.084, 0.016, n=24)
 drip(-1.59, 2.352, 0.087, 0.047, 0.12)
-drip(-1.706, 2.0, 0.051, 0.066, 0.10)
-drip(-1.69, 0.982, 0.054, 0.041, 0.09)
+drip(-1.674, 2.026, 0.047, 0.066, 0.10)
+drip(-1.679, 1.003, 0.046, 0.041, 0.09)
 drip(-1.787, 2.515, 0.053, 0.032, 0.09)
-drip(2.307, 0.978, P - 0.102, 0.054, 0.125)
+drip(2.307, 0.923, P - 0.102, 0.054, 0.125)
 drip(1.383, 1.231, P - 0.085, 0.037, 0.06)
 
-disk('coupling', (2.287, 0.975, P), 0.111, 0.022, n=24)
-disk('coupling', (2.53, 1.148, P), 0.101, 0.017, 'x', 20)
-disk('iron', (-1.58, 2.489, 0.186), 0.066, 0.017, 'x', 20)
-disk('coupling', (-1.56, 2.489, 0.186), 0.072, 0.049, 'x', 20)
-disk('iron', (0.429, 2.682, P), 0.055, 0.018, n=20)
+disk('coupling', (2.284, 0.927, P), 0.138, 0.012, n=24)
+disk('coupling', (2.492, 1.144, P), 0.103, 0.017, 'x', 20)
+disk('coupling', (-1.542, 2.481, P), 0.074, 0.046, 'x', 20)
+disk('iron', (0.438, 2.657, P), 0.055, 0.018, n=20)
 line('oil', [(-1.685, 2.586, 0.031), (-1.67, 2.553, 0.034), (-1.664, 2.511, 0.034)], 0.011, 7)
 line('oil', [(1.014, 1.904, P - 0.058), (1.018, 1.892, P - 0.058), (1.025, 1.875, P - 0.058)], 0.005, 6)
 line('oil', [(1.744, 1.100, P - 0.043), (1.779, 1.12, P - 0.057), (1.797, 1.16, P - 0.061)], 0.014, 6)
@@ -763,18 +792,20 @@ M = 5.815
 rim = kit.lathe([(0.505, 0), (0.511, 0.09), (0.492, 0.118), (0.448, 0.118), (0.448, 0)], 36)
 add('iron', kit.move(kit.turn(rim, 'z', 90), W, 2.431, M))
 disk('hatch', (W - 0.041, 2.431, M), 0.46, 0.02, 'x', 48)
-for z in (M - 0.276, M + 0.156):
-    elbow('iron', [(W - 0.30, 0, z), (W - 0.30, 2.32, z), (W - 0.095, 2.32, z)], 0.037)
+for z in (M - 0.369, M + 0.073):
+    elbow('iron', [(W - 0.30, 0, z), (W - 0.30, 2.342, z), (W - 0.095, 2.342, z)], 0.037)
+    disk('iron', (W - 0.103, 2.342, z), 0.048, 0.046, 'x', 14)
+    disk('coupling', (W - 0.30, 0.022, z), 0.045, 0.044, n=12)
 for i in range(6):
-    disk('iron', (W - 0.30, 0.248 + 0.385 * i, M - 0.060), 0.027, 0.44, 'z', 10)
+    disk('iron', (W - 0.30, (0.183, 0.567, 0.943, 1.347, 1.735, 2.141)[i], M - 0.148), 0.023, 0.449, 'z', 12)
 # The ladder rim projects far enough to clear the horizontal joint under it.
-loop('ring', (W - 0.119, 2.431, M), 0.458, 0.014, 'x', 32)
+loop('steel', (W - 0.119, 2.431, M), 0.461, 0.015, 'x', 36)
 for mat, r, d in [('flange', 0.455, 0.02), ('glass', 0.369, 0.046)]:
     bm = turned(r, 0.05, segments=40, bevel=0)
     add(mat, kit.move(kit.turn(bm, 'z', 135), W - 0.932 - d, 4.152 - d, 3.53))
-box('beam', (W - 0.47, 1.928, 1.683), (0.17, 3.856, 0.235))
-box('iron', (W - 0.47, 0.02, 1.683), (0.31, 0.04, 0.39))
-box('controls', (W - 0.08, 1.457, 3.64), (0.16, 1.107, 1.012), 0.015)
+box('beam', (W - 0.47, 2.12, 1.597), (0.215, 4.24, 0.27))
+box('iron', (W - 0.47, 0.02, 1.597), (0.29, 0.028, 0.352))
+box('controls', (W - 0.08, 1.344, 3.49), (0.16, 1.149, 1.056), 0.015)
 box('steel', (W - 0.04, 1.858, 2.707), (0.082, 0.352, 0.23))
 loop('bronze', (W - 0.17, 1.165, 2.538), 0.14, 0.018, 'x', 18, 'wheel_engine')
 
@@ -800,31 +831,36 @@ for y, z, end in [(4.081, 3.378, 3.721), (4.043, 3.378, 3.628)]:
         0.011,
         6,
     )
-for z in (3.422, 3.552):
+for z in (3.444, 3.584):
     disk('glint', (W - 0.846, 3.922, z), 0.012, 0.024, 'x', 6)
-path = [(M - 0.146 + 0.405 * cos(t * math.pi / 14), 2.431 + 0.41 * sin(t * math.pi / 14)) for t in range(-7, 8)]
-face('hatchLight', [(W - 0.053, h, z) for z, h in path], (-1, 0, 0))
-for z in (M - 0.276, M + 0.156):
+path = [(M - 0.406 + 0.423 * cos(t * math.pi / 14), 2.431 + 0.417 * sin(t * math.pi / 14)) for t in range(-7, 8)]
+# Crop the illuminated crescent to the inner diameter.
+path = [(max(z, M - math.sqrt(0.437**2 - (h - 2.431)**2)), h) for z, h in path]
+path += [(M - 0.437 * cos(t * math.pi / 30), 2.431 + 0.437 * sin(t * math.pi / 30)) for t in range(11, -12, -1)]
+face('hatchLight', [(W - 0.117, h, z) for z, h in path], (-1, 0, 0))
+for z in (M - 0.369, M + 0.073):
+    for h in (0.28, 1.49):
+        disk('coupling', (W - 0.048, h, z), 0.055, 0.093, 'x', 10)
     disk('iron', (W - 0.18, 0.28, z), 0.03, 0.198, 'x', 8)
     disk('iron', (W - 0.18, 1.49, z), 0.03, 0.198, 'x', 8)
 for i in range(4):
-    box('brass', (W - 0.56, 1.924, 1.683 - 0.101 + i * 0.063), (0.016, 3.848, 0.021))
-box('iron', (W - 0.47, 3.737, 1.683), (0.212, 0.048, 0.295), 0.006)
-for z in (1.556, 1.673, 1.79):
-    disk('stud', (W - 0.581, 3.737, z), 0.012, 0.013, 'x', 8)
-for y in (0.615, 2.27, 3.68):
-    box('iron', (W - 0.47, y, 1.683), (0.234, 0.029, 0.32))
-    for z in (1.556, 1.672, 1.792):
+    box('brass', (W - 0.578, 2.12, 1.597 - 0.102 + i * 0.063), (0.016, 4.24, 0.021))
+box('iron', (W - 0.47, 3.672, 1.597), (0.243, 0.038, 0.295), 0.006)
+for z in (1.477, 1.597, 1.717):
+    disk('stud', (W - 0.597, 3.672, z), 0.012, 0.013, 'x', 8)
+for y in (0.62, 2.171, 3.98):
+    box('iron', (W - 0.47, y, 1.597), (0.234, 0.029, 0.32))
+    for z in (1.477, 1.597, 1.717):
         disk('stud', (W - 0.593, y, z), 0.012, 0.009, 'x', 6)
 elbow(
     'iron',
-    [(W - 0.47, 3.29, 1.78), (W - 0.47, 3.29, 2.097), (W - 0.47, 3.733, 2.097), (W - 0.202, 3.733, 2.097)],
+    [(W - 0.47, 3.283, 1.67), (W - 0.47, 3.283, 2.066), (W - 0.47, 3.912, 2.066), (W - 0.15, 3.912, 2.066)],
     0.058,
 )
-disk('coupling', (W - 0.47, 3.516, 2.097), 0.072, 0.045)
-disk('coupling', (W - 0.47, 3.56, 2.097), 0.072, 0.022)
-for z in (0.59, 1.45, 1.55, 1.95):
-    disk('coupling', (W - 0.084, 3.185 + shoulder_lift(z), z), 0.042, 0.045, 'z', 10)
+disk('coupling', (W - 0.47, 3.626, 2.066), 0.072, 0.045)
+disk('coupling', (W - 0.47, 3.678, 2.066), 0.072, 0.022)
+for z in (0.97, 1.025, 1.37, 2.015):
+    disk('coupling', (W - 0.084, 3.15 + shoulder_lift(z), z), 0.042, 0.045, 'z', 10)
 
 # Valve and switchgear in 34. The pivot is in the mesh so all nodes export at identity.
 for name in ('wheel_engine', 'lever_top', 'lever_bottom', 'switch_engine'):
@@ -839,33 +875,33 @@ for i in range(6):
     )
 disk('iron', (W - 0.08, 1.165, 2.538), 0.05, 0.17, 'x', 12)
 disk('bronze', (W - 0.185, 1.165, 2.538), 0.039, 0.043, 'x', 12, node='wheel_engine')
-box('recess', (W - 0.17, 1.267, 3.419), (0.03, 0.41, 0.64))
+box('recess', (W - 0.17, 1.103, 3.351), (0.03, 0.46, 0.64))
 for y, z, h, w in (
-    (1.82, 3.245, 0.13, 0.14),
-    (1.66, 3.245, 0.081, 0.14),
-    (1.48, 3.245, 0.055, 0.14),
+    (1.72, 3.147, 0.13, 0.14),
+    (1.56, 3.147, 0.081, 0.14),
+    (1.36, 3.147, 0.055, 0.14),
     (1.723, 3.473, 0.21, 0.12),
     (1.553, 3.473, 0.085, 0.12),
 ):
     box('iron', (W - 0.169, y, z), (0.023, h, w))
     box('bronze', (W - 0.184, y, z), (0.01, h - 0.025, w - 0.02))
-disk('lampButton', (W - 0.21, 1.635, 3.483), 0.043, 0.07, 'x')
-disk('bronze', (W - 0.22, 1.301, 3.293), 0.041, 0.07, 'x')
-for z in (3.249, 3.319, 3.389):
-    box('lampButton', (W - 0.196, 1.078, z), (0.012, 0.16, 0.017))
-slab('switch', [(3.428, 1.036), (3.553, 1.036), (3.490, 1.226)], W - 0.198, 0.016, 'zy')
-box('controls', (W - 0.076, 1.21, 4.23), (0.15, 0.452, 0.44))
-box('recess', (W - 0.16, 1.21, 4.23), (0.03, 0.365, 0.33))
-box('bronze', (W - 0.18, 1.21, 4.23), (0.012, 0.306, 0.26))
+disk('lampButton', (W - 0.211, 1.597, 3.30), 0.043, 0.07, 'x')
+disk('bronze', (W - 0.22, 1.188, 3.293), 0.041, 0.07, 'x')
+for z in (3.195, 3.269, 3.339):
+    box('lampButton', (W - 0.196, 1.059, z), (0.012, 0.13, 0.017))
+slab('switch', [(3.428, 0.946), (3.553, 0.946), (3.490, 1.147)], W - 0.198, 0.016, 'zy')
+box('controls', (W - 0.076, 1.123, 4.252), (0.15, 0.452, 0.473))
+box('recess', (W - 0.16, 1.123, 4.252), (0.03, 0.365, 0.33))
+box('bronze', (W - 0.18, 1.123, 4.252), (0.012, 0.306, 0.26))
 for z in (2.657, 2.757):
     box('recess', (W - 0.088, 1.837, z), (0.014, 0.15, 0.026))
 disk('handle', (W - 0.127, 1.904, 2.707), 0.03, 0.203, 'z', 12, node='switch_engine')
 for z in (2.657, 2.757):
     box('iron', (W - 0.106, 1.884, z), (0.064, 0.015, 0.016), node='switch_engine')
-for z in (3.745, 3.981, 4.217):
-    disk('iron', (W - 0.17, 1.793, z), 0.194, 0.31, 'x', 18)
-    disk('feed', (W - 0.328, 1.793, z), 0.178, 0.03, 'x', 16)
-    disk('coupling', (W - 0.348 - 0.019 * (z - 3.614) / 0.211, 1.793, z), 0.165, 0.046, 'x', 16)
+for z in (3.766, 3.987, 4.2):
+    disk('iron', (W - 0.174, 1.793, z), 0.203, 0.316, 'x', 22)
+    disk('feed', (W - 0.328, 1.793, z), 0.178, 0.03, 'x', 20)
+    disk('coupling', (W - 0.36, 1.793, z), 0.165, 0.046, 'x', 16)
 for node, sign in [('lever_top', 1), ('lever_bottom', -1)]:
     bm = kit.tube(
         [(W - 0.397, 1.793 + 0.142 * sign, 4.177), (W - 0.397, 1.793 + 0.33 * sign, 4.253)], 0.021, 8, 1
@@ -881,27 +917,29 @@ for y in (1.731, 1.978):
 for z in (2.657, 2.757):
     disk('handle', (W - 0.132, 1.758, z), 0.036, 0.023, 'z', 14, node='switch_engine')
 disk('feed', (W - 0.065, 1.165, 2.538), 0.082, 0.056, 'x', 16)
-disk('bronze', (W - 0.202, 1.30, 3.22), 0.048, 0.055, 'x', 18)
-disk('recess', (W - 0.235, 1.30, 3.22), 0.022, 0.018, 'x', 14)
-for z in (3.745, 3.981, 4.217):
-    loop('feed', (W - 0.368, 1.793, z), 0.175, 0.012, 'x', 20)
-for y in (1.88, 1.77, 1.66):
-    box('bronze', (W - 0.195, y, 3.67), (0.011, 0.043, 0.166))
+disk('bronze', (W - 0.202, 1.185, 3.22), 0.048, 0.055, 'x', 18)
+disk('recess', (W - 0.235, 1.185, 3.22), 0.022, 0.018, 'x', 14)
+for z in (3.766, 3.987, 4.2):
+    loop('feed', (W - 0.37, 1.793, z), 0.175, 0.012, 'x', 20)
+for y in (1.85, 1.76, 1.67):
+    box('bronze', (W - 0.195, y, 3.67), (0.011, 0.038, 0.166))
 for y in (1.61, 1.725):
     box('brass', (W - 0.19, y, 3.46), (0.011, 0.012, 0.094))
 for i in range(8):
     t = TAU * i / 8
     disk('stud', (W - 0.124, 2.431 + 0.472 * cos(t), M + 0.472 * sin(t)), 0.018, 0.016, 'x', 10)
 
-disk('feed', (W - 0.055, 0.765, 0.765), 0.064, 0.115, 'x', 16)
-disk('iron', (W - 0.122, 0.765, 0.765), 0.082, 0.035, 'x', 18)
-disk('feed', (W - 0.15, 0.765, 0.765), 0.050, 0.038, 'x', 16)
+disk('feed', (W - 0.055, 0.65, 0.68), 0.064, 0.115, 'x', 16)
+disk('iron', (W - 0.122, 0.65, 0.68), 0.082, 0.035, 'x', 18)
+disk('feed', (W - 0.15, 0.65, 0.68), 0.050, 0.038, 'x', 16)
 
-for z in (3.745, 3.981, 4.217):
-    disk('coupling', (W - 0.397, 1.793, z), 0.13, 0.014, 'x', 18)
+for z in (3.766, 3.987, 4.2):
+    disk('coupling', (W - 0.397, 1.793, z), 0.13, 0.014, 'x', 22)
+    disk('feed', (W - 0.406, 1.793, z), 0.114, 0.009, 'x', 20)
+    disk('iron', (W - 0.418, 1.793, z), 0.045, 0.032, 'x', 14)
 for z in (2.657, 2.757):
     box('iron', (W - 0.117, 1.846, z), (0.02, 0.072, 0.018), node='switch_engine')
-for y in (1.14, 1.24, 1.34):
+for y in (1.05, 1.15, 1.25):
     box('bronze', (W - 0.196, y, 4.23), (0.018, 0.009, 0.225))
 
 for (mat, smooth, node), bm in pending.items():
@@ -925,7 +963,7 @@ def shade_room(mesh):
             c = colors[i]
             x, back, y = mesh.vertices[mesh.loops[i].vertex_index].co
             z = -back
-            v = 0.73 + 0.27 * (c.color[0] - 0.3) / 0.7
+            v = 0.8 + 0.2 * (c.color[0] - 0.3) / 0.7
             rgb = (v, v, v)
             if mat == 'mouth':
                 a = math.atan2(x - math.copysign(S, x), Z - z) + math.copysign(0.067, x)
@@ -935,20 +973,23 @@ def shade_room(mesh):
                 spill = math.exp(-(((abs(x) - S) / 1.30) ** 2) - ((z - 5.51) / 2.40) ** 2)
                 ambient = math.exp(-(((z - 7.9) / 2.1) ** 2))
                 rgb = (
-                    min(1.0, 0.36 + 0.556 * spill + 0.215 * ambient),
-                    0.64 + 0.155 * spill + 0.205 * ambient,
+                    min(1.0, 0.34 + 0.71 * spill + 0.2 * ambient),
+                    0.60 + 0.21 * spill + 0.205 * ambient,
                     0.717 + 0.04 * spill,
                 )
+                # A desaturated olive floor at the foot of the post in 34.
+                olive = max(0, min(1, (x - 1.2) / 2.2)) * max(0, min(1, (4.15 - z) / 2.6))
+                rgb = (rgb[0] * (1 - olive * 0.22), rgb[1] + olive * 0.08, rgb[2])
                 if mat == 'lip':
-                    rgb = tuple(k * 0.77 for k in rgb)
+                    rgb = tuple(k * 0.65 for k in rgb)
             elif mat == 'grout' and x > 2.8:
-                rgb = (0.92, 0.95, 0.97)
+                rgb = (0.81, 0.87, 0.92)
             elif mat in ('plate', 'wall', 'panel'):
                 warmth = max(0, min(1, (z - 4) / 4))
-                rgb = (v * (0.53 + 0.425 * warmth), v * 0.89, v * 0.96)
+                rgb = (v * (0.54 + 0.48 * warmth), v * 0.79, v * 0.9)
             elif mat == 'shell':
                 heat = math.exp(-(((y - 1.42) / 0.67) ** 2))
-                rgb = (v * (0.63 + 0.37 * heat), v, v)
+                rgb = (v * (0.93 + 0.07 * heat), v, v)
             c.color = (*rgb, 1.0)
 
 
