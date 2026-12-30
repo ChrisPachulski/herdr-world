@@ -18,12 +18,23 @@ export const { areas: AREAS, doorways: DOORWAYS } = OWN.corridor;
 
 const BYTES = await read(new URL('./hall.glb', import.meta.url));
 
-// The hall's own colours, as its model has them.
-const TONE = {
-  frame: '#5F4E3C', frameDark: '#3A2D1E', panel: '#84795C', panelLight: '#9A8E6E', floor: '#583136', seam: '#2E171B',
-  rib: '#2C4C49', ribLight: '#43776A', grille: '#3F6361', ceiling: '#5E5E45', beam: '#38291A', lamp: '#D9F08A', ochre: '#675320', blue: '#0C3A50',
+// How much of its light each of the model's colours has in 30, the hall with its lamps low: the model
+// has 16's colours, two to four times as bright. The lamps themselves keep all of theirs.
+const LOW = {
+  hull: 0.33, hullTop: 0.3, hullLow: 0.33, seamLight: 0.33, rib: 0.42, ribLight: 0.45, ribEdge: 0.5, rim: 0.4, rimStep: 0.35, pipe: 0.35,
+  floor: 0.25, seam: 0.5, floorLight: 0.25, stain: 0.45, endwall: 0.22, endFrame: 0.32, jamb: 0.32, door: 0.36, windowRim: 0.4, windowGlass: 0.6, glassLight: 0.5, kickPlate: 0.4,
+  unit: 0.33, switch: 0.36, red: 0.5, panel: 0.33, panelLit: 0.22, frame: 0.42, pier: 0.4, grille: 0.42, grilleDark: 0.5, ceiling: 0.23, beam: 0.36, lampHouse: 0.6,
 };
-const WALL = [1.2, 1.79];                           // the inboard wall, from the foot of its slope to its back
+// The game's hall stands halfway between the two stills, in linear light.
+const LIGHT = Object.fromEntries(Object.entries(LOW).map(([name, low]) => [name, (1 + low) / 2]));
+// The hall's own colours, as its model has them, each in the light of the model's part it goes with.
+const TONES = {
+  frame: '#58483A', frameDark: '#3A2D1E', panel: '#7D755F', panelLight: '#938A70', floor: '#532E34', seam: '#230E13',
+  rib: '#304F4A', ribLight: '#467E6F', grille: '#456B69', ceiling: '#5E5E45', beam: '#38291A', lamp: '#D9F08A', ochre: '#675320', blue: '#0C3A50',
+};
+const GOES_WITH = { frameDark: 'frame', panelLight: 'panel', ochre: 'endFrame', blue: 'door' };
+const TONE = Object.fromEntries(Object.entries(TONES).map(([name, color]) => [name, new THREE.Color(color).multiplyScalar(LIGHT[GOES_WITH[name] ?? name] ?? 1)]));
+const WALL = [1.12, 1.79];                          // the inboard wall, from the foot of its slope to its back
 const BLUE = { z: LOUNGE_DOOR.at[2], half: 0.66, high: 2.45 };
 const [S0, S1] = SIDE.z;
 
@@ -32,7 +43,7 @@ const [S0, S1] = SIDE.z;
 ///////////////
 
 // The inboard wall's face, foot to head, [x, y]: it leans out at the foot and in at the head.
-const FACE_LINE = [[1.46, 0], [1.695, 0.565], [1.695, 1.9], [1.27, 2.6]];
+const FACE_LINE = [[1.46, 0], [1.695, 0.66], [1.695, 1.921], [1.194, 2.6]];
 const faceAt = (y) => {
   const k = FACE_LINE.findIndex(([, top]) => top >= y);
   const [[x0, y0], [x1, y1]] = [FACE_LINE[Math.max(0, k - 1)], FACE_LINE[Math.max(1, k)]];
@@ -62,7 +73,10 @@ function threshold(kit) {
   kit.box([1.4, -0.03, z0 - 0.02], [PLACES.blueroom.at[0] + 1.17, -0.002, z1 + 0.02], TONE.floor);
   kit.box([1.79, -0.02, z0], [1.81, 0.0005, z1], TONE.seam);
   // Under the leaves, which stand out at the foot: the sides of the way through, while they are shut.
-  for (const [a, b] of [[z0 - 0.05, z0 - 0.008], [z1 + 0.008, z1 + 0.05]]) kit.box([1.8, -0.02, a], [PLACES.blueroom.at[0] + 1.17, 0.95, b], TONE.blue);
+  // They stay behind the blue room's wall: out to its foot, and above that to its upright.
+  for (const [a, b] of [[z0 - 0.05, z0 - 0.008], [z1 + 0.008, z1 + 0.05]]) {
+    for (const [low, high, out] of [[-0.02, 0.2, 1.17], [0.2, 0.4, 1.1], [0.4, 0.6, 1.03], [0.6, 0.95, 1]]) kit.box([1.8, low, a], [PLACES.blueroom.at[0] + out, high, b], TONE.blue);
+  }
   kit.box([1.801, BLUE.high, z0 - 0.7], [1.84, 3.6, z1 + 0.7], TONE.rib);
   for (const [a, b] of [[z0 - 0.7, z0], [z1, z1 + 0.7]]) kit.box([1.801, 0, a], [1.84, BLUE.high, b], TONE.rib);
 }
@@ -123,6 +137,7 @@ export function build({ zones, parts }) {
   const model = roomModel(zone, BYTES, {
     place: PLACES.hall,
     name: 'hall',
+    light: LIGHT,
     cut: [
       [WALL, [0.004, BLUE.high], [BLUE.z - BLUE.half, BLUE.z + BLUE.half]],
       [WALL, [0.004, SIDE.high - 0.1], [S0, S1]],
@@ -139,12 +154,14 @@ export function build({ zones, parts }) {
   // The portholes' glass, leaning with the hull's curve.
   const ports = Object.assign(zone.clone(false), { name: 'pe-hall-ports', userData: {} });
   zone.add(ports);
-  // Round, and across the back of the bore, a little wider than it.
+  // Round, and across the back of the bore, a hair wider than it and drawn in on its forward side: past
+  // the bore's lip the rim sinks behind the glass.
   const { half: [high, wide], lean } = LAYOUT.hall.glass;
   const turns = Array.from({ length: 41 }, (_, k) => (k * Math.PI) / 20);
   for (const [x, y, z] of LAYOUT.hall.ports) {
-    windowPane(ports, 'pe-porthole', [0, 1.03].map((r) => turns.map((a) => {
-      const [up, along] = [r * high * Math.sin(a), r * wide * Math.cos(a)];
+    windowPane(ports, 'pe-porthole', [0, 1].map((r) => turns.map((a) => {
+      const out = r * (1.002 - 0.012 * Math.max(0, Math.cos(a)) ** 16);
+      const [up, along] = [out * high * Math.sin(a), out * wide * Math.cos(a)];
       return [x - 0.001 + lean[0] * up + lean[1] * along, y + up, z + along];
     })));
   }

@@ -16,8 +16,10 @@
 //         for a doorway the still does not show
 // loose   { name: box }: what of the model lies wholly in the box becomes a node of that name, for a
 //         lever or a lamp the game moves that the model has among its fixed parts; or { box, of: [material
-//         names] }, where something else stands in the box
+//         names] }, where something else stands in the box; or with `on`, a test of a corner, too
+// shaded  the screens and lamps that keep the fall of light baked on them all the same
 // without the nodes left out; only, the nodes taken
+// light   { material: how much of its light it keeps, 0 to 1 }, for a room the show lights lower than its colours
 //
 // What the game itself adds to a room (a door's jambs, a ladder, a button) is drawn the same way with
 // `sketch`.
@@ -29,7 +31,7 @@ export { read } from '../hullglb.js';
 // The paint of a room: every colour carried on the corners.
 export const flatPaint = () => new THREE.MeshBasicMaterial({ color: '#FFFFFF', vertexColors: true, side: THREE.DoubleSide, fog: false, toneMapped: false });
 
-// A lamp and a screen glow in their own colour; the rest take the baked shade.
+// A lamp and a screen glow in their own colour, but for the `shaded`; the rest take the baked shade.
 const GLOWS = /^(lamp|screen)/;
 
 ///////////////
@@ -109,11 +111,11 @@ function carved(list, box) {
 }
 
 // The triangles that lie wholly in a box, and the rest.
-function apartFrom(list, box) {
+function apartFrom(list, box, on = () => true) {
   const [inside, rest] = [[], []];
   for (let i = 0; i < list.length; i += 3) {
     const three = list.slice(i, i + 3);
-    (three.every((c) => box.every(([low, high], axis) => c[axis] >= low && c[axis] <= high)) ? inside : rest).push(...three);
+    (three.every((c) => box.every(([low, high], axis) => c[axis] >= low && c[axis] <= high) && on(c)) ? inside : rest).push(...three);
   }
   return [inside, rest];
 }
@@ -122,7 +124,7 @@ function apartFrom(list, box) {
 // The room's model
 ///////////////
 
-export function roomModel(parent, bytes, { place, name = 'room', apart = [], cut = [], loose = {}, without = [], only = null }) {
+export function roomModel(parent, bytes, { place, name = 'room', apart = [], cut = [], loose = {}, shaded = [], without = [], only = null, light = {} }) {
   const root = new THREE.Group();
   root.name = `model:${name}`;
   root.position.set(...place.at);
@@ -133,7 +135,7 @@ export function roomModel(parent, bytes, { place, name = 'room', apart = [], cut
   const parsed = parse(bytes, ({ name: called = '', pbrMetallicRoughness: pbr = {} }) => {
     const material = new THREE.MeshBasicMaterial();
     material.name = called;
-    material.color.fromArray(pbr.baseColorFactor ?? [1, 1, 1]);
+    material.color.fromArray(pbr.baseColorFactor ?? [1, 1, 1]).multiplyScalar(light[called] ?? 1);
     return material;
   });
   // A loose node stands even where the model has nothing in its box, so what moves it always finds it.
@@ -146,10 +148,10 @@ export function roomModel(parent, bytes, { place, name = 'room', apart = [], cut
     for (const { geometry, material } of node.isMesh ? [node] : node.children) {
       const own = apart.includes(material.name) ? material.name : '';
       if (!heaps.has(own)) heaps.set(own, []);
-      let list = corners(geometry, own ? new THREE.Color(1, 1, 1) : material.color, !GLOWS.test(material.name));
-      for (const [called, { box, of = null }] of taken) {
+      let list = corners(geometry, own ? new THREE.Color(1, 1, 1) : material.color, !GLOWS.test(material.name) || shaded.includes(material.name));
+      for (const [called, { box, of = null, on }] of taken) {
         if (of && !of.includes(material.name)) continue;
-        const [inside, rest] = apartFrom(list, box);
+        const [inside, rest] = apartFrom(list, box, on);
         if (!inside.length) continue;
         const key = `${called}|${own}`;
         if (!pieces.has(key)) pieces.set(key, []);

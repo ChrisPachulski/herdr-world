@@ -256,9 +256,9 @@ function seated(name, [x0, x1], [z0, z1], eye, gap = 0.07) {
 // never falls between them and the owner in the doorway is in both.
 const SILLS = {
   bridge: slab(-0.38, 0.38, 13.9, 15.1),
-  lounge: slab(1.1, 4.1, 9.38, 10.22),
+  lounge: slab(1.1, 4.3, 9.38, 10.22),
   galley: slab(6.3, 7.2, 13.4, 14.76),
-  hatch: slab(-1.92, -1.08, -0.5, 1.3),
+  hatch: slab(-1.8, -1.08, -0.5, 1.3),                // clear of the console in its inboard side
   passage: slab(-6.3, -5.0, -3.95, -3.15),
   quarters: slab(-16.28, -15.56, END - 0.6, END + 0.5),
   engine: slab(-21.63, -20.87, END - 0.9, END + 0.5),
@@ -298,7 +298,7 @@ export const HATCH = {
   id: 'hatch', name: 'Hatch room', zone: 'hatch', budget: 49500, lights: 0,
   spawn: nav('hatch', [0.4, 2.4], 0),
   shapes: [area('hatch', [
-    [-2.95, 0.8], [-2.6, 0.4], [1.35, 0.4], [1.5, 0.6], [2.3, 0.6], [2.2, 1.3], [2.55, 1.88], [3.75, 1.88], [3.75, 4.25], [-3.0, 4.25],
+    [-2.95, 0.95], [-2.75, 0.95], [-2.6, 0.4], [1.35, 0.4], [1.5, 0.6], [2.3, 0.6], [2.2, 1.3], [2.55, 1.88], [3.75, 1.88], [3.75, 4.25], [-3.0, 4.25],
   ]), SILLS.hatch, SILLS.passage],
   blocks: [D.hatch, D.passage],
   anchors: { well: { at: head, facing: forward }, airlock: nav('hatch', [-2.6, 1.0], port) },
@@ -309,14 +309,17 @@ export const PASSAGE = {
   spawn: nav('passage', [0, 2.6], starboard),
   shapes: [
     area('passage', [[-1.95, 0.3], [1.95, 0.3], [1.95, 5.5], [1.76, 5.95], [1.5, 5.95], [1.5, 6.9], [-1.95, 6.9]]),
+    area('passage', [[1.7, 3.3], [2.95, 3.3], [2.95, 5.2], [2.36, 5.2], [2.1, 5.4], [1.7, 5.4]]),     // the bay its forward wall steps back in
     area('passage', [[0.1, 6.7], [1.25, 6.7], [1.25, 8.9], [0.1, 8.9]]),
     area('passage', [
       [-9.15, 9.8], [-1.5, 9.8], [0.1, 8.75], [1.7, 8.62], [1.9, 8.42], [1.9, 7.6], [3.05, 7.6], [3.05, 13.7], [-0.45, 13.7], [-0.45, 11.6], [-0.9, 11.6],
-      [-4.25, 13.6], [-4.3, 14.6], [-4.12, 15.15], [-3.82, 15.95], [-4.05, 16.0], [-4.12, 16.45], [-4.25, 16.35], [-5.42, 14.7], [-6.15, 14.6], [-9.15, 15.8],
+      [-4.25, 13.6], [-4.3, 14.6], [-4.12, 15.15], [-3.82, 15.95], [-4.05, 16.0], [-4.25, 16.2], [-4.35, 16.22], [-5.42, 14.7], [-6.15, 14.6], [-9.15, 15.8],
     ]),
     SILLS.passage, SILLS.quarters, SILLS.engine, SILLS.closet,
   ],
-  blocks: [D.passage, D.quarters, D.engine, D.closet, stands('passage', [-1.75, -1.0], [5.5, 6.3])],
+  blocks: [D.passage, D.quarters, D.engine, D.closet, stands('passage', [-1.75, -1.0], [5.5, 6.3]),
+    // the far end of the vault seen on through the arch: its side comes to the floor and its crown to the head
+    stands('passage', [-0.5, 0.45], [12.5, 13.75]), stands('passage', [0.4, 1.45], [13.0, 13.75])],
   anchors: { engine: nav('passage', [-8.6, 15.4], 0), cross: nav('passage', [-7.2, 11.6], starboard), vault: nav('passage', [0, 1.0], starboard) },
 };
 
@@ -324,24 +327,26 @@ export const ENGINE = {
   id: 'engine', name: 'Engine room', zone: 'engine', budget: 49500, lights: 0,
   spawn: nav('engine', [0, 1.6], 0),
   shapes: [area('engine', [[-3.85, 0.6], [3.42, 0.6], [3.42, 7.95], [-3.85, 7.95]]), SILLS.engine],
-  blocks: [D.engine, ...[-1.905, 1.905].map((x) => { const [a, , b] = inRoom('engine', [x, 0, 7]); return { at: [a, b], r: 1.68 }; })],
-  anchors: { pilot: nav('engine', [1.8, 4.6], 0), valve: nav('engine', [3.1, 2.54], starboard) },
+  blocks: [D.engine, ...[[1.973, 7], [-1.694, 4.355]].map(([x, z]) => { const [a, , b] = inRoom('engine', [x, 0, z]); return { at: [a, b], r: 1.88 }; })],   // the furnaces and their mouths
+  anchors: { pilot: nav('engine', [1.87, 4.6], 0), valve: nav('engine', [3.1, 2.54], starboard) },
 };
 
+export const COUCH = { eye: inBlue([-0.92, 1.15, 4.7]), look: inBlue([0.55, 0.5, 4.6]), stand: inBlue([-1.7, 0, 4.7]) };
 export const LOUNGE = {
   id: 'lounge', name: 'Blue room', zone: 'lounge', budget: 49500, lights: 0,
-  spawn: nav('blueroom', [0, 2.5], port),
-  shapes: [area('blueroom', [[-2.8, 2.2], [2.8, 2.2], [2.8, 7.99], [-2.8, 7.99]]), SILLS.lounge],
+  spawn: nav('blueroom', [0, 2.62], port),
+  // a body's half width off the feet of the door's wall and the console's, and round the corners into the console's alcove
+  shapes: [area('blueroom', [[-2.8, 2.41], [2.8, 2.41], [2.8, 7.42], [0.98, 7.42], [0.8, 7.49], [0.72, 7.68], [-0.72, 7.68], [-0.8, 7.49], [-0.98, 7.42], [-2.8, 7.42]]), SILLS.lounge],
   blocks: [
     D.lounge,
-    stands('blueroom', [-0.62, 0.76], [2.56, 4.5]),                       // the table, its near end over the way round it
-    stands('blueroom', [0.7, 1.4], [2.46, 4.58]),
-    ...seated('blueroom', [-1.26, -0.6], [2.46, 4.58], inBlue([-0.88, 1.15, 3.42]), 0.06),
-    stands('blueroom', [-3.0, -1.98], [5.0, 6.15]),                       // the crates
+    // each a body's half width out from what is drawn
+    stands('blueroom', [-0.89, 1.0], [2.94, 6.72]),                       // the table, a metre in from the door wall's foot
+    stands('blueroom', [0.45, 1.6], [2.96, 6.7]),
+    ...seated('blueroom', [-1.48, -0.6], [2.96, 6.13], COUCH.eye, 0.06),
+    stands('blueroom', [-3.1, -1.91], [6.52, 7.65]),                      // the crates
   ],
-  anchors: { door: nav('blueroom', [0, 2.45], port), couch: nav('blueroom', [-1.6, 3.42], port), monitor: nav('blueroom', [0.1, 6.7], port) },
+  anchors: { door: nav('blueroom', [0, 2.45], port), couch: nav('blueroom', [-1.7, 4.7], port), monitor: nav('blueroom', [0.1, 7.1], port) },
 };
-export const COUCH = { eye: inBlue([-0.88, 1.15, 3.42]), look: inBlue([0.55, 0.5, 3.3]), stand: inBlue([-1.6, 0, 3.42]) };
 
 export const GALLEY = {
   id: 'galley', name: 'Galley', zone: 'galley', budget: 49500, lights: 0,
@@ -385,7 +390,7 @@ export const HOLD = {
   blocks: [
     ...[0.95, 4.05, 7.95].flatMap((z) => [-1, 1].map((side) => stands('hold', side > 0 ? [2.95, 3.6] : [-3.6, -2.95], [z - 0.32, z + 0.32]))),   // the ribs' feet
     stands('hold', [3.1, 3.6], [2.4, 3.3]),                             // the crate
-    stands('hold', [2.35, 3.25], [6.35, 7.15]),                           // the litter tray
+    stands('hold', [2.3, 3.4], [6.3, 7.2]),                           // the litter tray
     { kind: 'rect', at: [PARCEL[0], PARCEL[2]], half: [0.45, 0.45] },
   ],
   anchors: { door: { at: inRoom('hold', [0, 0, 0.8]), facing: forward }, foot: { at: foot, facing: 0 } },

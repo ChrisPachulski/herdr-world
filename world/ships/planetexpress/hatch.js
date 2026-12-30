@@ -20,7 +20,7 @@ const BYTES = await read(new URL('./hatch.glb', import.meta.url));
 // The hall's door stands part open in the still, its leaf drawn aside and the panel behind it, with the
 // console, across the rest of the way: the panel by itself, which the hall's door slides away with its
 // leaf, and how far along the leaf moves to stand shut.
-const PANEL = [[-0.62, 0.86], [-0.1, 2.3], [-0.8, -0.6]];
+const PANEL = [[-0.62, 0.86], [-0.1, 2.44], [-0.8, -0.55]];
 const SHUT = 0.83;
 const TRIED = 0.16;                                 // how far the airlock's door gives when its keypad is tried
 const LIT = new THREE.Color('#F0323C');
@@ -30,10 +30,10 @@ export function build({ zones }) {
   const model = roomModel(zone, BYTES, { place: PLACES.hatch, name: 'hatch', apart: ['lampRuby'], loose: { hall_panel: PANEL } });
   const { nodes, root } = model;
   nodes.door_hall.position.x = SHUT;
-  // The sleeve's far end, shut: dark.
-  const end = new THREE.Mesh(new THREE.CircleGeometry(1.14, 40).rotateY(Math.PI / 2), basic('#081316', { fog: false, side: THREE.DoubleSide }));
+  // The sleeve's far end, shut: the dark teal still 17 has down it.
+  const end = new THREE.Mesh(new THREE.CircleGeometry(1.14, 40).rotateY(Math.PI / 2), basic('#11242A', { fog: false, side: THREE.DoubleSide }));
   end.name = 'pe-airlock-end';
-  end.position.set(-5.02, 1.29, 2.48);
+  end.position.set(-5.036, 1.29, 2.48);
   root.add(end);
   hitBox(root, 'pe-airlock-keypad', [0.2, 0.86, 0.34], [-3.3, 1.39, 0.926]);
   hitBox(root, 'pe-well-down', [1.5, 0.5, 1.5], [3.24, 0.12, 0.86]);
