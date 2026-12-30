@@ -190,6 +190,9 @@ export default async ({ page, wait, shot: picture, press, point }) => {
       // The way is planned from the cell nearest the feet; feet stopped at a block's corner step onto that cell first.
       if (tries) await route(page, [w.start], { label: label + ' (off the corner)', tol: 0.05 });
       got = await route(page, w.points, { label: tries ? label + ' (try ' + (tries + 1) + ')' : label, tol: tries ? 0.08 : 0.3 });
+      // Held up on the way by a slow frame, the feet can stop in the right area and short of the place asked.
+      const last = w.points.at(-1);
+      if (last && got.ok !== false && await page.evaluate((g) => { const f = window.herdrWorld.voyage.drive().feet; return Math.hypot(f.x - g[0], f.z - g[2]); }, last) > 0.9) got = { ok: false };
     }
     return leg(got.ok === false ? label + ' (no floor under the feet)' : label, got, area);
   };
