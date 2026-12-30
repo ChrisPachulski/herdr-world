@@ -19,8 +19,11 @@ export const { areas: AREAS, doorways: DOORWAYS } = OWN.lounge;
 const BYTES = await read(new URL('./blueroom.glb', import.meta.url));
 const REDRAW = 0.1;                                 // seconds between two pictures of the board in play
 const CHANNELS = ['off', 'THE RACE IS ON', 'THE LAST LAP'];
-const BOARD = { at: [0.067, 0.7705, 4.575], wide: 1.058, deep: 2.71 };   // the board on the table, in the model
-const LIFT = 0.0135;                                // the lit board over the model's own, and what stands on it with it
+const BOARD = { at: [0.067, 0.757, 4.575], wide: 1.058, deep: 2.71 };   // the board on the table, in the model
+const LIFT = 0.003;                                 // the pieces in play over the board's face
+// What the model has printed on its board, too thin to draw cleanly seen edge on: the face drawn here
+// takes its place.
+const PRINTED = { box: [[-0.5, 0.65], [0.7549, 0.7695], [3.2, 5.95]], of: ['trackGreen', 'trackYellow', 'trackPurple', 'trackPink', 'pieceBlue', 'pieceRed', 'pieceLilac', 'line'] };
 const SCREEN = { at: [0.076, 2.33, 8.722], wide: 1.42, high: 1.15 };  // the monitor's glass
 // The model's pieces: the box each lies in and its paint there, the middle of its foot, and the square
 // it is set out on.
@@ -44,38 +47,53 @@ const TRACK = new THREE.CatmullRomCurve3([
   [0.184, 0.257], [0.237, 0.184], [0.356, 0.15], [0.478, 0.18], [0.567, 0.22], [0.655, 0.229], [0.716, 0.208], [0.752, 0.143], [0.779, 0.07], [0.682, 0.06],
 ].map(([u, v]) => new THREE.Vector3(u, 0, v)));
 const PATH = TRACK.getSpacedPoints(STEPS - 1).map(({ x, z }) => [x, z]);
-const HUES = ['#E8443A', '#F2A03A', '#F2E04A', '#4AC46A', '#3A8EE8', '#9A5AD8'];
+// The path's two sides at each end of each square, half its width off its middle, so a square's end is
+// the next one's start round every bend.
+const SIDES = Array.from({ length: STEPS + 1 }, (_, k) => {
+  const at = Math.min(1, Math.max(0, (k - 0.5) / (STEPS - 1)));
+  const [p, way] = [TRACK.getPointAt(at), TRACK.getTangentAt(at)];
+  return [-0.032, 0.032].map((off) => [p.x - way.z * off, p.z + way.x * off]);
+});
+const HUES = ['#7A22C8', '#D77BE0', '#44CEE7', '#F2C11E', '#CC2237', '#2FB01E'];
+const INK = '#14210F';
+// The blots of colour that lie on it, their middles and half their sizes.
+const BLOTS = [
+  ['#B9B4E6', 0.102, 0.357, 0.05, 0.022], ['#B9B4E6', 0.338, 0.925, 0.06, 0.013], ['#B9B4E6', 0.571, 0.1, 0.04, 0.01],
+  ['#CC2237', 0.24, 0.86, 0.035, 0.01], ['#7A22C8', 0.93, 0.698, 0.05, 0.015], ['#D77BE0', 0.837, 0.169, 0.05, 0.012],
+];
 
-// The board at t: green, framed, the rainbow path of squares with a star at the start and a
-// chequered finish. In play a light runs along the path; on the last lap it flashes gold.
+// The board at t, drawn square and laid out long on the table: green, the path of coloured
+// squares winding over it, and the blots. In play it is alight, with a star at the start and a
+// chequered finish, and a light runs along the path; on the last lap the path flashes gold.
 function boardFace(pen, w, h, t, mode) {
-  pen.fillStyle = '#2C6A2A';
+  pen.fillStyle = mode ? '#7AE04A' : '#71C637';
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = mode ? '#7AE04A' : '#5FCB3A';
-  pen.fillRect(w * 0.03, h * 0.04, w * 0.94, h * 0.92);
+  pen.lineWidth = w * 0.005;
+  pen.strokeStyle = INK;
+  for (const [color, u, v, a, b] of BLOTS) {
+    pen.fillStyle = color;
+    pen.beginPath();
+    pen.ellipse(u * w, v * h, a * w, b * h, 0, 0, Math.PI * 2);
+    pen.fill();
+    pen.stroke();
+  }
   const run = (t * 9) % STEPS;
   const flash = mode === 2 ? 0.5 + 0.5 * Math.sin(t * 9) : 0;
-  PATH.forEach(([u, v], k) => {
+  for (let k = 0; k < STEPS; k += 1) {
     const near = mode === 1 ? Math.max(0, 1 - Math.abs(k - run) / 3) : 0;
-    const [ax, az] = PATH[Math.max(0, k - 1)];
-    const [bx, bz] = PATH[Math.min(STEPS - 1, k + 1)];
-    const angle = Math.atan2((bz - az) * h, (bx - ax) * w);
-    const along = Math.hypot((bx - ax) * w, (bz - az) * h) * (k > 0 && k < STEPS - 1 ? 0.46 : 0.92);   // from one to the next
-    const across = w * 0.104;
-    pen.save();
-    pen.translate(u * w, v * h);
-    pen.rotate(angle);
+    const [[a, b], [c, d]] = [SIDES[k], SIDES[k + 1]];
+    pen.beginPath();
+    for (const [u, v] of [a, b, d, c]) pen.lineTo(u * w, v * h);
+    pen.closePath();
     pen.fillStyle = mode === 2 && flash > 0.5 ? '#FFD84A' : HUES[k % HUES.length];
-    pen.fillRect(-along / 2, -across / 2, along, across);
-    pen.strokeStyle = '#1E3A1C';
-    pen.lineWidth = 1.8;
-    pen.strokeRect(-along / 2, -across / 2, along, across);
+    pen.fill();
     if (near > 0) {
       pen.fillStyle = `rgba(255, 255, 240, ${0.85 * near})`;
-      pen.fillRect(-along / 2, -across / 2, along, across);
+      pen.fill();
     }
-    pen.restore();
-  });
+    pen.stroke();
+  }
+  if (!mode) return;
   // the start's star
   const [su, sv] = PATH[0];
   pen.fillStyle = '#FFF2A0';
@@ -98,7 +116,6 @@ function boardFace(pen, w, h, t, mode) {
 function tune(game, t) {
   boardFace(game.pen, game.w, game.h, t, game.channel);
   game.texture.needsUpdate = true;
-  game.board.visible = game.channel > 0;
   game.monitor.material = game.channel ? game.material : game.standby;
   game.monitor.visible = game.channel > 0;          // else the model's own blue glass shows
   game.drawn = t;
@@ -115,15 +132,23 @@ const square = (k) => {
 // Building
 ///////////////
 
+// Press a node's paint down toward its foot: the orange piece lies flat in the stills.
+function flatten(node, foot, k) {
+  for (const { geometry: { attributes: { position } } } of node.children) {
+    for (let i = 0; i < position.count; i += 1) position.setY(i, foot + (position.getY(i) - foot) * k);
+  }
+}
+
 function boardGame({ root, nodes, lamps }) {
-  const [w, h] = [400, 1024];                       // the board's own shape
+  const [w, h] = [1024, 1024];
   const texture = canvasTex(w, h, (pen, cw, ch) => boardFace(pen, cw, ch, 0, 0));
   const material = basic('#FFFFFF', { fog: false });
   material.map = texture;
+  material.toneMapped = false;                      // its colours as the room's paint has them
+  texture.anisotropy = 16;                          // seen from the bench it lies nearly edge on
   const board = new THREE.Mesh(new THREE.PlaneGeometry(BOARD.wide, BOARD.deep).rotateX(-Math.PI / 2), material);
   board.name = 'lounge-game-board';
   board.position.set(...BOARD.at);
-  board.visible = false;
   root.add(board);
   const standby = basic('#FFFFFF', { fog: false });
   standby.color.copy(lamps.screenMonitor.color);
@@ -148,10 +173,12 @@ export function build({ scene, zones }) {
     name: 'blueroom',
     apart: ['screenMonitor'],
     shaded: ['screenMonitor'],                      // the blue glass darkens to its edges
-    loose: { ...PIECES, beads: BEADS },
+    loose: { ...PIECES, beads: BEADS, printed: PRINTED },
     without: ['passage_view'],                      // what the still shows through its doorway: the hall itself is there
   });
   const { root, nodes } = model;
+  root.remove(nodes.printed);
+  flatten(nodes.piece_orange, PIECES.piece_orange.foot[1], 0.35);
   hitBox(root, 'lounge-couch', [0.52, 0.85, 2.2], [-0.963, 0.43, 4.71]);
   // The leaves stand apart from the room, to be drawn from the hall while the room behind them is not.
   const leaves = new THREE.Group();

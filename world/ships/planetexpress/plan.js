@@ -256,7 +256,7 @@ function seated(name, [x0, x1], [z0, z1], eye, gap = 0.07) {
 // never falls between them and the owner in the doorway is in both.
 const SILLS = {
   bridge: slab(-0.38, 0.38, 13.9, 15.1),
-  lounge: slab(1.1, 4.1, 9.38, 10.22),
+  lounge: slab(1.1, 4.3, 9.38, 10.22),
   galley: slab(6.3, 7.2, 13.4, 14.76),
   hatch: slab(-1.92, -1.08, -0.5, 1.3),
   passage: slab(-6.3, -5.0, -3.95, -3.15),
@@ -333,13 +333,15 @@ export const COUCH = { eye: inBlue([-0.92, 1.15, 4.7]), look: inBlue([0.55, 0.5,
 export const LOUNGE = {
   id: 'lounge', name: 'Blue room', zone: 'lounge', budget: 49500, lights: 0,
   spawn: nav('blueroom', [0, 2.62], port),
-  shapes: [area('blueroom', [[-2.8, 2.14], [2.8, 2.14], [2.8, 7.68], [-2.8, 7.68]]), SILLS.lounge],
+  // a body's half width off the feet of the door's wall and the console's, and round the corners into the console's alcove
+  shapes: [area('blueroom', [[-2.8, 2.41], [2.8, 2.41], [2.8, 7.42], [0.98, 7.42], [0.8, 7.49], [0.72, 7.68], [-0.72, 7.68], [-0.8, 7.49], [-0.98, 7.42], [-2.8, 7.42]]), SILLS.lounge],
   blocks: [
     D.lounge,
-    stands('blueroom', [-0.75, 0.85], [3.06, 6.6]),                       // the table, a metre in from the door wall's foot
-    stands('blueroom', [0.7, 1.46], [3.08, 6.2]),
-    ...seated('blueroom', [-1.36, -0.6], [3.41, 6.01], COUCH.eye, 0.06),
-    stands('blueroom', [-3.1, -2.05], [6.67, 7.5]),                       // the crates
+    // each a body's half width out from what is drawn
+    stands('blueroom', [-0.89, 1.0], [2.94, 6.72]),                       // the table, a metre in from the door wall's foot
+    stands('blueroom', [0.7, 1.57], [2.96, 6.32]),
+    ...seated('blueroom', [-1.48, -0.6], [3.29, 6.13], COUCH.eye, 0.06),
+    stands('blueroom', [-3.1, -1.91], [6.52, 7.65]),                      // the crates
   ],
   anchors: { door: nav('blueroom', [0, 2.45], port), couch: nav('blueroom', [-1.7, 4.7], port), monitor: nav('blueroom', [0.1, 7.1], port) },
 };
