@@ -22,17 +22,17 @@ OUT = os.path.abspath(os.path.join(HERE, '..', 'galley.glb'))
 BUDGET = 45000
 # Pixel samples from 39, supplemented with hall floor and blue-room seating.
 HEX = {
-    'ink':'#191711', 'gasket':'#5c5347', 'rail':'#7b6f59', 'bay':'#85775f',
-    'reveal':'#79674f', 'cream':'#c7b28f', 'seam':'#44392c',
-    'lamp_mint':'#7dfaba', 'lamp_trim':'#abffd8', 'lamp_split':'#449c86',
+    'ink':'#191711', 'gasket':'#685d4c', 'rail':'#7b6f59', 'bay':'#85775f',
+    'reveal':'#88735a', 'cream':'#e9cea9', 'seam':'#44392c',
+    'lamp_mint':'#7dfaba', 'lamp_trim':'#abffd8', 'lamp_split':'#529f8a',
     'deck':'#583136', 'deckEdge':'#815556', 'door':'#405256', 'kick':'#4f8285',
     'seat':'#354b50', 'seatEdge':'#202f36', 'seatPad':'#51716e',
-    'enamel':'#90cd90', 'tableEdge':'#5a8c62', 'skirt':'#395b4c',
-    'china':'#e9e9ec', 'foot':'#bcb6b6', 'silver':'#a5b4b6', 'handle':'#546975',
-    'aqua':'#55f7be', 'water':'#59d9ae', 'surface':'#6cf8eb', 'glint':'#a7fff4',
-    'scarlet':'#d80931', 'stripe':'#e4d4dc', 'label':'#8b0827', 'cap':'#ed9445',
-    'greens':'#43ac39', 'lime':'#8ad94b', 'beans':'#34480b', 'beansLow':'#273708',
-    'roast':'#4c3e39', 'crust':'#332829', 'bone':'#8a5a44',
+    'enamel':'#88ca89', 'tableEdge':'#5a8c62', 'skirt':'#395b4c',
+    'china':'#f4f4f7', 'foot':'#bcb6b6', 'silver':'#a5b4b6', 'handle':'#546975',
+    'aqua':'#55f7be', 'water':'#59d9ae', 'surface':'#6cf8eb', 'glint':'#88f6db',
+    'scarlet':'#d80931', 'stripe':'#e4d4dc', 'label':'#ac243a', 'cap':'#ed9445',
+    'greens':'#35b436', 'lime':'#a6e56b', 'beans':'#394a0d', 'beansLow':'#273708',
+    'roast':'#463735', 'crust':'#332829', 'bone':'#8a5a44',
 }
 
 def linear(text: str) -> tuple[float, ...]:
@@ -172,7 +172,7 @@ def lip(a,b,d):
     ring = aperture(a,b,d)
     if a >= -.9 or not d:
         return ring
-    adjust = .011*min(1.,d/.032)
+    adjust = .002*min(1.,d/.032)
     return [(x+adjust*max(0.,1.-(x-a-d)/.17),y) for x,y in ring]
 
 def trim_loop(a,b,d):
@@ -184,7 +184,7 @@ def surround(a,b):
     # Through reveal, stepped shadow, brown inner channel, ink and bevel.
     sections = [(0,L+.12), (0,L+.005), (.002,L-.009), (.037,L-.009),
                 (.043,L-.015), (.044,L-.030), (.045,L-.035)]
-    for mat,p,q in zip(('gasket','gasket','gasket','gasket','cream','rail'), sections, sections[1:]):
+    for mat,p,q in zip(('gasket','gasket','gasket','gasket','gasket','gasket'), sections, sections[1:]):
         # Wind the hole's inside toward the centre and the lip toward the diner.
         band(mat,[rear(lip(a,b,d),z) for d,z in (p,q)])
 
@@ -194,7 +194,7 @@ for a,b in windows:
     # Raised dark seam on the sloping head and outer upright, with a
     # narrower light stroke immediately outside the seam.
     band('ink',[rear(trim_loop(a,b,.043),z) for z in (L-.034,L-.038)])
-    for mat,start,end in [('ink',.043,.048),('cream',.048,.051)]:
+    for mat,start,end in [('ink',.043,.047),('cream',.047,.051)]:
         band(mat,[rear(trim_loop(a,b,d),L-.038) for d in (start,end)])
     band('rail',[rear(trim_loop(a,b,.051),z) for z in (L-.038,L-.034)])
 
@@ -234,16 +234,16 @@ def strip(mat, a,b,r):
 ceiling_panel('bay',(-1.146,-.12,2.75,1.80),0,.012)
 for h,radius,mat in [(.003,.0026,'ink'),(.012,.003,'cream')]:
     strip(mat,canopy(-1.063,0,h),canopy(2.60,0,h),radius)
-for pad,h,mat in [(.016,.007,'rail'),(.005,.010,'ink'),(0,.013,'lamp_mint'),(-.008,.014,'lamp_trim'),(-.014,.015,'lamp_mint')]:
+for pad,h,mat in [(.014,.007,'rail'),(.0035,.010,'ink'),(0,.013,'lamp_mint'),(-.004,.014,'lamp_trim'),(-.010,.015,'lamp_mint')]:
     # The drawing tapers the rim. The outboard end sits closer to its edge.
-    loop = round_rect(-.981-pad,.130-pad,2.28+pad,1.48+pad,.061+pad,14)
-    face(mat,[canopy(x,d+.047*(x+.85),h) for x,d in reversed(loop)])
+    loop = round_rect(-.984-pad,.130-pad,2.28+pad,1.48+pad,.066+pad,14)
+    face(mat,[canopy(x,d+.046*(x+.85)-.0019,h) for x,d in reversed(loop)])
 strip('lamp_split',canopy(-.198,.166,.0155),canopy(-.274,1.48,.0155),.0016)
 strip('lamp_trim',canopy(-.194,.166,.0155),canopy(-.270,1.48,.0155),.0015)
 # Mitred edge of the return. The cream face meets the two upright strokes.
 def return_point(x,d):
-    return (x-.059*d,head(x)+.098+.326*d,L-.054-d)
-for a,b,mat in [(-1.064,-1.059,'ink'),(-1.131,-1.064,'cream'),(-1.136,-1.131,'ink')]:
+    return (x-.059*d,head(x)+.096+.326*d,L-.054-d)
+for a,b,mat in [(-1.064,-1.059,'ink'),(-1.130,-1.064,'cream'),(-1.135,-1.130,'ink')]:
     face(mat,[return_point(a,0),return_point(b,0),return_point(b,1.77),return_point(a,1.77)])
     if mat=='ink':
         strip(mat,return_point(a,0),return_point(a,1.77),.002)
@@ -256,11 +256,11 @@ slab('skirt',2.20,1.74,T-.095,.06,.17)
 slab('tableEdge',2.26,1.80,T-.047,.045,.19)
 slab('enamel',2.25,1.79,T-.011,.011,.19)
 for x in (-.72,.72):
-    put('seatEdge',kit.cylinder(.22,.045,(x,.0225,3.21),segments=28))
-    put('seat',kit.cylinder(.095,.69,(x,.375,3.21),segments=32))
+    put('seatEdge',kit.cylinder(.22,.045,(x,.0225,3.21),segments=24))
+    put('seat',kit.cylinder(.095,.69,(x,.375,3.21),segments=24))
     foot_ring = [(.095,.045),(.118,.045),(.123,.049),(.123,.059),
                  (.117,.063),(.117,.069),(.122,.073),(.095,.073)]
-    put('seatEdge',kit.move(kit.lathe(foot_ring,24,closed=True),x,0,3.21))
+    put('seatEdge',kit.move(kit.lathe(foot_ring,16,closed=True),x,0,3.21))
 
 # Two shallow white dishes with graphite outlines and porcelain feet.
 def spun(mat,x,z,profile,n=52,closed=False,depth=1.):
@@ -278,33 +278,42 @@ dish(-.263,3.743,.170)
 
 # Tapered tumblers, separate water, meniscus, bright rim and foot rings.
 def tumbler(x,z,r,h):
-    spun('aqua',x,z,[(0,0),(.693*r,0),(.747*r,.002),(.772*r,.006),(r,h-.002),(r,h),
-                     (.957*r,h),(.73*r,.008),(0,.008)],44,depth=1.30)
+    depth = 2.78 if x < 0 else 2.22 if z > 3 else 1.52
+    # A compact foot and a wider oval lip. Blend the two sections
+    # along the sides to follow the foreshortening in the drawing.
+    wall = kit.lathe([(0,0),(.715*r,0),(.751*r,.002),(.772*r,.006),(r,h-.002),(r,h),
+                      (.957*r,h),(.73*r,.008),(0,.008)],44)
+    for v in wall.verts:
+        v.co.z *= 1.31 + (depth-1.31)*v.co.y/h
+    put('aqua',kit.move(wall,x,T,z))
     level = .0795 if z < 3 else .0655
     spun('water',x,z,[(0,.008),(.750*r,.008),(.855*r,level)],44,depth=1.30)
     spun('surface',x,z,[(.855*r,level),(.76*r,level+.0013),(0,level+.0005)],44,depth=1.30)
-    for y,w in [(h,.975),(level,.855)]:
-        spun('glint',x,z,[(w*r-.0012,y-.0014),(w*r+.0012,y-.0014),(w*r+.0012,y+.0014),(w*r-.0012,y+.0014)],36,True,1.30)
+    for y,w,stretch in [(h,.975,depth),(level,.855,1.30)]:
+        ring = [(w*r-.0012,y-.0014),(w*r+.0012,y-.0014),
+                (w*r+.0012,y+.0014),(w*r-.0012,y+.0014)]
+        spun('glint',x,z,ring,36,True,stretch)
+    foot_y = .008 if z < 3 else .0106
     for angle in (-1.36,1.36):
         stroke=[]
-        for y in (.007 if z<3 else .010,level+.001):
-            w = (.765+.210*y/h)*r
+        for y in (foot_y,level+.001):
+            w = (.771+.095*y/level)*r
             stroke.append((x+w*math.sin(angle),T+y,z-1.30*w*math.cos(angle)))
-        line('glint',stroke,.0012,8,1)
+        line('glint',stroke,.0016,8,1)
 
     # The lower reflection follows the glass foot back to the side strokes.
     arc=[]
     for j in range(25):
         a=(j/12-1)*1.36
-        arc.append((x+.782*r*math.sin(a),T+(.007 if z<3 else .010),z-1.017*r*math.cos(a)))
-    line('glint',arc,.0014,8,1)
-    spun('aqua',x,z,[(.70*r,.001),(.757*r,.001),(.765*r,.004),(.74*r,.005)],36,True,1.30)
-    line('glint',[(x-.61*r,T+level-.009,z-.94*r),
-                  (x-.38*r,T+level-.013,z-1.08*r)],.0011,6,1)
+        arc.append((x+.782*r*math.sin(a),T+foot_y,z-1.21*r*math.cos(a)))
+    line('glint',arc,.0016,8,1)
+    spun('aqua',x,z,[(.68*r,.001),(.738*r,.001),(.775*r,.004),(.74*r,.005)],36,True,1.31)
+    line('glint',[(x-.61*r,T+level-.008,z-.94*r),
+                  (x-.38*r,T+level-.013,z-1.08*r)],.0008,6,1)
 
-tumbler(.346,2.83,.0382,.1014)
-tumbler(.048,3.36,.046,.1165)
-tumbler(-.487,3.36,.039,.105)
+tumbler(.346,2.83,.0382,.1015)
+tumbler(.049,3.36,.046,.1138)
+tumbler(-.486,3.36,.039,.1057)
 
 # Silverware, drawn in plan. The two spoon handles sweep up at the tip.
 def spoon(x,z,dx,dz,mat):
@@ -328,15 +337,25 @@ def spoon(x,z,dx,dz,mat):
     line('ink',[point(t,w*.99,y+.0004+max(0.,w-.009)*.22) for t,w,y in sections[:11]],.0014,7,1)
 spoon(.151,3.855,-.168,-.252,'handle')
 spoon(-.022,3.80,-.113,-.287,'silver')
-# Broad, curved fork shoulder, then the four slightly raised tines.
+# The fork handle ducks under the plate. A single swept shoulder
+# flares into the four tines and turns up from the enamel.
 line('silver',[(-.417,.805,3.714),(-.422,.805,3.682),(-.414,.809,3.644),
-               (-.404,.812,3.621),(-.408,.815,3.607)],.005,8)
-fork = [(-.399,.811,3.622),(-.418,.810,3.608),(-.435,.813,3.608),
-        (-.432,.812,3.594),(-.409,.812,3.594),(-.402,.813,3.599)]
-band('silver',[fork,[(x,y+.005,z) for x,y,z in fork]],True)
+               (-.401,.819,3.627),(-.398,.824,3.615)],.004,8)
+fork = [(-.390,.827,3.618),(-.404,.819,3.612),(-.422,.814,3.609),
+        (-.428,.814,3.610),(-.431,.810,3.596),(-.404,.810,3.595)]
+band('silver',[fork,[(x,y+.003,z) for x,y,z in fork]],True)
 for j in range(4):
-    x=-.406-.009*j
-    line('silver',[(x,.816,3.598),(x-.010,.817,3.614),(x-.027,.826,3.642)],.0022,8)
+    x=-.414-.0056*j
+    # A flattened root tapers as it curls upward into a rounded point.
+    tip=x-.0328+.0017*j
+    tines=[]
+    for u,y,z,r in [(x,.812,3.601,.0022),(x-.010,.815,3.612,.00185),
+                    (tip+.003,.824,3.628,.0016),(tip,.826,3.631,.0011)]:
+        tines.append([(u+r*math.cos(a)-.55*r*math.sin(a),y+r*math.sin(a),z-.78*r*math.sin(a))
+                      for a in (i*math.pi/4 for i in range(8))])
+    band('silver',tines,True)
+    line('ink',[(tip+.006,.825,3.624),(tip,.827,3.632)],.00150,6,1)
+
 def mound(mat,at,radii,n=16,k=8):
     x,y,z = at
     rx,ry,rz = radii
@@ -351,13 +370,13 @@ def mound(mat,at,radii,n=16,k=8):
     put(mat,kit.move(shape,x,y,z),smooth=58)
 
 # A red, striped, pull-tab tin on the first plate.
-mound('scarlet',(.282,.826,3.85),(.098,.054,.076),44,11)
+mound('scarlet',(.279,.826,3.85),(.095,.054,.076),50,11)
 # Paint the bands directly along the surface of the domed tin.
 def tin(u,a):
-    k=math.sqrt(1-((u-.282)/.098)**2)
+    k=math.sqrt(1-((u-.279)/.095)**2)
     return (u,.826+.0555*k*math.sin(a),3.85-.079*k*math.cos(a))
 
-for x,w in [(.300,.002),(.225,.009),(.212,.002)]:
+for x,w in [(.300,.002),(.237,.009),(.226,.002)]:
     stripe = []
     for i in range(19):
         a=.23+i*.14
@@ -369,22 +388,24 @@ for x,w in [(.300,.002),(.225,.009),(.212,.002)]:
     for a,b in zip(pairs,pairs[1:]):
         bm.faces.new((a[0],b[0],b[1],a[1]))
     put('stripe',bm)
-for x in (.232,.217,.209):
-    line('crust',[tin(x-.012*math.cos(a),a) for a in (.25,.49,.72,.96,1.20,1.44)],.0013,7)
-mound('label',(.267,.855,3.780),(.032,.017,.014),24,9)
-line('crust',[(.294,.860,3.767),(.275,.873,3.773),(.244,.865,3.769),
-              (.266,.847,3.763),(.294,.860,3.767)],.002,9,4)
+for x in (.246,.234,.224):
+    line('ink',[tin(x-.012*math.cos(a),a) for a in (.25,.49,.72,.96,1.20,1.44)],.0013,7)
+mound('label',(.267,.856,3.780),(.028,.016,.012),22,8)
+# Rim of the dark lozenge and its four diagonal strokes.
+line('ink',[(.294,.861,3.767),(.286,.869,3.769),(.274,.872,3.772),
+            (.256,.870,3.772),(.244,.866,3.769),(.251,.855,3.766),
+            (.267,.848,3.763),(.280,.851,3.764),(.294,.861,3.767)],.0016,7,2)
 for j in range(4):
-    line('crust',[(.285-j*.007,.864,3.766),(.271-j*.007,.850+j*.002,3.763)],.0015,7)
-mound('label',(.345,.858,3.827),(.012,.009,.012),12,5)
-mound('cap',(.349,.864,3.83),(.008,.005,.008),10,5)
+    line('ink',[(.291-j*.009,.864+.0017*j,3.764),(.274-j*.009,.848+j*.003,3.762)],.0013,7)
+mound('label',(.345,.857,3.818),(.012,.009,.012),12,5)
+mound('cap',(.349,.864,3.812),(.007,.003,.008),10,5)
 # Roast and bone on the other dish.
-mound('crust',(-.313,.824,3.80),(.097,.043,.072),32,11)
+mound('crust',(-.313,.824,3.80),(.092,.042,.072),32,11)
 mound('roast',(-.284,.823,3.77),(.054,.044,.068),32,11)
 mound('crust',(-.278,.850,3.708),(.010,.012,.006),12,6)
 mound('bone',(-.278,.851,3.702),(.005,.007,.004),10,6)
 for x,y in [(-.290,.866),(-.304,.868),(-.316,.864),(-.328,.867),(-.341,.864)]:
-    mound('crust',(x,y,3.798),(.011,.005,.012),12,5)
+    mound('crust',(x,y,3.798),(.011,.005,.012),10,5)
 for x,y in [(-.264,.850),(-.271,.856),(-.264,.864)]:
     line('crust',[(x,y,3.695),(x-.009,y+.007,3.696),(x-.015,y+.004,3.696)],.002,6,2)
 
@@ -394,13 +415,13 @@ for x,z in [(.212,3.681),(-.154,3.773)]:
 for i in range(5):
     mat = 'beansLow' if i%2==0 else 'beans'
     z = 3.624 + i*.014
-    line(mat,[(.155,.837,z),(.183,.840+i*.001,z+.010),
-              (.206,.839,z+.018),(.244,.826+i*.002,z+.010),
-              (.292,.830+i*.001,z+.017)],.0058,8,3)
+    line(mat,[(.166,.838+i*.001,z+.028),(.190,.846+i*.001,z+.020),
+              (.206,.841+i*.001,z+.018),(.244,.834+i*.002,z+.010),
+              (.294,.832+i*.001,z+.009)],.0058,8,3)
     z = 3.729 + i*.014
-    line(mat,[(-.105,.833+i*.003,z),(-.120,.839+i*.003,z+.009),
-              (-.143,.827+i*.002,z+.011),(-.175,.838+i*.001,z+.013),
-              (-.205,.833+i*.001,z+.025)],.0056,8,3)
+    line(mat,[(-.105,.842+i*.001,z+.002),(-.120,.846+i*.001,z+.007),
+              (-.143,.828+i*.002,z+.011),(-.175,.840+i*.001,z+.013),
+              (-.205,.832+i*.001,z+.025)],.0056,8,3)
 
 # Sprigs on the front slopes of the dishes. The measured tips define
 # the fan of stems. Depth varies with distance from the dish centre.
@@ -408,45 +429,60 @@ def sprig(u,v,z,ends):
     def at(px,py,depth):
         return ((800-px)*depth/2700,1.08+(450-py)*depth/2700,1.08+depth)
     root=at(u,v,z-1.08)
-    root=(root[0],max(.840,root[1]),z)
-    mound('greens',root,(.011,.008,.013),10,5)
+    root=(root[0],max(.839,root[1]),z)
+    mound('greens',root,(.010,.008,.014),10,5)
     for i,(px,py) in enumerate(ends):
-        depth=z-1.08+.006*i
+        depth=z-1.08+.004*i
         tip=at(px,py,depth)
-        mid=at(.58*u+.42*px, v*.41+py*.59, depth-.004)
-        line('greens',[root,mid,tip],.0054,7,3)
-        mound('greens',tip,(.0065,.0065,.006),8,4)
-        line('lime',[(x-.002,y+.001,z0-.0043) for x,y,z0 in (root,mid,tip)],.001,5,2)
+        mid=at(.58*u+.42*px, v*.56+py*.44-1, depth-.002)
+        # Keep short tips clear of the near rim, with a hook at the end.
+        curl = min(2., math.hypot(u-px,v-py)*.08)
+        bend=at(.26*u+.74*px, v*.26+py*.74-curl, depth+.0005)
+        line('greens',[root,mid,bend,tip],.0043,7,2)
+        mound('greens',tip,(.006,.0058,.006),8,4)
+        line('lime',[(x-.002,y+.001,z0-.0046) for x,y,z0 in (root,mid,tip)],.001,5,1)
 
-for x,z,w in [(.351,3.662,.077),(-.261,3.641,.063)]:
-    mound('greens',(x,.836,z),(w,.010,.042),18,5)
+for x,z,w in [(.356,3.638,.082),(-.255,3.617,.061)]:
+    mound('greens',(x,.837,z),(w,.010,.034),18,5)
     for i in range(6):
-        mound('greens',(x+w*(i-2.5)*.33,.837+.002*(i%2),z-.013),(.016,.009,.023),9,4)
+        mound('greens',(x+w*(i-2.5)*.33,.838+.002*(i%2),z-.008),(.014,.007,.023),9,4)
 for u,v,z,ends in [
-    (357,697,3.689,[(339,662),(353,678),(378,666)]),
-    (350,707,3.687,[(321,683),(330,690)]),
-    (397,705,3.658,[(393,690),(410,701)]),
-    (446,706,3.644,[(430,670),(465,679),(490,656)]),
-    (474,693,3.637,[(479,671),(486,675),(451,685)]),
-    (467,708,3.651,[(494,696),(509,688)]),
-    (1013,713,3.651,[(994,694),(1011,697),(1028,688)]),
-    (983,709,3.673,[(963,704),(990,700)]),
-    (1052,712,3.626,[(1072,684),(1075,677),(1069,692)]),
-    (1092,714,3.623,[(1081,696),(1104,704),(1112,700)]),
-    (1135,719,3.615,[(1124,710),(1140,696)]),
-    (1167,718,3.627,[(1164,702),(1185,707)])]:
+    (357,697,3.689,[(341,662),(359,676),(381,665)]),
+    (350,707,3.666,[(309,690),(335,695),(328,687),(339,689)]),
+    (397,705,3.638,[(393,690),(414,698),(428,692)]),
+    (446,706,3.644,[(430,670),(469,680),(489,659)]),
+    (474,693,3.645,[(470,672),(482,678),(451,685)]),
+    (467,708,3.647,[(494,696),(509,688),(482,709)]),
+    (1013,713,3.639,[(994,694),(1011,697),(1028,690)]),
+    (983,709,3.673,[(961,703),(972,705),(990,700)]),
+    (1052,712,3.626,[(1072,684),(1075,677),(1081,703)]),
+    (1092,714,3.616,[(1081,695),(1104,704),(1112,700)]),
+    (1133,717,3.611,[(1107,704),(1131,706),(1142,698)]),
+    (1166,718,3.610,[(1157,704),(1171,697),(1185,706),(1200,710)])]:
     sprig(u,v,z,ends)
+# Connected bunches at the rolled edges. The stems hang over the
+# slope of each plate and turn back in to meet the sprigs above.
+for cluster in [
+    [(.435,.838,3.667),(.387,.839,3.615),(.341,.841,3.587),
+     (.310,.841,3.593),(.289,.839,3.620)],
+    [(-.211,.838,3.654),(-.235,.838,3.600),(-.269,.841,3.590),
+     (-.286,.841,3.586),(-.295,.840,3.601)],
+    [(-.307,.840,3.620),(-.325,.842,3.610),(-.339,.841,3.619),
+     (-.352,.842,3.635),(-.367,.841,3.655)]]:
+    line('greens',cluster,.0061,8,3)
+line('lime',[(.355,.840,3.579),(.344,.844,3.578),(.336,.855,3.580),
+             (.328,.849,3.581),(.320,.840,3.582)],.0014,7,3)
 # Low curled leaves across the rim. A few jut over the bevel.
 for u,v,z0 in [(315,688,3.788),(336,692,3.72),(352,683,3.73),(376,690,3.71),
                (414,695,3.699),(459,676,3.715),(431,695,3.66),(494,699,3.659),
                (969,704,3.715),(1031,709,3.65),(1065,701,3.663),(1090,709,3.635),
-               (1105,715,3.614),(1130,716,3.634),(1167,715,3.651),(1183,711,3.709)]:
+               (1105,715,3.595),(1130,716,3.601),(1167,715,3.634),(1182,711,3.647)]:
     x=(800-u)*(z0-1.08)/2700
-    y=max(.841,1.08+(450-v)*(z0-1.08)/2700)
-    mound('greens',(x,y,z0),(.010,.006,.013),10,4)
+    y=max(.839,1.08+(450-v)*(z0-1.08)/2700)
+    mound('greens',(x,y,z0),(.009,.005,.012),10,4)
     line('lime',[(x-.008,y,z0-.009),(x,y+.006,z0-.007),(x+.006,y+.005,z0-.006)],.001,5)
 
-for x,z in [(.488,3.79),(.44,3.705),(-.388,3.749)]:
+for x,z in [(.484,3.788),(.44,3.705),(-.365,3.661)]:
     mound('greens',(x,.835,z),(.016,.006,.012),10,5)
 
 # Only the rear bay above the tabletop is visible. Inferred beyond that crop:
@@ -455,7 +491,7 @@ for i,(x,z,way) in enumerate([(.36,4.40,1),(-.36,4.40,1),(.36,2.02,-1),(-.36,2.0
     name = f'seat_{i+1}'
     def chair(mat,bm):
         put(mat,kit.move(kit.turn(bm,'y',180 if way < 0 else 0),x,0,z),name)
-    chair('seatEdge',kit.cylinder(.19,.038,(0,.019,0),segments=24))
+    chair('seatEdge',kit.cylinder(.19,.038,(0,.019,0),segments=20))
     chair('seat',kit.cylinder(.072,.36,(0,.216,0),segments=16))
     chair('seatEdge',kit.box(.56,.112,.55,(0,.41,0),.024,2))
     chair('seatPad',kit.box(.544,.071,.499,(0,.477,-.022),.024,2))
@@ -491,7 +527,7 @@ for side in (-1,1):
             panel(m,(side*W,1.42,z),normal_z,Y,1.50-2*delta,2.05-2*delta,dep,.083-delta)
         for y in (.55,2.29):
             for end in (-.605,.605):
-                put('gasket',kit.ball(1,(side*(W-.022),y,z+end),8,4,(.008,.019,.019)))
+                put('gasket',kit.ball(1,(side*(W-.022),y,z+end),7,3,(.008,.019,.019)))
     for z in (1.65,3.30,4.95):
         box('seam',(side*(W-.046),H/2,z),(.092,H,.108),.008)
         box('cream',(side*(W-.062),H/2,z),(.08,H,.086),.007)
