@@ -19,6 +19,7 @@
 //         names] }, where something else stands in the box
 // shaded  the screens and lamps that keep the fall of light baked on them all the same
 // without the nodes left out; only, the nodes taken
+// light   { material: how much of its light it keeps, 0 to 1 }, for a room the show lights lower than its colours
 //
 // What the game itself adds to a room (a door's jambs, a ladder, a button) is drawn the same way with
 // `sketch`.
@@ -123,7 +124,7 @@ function apartFrom(list, box) {
 // The room's model
 ///////////////
 
-export function roomModel(parent, bytes, { place, name = 'room', apart = [], cut = [], loose = {}, shaded = [], without = [], only = null }) {
+export function roomModel(parent, bytes, { place, name = 'room', apart = [], cut = [], loose = {}, shaded = [], without = [], only = null, light = {} }) {
   const root = new THREE.Group();
   root.name = `model:${name}`;
   root.position.set(...place.at);
@@ -134,7 +135,7 @@ export function roomModel(parent, bytes, { place, name = 'room', apart = [], cut
   const parsed = parse(bytes, ({ name: called = '', pbrMetallicRoughness: pbr = {} }) => {
     const material = new THREE.MeshBasicMaterial();
     material.name = called;
-    material.color.fromArray(pbr.baseColorFactor ?? [1, 1, 1]);
+    material.color.fromArray(pbr.baseColorFactor ?? [1, 1, 1]).multiplyScalar(light[called] ?? 1);
     return material;
   });
   // A loose node stands even where the model has nothing in its box, so what moves it always finds it.
