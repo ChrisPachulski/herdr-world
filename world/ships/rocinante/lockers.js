@@ -76,7 +76,7 @@ export function doors(ajar, own, side = 'outer') {
 // The part of the status panel that is live, between its two pairs of keys: whether the inner doors
 // are locked, and the air in the lock. In the model's own pinks, as the show has it.
 const PINK = { ground: '#0C2231', rim: '#D5548B', fill: '#7E2850', ice: '#B9F7FB', lime: '#A9D98A' };
-const LIVE = { v0: 0.32, v1: 0.8 };
+const LIVE = { v0: 0.255, v1: 0.785 };
 const statusFace = ({ inner, outer, pressure, equalizing }) => (pen, w, h) => {
   const words = (line, x, y, size, color, align = 'center') => text(pen, line, w * x, h * y,
     { font: `700 ${Math.round(h * size)}px ${FACE}`, color, align, base: 'middle', track: '1px' });
@@ -108,7 +108,7 @@ const statusFace = ({ inner, outer, pressure, equalizing }) => (pen, w, h) => {
   }
 };
 // The keys the model draws over and under it, each where it is on the panel's glass.
-const KEYS = [['inner', true, 0.21, 0.878], ['inner', false, 0.75, 0.878], ['outer', true, 0.21, 0.166], ['outer', false, 0.75, 0.166]];
+const KEYS = [['inner', true, 0.21, 0.86], ['inner', false, 0.75, 0.86], ['outer', true, 0.21, 0.13], ['outer', false, 0.75, 0.13]];
 
 ///////////////
 // The suit bays
@@ -201,7 +201,7 @@ function hangHatch(root, lid) {
 
 export function build({ zones, parts }) {
   const zone = zones.airlock;
-  const model = deckModel(zone, BYTES, { at: LOCKERS.at, turn: LOCKERS.turn, gain: { lamp_deck: 0.6, screen_status: 0.28 } });
+  const model = deckModel(zone, BYTES, { at: LOCKERS.at, turn: LOCKERS.turn, gain: { lamp_deck: 0.6, screen_status: 0.135 } });
   const { root, nodes, materials } = model;
   // The way in from the hull's doorway, as tall as that is, to the model's docking collar: over it the
   // eye comes down from the hull's scale to the room's (floorplan.js).
