@@ -71,10 +71,14 @@ const LAUNCH = { n: '42', eye: [28, 2.1, -12.1], look: [0, 7.55, -2.65], fov: 50
 // room's model: `eye`; `look`, or `turn` [yaw, pitch] with yaw 0 toward -z; `roll`; `f`, the focal
 // length in pixels of a 1600 x 900 picture; `c`, where the lens's axis meets that picture, off its
 // middle where a still was cropped or panned; `squeeze`, its focal length up over that across, for a
-// still drawn narrower than it stands; `near`, to look through the wall behind the camera.
+// still drawn narrower than it stands; `near`, to look through the wall behind the camera; `cut`
+// [[point, into], ...], planes that take away all that lies behind them, where one distance from the
+// lens cannot part what is in the way from what is in the still, all but the lowest `floor` metres of
+// the room; `bars`, the black at either side of a 4:3 still, in pixels of the 1600.
 // `stand` is where the feet are put, in the same model, so the room the frame was taken in is drawn.
 // `by` moves a room's own coordinates.
 const solved = (n, room, stand, eye, aim, f, more = {}) => ({ n, room, stand, eye, ...(aim.length === 3 ? { look: aim } : { turn: aim }), f, ...more });
+const PORT_CORNER = [[[0, 0, 0.42], [0, 0, 1]], [[-4.1, 0, 0], [1, 0, 0]]];   // the engine room without its door's wall, that wall's pipes and its starboard wall
 const VIEWS = [
   solved('16', 'hall', [-0.6, 5], [2.9336, 1.7105, 9.3868], [-0.7672, -0.1544], 1623.37, { roll: 0.0263, near: 3.8, note: 'the hall, toward its after door' }),
   solved('30', 'hall', [-0.6, 5], [-1.79484, 1.60404, 11.685], [-1.57981, 1.54562, 10.71014], 1457.8, { c: [680.6, 529.1], roll: -0.0057, squeeze: 1.064418, note: 'the hall looking aft' }),
@@ -88,13 +92,13 @@ const VIEWS = [
   solved('36', 'hold', [0, 5], [1.605, 1.245, 5.178], [2.04338, 1.46434, 4.30638], 2700, { note: 'hold ribs, dome lamp and crate' }),
   solved('37', 'hold', [0, 5], [-0.3533, 0.88439, 7.10271], [0.61548, 0.69171, 6.94668], 3259.84, { note: 'the litter tray' }),
   solved('55', 'engine', [0, 1.6], [-0.099, 1.535, -11.3], [-0.099, 1.53035, -10.3], 3720, { near: 11.36, note: 'the two furnaces' }),
-  solved('34', 'engine', [0, 1.6], [-4.360885, 1.88147, -5.91816], [-3.698841, 1.827496, -5.170641], 2279.61, { c: [602.3, 643.2], roll: 0.021, near: 10.2, note: 'the engine room, its near furnace' }),
-  solved('34', 'engine', [0, 1.6], [-15.386551, 2.038321, -5.396456], [-14.634841, 1.479935, -5.045547], 2795.65, { as: '34both', c: [695.5, 2386.6], roll: -0.03513, near: 13.5, note: 'the engine room, both furnaces' }),
+  solved('34', 'engine', [0, 1.6], [-4.8526, 1.8152, -6.1762], [2.2471, 0.05], 2261.41, { c: [250.6, 381.4], roll: 0.0301, cut: PORT_CORNER, bars: 184, note: 'the engine room; the second furnace is out of frame' }),
   solved('32', 'quarters', [0.2, 1.7], [3.1, 1.04, 1.812], [-0.9, 1.04, 1.812], 1000, { note: 'the hammocks and the desk' }),
   solved('33', 'closet', [6, 0.7], [6, 1.4, -1.625], [6, 1.4, 1.91], 1480, { c: [742, 540], near: 1.7, note: 'the supply closet' }),
   solved('39', 'galley', [-1.7, 1], [0, 1.08, 1.08], [0, 1.08, 6.6], 2700, { note: 'the galley table and window' }),
   solved('40', 'blueroom', [0, 2.62], [0.013505, 1.234439, 15.224215], [0.019363, 1.171499, 10.224615], 3352.7, { c: [814.3, 451.8], roll: -0.00095, near: 8.22, note: 'the blue room and the hall through its doorway' }),
-  solved('38', 'blueroom', [0, 7.12], [2.773674, 1.632893, 16.31756], [0.026665, 1.691265, 12.140176], 3033.28, { c: [-192, 241.4], roll: 0.002165, near: 7.25, note: 'the game table' }),
+  solved('40', 'blueroom', [0, 2.62], [0, 1.7, 2.62], [0, 1.45, -3], 700, { as: '40door', note: 'through the open door, from the owner\'s eye' }),
+  solved('38', 'blueroom', [0, 7.12], [2.773674, 1.632893, 16.31756], [0.026665, 1.691265, 12.140176], 3033.28, { c: [-192, 241.4], roll: 0.002165, cut: [[[0, 0, 7.6], [0, 0, -1]]], floor: 0.003, note: 'the game table' }),
   solved('54', 'blueroom', [0, 7.12], [3.3768, 1.64456, 0.05018], [4.204778, -0.003642], 2057.74, { c: [2334.6, 503.4], roll: 0.023466, near: 5.745, note: 'the monitor and its console' }),
   ...[
     ['20', [-0.16, 1.93, -0.152], [-0.136, 1.865, 0.846], 57.81, 0, 0.46, ''],
@@ -108,7 +112,7 @@ const VIEWS = [
   ].map(([n, eye, look, fov, lean, near, note]) => solved(n, 'bridge', [-1.9, 2.6], eye, look, 450 / Math.tan((fov * Math.PI) / 360), { roll: (lean * Math.PI) / 180, near, note })),
 ];
 // That camera in the ship: the eye, what it looks at, its up, and its lens as the pin takes them.
-function inShip({ room, eye, look, turn = null, roll = 0, f, c = [800, 450], squeeze = 1, near = null, stand, ...view }) {
+function inShip({ room, eye, look, turn = null, roll = 0, f, c = [800, 450], squeeze = 1, near = null, cut = [], floor = null, stand, ...view }) {
   const at = (point) => inRoom(room, point);
   const [yaw, pitch] = turn ?? [Math.atan2(look[0] - eye[0], eye[2] - look[2]), Math.atan2(look[1] - eye[1], Math.hypot(look[0] - eye[0], look[2] - eye[2]))];
   const ahead = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
@@ -120,6 +124,8 @@ function inShip({ room, eye, look, turn = null, roll = 0, f, c = [800, 450], squ
   return {
     ...view, stand: at([stand[0], 0, stand[1]]), eye: from, look: at(plus(eye, ahead)), up: at(plus(eye, up)).map((v, k) => v - from[k]),
     fov: (360 / Math.PI) * Math.atan(450 / f), lens: [(800 - c[0]) / 800, (c[1] - 450) / 450], squeeze, near, wide: true,
+    cut: cut.map(([point, into]) => [at(point), at(plus(point, into)).map((v, k) => v - at(point)[k])]),
+    floor: floor === null ? null : at([0, floor, 0])[1],
   };
 }
 const INSIDE = VIEWS.map(inShip);
@@ -224,7 +230,28 @@ const pin = (page, view) => page.evaluate(([v, id]) => {
       scene.fog = null;
       camera.layers.set(31);
     }
+    // A still's cuts: what lies before every plane is drawn, and so is the floor where it is kept.
+    const V = camera.position.constructor;
+    const plane = (point, into) => ({ normal: new V(...into), constant: -new V(...into).dot(new V(...point)) });
+    const cuts = cam === camera && p?.cut?.length ? p.cut.map((c) => plane(...c)) : null;
+    const paints = new Set();
+    if (cuts && p.floor !== null) {
+      cuts.push(plane([0, p.floor, 0], [0, -1, 0]));
+      scene.traverse((o) => { for (const m of [o.material ?? []].flat()) paints.add(m); });
+      for (const m of paints) Object.assign(m, { clippingPlanes: cuts, clipIntersection: true });
+      renderer.localClippingEnabled = true;
+    } else renderer.clippingPlanes = cuts ?? [];
     const done = render(scene, cam);
+    renderer.clippingPlanes = [];
+    renderer.localClippingEnabled = false;
+    for (const m of paints) Object.assign(m, { clippingPlanes: null, clipIntersection: false });
+    // The lens is handed back: the page culls the rooms behind the doors by it from the owner's own eye,
+    // where a still's near plane would cut the doorway away.
+    if (cam === camera && p) {
+      camera.near = w.camNear;
+      camera.fov = w.camFov;
+      camera.updateProjectionMatrix();
+    }
     if (kept) {
       scene.background = kept.background;
       scene.fog = kept.fog;
@@ -347,7 +374,7 @@ function font() {
 
 // The pair for frame `n`: the frame and our shot, both 600 px high, side by side, each labelled
 // over its top.
-function pair(n, ours, { missing = null, note = null } = {}, as = n) {
+function pair(n, ours, { missing = null, note = null, bars = 0 } = {}, as = n) {
   const frames = path.join(REFS, 'frames');
   const ref = readdirSync(frames).find((f) => f.startsWith(`${n}-`));
   if (!ref || !existsSync(ours)) return null;
@@ -361,7 +388,7 @@ function pair(n, ours, { missing = null, note = null } = {}, as = n) {
   const ourText = missing ? `ours ${n}: MISSING ${missing}` : note ? `ours ${n} (${note})` : `ours ${n}`;
   execFileSync('magick', [
     '(', path.join(frames, ref), '-resize', 'x600', ...label(`reference ${name}`, path.join(frames, ref)), ')',
-    '(', ours, '-resize', 'x600', ...label(ourText, ours), ')',
+    '(', ours, '-resize', 'x600', ...(bars ? ['-fill', 'black', '-draw', `rectangle 0,0 ${Math.round(bars / 1.5)},600 rectangle ${Math.round((1600 - bars) / 1.5)},0 1067,600`] : []), ...label(ourText, ours), ')',
     '-background', '#111111', '+append', '-quality', '88', out,
   ]);
   return out;
@@ -391,7 +418,7 @@ const wanted = (list) => list.filter((view) => !ONLY || ONLY.has(view.n));
 export default async ({ page, wait, press, point, evalIn }) => {
   const made = new Map();
   const dir = path.resolve(process.argv[4] || path.join(HERE, '..', 'ours'));    // run.mjs's <outdir>
-  const keep = (view, file, extra = {}) => made.set(extra.as ?? view.n, [file, { missing: view.missing ?? null, note: extra.note ?? view.note ?? null }]);
+  const keep = (view, file, extra = {}) => made.set(extra.as ?? view.n, [file, { missing: view.missing ?? null, bars: view.bars ?? 0, note: extra.note ?? view.note ?? null }]);
   const reach = reacher(page, { wait, press, point });
   // Every ship drawn in full: a docked ship far off is otherwise drawn as its far version, outside the
   // hull's own group, which the sky frames leave out and the hangar frames hide (hangar.js, ?far=0).
@@ -461,7 +488,7 @@ export default async ({ page, wait, press, point, evalIn }) => {
       eye = look.map((v, i) => v + view.off[i]);
     }
     // A view from a seat is the seat's own camera, as the owner has it sitting there.
-    await pin(page, view.sit ? null : { eye, look, up: view.up, fov: view.fov, lens: view.lens, squeeze: view.squeeze, near: view.near });
+    await pin(page, view.sit ? null : { eye, look, up: view.up, fov: view.fov, lens: view.lens, squeeze: view.squeeze, near: view.near, cut: view.cut, floor: view.floor });
     await closePanel(page);
     await bare(page);
     await wait(1300);

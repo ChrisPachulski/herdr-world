@@ -378,7 +378,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await page.evaluate(() => {
     window.__blue = [];
     const look = () => {
-      const s = window.herdrWorld.voyage.report?.() ?? null;
+      const s = window.herdrWorld.voyage.report().cabin;
       if (s?.zone === 'lounge' && !s.sitting) window.__blue.push([s.feet[0], s.feet[2]]);
       if (window.__blue) requestAnimationFrame(look);
     };
