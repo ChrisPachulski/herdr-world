@@ -198,12 +198,13 @@ function join(node, plains) {
 
 // The model `bytes` in `parent`, its origin at `at` in the room and turned by `turn`. Gives
 // { root, nodes, materials, shining }: the nodes by their names, the materials by theirs, and those
-// that shine with the room round them, `mirror` strong. `gain` makes a lamp brighter or dimmer than its own colour, by name; `tints` colours a
+// that shine with the room round them, `mirror` strong. Blender's shade on a corner comes down to
+// `least` and no further: a face both of whose ends are tucked in would be a black hole. `gain` makes a lamp brighter or dimmer than its own colour, by name; `tints` colours a
 // pictured surface the file gives no colour of its own; `paint` gives a surface or a lamp another
 // colour than the file's, by name, and with `finish` its own [roughness, metalness]. The lamps whose
 // names `falloff` matches take their light at each corner from the file; those `emits` matches shine
 // with the light the file has them give off, where the rest shine in their surface's colour.
-export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {}, falloff = null, emits = null, paint = {}, mirror = 2.5 }) {
+export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {}, falloff = null, emits = null, paint = {}, mirror = 2.5, least = 0.08 }) {
   const root = new THREE.Group();
   root.position.set(...at);
   root.rotation.y = turn;
@@ -214,6 +215,13 @@ export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, t
     materials[made.name] = made;
     return made;
   }));
+  const shading = new Set();
+  root.traverse(({ material, geometry }) => {
+    if (material?.isMeshStandardMaterial && geometry.attributes.color) shading.add(geometry.attributes.color);
+  });
+  for (const shade of shading) {
+    for (let i = 0; i < shade.count; i += 1) for (let k = 0; k < 3; k += 1) shade.setComponent(i, k, least + (1 - least) * shade.getComponent(i, k));
+  }
   const nodes = {};
   const plains = new Map();
   for (const node of root.children) {
