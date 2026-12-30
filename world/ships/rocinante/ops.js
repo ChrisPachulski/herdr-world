@@ -18,6 +18,7 @@ import { surfaces, lamps, bin, quad, pipe, mesh, meshes, hitBox, hash, screenFra
 import { read, deckModel, roomLamps, spill, spillLight, glassOf, pane, livePane, blank } from './model.js';
 import { frame, holder, redraw, ink, rings, readout, fittedText, hullCameras } from './faces.js';
 import { glowing, castOf, lit } from './cast.js';
+import { hullSheet, HULL_PICTURES } from './cockpit.js';
 
 export const AREAS = ALL.ops;
 export const DOORWAYS = WAYS.ops;
@@ -324,7 +325,8 @@ export function build({ zones, parts }) {
   }
 
   // The stations with a live face: point defence over the gunner's couch, and beside it nav on the
-  // left of its glass and the hull cameras on the right. The two to port keep the model's.
+  // left of its glass and the hull cameras on the right. The two to port keep the model's. On the
+  // berth the hull cameras' pictures are the colour ones on the cockpit's displays, away from it live.
   const guns = glassOf(nodes.screen_a3);
   blank(nodes.screen_a3);
   own.pdcFace = livePane(model.root, guns, (pen, w, h) => pdcFace(pen, w, h), { off: 0.010 });
@@ -336,10 +338,23 @@ export function build({ zones, parts }) {
   const [from, wide] = [0.43, 0.57];
   const cams = livePane(model.root, helm, hullCameras, { u0: from, off: 0.014, transparent: true, ppm: 640 });
   cams.name = 'roci-ops-hullcam';
+  const stills = basic('#C8C8C8', { fog: false });
+  stills.map = hullSheet();
+  own.away = [];
+  own.berthed = [];
   for (const [view, left, high, w, h] of [['landing', 0.049, 0.177, 0.75, 0.48], ['port', 0.056, 0.73, 0.27, 0.18], ['nadir', 0.354, 0.73, 0.27, 0.18], ['starboard', 0.652, 0.73, 0.27, 0.18]]) {
-    const picture = pane(model.root, helm, basic('#101C29', { fog: false }), { u0: from + wide * left, u1: from + wide * (left + w), v0: 1 - high - h, v1: 1 - high, off: 0.011 });
+    const where = { u0: from + wide * left, u1: from + wide * (left + w), v0: 1 - high - h, v1: 1 - high, off: 0.011 };
+    const picture = pane(model.root, helm, basic('#101C29', { fog: false }), where);
     picture.userData.outside = 'screen';
     picture.userData.view = view;
+    picture.visible = false;
+    own.away.push(picture);
+    const still = pane(model.root, helm, stills, where);
+    still.name = `roci-ops-still-${view}`;
+    const { u: [u0, u1], v: [v0, v1] } = HULL_PICTURES[view];
+    const { uv } = still.geometry.attributes;
+    for (let i = 0; i < uv.count; i += 1) uv.setXY(i, u0 + (u1 - u0) * uv.getX(i), v0 + (v1 - v0) * uv.getY(i));
+    own.berthed.push(still);
   }
   for (const [name, glass, u, across] of [['roci-pdc-panel', guns, 0.5, 1.0], ['roci-nav', helm, 0.5, 1.0]]) {
     hitBox(zone, name, 0.35, 0.62, across, ...inOps(glass.point(u, 0.5)));
@@ -463,6 +478,9 @@ export function idle(t, own, drive = {}) {
   if (cast.battle) own.lights[LADDER].color.copy(ROSE);
   own.sweep.position.x = (PLOT_SIZE[0] / 2 - 0.03) * (1 - 2 * ((t / 3.5) % 1));
   own.berth.visible = phase === 'docked';
+  const away = (drive.outside ?? 'hangar') !== 'hangar';
+  for (const picture of own.away) picture.visible = away;
+  for (const still of own.berthed) still.visible = !away;
   own.projection.visible = phase !== 'lift' && phase !== 'land';
   own.projection.rotation.y = 0.16 * Math.sin(t * 0.28);
   const flight = phase !== 'docked';

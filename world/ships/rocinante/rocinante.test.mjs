@@ -390,6 +390,41 @@ test("Rocinante's cockpit shows the model's own hull pictures on the berth and t
   }
 });
 
+test("Rocinante's ops shows the cockpit's colour hull pictures on the berth and the live cameras away from it", () => {
+  const scene = new THREE.Scene();
+  const room = rocinante.interior.build(scene, {});
+  const hull = rocinante.build(new THREE.Group(), kit(rocinante.accent, rocinante.paint));
+  const [views, stills] = [[], []];
+  scene.getObjectByName('zone:ops').traverse((part) => {
+    if (part.userData.view) views.push(part);
+    if (part.name.startsWith('roci-ops-still-')) stills.push(part);
+  });
+  assert.equal(views.length, 4);
+  assert.equal(stills.length, 4);
+  for (const [t, drive, live] of [[1, {}, false], [2, { phase: 'orbit', outside: 'orbit' }, true], [3, { phase: 'land', outside: 'hangar' }, false]]) {
+    rocinante.idle(t, hull, {}, room, drive);
+    assert.ok(views.every(({ visible }) => visible === live), JSON.stringify(drive));
+    assert.ok(stills.every(({ visible }) => visible === !live), JSON.stringify(drive));
+  }
+  // Each lies on the part of the sheet that the cockpit's own display is drawn from.
+  const span = (mesh) => ['getX', 'getY'].map((get) => {
+    const { uv } = mesh.geometry.attributes;
+    const all = Array.from({ length: uv.count }, (_, i) => uv[get](i));
+    return [Math.min(...all), Math.max(...all)];
+  });
+  const cockpit = scene.getObjectByName('zone:cockpit');
+  for (const [display, names] of [['screen_5', ['landing']], ['screen_1', ['port', 'nadir', 'starboard']]]) {
+    let glass = null;
+    cockpit.getObjectByName(display).traverse((part) => { if (part.material?.name === 'screen_glass') glass = part; });
+    const whole = span(glass);
+    for (const name of names) {
+      span(stills.find((still) => still.name.endsWith(name))).forEach(([low, high], d) => {
+        assert.ok(low > whole[d][0] && high < whole[d][1], `${name} ${low} to ${high} on ${display}'s ${whole[d]}`);
+      });
+    }
+  }
+});
+
 test("Rocinante's galley passage is walked as far as its arch and only looked into past it", () => {
   const on = (x, z) => { const at = inGalley([x, 0, z]); return !!standAt(plan, at[0], at[2], at[1]); };
   for (const x of [2.2, 2.55, 2.9]) {

@@ -68,6 +68,14 @@ function carried(bytes) {
   return carriers.get(bytes);
 }
 
+// The picture the model `bytes` lays on its material `name`, a lamp or a display, as deckModel has it
+// there: one deck's displays shown on another's. Null under node.
+export function pictureOn(bytes, name) {
+  const long = new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true);
+  const { materials } = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + long)));
+  return carried(bytes)(materials.find((made) => made.name === name).emissiveTexture, true);
+}
+
 // The three material for a glTF one. `maps` says which pictures a mapped material is laid with, by
 // the start of its name: { panel_map: ['ops-panel', 1.0], ... }, the file's name and metres a tile.
 function painted(gltf, { maps, gain, tints, falloff, emits, paint }, inside) {
