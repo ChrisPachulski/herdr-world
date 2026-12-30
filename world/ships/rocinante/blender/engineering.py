@@ -19,7 +19,7 @@ out = HERE.parent / 'engineering.glb'
 scratch = HERE.parents[4] / 'renders' / 'engineering'
 kit.reset()
 scene = bpy.context.scene
-colors = dict(panel_map='3c5157', plate_map='c6cbc1', iron='283239', seam='080f15',
+colors = dict(panel_map='3c5157', plate_map='819498', recess='182629', iron='283239', seam='080f15',
               edge='627580', steel='98abb2', bright='b7c9d1', dark='141b21',
               rubber='090e12', red='591e26', yellow='d4b541', blue='233f52',
               lampCyan='11d7ff', lampCells='43beee', lampRing='afcfff', lampWhite='ffece1',
@@ -80,6 +80,15 @@ model = kit.Model('engineering',{m:(linear(c),.244 if m in ('nickel','spun') els
                   .84 if m in ('nickel','spun') else .71 if m in ('steel','iron','bright','rim','collar') else .22) for m,c in colors.items()},
                   {'rays':16,'reach':.28,'floor':0.})
 
+# Satin phosphate in the hatch recess and deck punches scatter the strip reflections.
+for key,roughness,metalness in [('plate_map',.79,.52), ('recess',.91,.72)]:
+    mat=model.mats[key]
+    mat.roughness=roughness
+    mat.metallic=metalness
+    shader=next(n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+    shader.inputs['Roughness'].default_value=roughness
+    shader.inputs['Metallic'].default_value=metalness
+
 for name in ('engineering','ladder','screen_reactor'):
     model.node(name)
 node='engineering'
@@ -124,7 +133,10 @@ for x in [-.21,.21]:
 for i in range(11):
     box('steel',0,.201+i*.30+.003*(10-i),.005,.4,.03,.073)
 node='engineering'
-box('plate_map',-.355,-.046,-.82,1.39,.092,1.68)
+# Split the upper deck at its sheet joints to carry the hatch shadow.
+for x in [-.7025,-.0075]:
+    for z in [-1.24,-.4]:
+        box('plate_map',x,-.046,z,.694,.092,.839)
 box('panel_map',-.35,.739,-1.72,1.42,4.815,.12)
 for x in [-1.12,.41]:
     box('panel_map',x,.739,-1.017,.14,4.815,1.595)
@@ -164,10 +176,10 @@ for x,w in [(-2.49,2.55),(1.91,2.86)]:
         box('seam',x,y,-.339,w,.009,.018)
     # Double light troughs. The left bay is lower in the frame.
     x0,x1,H=(-3.59,-1.64,2.866) if left else (.593,3.15,3.095)
-    slope=.065 if left else .055
+    slope=.061 if left else .055
     def strip(mat,xa,xb,dy,h,z):
         def pt(t,k):
-            return (t,H+dy+((.031 if left else -.003) if dy<-.29 else slope)*(t-x1)+k,z)
+            return (t,H+dy+((.019 if left else -.003) if dy<-.211 else slope)*(t-x1)+k,z)
         polygon(mat,[pt(xa,-h/2),pt(xb,-h/2),pt(xb,h/2),pt(xa,h/2)])
     strip('seam',x0-.07,x1+.07,0,.142,-.28)
     if not left:
@@ -183,37 +195,44 @@ for x,w in [(-2.49,2.55),(1.91,2.86)]:
             clip=-3.45+k*.171
             box('iron',clip,2.796+(clip+1.64)*.073,-.266,.007,.012,.01)
     if left:
-        strip('lampCyan',x0,x1, .011,.07,-.273)
+        strip('lampCyan',x0,x1, .010,.07,-.273)
     else:
         # Lens pitches forward below the ceiling lip and is clipped at its inboard end.
         polygon('lampCyan',[(.563,2.965,.081),(.654,2.885,.081),(2.38,2.973,.081),(2.38,3.103,.081)])
         polygon('lampCyan',[(2.38,3.103,.081),(2.38,2.973,.081),(3.09,2.973,.081),(3.09,3.103,.081)])
         strip('iron',x0,x1,-.212,.096,-.32)
     if left:
-        strip('red',x0-.21,x1+.19,-.174,.058,-.252)
+        strip('red',x0-.21,x1+.19,-.188,.058,-.252)
     else:
         strip('iron',x0-.065,x1,-.246,.042,-.24)
     lo,hi=(-3.61,-1.517) if left else (.622,3.227)
-    strip('edge',lo-.023,hi+.023,-.306 if left else -.54,.147,-.314)
-    strip('dark',lo,hi,-.306 if left else -.54,.123,-.309)
+    strip('edge',lo-.023,hi+.023,-.275 if left else -.53,.147,-.314)
+    strip('dark',lo,hi,-.275 if left else -.53,.123,-.309)
     cells=14 if left else 16
     for j in range(cells):
         a=lo+j*(hi-lo)/cells
-        strip('lampCells' if (j<cells-1 if left else j>2) else 'blue',a+.009,a+(hi-lo)/cells-.009,-.306 if left else -.54,.097,-.3)
+        live=j<cells-1 if left else j>2
+        strip('lampCells' if live else 'blue',a+.009,a+(hi-lo)/cells-.009,-.275 if left else -.53,.097,-.3)
+        if live:
+            # Reflector clips alternate at the top and bottom of the shallow louvers.
+            yclip=(2.591+.019*(a+1.64) if left else 2.565-.003*(a-3.15))
+            yclip+=.034 if j%2 else -.034
+            backing='iron' if j%3 else 'seam'
+            polygon(backing,[(a+u,yclip+v,-.289) for u,v in [(.018,0),(.026,.013),(.113,.013),(.12,0)]])
         # Edge clips at the reflector ends
         if (left and j in [5,6,8,10,11]) or (not left and j in [3,4,10,14]):
             for h in [-.021,.018]:
-                strip('iron',a+.022,a+.094,(-.306 if left else -.54)+h,.006,-.294)
+                strip('iron',a+.022,a+.094,(-.275 if left else -.53)+h,.006,-.294)
         if j%2 and (left or j>2):
             for dy in [-.054,.054]:
-                strip('edge',a-.009,a+.009,(-.306 if left else -.54)+dy,.016,-.291)
+                strip('edge',a-.009,a+.009,(-.275 if left else -.53)+dy,.016,-.291)
     for i in range(3):
-        u=(-2.701 if left else 1.434)+(i-1)*(.741 if left else .869)
+        u=(-2.678 if left else 1.434)+(i-1)*(.754 if left else .869)
         if left and i==0:
             continue
         box('edge',u,.83,-.432,.737 if left else .861,2.61,.082)
         box('panel_map',u,.83,-.382,.724 if left else .852,2.591,.03)
-        height=(2.153 if i==1 else 2.157) if left else 2.078-.015*i
+        height=(2.134 if i==1 else 2.135) if left else 2.046-.012*i
         door_panel(u,-.374 if left else -.361,-.354,.726 if left else .853,height)
         for side in [-1,1]:
             for h in [1.384,1.566]:
@@ -228,10 +247,10 @@ for x,w in [(-2.49,2.55),(1.91,2.86)]:
         box('iron',u,2.12,-.369,.72,.012,.015)
     box('lampBlue',x,-.801,-.34,w-.35,.046,.04)
 # Ladder recess and hatch guard
-for x in [-.514,.169]:
+for x in [-.49,.193]:
     box('iron',x,1.39,-1.641,.678,3.45,.045)
     if x<0:
-        door_panel(x,.527,-1.61,.647,1.391)
+        door_panel(x,.575,-1.61,.647,1.315)
     else:
         box('panel_map',x,1.2,-1.61,.625,1.338,.018)
         box('iron',x,1.855,-1.59,.621,.026,.028)
@@ -291,33 +310,36 @@ for y in [.104,.988]:
     box('iron',-.724,y,1.197,.052,.058,.035)
     rod('steel',(-.724,y,1.215),(-.724,y,1.229),.011,6)
 # Twin return rails land behind the service opening. Their ends have clamped sockets.
-guard=[(-.078,.325),(.32,.356),(.54,.712)]
+guard=[(-.168,.298),(.363,.394),(.54,.712)]
 for x,z in guard:
+    for y in [.512,.737] if x>0 else [.512]:
+        rod('iron',(x,y,z),(x,y+.045,z),.021,5)
     rod('edge',(x,-.727 if x>.3 else -.05,z),(x,.787 if x>0 else .563,z),.015,8)
 path('edge',[(x,.561,z) for x,z in guard],.013,8)
-box('iron',-.074,-.081,.274,.055,.128,.177)
-box('edge',-.077,-.039,.321,.054,.081,.067)
+box('iron',-.164,-.081,.247,.055,.128,.177)
+box('edge',-.167,-.039,.294,.054,.081,.067)
 
-rod('iron',(-.078,.518,.325),(-.078,.576,.325),.018,8)
-rod('edge',(-.078,.56,.325),(-.085,.615,.162),.013,7)
-rod('iron',(-.085,.615,.162),(-.085,.014,.162),.012,7)
-box('iron',-.071,-.037,.192,.057,.087,.146)
-path('edge',[(.238,.941,.098),(.307,.946,.219),(.32,.787,.356),(.54,.787,.712)],.015,8)
+rod('iron',(-.168,.518,.298),(-.168,.576,.298),.018,8)
+rod('edge',(-.168,.56,.298),(-.095,.591,.162),.013,7)
+rod('iron',(-.095,.591,.162),(-.095,.014,.162),.012,7)
+box('iron',-.122,-.037,.213,.057,.087,.146)
+path('edge',[(.238,.941,.098),(.307,.946,.219),(.363,.787,.394),(.54,.787,.712)],.015,8)
 for y in [.787,.329]:
-    path('edge',[(.54,y,.712),(.925,y,1.06),(1.029,y,1.102),(1.234,y,1.297),(1.445,y,1.77),(1.579,y,2.047)],.014,8)
-for x,z in [(.925,1.06),(1.445,1.77),(1.579,2.047)]:
-    rod('edge',(x,-.727,z),(x,.787,z),.016,8)
+    path('edge',[(.54,y,.712),(.925,y,1.06),(1.029,y,1.102),(1.234,y,1.297),(1.445,y+.052,1.725),(1.579,y+.072,2.047)],.014,8)
+for x,z in [(.925,1.06),(1.445,1.725),(1.579,2.047)]:
+    rod('edge',(x,-.727,z),(x,.787+(.052 if x==1.445 else .072 if x>1.5 else 0),z),.016,8)
     rod('iron',(x,-.732,z),(x,-.666,z),.039,8)
-add('edge',kit.tube([(-.28,.785,1.042),(.096,.785,1.142),(.306,.785,1.246),(.674,.785,1.689),(.865,.785,2.101),(1.15,.785,2.558)],.017,10,2))
-for x,z in [(-.28,1.042),(.306,1.246),(.865,2.101)]:
-    rod('edge',(x,-.725,z),(x,.785,z),.0145,8)
+add('edge',kit.tube([(-.281,.795,1.047),(.068,.788,1.153),(.306,.793,1.246),(.664,.834,1.622),(.862,.814,2.101),(1.15,.899,2.558)],.017,10,2))
+for x,z in [(-.281,1.047),(.306,1.246),(.862,2.101)]:
+    top=.814 if x>.8 else .795 if x<0 else .793
+    rod('edge',(x,-.725,z),(x,top,z),.0145,8)
     box('dark',x,-.742,z,.073,.038,.079)
     rod('iron',(x,-.735,z),(.44 if x>.1 else -.528,-.735,z),.032,4)
-    rod('iron',(x,.737,z),(x,.78,z),.021,8)
-rod('edge',(1.15,-.729,2.558),(1.15,.785,2.558),.016,8)
+    rod('iron',(x,top-.048,z),(x,top-.005,z),.021,8)
+rod('edge',(1.15,-.729,2.558),(1.15,.899,2.558),.016,8)
 rod('iron',(1.15,-.742,2.558),(1.15,-.69,2.558),.039,8)
-rod('iron',(-.078,-.192,.325),(-.078,.059,.325),.022,6)
-path('iron',[(-.078,-.19,.325),(-.049,-.19,.36),(-.03,-.214,.36)],.037,4)
+rod('iron',(-.168,-.192,.298),(-.168,.059,.298),.022,6)
+path('iron',[(-.168,-.19,.298),(-.049,-.19,.36),(-.03,-.214,.36)],.037,4)
 # Inboard sweep terminates on the outboard turn.
 rail([(cx+1.29*cos(a),cz+1.29*sin(a)) for a in np.arange(3.35,4.25,.43)],h=.862)
 # Continuous lower coaming beneath the stepped access doors.
@@ -413,14 +435,14 @@ rod('lampWhite',(-1.918,.47,2.988),(-1.496,.784,2.937),.012)
 slab('plate_map',[(-3.57,2.505),(-3.23,2.397),(-2.975,2.018),(-2.76,1.86),
                   (-2.346,2.24),(-2.667,2.513),(-2.774,3.196),(-3.57,3.612)],0,.09)
 # Bent outer rails meet their upright in a pair of sleeve clamps.
-for h,z0 in [(1.068,2.877),(.854,3)]:
-    pts=[(-3.326,h,z0+.165),(-3.089 if h>1 else -2.96,h,z0),
-         (-3.008 if h>1 else -2.925,h,2.716 if h>1 else 2.779),
-         (-2.866,h,2.49),(-2.78,h,2.329),(-2.651,h,1.882)]
+for h,z0 in [(1.061,2.877),(.85,3)]:
+    pts=[(-3.326,h,z0+.165),(-3.036 if h>1 else -3.048,h+.045 if h>1 else h+.014,z0),
+         (-2.91 if h>1 else -2.989,h+.043 if h>1 else h,2.725 if h>1 else 2.79),
+         (-2.868,h+.042 if h>1 else h,2.49),(-2.78,h,2.329),(-2.651,h,1.882)]
     add('steel',kit.tube(pts,.014,9,2))
-for x,z in [(-3.326,3.042),(-2.866,2.49)]:
+for x,z in [(-3.326,3.042),(-2.868,2.49)]:
     rod('edge',(x,0,z),(x,1.068,z),.015)
-    for y in [.001,.835,1.048]:
+    for y in [.001,.835,1.061]:
         rod('iron',(x,y,z),(x,y+.038,z),.025,6)
 # Flush overhead liner with gasket and the two longitudinal seams.
 box('iron',1.922,3.171,.873,2.804,.025,.484)
@@ -500,7 +522,7 @@ for k in range(18):
 ring('dark',.538,1.243,.04,.007)
 ring('rubber',.478,1.202,.03,.029)
 for y in [.031,.134,.643,1.016]:
-    ring('dark',.47,y,.03,.014,36)
+    ring('dark',.47,y,.03,.014,26 if y<.15 else 36)
 ring('edge',.473,.018,.047,.096)
 ring('dark',.471,.192,.029,.013)
 for i in range(24):
@@ -620,9 +642,9 @@ for j in range(2):
     z=.359+j*.268
     y=-.174-j*.174
     for x in [-.03,.384]:
-        box('edge',x,y-.044,z,.036,.086,.27)
-    for i in range(9):
-        box('iron',-.02+i*.05,y-.022,z,.009,.043,.25)
+        box('iron',x,y-.044,z,.036,.086,.27)
+    for i in range(10):
+        box('dark',-.02+i*.044,y-.022,z,.008,.043,.25)
     for i in range(4):
         box('dark',.175,y-.014,z-.115+i*.076,.41,.022,.008)
 # Punched foot of stair and boxed stringers.
@@ -638,7 +660,7 @@ for j in range(2):
         box('seam',.006+i*.057,y-.034,.489+j*.268,.025,.015,.005)
 for i in range(8):
     x=-.16+i*.083
-    box('seam',x,-.532,1.033,.041,.027,.009)
+    polygon('seam',[(x+u,-.532+v,1.033) for u,v in [(-.02,-.013),(.02,-.013),(.02,.013),(-.02,.013)]])
 # Edge channels and the blue supply loom under the lowest rung.
 box('seam',-.139,-.528,.866,.043,.032,.292)
 box('iron',-.299,-.163,.806,.373,.036,.088)
@@ -673,8 +695,8 @@ box('dark',-.317,.001,.022,.424,.009,.058)
 for i in range(8):
     a=-.518+.051*i
     polygon('yellow',[(a,.007,.002),(a+.026,.007,.002),(a+.046,.007,.048),(a+.02,.007,.048)])
-for i in range(11):
-    a=-1.066+.049*i
+for i in range(5):
+    a=-.76+.049*i
     polygon('yellow',[(a,.007,.278),(a+.023,.007,.278),(a+.049,.007,.327),(a+.026,.007,.327)])
 # Black coating on the bridge socket and the yellow slashes on the ladder side.
 box('dark',-.645,-.008,.843,.081,.014,.042)
@@ -688,12 +710,12 @@ for y in [-.05,-.084]:
     rod('dark',(-.716,y,1.281),(-.716,y,1.296),.008,5)
 rod('iron',(-.727,-.117,1.276),(-.373,-.125,1.727),.019,5)
 # Rolled rim and diagonal non-slip strips at the service ladder.
-box('iron',-.298,-.032,.075,.39,.069,.056)
-box('dark',-.298,.004,.072,.39,.012,.084)
+box('iron',-.298,-.032,.066,.39,.069,.056)
+box('dark',-.298,.004,.063,.39,.012,.084)
 for i in range(8):
     x=-.494+i*.049
-    polygon('yellow',[(x,.012,.032),(x+.025,.012,.032),(x+.051,.012,.11),(x+.027,.012,.11)])
-box('seam',-.559,.005,.825,.087,.014,.805)
+    polygon('yellow',[(x,.012,.023),(x+.025,.012,.023),(x+.051,.012,.101),(x+.027,.012,.101)])
+box('rubber',-.559,.005,.825,.087,.014,.805)
 for i in range(7):
     z=.461+i*.105
     polygon('yellow',[(-.602,.015,z+.042),(-.518,.015,z),(-.518,.015,z+.054),(-.602,.015,z+.096)])
@@ -763,8 +785,8 @@ rod('edge',(-.727,-.083,1.33),(-.01,-.091,2.364),.049,4)
 rod('edge',(-.72,-.072,1.31),(-.689,-.03,1.389),.023,6)
 rod('iron',(-.685,-.045,1.371),(-.313,-.059,1.838),.021,6)
 # Flush polycarbonate cover over the recessed channel on the walk.
-rod('iron',(-.716,-.007,1.436),(-.35,-.007,1.924),.022,6)
-rod('lampWhite',(-.713,.006,1.445),(-.353,.006,1.919),.013,8)
+rod('iron',(-.721,-.007,1.422),(-.36,-.007,1.924),.022,6)
+rod('lampWhite',(-.718,.006,1.431),(-.363,.006,1.919),.013,8)
 for j in range(4):
     z=2.934+.51*j
     box('iron',2.212,-.27,z,.31,2.781,.353)
@@ -798,7 +820,13 @@ box('red',-.36,.078,-.781,.058,.028,.01)
 path('steel',[(-.838,0,1.312),(-.786,-.044,1.376),(-.672,-.533,1.667)],.044,4)
 path('steel',[(-.318,.002,1.211),(-.323,-.72,1.203),(-.142,-.743,1.184)],.028,4)
 box('plate_map',.89,-.77,1.861,1.265,.082,3.257)
-path('steel',[(.925,-.731,1.06),(.925,.787,1.06),(1.029,.787,1.102),(1.234,.787,1.297),(1.445,.787,1.77),(1.445,-.73,1.77)],.017)
+path('steel',[(.925,-.731,1.06),(.925,.787,1.06),(1.029,.787,1.102),(1.234,.787,1.297),(1.445,.839,1.725),(1.445,-.73,1.725)],.017)
+# Stepped coolant enclosure below the left return, with two cover seams and a pilot bezel.
+for y,z,w in [(.085,1.491,.76),(.188,1.421,.634),(.284,1.34,.481)]:
+    box('blue',-2.98,y,z,w,.089,.485)
+    box('seam',-2.98,y+.046,z+.161,w,.009,.035)
+box('iron',-3.013,.197,1.675,.126,.042,.043)
+box('edge',-3.014,.196,1.699,.088,.011,.009)
 for x in [-3.206,-3.034,-2.849]:
     box('iron',x,.186,1.987,.166,.224,.386)
     for y in [.127,.192,.26]:
@@ -812,9 +840,9 @@ for x in [-1.174,.475]:
     box('iron',x,1.109,-.346,.228,4.069,.13)
 box('panel_map',-.358,-.875,-1.701,1.45,1.59,.068)
 box('iron',-.142,2.967,-1.616,1.048,.06,.088)
-for x0,x1,y0,s in [(-3.61,-1.517,2.556,.026),(.622,3.227,2.572,-.004)]:
-    for k in range(10):
-        t=y0-.042+.009*k
+for x0,x1,y0,s in [(-3.61,-1.517,2.573,.026),(.622,3.227,2.582,-.004)]:
+    for k in range(13):
+        t=y0-.044+.007*k
         polygon('iron',[(x0,t,-.297),(x1,t+s*(x1-x0),-.297),(x1,t+s*(x1-x0)+.003,-.297),(x0,t+.003,-.297)])
 # Hard piping at the junction block
 for y in [.36,.417]:
@@ -870,11 +898,21 @@ for j in range(3):
     box('panel_map',x,-1.322,-.217,.621,.542,.024)
     box('iron',x,-1.173,-.198,.33,.068,.025)
     box('bright',x,-1.183,-.183,.152,.019,.012)
+# Wear collars at the two lowest rails and a formed nosing on the punched step.
+for i in range(6):
+    x=-.152+.093*i
+    polygon('yellow',[(x,-.509,1.021),(x+.047,-.509,1.021),(x+.024,-.509,.942),(x-.023,-.509,.942)])
+for x in [-.161,.523]:
+    box('iron',x,-.518,1.006,.047,.04,.049)
+    rod('steel',(x,-.512,1.031),(x,-.512,1.039),.008,5)
 for x in [-.793,-.666]:
     rod('steel',(x,-1.578,1.178),(x,-.189,1.178),.017)
 for x in [-1.839,-1.3]:
     rod('iron',(x,.596,2.462),(x,1.025,2.462),.029)
     rod('bright',(x,.664,2.462),(x,.712,2.462),.043)
+# Handrail collars on both faces of the bridge and screen strut.
+for x,y,z in [(-.73,.971,1.16),(-.542,.062,.439),(-.425,1.316,1.119)]:
+    rod('iron',(x,y,z),(x,y+.028,z),.024,6)
 for x in [-.381,-.115]:
     box('edge',x,2.955,-.152,.064,.076,.082)
 for i in range(11):
@@ -893,47 +931,110 @@ for ob in model.made.values():
     if not ob.data:
         continue
     data=ob.data.color_attributes['shade'].data
+    if ob.name=='engineering' and 'recess' not in ob.data.materials:
+        ob.data.materials.append(model.mats['recess'])
     # One shared sheet map. Use the corner tint for the darker catwalk panels.
     for face in ob.data.polygons:
         m=ob.data.materials[face.material_index].name
-        dark_plate=m=='plate_map' and face.center.y<-.03
+        p=face.center
+        if ob.name=='engineering' and 1.48<p.y<1.72 and -.9<p.x<.4 and m in ('panel_map','iron','edge','red','dark'):
+            face.material_index=ob.data.materials.find('recess')
+            m='recess'
         for idx in face.loop_indices:
             e=data[idx]
             shade=.232+.768*e.color[0]
             if m=='nickel':
                 # Long cool speculars from the service strips around the drum.
-                p=ob.data.vertices[ob.data.loops[idx].vertex_index].co
-                angle=math.atan2(-p.y-cz,p.x-cx)
+                pos=ob.data.vertices[ob.data.loops[idx].vertex_index].co
+                angle=math.atan2(-pos.y-cz,pos.x-cx)
                 lobe=math.exp(-((angle-.777)/.259)**2)
-                shade*=.038+.466*lobe+.112*math.exp(-((angle-1.44)/.087)**2)
+                shade*=.044+.46*lobe+.076*math.exp(-((angle-1.44)/.094)**2)
+            if m in ('steel','iron','edge','bright') and 1.075<p.z<1.185 and math.hypot(p.x-cx,-p.y-cz)<.57:
+                shade*=.28
+            if m in ('iron','edge','steel','bright','blue','dark') and 1.315<p.z<1.41 and math.hypot(p.x-cx,-p.y-cz)<.55:
+                shade*=.19
+            if m in ('edge','steel','iron') and -.1<p.x<.5 and .12<p.z<1.0 and -.82<p.y<.35:
+                shade*=.45
+            if m in ('iron','edge','steel','bright') and -1.7<p.x<-1.25 and 1.14<p.z<1.36 and -2.35<p.y<-1.75:
+                shade*=.46
+            if m=='edge' and -1.25<p.x<-.25 and .05<p.z<2.1 and .34<p.y<1.17:
+                shade*=.58
+            if m in ('edge','iron','steel') and -.39<p.x<.24 and p.z>.035 and -.27<p.y<.39:
+                shade*=.31
             if m=='plate_map' and face.center.x<-.71:
                 shade*=.9
             if m=='iron' and face.center.z<-.33 and -.9<face.center.x<.28 and abs(face.center.y+.09)<.26:
                 shade*=.49
             if m=='edge' and -.057<face.center.z<.1 and -.245<face.center.x<.245:
                 shade*=.79
+            if m=='edge' and p.x<-.5 and .55<p.y<1.3 and .035<p.z<1.9:
+                shade*=.37
+            if m in ('iron','steel','edge') and -.4<p.x<.48 and -.34<p.y<.33 and .04<p.z<1.0:
+                shade*=.51
+            if m in ('edge','steel') and -.74<p.x<-.35 and -.13<p.y<.15 and p.z<.25:
+                shade*=.31
+            if m=='rubber' and p.z<.02 and -.64<p.x<-.49:
+                shade*=.03
+            if m in ('steel','edge','iron') and .59<p.x<1.9 and .23<p.z<1.04 and -2.2<p.y<-1.01:
+                shade*=.18
+            if m=='yellow':
+                shade*=.065 if p.z<-.1 else .16
+            if m=='rubber' and .65<p.y<1.3 and p.z<.22:
+                shade*=.16
+            if m in ('iron','edge','seam','steel','bright','red') and -.88<p.x<-.18 and .72<p.y<1.2 and .01<p.z<.29:
+                shade*=.22
+            if m=='edge' and -1.25<p.x<-1.03 and -.1<p.z<3.1 and .4<p.y<1.65:
+                shade*=.58
+            if m in ('edge','iron','panel_map') and p.x>.4 and .3<p.z<2 and .24<p.y<.45:
+                shade*=.51
+            if m=='blue' and p.x<-2.5 and p.z<.36 and -1.96<p.y<-1:
+                shade*=.46
+            # The deep corner traps the work-light spill behind the terminal.
+            if m in ('edge','panel_map','iron') and -1.26<p.x<-1.02 and .38<p.y<1.62 and .33<p.z<1.22:
+                shade*=.45
+            if m=='steel' and -1.19<p.x<-.61 and -1.77<p.y<-.73 and -.68<p.z<.25:
+                shade*=.41
+            if m=='edge' and p.x<-.9 and -2.54<p.y<-1.04 and p.z<.05:
+                shade*=.39
+            if m in ('panel_map','edge','iron') and -1.26<p.x<-1 and .35<p.y<1.62 and .05<p.z<.86:
+                shade*=.38
             if m=='collar':
                 shade*=.39
             if m in ('iron','steel','edge','bright') and -.72<face.center.x<-.3 and .406<face.center.z<.827 and -2.6<face.center.y<-2.327:
                 shade*=.42
+            if m=='bright' and p.z<.9 and p.x<-1.1 and -2.84<p.y<-2:
+                shade*=.17
             if m=='rim':
-                shade*=.497
+                shade*=.099
             if m=='spun':
-                shade*=.565
+                shade*=.061
             if m.startswith(('lamp','screen')):
                 shade=1
             e.color=(shade,shade,shade,1)
-            if dark_plate:
-                e.color=(.493*shade,.671*shade,.742*shade,1)
+            if m=='recess':
+                # Dim pilot reflection above the recess, cut by the upper beam.
+                pos=ob.data.vertices[ob.data.loops[idx].vertex_index].co
+                high=.81+.63*max(0,min(1,(pos.z-1.54)/.93))
+                e.color=(.138*shade*high,.171*shade*high,.144*shade*high,1)
+            if m=='plate_map' and p.y<-.03:
+                pos=ob.data.vertices[ob.data.loops[idx].vertex_index].co
+                pool=math.exp(-((pos.x+.68)/.83)**2-((pos.y-1.14)/1.04)**2)
+                e.color=((.063+.328*pool)*shade,(.158+.417*pool)*shade,(.231+.327*pool)*shade,1)
             elif m=='plate_map':
-                p=face.center
                 if (p.x<-.71 and -p.y>.57) or -p.y>1.6:
-                    e.color=(.159*shade,.336*shade,.379*shade,1)
+                    e.color=(.05*shade,.173*shade,.226*shade,1)
 for m,mat in model.mats.items():
     bs=next(n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+    if m in ('edge','iron','steel','bright'):
+        bs.inputs['Roughness'].default_value=.59 if m=='edge' else .49
+    if m=='nickel':
+        bs.inputs['Roughness'].default_value=.405
+        bs.inputs['Metallic'].default_value=.974
+    if m in ('plate_map','recess','yellow','rubber','steel','iron','edge','seam','dark','bright','spun','rim'):
+        bs.inputs['Specular IOR Level'].default_value=.048
     if m.startswith(('lamp','screen')):
         bs.inputs['Emission Color'].default_value=(*linear(colors[m]),1)
-        bs.inputs['Emission Strength'].default_value=dict(lampCyan=.596,lampCells=.198,lampIndex=.714,lampRing=3.48,lampWhite=1.08,lampBlue=.00035,lampRed=3.33).get(m,1)
+        bs.inputs['Emission Strength'].default_value=dict(lampCyan=.576,lampCells=.152,lampIndex=.451,lampRing=4.32,lampWhite=1.08,lampBlue=.00035,lampRed=3.33).get(m,1)
 if not args or args[0]=='export' or 'pack' in args or 'proof' in args:
     assert sum(counts.values())<=45000
     target=scratch/f'candidate{args[0]}.glb' if 'proof' in args else out
@@ -988,6 +1089,23 @@ if args and args[0]!='export':
         ob=bpy.data.objects.new('spill',d)
         scene.collection.objects.link(ob)
         ob.location=B(p)
+    # Shallow pools reflected up from the under-deck service runs.
+    light((-.425,.345,-.35),22,.53,(.62,1,.85))
+    light((-.9,.234,.394),16.7,.67,(.16,.61,.95))
+    light((-.424,.507,-.201),23,.46,(.32,.98,.77))
+    light((-.576,.213,-.984),26,.408,(.9,.95,.79))
+    light((-.016,.391,-.423),16,.48,(.31,.92,.78))
+    light((-1.264,.61,2.491),.45,.36,(.14,.63,1))
+    light((-.42,.27,-.52),66,.63,(.36,1,.88))
+    light((-2.837,.33,2.367),29,.58,(.09,.85,.89))
+    light((-1.21,1.161,2.29),.115,.12,(.18,.61,.96))
+    light((-.691,.342,-1.306),12,.57,(.73,.94,.826))
+    light((-.53,2.51,-1.28),10,.41,(.57,1,.86))
+    light((-1.234,.84,2.328),1.14,.33,(.22,.57,.94))
+    light((-2.676,.422,2.878),14,.71,(.17,.83,.99))
+    light((-.967,.547,.742),47,.53,(.23,.72,1))
+    light((-1.683,.325,2.975),47,.54,(.156,.73,.94))
+    light((.741,-.484,.335),29,.55,(.09,.55,.99))
     # Bay strips and pilots
     light((-1.543,2.643,.195),4.32,.45)
     light((-.19,1.719,-1.293),.2,.25,(.155,.56,.489))
@@ -997,21 +1115,19 @@ if args and args[0]!='export':
     light((1.6,2.6,.12),7,.65)
     light((.807,1.702,1.391),2.5,.67,(.24,.8,.89))
     light((-.859,1.172,.652),3.3,.32,(.36,.832,.969))
-    light((-.717,.456,-1.255),23,.57,(.591,1,.835))
     light((-2.331,.765,2.932),.095,.091,(1,.001,.021))
     light((-1.559,.671,2.878),1.45,.232,(.334,.637,.822))
     light((-1.927,.9,3.216),.41,.29,(.18,.79,.97))
-    light((-.973,2.12,-1.017),2.2,.373,(.48,1,.93))
-    light((-.597,.576,-.605),32.2,.77,(.42,1,.898))
+    light((-.973,2.12,-1.017),6.4,.373,(.48,1,.93))
+    light((-.28,.603,-.836),261,1.34,(.57,1,.873))
     light((-1.932,.797,2.544),.74,.296,(.32,.644,.897))
     light((-1.635,1.426,3.218),.59,.397,(.327,.748,.822))
     light((-.943,1.509,-.769),1.58,.236,(.58,1,.836))
-    light((cx,1.59,cz),2,.47)
-    light((-1.18,1.51,2.04),.73,.23,(.26,.76,1))
+    light((cx,1.59,cz),.93,.47)
+    light((-1.18,1.51,2.04),.11,.23,(.26,.76,1))
     light((-1.136,.916,2.498),.76,.31,(.32,.682,.89))
     light((-1.575,1.465,1.79),.31,.14,(.49,.891,1))
     light((-1.47,.236,2.402),4.5,.23,(1,.721,.407))
-    light((-.91,.32,-1.21),9,.56,(.5,1,.919))
     light((-.736,.65,.417),3.7,.554,(.417,.571,.552))
     light((-.665,.526,-.117),.472,.395,(.559,.86,.909))
     light((-.689,.778,-.13),.239,.817,(.438,.756,.907))
@@ -1021,23 +1137,22 @@ if args and args[0]!='export':
     light((-1.793,1.464,1.863),1.09,.194,(.116,.65,.683))
     light((-1.047,.867,2.701),.217,.119,(.672,.812,.744))
     light((-1.129,.992,2.766),1.13,.197,(.137,.759,.95))
-    light((-.144,.617,-.716),2.09,.41,(.728,.978,.886))
     light((-.401,.587,1.604),.232,.612,(.221,.688,.834))
     light((-.811,.164,.966),.412,.438,(.313,.663,.829))
-    light((-1.294,.886,2.595),.911,.217,(.25,.61,.741))
-    light((-1.241,.149,2.724),.276,.14,(1,.787,.554))
+    light((-1.294,.886,2.595),.727,.217,(.25,.61,.741))
+    light((-1.241,.149,2.724),6.88,.14,(1,.787,.554))
     light((-.75,-.331,.962),2.6,.285,(.189,.686,1))
     light((1.186,-.844,.654),7.3,.531,(.04,.442,.974))
-    light((-.454,2.303,-.886),2.48,.43,(.63,1,.87))
+    light((-.454,2.303,-.886),3.8,.43,(.63,1,.87))
     light((-.313,.184,.859),.605,.171,(.041,.44,1))
     light((-.822,.473,.332),2.17,.47,(.425,.803,.911))
     light((-1.144,1.417,.274),1.68,.421,(.233,.601,.91))
     light((-1.337,1.306,2.463),.34,.149,(.137,.728,.92))
-    light((-.162,2.254,-1.203),4.85,.455,(.75,1,.84))
-    light((-2.257,2.143,.631),21,.55,(.175,.682,.921))
+    light((-.162,2.254,-1.203),7.7,.455,(.75,1,.84))
+    light((-2.257,2.143,.631),43,.55,(.175,.682,.921))
     light((-1.546,1.621,1.42),.28,.34,(.449,.854,1))
     light((-1.525,1.492,1.641),.16,.143,(.61,1,.981))
-    light((-2.179,1.406,2.229),3,.13,(.343,.827,.97))
+    light((-2.179,1.406,2.229),1.31,.13,(.343,.827,.97))
     light((-1.893,1.073,3.142),.283,.156,(.391,.766,1))
     light((-.196,1.919,-.176),2.8,.364,(.528,.925,1))
     light((-.628,1.157,1.421),.057,.273,(.369,1,.851))
@@ -1054,8 +1169,8 @@ if args and args[0]!='export':
     light((.65,-.423,.609),7.38,.38,(.182,.544,1))
     light((-.829,.213,1.435),.99,.18,(.337,.562,.712))
     light((-2.314,.61,2.843),.981,.21,(.001,.562,1))
-    light((-1.525,1.631,1.41),2,.14,(.17,.834,1))
-    light((-1.086,.472,2.879),.63,.11,(.537,.754,1))
+    light((-1.525,1.631,1.41),.26,.14,(.17,.834,1))
+    light((-1.086,.472,2.879),1.1,.11,(.537,.754,1))
     light((-.733,.311,1.617),.023,.431,(.404,.552,.616))
     light((-.823,.728,-.779),.107,.623,(.726,.845,.869))
     light((-.832,1.5,2.424),.225,.086,(.139,.765,.851))
@@ -1063,13 +1178,13 @@ if args and args[0]!='export':
     light((-.313,1.935,.104),1.34,.44,(.095,.714,.867))
     light((-1.174,.263,2.632),.12,.113,(.564,.726,.861))
     light((-1.395,1.452,1.471),.59,.166,(.117,.775,.979))
-    light((-.255,.191,-1.106),1.63,.352,(.372,.763,.772))
+    light((-.255,.191,-1.106),.41,.352,(.372,.763,.772))
     light((-1.405,1.579,1.346),.54,.225,(.433,.942,.989))
     light((-1.691,.222,2.24),1.02,.153,(1,.584,.257))
     light((-1.234,.745,2.509),.423,.21,(.092,.422,.636))
     light((-1.694,.792,2.962),.616,.157,(.134,.553,.776))
     light((-2.11,.442,1.522),2.16,.275,(.16,.812,.904))
-    light((1.145,.068,.224),9.45,.482,(.116,.424,.831))
+    light((1.145,.068,.224),8.5,.482,(.116,.424,.831))
     light((-.343,.37,-.165),.192,.853,(.449,.87,.896))
     light((-.483,-.289,1.094),1.65,.227,(.21,.712,1))
     light((-.993,-.225,1.442),1.405,.323,(.35,.521,.782))
@@ -1083,13 +1198,13 @@ if args and args[0]!='export':
     light((-1.298,.273,2.679),.212,.27,(.387,.722,.955))
     light((-1.313,.89,2.895),.383,.063,(.547,.848,.989))
     light((-1.126,1.314,2.72),.394,.147,(.309,.733,.967))
-    light((-1.516,1.485,1.634),.068,.065,(.6,.966,1))
-    light((-1.564,1.841,1.927),1.46,.32,(.187,.882,1))
+    light((-1.516,1.485,1.634),.018,.065,(.6,.966,1))
+    light((-1.564,1.841,1.927),.16,.32,(.187,.882,1))
     light((-.746,.518,.746),.86,.476,(.553,.931,.961))
     light((1.332,1.644,.535),2.31,.82,(.051,.572,.565))
-    light((-.85,.523,2.107),.419,.187,(.297,.754,.987))
+    light((-.85,.523,2.107),1.4,.187,(.297,.754,.987))
     light((-1.04,.743,2.729),1.39,.161,(.393,.754,.982))
-    light((-1.12,1.445,2.275),.061,.31,(.208,.701,1))
+    light((-1.12,1.445,2.275),.028,.31,(.208,.701,1))
     light((-1.234,1.183,2.364),.32,.11,(.316,.722,1))
     light((-1.035,.981,.816),4.01,.34,(.184,.542,1))
     light((-2.785,.114,2.85),2.76,.179,(.055,.651,.831))
@@ -1100,16 +1215,16 @@ if args and args[0]!='export':
     light((-.85,-.752,.425),4.32,.38,(.031,.438,1))
     light((.8,-.59,-.52),25,.43,(.087,.45,1))
     light((-2.482,.39,2.879),7.2,.62,(.054,.648,.77))
-    light((cx-.092,1.79,cz+.05),1.77,.314,(.241,.753,.95))
-    light((-.982,1.346,1.832),2,.261,(.25,.658,.767))
-    light((-1.294,.193,2.678),2.95,.448,(.977,.728,.532))
+    light((cx-.092,1.79,cz+.05),.69,.314,(.241,.753,.95))
+    light((-.982,1.346,1.832),.08,.261,(.25,.658,.767))
+    light((-1.294,.193,2.678),3.2,.448,(.977,.728,.532))
     light((-2.662,.641,3.33),1.23,.596,(.08,.657,.733))
     light((-.397,.016,-.24),1.91,.452,(.67,1,.768))
     light((1.395,2.39,.111),6.7,.729,(.058,.392,.839))
     light((-1.485,.103,2.548),2.32,.436,(1,.683,.312))
     light((-.628,.178,1.723),2.9,.192,(.185,.513,.795))
     light((-.712,1.816,-.743),1.51,.239,(.222,.775,.742))
-    light((-.28,1.15,2.019),2.86,.47)
+    light((-.28,1.15,2.019),2.32,.47)
     light((-.11,1.688,1.383),2,.51,(.2,.81,.97))
     light((-2.46,.91,2.56),1.69,.46)
     light((-2.88,1.263,3.338),2.73,.71)
@@ -1173,6 +1288,13 @@ if args and args[0]!='export':
     rendered.file_format='PNG'
     rendered.save()
     source=pixels(ref)
+    def sample(label, arr, areas):
+        print(label, {key:tuple(round(float(v),1) for v in arr[y:Y,x:X,:3].mean((0,1))*255) for key,(x,y,X,Y) in areas.items()})
+    areas=dict(rear=(938,298,991,413), deck=(657,615,715,677), bridge=(759,544,811,588),
+               landing=(831,492,995,613), lid=(462,375,623,435), jacket=(470,492,590,572),
+               wall=(480,256,553,340), rails=(891,541,936,668), well=(1012,648,1108,798))
+    sample('still',source.reshape(800,1600,4)[::-1],areas)
+    sample('render',raw.reshape(800,1600,4)[::-1],areas)
     pair=bpy.data.images.new('comparison',3200,800)
     pair.colorspace_settings.name='Non-Color'
     pair.pixels.foreach_set(np.hstack([source.reshape(800,1600,4),raw.reshape(800,1600,4)]).ravel())
