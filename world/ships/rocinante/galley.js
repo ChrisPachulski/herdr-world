@@ -208,8 +208,8 @@ const relay = (time) => (pen, w, h) => incomingRelay(pen, 0, 0, w, h, time);
 
 // A cup under the nearer coffee machine's spout, the stream of coffee into it, the coffee rising in
 // it and the steam off it; none of them there until one is poured. Places in the model.
-const SPOUT = [-1.739, 1.15, 8.532];
-const TRAY = 0.945;
+const SPOUT = [-1.813, 1.13, 8.538];
+const TRAY = 0.992;
 function buildCup(root) {
   const enamel = std('#D9DEE0', { rough: 0.45, side: THREE.DoubleSide, flat: false });
   const brown = std('#3B2416', { rough: 0.3 });
