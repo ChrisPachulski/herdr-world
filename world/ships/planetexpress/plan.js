@@ -363,7 +363,7 @@ export const GALLEY = {
 };
 
 export const QUARTERS = {
-  id: 'quarters', name: 'Crew quarters', zone: 'quarters', budget: 27000, lights: 0,
+  id: 'quarters', name: 'Crew quarters', zone: 'quarters', budget: 28000, lights: 0,
   spawn: nav('quarters', [0.2, 1.7], starboard),
   shapes: [area('quarters', [[-0.42, 1.25], [2.5, 1.25], [2.75, 1.05], [2.8, 0.4], [3.9, 0.4], [3.9, 2.55], [2.2, 2.55], [2.2, 2.2], [1.05, 2.2], [0.95, 2.55], [-0.42, 2.55]]), SILLS.quarters],
   blocks: [D.quarters, stands('quarters', [-0.6, 2.72], [0.2, 1.24]), stands('quarters', [0.68, 1.05], [1.15, 1.6])],
@@ -371,7 +371,7 @@ export const QUARTERS = {
 };
 
 export const CLOSET = {
-  id: 'closet', name: 'Supply closet', zone: 'closet', budget: 27000, lights: 0,
+  id: 'closet', name: 'Supply closet', zone: 'closet', budget: 21500, lights: 0,
   spawn: { at: inRoom('closet', [6.0, 0, 0.75]), facing: PLACES.closet.turn + PI },
   shapes: [area('closet', [[5.62, 0.15], [6.45, 0.15], [6.5, 0.85], [6.35, 1.12], [5.15, 1.12], [5.15, 0.75], [5.62, 0.65]]), SILLS.closet],
   blocks: [D.closet],
