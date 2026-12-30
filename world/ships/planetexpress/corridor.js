@@ -143,14 +143,12 @@ export function build({ zones, parts }) {
   // The portholes' glass, leaning with the hull's curve.
   const ports = Object.assign(zone.clone(false), { name: 'pe-hall-ports', userData: {} });
   zone.add(ports);
-  // Round, and across the back of the bore, a hair wider than it and drawn in on its forward side: past
-  // the bore's lip the rim sinks behind the glass.
+  // Round, and across the back of the bore, a hair wider than it, so its edge is behind the rim's lip.
   const { half: [high, wide], lean } = LAYOUT.hall.glass;
   const turns = Array.from({ length: 41 }, (_, k) => (k * Math.PI) / 20);
   for (const [x, y, z] of LAYOUT.hall.ports) {
     windowPane(ports, 'pe-porthole', [0, 1].map((r) => turns.map((a) => {
-      const out = r * (1.002 - 0.012 * Math.max(0, Math.cos(a)) ** 16);
-      const [up, along] = [out * high * Math.sin(a), out * wide * Math.cos(a)];
+      const [up, along] = [r * 1.002 * high * Math.sin(a), r * 1.002 * wide * Math.cos(a)];
       return [x - 0.001 + lean[0] * up + lean[1] * along, y + up, z + along];
     })));
   }
