@@ -30,21 +30,24 @@ const ease = (a, b, x) => {
 };
 
 // The lamps that light the room, at the model's own fittings: the strips across the ceiling, the
-// uprights at the arches, the exam lamps over the chairs and the light behind the hatch.
+// uprights at the arches, the exam lamps over the chairs and the light behind the hatch; those by the
+// ceiling and the chairs' wall stand a little out from it, so the light falls on the pads.
 const ROOM_LAMPS = [
-  { at: [0, 1.95, 0.75], color: '#BDE4E8', power: 2.5, reach: 5 },
-  { at: [0, 1.95, 3.4], color: '#BDE4E8', power: 2.5, reach: 5 },
-  { at: [0, 1.95, 5.9], color: '#BDE4E8', power: 2.5, reach: 5 },
+  { at: [-0.4, 1.75, 0.75], color: '#A8D9E4', power: 1.6, reach: 5 },
+  { at: [0, 1.75, 3.4], color: '#A8D9E4', power: 1.5, reach: 5 },
+  { at: [0.75, 1.8, 5.75], color: '#CDE8EA', power: 6.0, reach: 5 },
   { at: [-1.9, 1.3, 0.75], color: '#B5E2E6', power: 1.1, reach: 3 },
   { at: [-1.9, 1.3, 4.8], color: '#B5E2E6', power: 1.1, reach: 3 },
-  { at: [1.95, 1.3, 2.35], color: '#B5E2E6', power: 1.1, reach: 3 },
-  { at: [1.95, 1.3, 4.85], color: '#B5E2E6', power: 1.1, reach: 3 },
-  { at: [1.85, 1.55, 1.2], color: '#E2EDFF', power: 0.7, reach: 2.2 },
-  { at: [1.95, 1.75, 3.45], color: '#E2EDFF', power: 0.7, reach: 2.2 },
+  { at: [1.75, 1.3, 2.35], color: '#B5E2E6', power: 0.6, reach: 3 },
+  { at: [1.75, 1.3, 4.85], color: '#B5E2E6', power: 0.7, reach: 3 },
+  { at: [1.55, 1.75, 1.2], color: '#D6E8FA', power: 0.6, reach: 2.2 },
+  { at: [1.45, 1.95, 3.45], color: '#D6E8FA', power: 1.0, reach: 2.2 },
   { at: [0, 2.0, -0.7], color: '#A9E3EC', power: 1.1, reach: 2.4 },
 ];
 const EXAM = [7, 8];                                // the exam lamps, which stay white at battle stations
 const BATTLE = /^lamp(Strip|Well)/;
+// The chairs' pads are pale grey vinyl with a shine to it; the walls and arches behind them are darker than the file has them.
+const PAINT = { seat: { color: '#78888A', finish: [0.25, 0.1] }, panel_map: { color: '#242F36' }, arch: { color: '#405258' } };
 
 ///////////////
 // The scan
@@ -122,7 +125,7 @@ function scan(p, own) {
 
 export function build({ zones, parts }) {
   const zone = zones.medbay;
-  const model = deckModel(zone, BYTES, { at: MEDBAY.at, gain: { lampStrip: 1.5 } });
+  const model = deckModel(zone, BYTES, { at: MEDBAY.at, gain: { lampStrip: 1.5 }, paint: PAINT });
   const { root, nodes, materials } = model;
   const own = {
     model, now: 0, burnAt: null,
@@ -139,7 +142,7 @@ export function build({ zones, parts }) {
   own.scan = { face, key: '', doneAt: null };
   hitBox(zone, 'roci-autodoc-display', 0.12, 0.5, 0.8, ...inMedbay(glass.point(0.5, 0.5)));
   const [x, y, z] = MEDBAY.chair.eye;
-  own.chair = hitBox(zone, 'roci-autodoc-bed', 1.7, 1.0, 0.74, x - 0.42, y - 0.75, z);
+  own.chair = hitBox(zone, 'roci-autodoc-bed', 1.7, 1.0, 0.74, x - 0.46, y - 0.77, z);
 
   // The hatch: its leaves shut while the lift takes the owner, and the ladder behind it, up and down.
   parts.spine.lifts.medbay = [[nodes.door_left, 1], [nodes.door_right, -1]].map(([leaf, side]) => {

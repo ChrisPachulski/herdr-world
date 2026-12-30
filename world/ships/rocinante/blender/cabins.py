@@ -96,6 +96,9 @@ def framed(
     tops = flat(bm, [inset(loop, s * bevel) for loop, s in zip(loops, signs)], depth)
     for loop, s, top in zip(loops, signs, tops):
         low = [bm.verts.new((*p, foot)) for p in loop]
+        if not bevel:
+            bridge(bm, low, top)
+            continue
         mid = [bm.verts.new((*p, depth - bevel)) for p in loop]
         for a, b in [(low, mid), (mid, top)] if s > 0 else [(mid, low), (top, mid)]:
             bridge(bm, a, b)
@@ -308,14 +311,14 @@ def maps() -> None:
             * np.clip((long - np.abs(u)) / long * 3, 0, 1)
             * (0.3 + 0.7 * rng.random()),
         )
-    h = 0.00004 * fine + 0.0004 * broad - 0.00012 * scratch
+    h = 0.00004 * fine + 0.00013 * broad - 0.00012 * scratch
     tone = (
         0.80
-        + 0.016 * broad
-        + 0.018 * fine
-        + 0.05 * np.clip(rub - 0.8, 0, 2)
+        + 0.006 * broad
+        + 0.008 * fine
+        + 0.018 * np.clip(rub - 0.8, 0, 2)
         + 0.055 * scratch
-        - 0.05 * np.clip(-rub - 1.0, 0, 2)
+        - 0.018 * np.clip(-rub - 1.0, 0, 2)
     )
     tile("panel", h, PANEL_TILE, tone[..., None] * np.array([0.98, 1.0, 1.01], np.float32))
     k = 8  # bars across the tile, each its cell's long way, by turns
@@ -365,12 +368,12 @@ paints = dict(
     pad="778B89",
     cushion="869499",
     tape="292E33",
-    lampCyan="7AFCFF",
+    lampCyan="56F4FF",
     lampWhite="D7F2FF",
-    lampDiffuser="B9E8F2",
+    lampDiffuser="ACD2DE",
     lampDeck="7EA7B6",
     lampLocker="FFF8EE",
-    lampLens="AACBCC",
+    lampLens="527174",
     lampEdge="F5FFFF",
 )
 model = kit.Model(
@@ -390,6 +393,7 @@ model.node("ladder")
 for i in range(1, 9):
     model.node("door_cabin_" + str(i))
 model.node("door_end")
+model.node("door_entry")
 X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 NX, NY, NZ = (-1, 0, 0), (0, -1, 0), (0, 0, -1)
 origin = (0, 0, 0)
@@ -436,47 +440,93 @@ def lamp(f, m, x, y, w, h, d, r):
     f(m, sheet(shape(x, y, w, h, r, 4), d))
 
 
+def open_trim(trim):
+    # Remove the bottom run from both frame and gasket, including the reverse face.
+    bottom = [f for f in trim.faces if max(v.co.y for v in f.verts) < 0]
+    bmesh.ops.delete(trim, geom=bottom, context="FACES")
+    for v in trim.verts:
+        if v.co.y < 0:
+            v.co.y = 0
+    return trim
+
+
 def door(at, u, i, reverse=False):
     """The passage is cut through both linings. Only the leaf and its applied trim move."""
     f = face(at, u)
     centre = Vector(at) + Vector(u).cross(Vector(Y)) * (0.017 if reverse else 0)
-    leaf = face(centre, u, Y, "door_cabin_" + str(i) if i else "door_end")
+    name = {None: "door_entry", 0: "door_end"}.get(i, f"door_cabin_{i}")
+    leaf = face(centre, u, Y, name)
     hole = shape(0, 1.049, 0.93, 2.102, 0.109, 4)
-    f("panel_map_light", framed(inset(hole, -0.081), [hole], 0.061, 0.014, -0.056))
-    f("seal", framed(hole, [inset(hole, 0.035)], 0.018, 0.005, -0.057))
+    # Keep the upper radius. Below it the vertical sides run straight to the deck.
+    hole = [(-0.465, -0.12), (0.465, -0.12)] + [(x, y) for x, y in hole if y > 1]
+    f("panel_map_light", open_trim(framed(inset(hole, -0.081), [hole], 0.061, 0.014, -0.056)))
+    f("seal", open_trim(framed(hole, [inset(hole, 0.035)], 0.018, 0.005, -0.057)))
     if not reverse:
+        # The lower sweep travels on the slab, over the newly flat threshold.
+        panel(leaf, "seal", 0, 0.045, 0.91, 0.086, -0.028, 0, -0.062, b=0)
         panel(leaf, "panel_map_dark", 0, 1.05, 0.91, 2.096, -0.037, 0.077, -0.062, 0.006)
         if i != THROUGH:
             leaf("panel_map_dark", sheet(shape(0, 1.05, 0.91, 2.096, 0.077), -0.063))
-    a = shape(0, 1.049, 0.644 if reverse else 0.655, 1.716 if reverse else 1.744, 0.055, 3)
+    a = shape(0, 1.049, 0.67 if reverse else 0.654, 1.742 if reverse else 1.744, 0.044, 2)
     if reverse:
-        a = [(x - 0.078, y + 0.063) for x, y in a]
+        # Keep the kicked lower return inside the 910 mm slab as it slides.
+        a = [
+            (max(-0.449, x * 1.046 - 0.149 + 0.026 * y),
+             y + 0.062 + (0.051 + 0.025 * x if y < 1 else 0))
+            for x, y in a
+        ]
     leaf("edge", framed(a, [inset(a, 0.032)], 0.002, 0.008, -0.038))
     leaf("panel_map", sheet(inset(a, 0.03), -0.034))
-    leaf("red", ring(inset(a, 0.044), 0.016, -0.024))
+    leaf("red", ring(inset(a, 0.044), 0.012, -0.024))
     leaf("edge", ring(inset(a, 0.034), 0.012, -0.023))
     for s in [-1, 1]:
         leaf(
             "red",
             sheet(
-                [(x, 1.055 + y * s) for x, y in [(-0.075, 0.81), (-0.035, 0.787), (0.035, 0.787), (0.075, 0.81)]],
+                [(x, 1.119 + (y - 0.042) * s if reverse else 1.055 + y * s) for x, y in [(-0.075, 0.81), (-0.035, 0.787), (0.035, 0.787), (0.075, 0.81)]],
                 -0.029,
             ),
         )
     hand = 1 if reverse else -1
-    leaf("steel", sheet(shape(-hand * (0.107 if reverse else 0.125), 1.065, 0.078, 0.078), -0.03))
+    leaf("steel", sheet(shape(-hand * (0.153 if reverse else 0.125), 1.065, 0.078, 0.078), -0.03))
     for s in (-1, 1):
-        leaf("edge", sheet(shape(-hand * (0.107 if reverse else 0.125) + 0.021 * s, 1.065 + 0.021 * s, 0.043, 0.043), -0.028))
-    panel(leaf, "red", hand * (0.133 if reverse else 0.187), 0.945, 0.109, 0.364, -0.027, 0.008, -0.034, 0.002)
-    leaf("seal", stencil("M", hand * (0.133 if reverse else 0.187) - 0.024, 1.034, 0.076, -0.025))
-    leaf("seal", stencil("5", hand * (0.133 if reverse else 0.187) - 0.018, 0.926, 0.067, -0.025))
+        leaf("edge", sheet(shape(-hand * (0.153 if reverse else 0.125) + 0.021 * s, 1.065 + 0.021 * s, 0.043, 0.043), -0.028))
+    panel(leaf, "red", hand * (0.08 if reverse else 0.187), 0.945, 0.1, 0.342, -0.027, 0.008, -0.034, 0.002)
+    leaf("seal", stencil("M", hand * (0.08 if reverse else 0.187) - 0.024, 1.034, 0.076, -0.025))
+    leaf("seal", stencil("5", hand * (0.08 if reverse else 0.187) - 0.018, 0.926, 0.067, -0.025))
     if reverse:
+        # Shadow groove and opposing screws at the two upper casing lugs.
+        for side in (-1, 1):
+            f("steel", sheet(shape(side * 0.49, 1.986, 0.014, 0.014, 0.005), 0.063))
+            f("seal", sheet(rect(side * 0.49 - 0.004, 1.985, side * 0.49 + 0.004, 1.987), 0.064))
+        # A second return around the inside of the cooler grey leaf.
+        leaf("steel", ring(inset(a, 0.011), 0.007, 0.003))
+        # Chamfered edge of the strike, outside the moving bead.
+        panel(f, "edge", -0.474, 1.08, 0.032, 1.816, 0.011, 0.014, 0.002, b=0)
+        f("steel", sheet(rect(-0.485, 0.182, -0.45, 1.98), 0.014))
+        # Slender aluminium outside return with an inset rubber shadow.
+        panel(f, "edge", -0.61, 1.08, 0.047, 2.16, 0.078, 0.02, 0.019)
+        f("seal", sheet(rect(-0.583, 0.02, -0.569, 2.073), 0.096))
+        panel(f, "seal", -0.552, 1.07, 0.065, 2.056, 0.094, 0.014, 0.077, b=0)
+        # The rolled flange turns into the dark rear gasket above the sill.
+        panel(f, "steel", -0.515, 1.081, 0.039, 1.819, 0.098, 0.012, 0.064, b=0)
+        f("edge", sheet(rect(-0.533, 0.193, -0.5, 1.965), 0.099))
+        panel(f, "seal", 0.489, 1.06, 0.052, 2.087, 0.067, 0.018, 0.058, b=0)
+        for sign in (-1, 1):
+            # Rubber anti-rattle tabs on the inner jamb.
+            for y in (0.71, 1.85):
+                panel(f, "seal", sign * 0.539, y, 0.055, 0.128, 0.08, 0.018, 0.062, b=0)
         # In 40 the grab points sit on either side of the leaf.
         for y in (2.011, 0.099):
             leaf("red", sheet(shape(0, y, 0.158, 0.021, 0.01), -0.027))
         # The cabin face is on the continuous slab's other side.
         leaf("panel_map_dark", sheet(shape(0, 1.05, 0.91, 2.096, 0.077), -0.037))
-    if i == 0:
+    if i in (1, 5) and not reverse:
+        # Separate grip attached to the leading edge of the two close leaves.
+        recessed = face(Vector(at) - Vector(u).cross(Vector(Y)) * 0.059, u, Y, name)
+        handle(recessed, 0.362, 1.147, 0.43, 0.044)
+        leaf("edge", ring(shape(0, 1.05, 0.835, 1.982, 0.082, 3), 0.014, -0.031))
+    if i in (0, None):
         panel(f, "seal", 0, 2.213, 0.34, 0.076, 0.021, 0.026)
         lamp(f, "lampWhite", 0, 2.213, 0.27, 0.035, 0.026, 0.021)
 
@@ -484,16 +534,16 @@ def door(at, u, i, reverse=False):
 STROKES["M"] = [(0, 0, 0, 4), (0, 4, 1, 2), (1, 2, 2, 4), (2, 4, 2, 0)]
 
 
-def handle(f, x, y=1.16, h=0.48):
+def handle(f, x, y=1.16, h=0.48, depth=0.104, radius=0.015):
     for s in (-1, 1):
-        f("edge", sheet(shape(x, y + s * h / 2, 0.094, 0.072, 0.023), 0.04))
+        f("edge", sheet(shape(x, y + s * h / 2, 0.094, 0.072, 0.023), min(0.04, depth - 0.013)))
     f(
         "steel",
         pipe(
-            [(x, y - h / 2, 0.027), (x, y - h / 2, 0.104), (x, y + h / 2, 0.104), (x, y + h / 2, 0.027)],
-            0.015,
+            [(x, y - h / 2, 0.024), (x, y - h / 2, depth), (x, y + h / 2, depth), (x, y + h / 2, 0.024)],
+            radius,
             9 if h > 0.4 else 6,
-            0.044,
+            min(0.044, depth - 0.025),
         ),
     )
 
@@ -524,7 +574,12 @@ def arch(z):
     ]
     # The crown of the near arch clears both long roof lenses.
     if z < 4:
-        path = [(x, y + max(0, y - 1.91) * 0.151) for x, y in path]
+        path = [(x, y + max(0, y - 1.91) * 0.11) for x, y in path]
+    if 3 < z < 4:
+        path[5:10] = [
+            (1.014, 1.878), (1.005, 1.964), (0.979, 2.054),
+            (0.923, 2.125), (0.688, 2.297),
+        ]
     path += [(-x, y) for x, y in path[::-1]]
     # Solid plinths under the flared feet.
     for s in (-1, 1):
@@ -533,31 +588,55 @@ def arch(z):
     add("panel_map_dark", swept(path, z, z + 0.17, -0.228, 0.228))
     add("panel_map", swept(path, z - 0.012, z + 0.185, -0.105, 0.115))
     # A second gasket runs against the inner extrusion. Service bolts flank the diffusers.
-    add("seal", swept(path, z - 0.014, z + 0.001, -0.122, 0.016))
+    add("seal", swept(path, z - 0.014, z + 0.001, -0.119, 0.012))
+    arch_face = face((0, 0, z), NX)
     for sign in (-1, 1):
+        # Flush screws with dark centre drives and two cover strap seams.
+        if z < 7:
+            for y in (0.452, 1.897):
+                arch_face("seal", sheet(shape(sign * 1.076, y, 0.012, 0.004), 0.019))
+            for y in (0.329, 1.793):
+                arch_face("edge", sheet(shape(sign * 1.088, y, 0.116, 0.004), 0.016))
         for y in (0.452, 0.528, 1.815, 1.897):
             add("edge", rod(0.012, 0.007, (sign * 1.076, y, z - 0.014), "z", 6))
         if z <= 6.2:
             add("panel_map_dark", swept([(sign * x, y) for x,y in path[5:11]], z - 0.019, z, -0.059, 0.014))
 
     f = face((0, 0, z), NX)
+    if 5 < z < 7:
+        f("lampWhite", sheet([(-1.013, 1.727), (-0.986, 1.716), (-0.999, 1.834)], 0.02))
+        # Corner tie and turned-down slotted cover beside the third cove.
+        f("edge", sheet([(0.828, 1.829), (0.966, 1.925), (0.999, 1.89), (0.856, 1.789)], 0.02))
+        f("seal", sheet([(0.854, 1.826), (0.959, 1.901), (0.963, 1.895), (0.86, 1.818)], 0.023))
+    if 8 < z < 9:
+        # Small bevel lenses on the rib behind the ladder.
+        for y, width, height in ((1.954, 0.072, 0.071), (0.229, 0.145, 0.051)):
+            h = face((-0.903 if y > 1 else -0.822, y - 0.004 if y > 1 else y, z), (-0.77, 0.638, 0), (0.638, 0.77, 0))
+            lamp(h, "lampWhite" if y > 1 else "lampDiffuser", 0, 0, width, height, 0.034, 0.018)
     if 3 < z < 4:
+        f("seal", sheet([(-0.847, 2.067), (-0.731, 2.188), (-0.711, 2.204), (-0.838, 2.064)], 0.019))
         # Sloping lamp under the return, immediately inboard of the right strip.
         wedge = [(-1.008, 1.499), (-0.938, 1.528), (-0.982, 1.705), (-1.005, 1.711)]
         f("seal", framed(wedge, [], 0.018, 0.005, -0.016))
         f("lampWhite", sheet(inset(wedge, 0.006), 0.02))
+    # Wedges under the two rear sills and at the right-hand arch shoulder.
+    if 5 < z < 10:
+        for side in (-1, 1):
+            for row in (0.218, 0.262):
+                f("edge", sheet([(side * x, row + dy) for x, dy in
+                                 [(1.107, 0), (1.175, -0.047), (1.206, -0.047), (1.132, 0)]], 0.018))
     for s in [-1, 1]:
         if z > 10:
             continue
         # Narrow returns on the right coaming shield the lamps seen edge-on.
         if z < 2:
-            x, width, centre, height = ((1.093, 0.043, 1.146, 1.111) if s > 0
-                                        else (-1.058, 0.048, 1.15, 1.123))
+            x, width, centre, height = ((1.063, 0.048, 1.147, 1.108) if s > 0
+                                        else (-1.066, 0.043, 1.151, 1.121))
         elif z < 4:
-            x, width, centre, height = ((1.032, 0.043, 1.158, 1.145) if s > 0
-                                        else (-1.036, 0.011, 1.156, 1.117))
+            x, width, centre, height = ((1.031, 0.04, 1.159, 1.141) if s > 0
+                                        else (-1.036, 0.0065, 1.15, 1.104))
         else:
-            x, width, centre, height = (s * 1.033, 0.029 if s > 0 else 0.008, 1.15, 1.135)
+            x, width, centre, height = (s * 1.033, 0.026 if s > 0 else 0.005, 1.15, 1.135)
         if s < 0 and 5 < z < 7:
             panel(f, "edge", x, centre, 0.037, height, 0.018, 0.017)
         else:
@@ -580,9 +659,9 @@ def arch(z):
                 "DL-880" if z < 5 else "CT-706", (s * 1.19 if s < 0 else s * 1.21) - 0.055, 1.629, 0.024, 0.022
             ),
         )
-    f("seal", sheet([(-0.32, 2.347), (-0.235, 2.416), (0.235, 2.416), (0.32, 2.347)], 0.005))
+    f("seal", sheet([(-0.32, 2.371), (-0.235, 2.416), (0.235, 2.416), (0.32, 2.371)], 0.005))
     f("panel_map", sheet([(-0.285, 2.348), (-0.221, 2.401), (0.221, 2.401), (0.285, 2.348)], 0.008))
-    lamp(f, "lampWhite", 0, 2.302, 0.873, 0.036, 0.025, 0.017)
+    lamp(f, "lampWhite", 0, 2.302, 0.87, 0.036, 0.025, 0.017)
     for s in (-1, 1):
         tube(
             "seal",
@@ -628,59 +707,99 @@ for i, (a, b) in enumerate(zip(RIBS, RIBS[1:])):
                 )
         for k in (-1, 1):
             for y, h in [(0.48, 0.88), (1.276, 0.683), (1.905, 0.55), (2.33, 0.267)]:
-                panel(f, "panel_map", k * 0.914, y, 0.726, h, 0.027, 0.021)
-            handle(f, k * 0.692, 1.096, 0.312)
+                panel(f, "panel_map", k * 0.914, y, 0.726, h, 0.027, 0.021, b=0)
+            if i == 0 and s == -1 and k == -1:
+                # Horizontal crash pads on the blind return in 42.
+                for row in range(4):
+                    panel(f, "panel_map_dark", -0.918, 0.477 + row * 0.403,
+                          0.707, 0.394, 0.067, 0.05, 0.026, 0.032, 3)
+            else:
+                handle(f, k * 0.682, 1.142, 0.329, 0.06 if i == 0 else 0.104)
             for y in (0.932, 1.618):
                 f("seal", sheet(shape(k * 1.16, y, 0.122, 0.085, 0.021), 0.031))
         top = face((0, H, z), X, Z)
         panel(top, "panel_map", s * 0.837, 0, 1.108, b - a - 0.15, 0.018, 0.065)
         if i in (1, 3):
-            panel(top, "seal", s * 0.247, -0.017, 0.192, b - a - 0.33, 0.054, 0.03)
-            lamp(top, "lampWhite", s * 0.247, -0.017, 0.137, b - a - 0.343, 0.059, 0.014)
+            panel(top, "seal", s * 0.247, -0.048, 0.192, b - a - 0.48, 0.054, 0.03)
+            lamp(top, "lampWhite", s * 0.247, -0.048, 0.144, b - a - 0.494, 0.059, 0.014)
         elif i == 0:
             upper = face((s * 1.153, 2.142, z), Z if s > 0 else NZ, (-s * 0.707, 0.707, 0))
-            panel(upper, "panel_map_dark", 0, 0, b - a - 0.163, 0.553, 0.034, 0.031, -0.309)
+            # Recess the return over the head of the first pair of doors.
+            for side in (-1, 1):
+                panel(upper, "panel_map_dark", side * 0.878, 0, 0.664, 0.553, 0.034, 0.031, -0.309)
+            panel(upper, "panel_map_dark", 0, 0.12, 1.09, 0.313, 0.034, 0.031, -0.233)
             if s < 0:
-                lamp(upper, "lampWhite", -0.19 if s > 0 else 0.19, 0, 2.27, 0.119, 0.058, 0.019)
+                lamp(upper, "lampWhite", 0.158, 0.029, 2.238, 0.112, 0.058, 0.019)
         else:
             for height in (0.148, 2.28):
                 lens = face(
                     (s * 1.201, height, z), Z if s > 0 else NZ, (-s * 0.707 if height > 1 else s * 0.707, 0.707, 0)
                 )
-                panel(lens, "panel_map_dark", 0, 0, b - a - 0.153, 0.448, 0.023, 0.017, -0.226)
+                if height < 1:
+                    # Both returns stop outside the 1.092 m wide casing.
+                    outer, inner = (b - a - 0.153) / 2, 0.55
+                    for side in (-1, 1):
+                        panel(lens, "panel_map_dark", side * (outer + inner) / 2, 0,
+                              outer - inner, 0.448, 0.023, 0.017, -0.226)
+                else:
+                    panel(lens, "panel_map_dark", 0, 0, b - a - 0.153, 0.448, 0.023, 0.017, -0.226)
                 if s < 0 and height > 1 and i == 2:
-                    lamp(lens, "lampWhite", 0.97, -0.106, 0.445, 0.163, 0.054, 0.021)
+                    cove = face((-0.784, 1.818, 8.725), (-0.686, 0.728, 0), (0.728, 0.686, 0))
+                    panel(cove, "edge", 0, 0, 0.198, 0.123, 0.026, 0.017, -0.082)
+                    lamp(cove, "lampWhite", 0, 0, 0.166, 0.091, 0.041, 0.009)
                 if s < 0 and height < 1 and i == 3:
-                    lamp(lens, "lampDiffuser", 1.081, 0, 0.242, 0.117, 0.047, 0.02)
+                    # Kick lens between the third jamb and the ladder.
+                    kick = face((-0.383, 0.47, 8.641), (-0.939, 0.344, 0), (0.344, 0.939, 0))
+                    lamp(kick, "lampDiffuser", 0, 0, 0.159, 0.06, 0.037, 0.02)
 # The near kick light falls between the cabin jamb and the second arch.
-toe = face((-1.26, 0.158, 3.045), NZ, (-0.72, 0.694, 0))
-panel(toe, "panel_map_dark", 0, 0, 0.792, 0.476, 0.026, 0.02, -0.248)
-lamp(toe, "lampDiffuser", 0, 0, 0.635, 0.134, 0.043, 0.026)
+toe = face((-1.315, 0.154, 3.135), NZ, (-0.72, 0.694, 0))
+panel(toe, "panel_map_dark", 0, 0, 0.612, 0.476, 0.026, 0.02, -0.248)
+lamp(toe, "lampDiffuser", 0, 0, 0.583, 0.16, 0.043, 0.026)
 for a, b in [(0, 0.994), (11.45, END)]:
     for s in (-1, 1):
         f = face((s * W, 0, (a + b) / 2), Z if s > 0 else NZ)
         wall(f, -(b - a) / 2, (b - a) / 2)
         for j in range(5):
-            panel(f, "panel_map", 0, 0.39 + j * 0.405, b - a - 0.021, 0.393, 0.058, 0.028, 0, 0.022)
+            panel(f, "panel_map", 0, 0.39 + j * 0.405, b - a - 0.021, 0.393, 0.058, 0.028, b=0)
         lens = face((s * 1.195, 0.141, (a + b) / 2), Z if s > 0 else NZ, (s * 0.65, 0.76, 0))
         panel(lens, "panel_map_dark", 0, 0, b - a - 0.01, 0.431, 0.017, 0.019, -0.257)
-        lamp(lens, "lampDiffuser", 0, 0, b - a - 0.046, 0.151, 0.035, 0.025)
+        if a == 0:
+            lamp(lens, "lampDiffuser", 0, 0, b - a - 0.046, 0.151, 0.035, 0.025)
         high = face((s * 1.193, 2.273, (a + b) / 2), Z if s > 0 else NZ, (-s * 0.707, 0.707, 0))
         panel(high, "panel_map_dark", 0, 0, b - a - 0.01, 0.49, 0.025, 0.024, -0.241)
-        lamp(high, "lampWhite", 0, 0, b - a - 0.179, 0.131, 0.043, 0.021)
+        if a == 0 or s > 0:
+            lamp(high, "lampWhite", 0, 0, b - a - 0.179, 0.131, 0.043, 0.021)
 # Two rectangular luminous grilles.
-for z in (3.832, 5.466):
-    f = face((-0.02, 0.002, z), NX, Z)
-    panel(f, "edge", 0, 0, 0.874, 0.591, 0.004, 0.02, 0, 0.002)
-    f("lampDeck", sheet(shape(0, 0, 0.728, 0.523), 0.011))
+for z in (3.87, 5.483):
+    centre_x = -0.083 if z < 4 else -0.06
+    f = face((centre_x, 0.002, z), NX, Z)
+    panel(f, "edge", 0, 0, 0.812, 0.573, 0.004, 0.037, 0, 0.002)
+    f("lampDeck", sheet(shape(0, 0, 0.643 if z < 4 else 0.636, 0.527 if z < 4 else 0.509, 0.029, 2), 0.011))
     for a in (-1, 1):
-        box("panel_map_light", (a * 0.374 - 0.02, 0.011, z), (0.029, 0.018, 0.5))
+        box("panel_map_light", (a * 0.329 + centre_x, 0.011, z), (0.029, 0.018, 0.5))
         for b in (-1, 1):
-            add("seal", rod(0.012, 0.005, (a * 0.398 - 0.02, 0.017, z + 0.235 * b), "y", 6))
+            add("seal", rod(0.012, 0.005, (a * 0.369 + centre_x, 0.017, z + 0.235 * b), "y", 6))
     for j in range(-16, 17):
-        box("steel", (j * 0.021 - 0.02, 0.014, z), (0.0024, 0.004, 0.498))
+        box("steel", (j * 0.0191 + centre_x, 0.014, z), (0.0024, 0.004, 0.469), 0)
     for j in range(-6, 7):
-        box("edge", (-0.02, 0.013, z + j * 0.039), (0.71, 0.005, 0.003))
+        box("edge", (centre_x, 0.013, z + j * 0.037), (0.639, 0.005, 0.003), 0)
+# The near bulkhead faces down the passage. Its hatch shares the end door profile.
+# Flush continuation through the cavity between the corridor and cabin skins.
+box("plate_map", (-1.468, -0.024, BAY_Z[THROUGH - 1]), (0.116, 0.048, 0.93))
+entry = face((0, 0, 0), X)
+wall(entry, -W, W, H, 0)
+door((0, 0, 0), X, None)
+for sign in (-1, 1):
+    handle(entry, sign * 0.66)
+    for row in (0.831, 1.599, 2.2):
+        panel(entry, "panel_map_dark", sign * 0.948, row, 0.2, 0.121, 0.04, 0.022, 0.02, b=0)
+        for bolt in (-0.069, 0.069):
+            entry("edge", sheet(shape(sign * 0.948 + bolt, row, 0.019, 0.019, 0.005), 0.042))
+    lamp(entry, "lampCyan", sign * 1.255, 1.115, 0.03, 1.12, 0.047, 0.014)
+    for y, h in ((0.418, 0.812), (1.216, 0.76), (1.905, 0.59), (2.34, 0.255)):
+        panel(entry, "panel_map", sign * 0.952, y, 0.797, h, 0.021, 0.023, b=0)
+        entry("red", ring(shape(sign * 0.952, y, 0.753, h - 0.048, 0.018), 0.006, 0.024))
+
 end = face((0, 0, END), NX)
 wall(end, -W, W, H, 0)
 door((0, 0, END), NX, 0)
@@ -688,7 +807,7 @@ for s in (-1, 1):
     handle(end, s * 0.66)
     for x in (0.735, 1.15):
         for y, h in [(0.417, 0.813), (1.217, 0.76), (1.905, 0.59), (2.34, 0.255)]:
-            panel(end, "panel_map", s * x, y, 0.399, h, 0.02, 0.025)
+            panel(end, "panel_map", s * x, y, 0.399, h, 0.02, 0.025, b=0)
             end("red", ring(shape(s * x, y, 0.358, h - 0.05, 0.019), 0.006, 0.022))
     lamp(end, "lampCyan", s * 1.29, 1.018, 0.024, 1.012, 0.042, 0.011)
     panel(end,"seal",s*1.30,1.584,.167,.207,.047,.018,.026)
@@ -703,63 +822,117 @@ def ladder():
     def part(m, b):
         add(m, b, "ladder")
 
-    for y in (0.012, 2.421, 2.484):
-        f = face((0, y, LZ), X if y > 1 else NX, Z, "ladder")
+    for y in (0.012, 2.182, 2.484):
+        # The forward half nests under the peaked brow. The rear return drops below it.
+        base = face((0, y, LZ), X if y > 1 else NX, Z, "ladder")
+        def f(material, mesh):
+            if y == 2.182:
+                for vertex in mesh.verts:
+                    vertex.co.z -= 0.026 * max(0, min(1, (0.08 - vertex.co.y) / 0.42))
+            base(material, mesh)
         outer = shape(0, 0, 1.28, 1.206, 0.322)
         f(
             "steel" if y == 0.012 else "panel_map",
             framed(
-                outer, [inset(outer, 0.09)], 0.03, 0.008, -0.018 if y < 1 else (-0.09 if y == 2.421 else -0.077)
+                outer, [inset(outer, 0.09)], 0.03, 0.008, -0.018 if y < 1 else (-0.09 if y == 2.182 else -0.077)
             ),
         )
-        f("seal", sheet(inset(outer, 0.09), -0.009))
+        if y != 2.182:
+            f("seal", sheet(inset(outer, 0.09), -0.009))
         f("edge", ring(inset(outer, 0.038), 0.017, 0.032))
         if y > 1:
             f("lampLens", ring(inset(outer, 0.102), 0.018, 0.013))
+    # Bolt the two stanchion shoes to the frame, outside the opening.
+    for side in (-1, 1):
+        foot = face((side * 0.576, 0, LZ), NX, Z, "ladder")
+        for end in (-0.153, 0.153):
+            foot("seal", sheet(shape(0, end, 0.057, 0.057, 0.012), 0.06))
+            foot("steel", sheet(shape(0, end, 0.036, 0.036, 0.011), 0.061))
     # Deep overhead cheek plates and the recessed warning band on the inner wall.
     for sign in (-1, 1):
-        corner = face((0, 0, LZ - 0.614), NX, Y, "ladder")
-        half = [(0, 2.451), (0.64, 2.357), (0.64, 2.33), (0, 2.394)]
+        corner = face((0, 0, LZ - 0.616), NX, Y, "ladder")
+        half = [(0, 2.58), (0.64, 2.50), (0.64, 2.326), (0, 2.393)]
         corner("panel_map_dark", framed([(sign * x, y) for x, y in half], [], 0.021, 0.006, -0.126))
-        corner("edge", sheet([(sign * x, y) for x, y in [(0, 2.437), (0.636, 2.345), (0.636, 2.329), (0, 2.421)]], 0.023))
+        corner("edge", sheet([(sign * x, y) for x, y in [(0, 2.499), (0.636, 2.403), (0.636, 2.381), (0, 2.459)]], 0.023))
+        # Milled gasket follows the two slopes of the brow.
+        corner("seal", sheet([(sign*x, y) for x, y in [(0, 2.431), (0.636, 2.351), (0.636, 2.342), (0, 2.422)]], 0.024))
+    # Lower return on the far side of the collar, visible from below.
+    inner_wall = face((0, 0, LZ + 0.485), NX, Y, "ladder")
+    panel(inner_wall, "steel", 0, 2.323, 0.978, 0.282, 0.017, 0.025, -0.01)
     for j in range(12):
         part(
             "red",
             kit.move(
-                kit.turn(kit.box(0.034, 0.069, 0.007, bevel=0), "z", 36), j * 0.074 - 0.409, 2.414, LZ + 0.413
+                kit.turn(kit.box(0.034, 0.069, 0.007, bevel=0), "z", 36), j * 0.074 - 0.409, 2.369, LZ + 0.46
             ),
         )
-    for x in (-0.046, 0.113):
-        tube("steel", [(x, 0.02, LZ + 0.064), (x, 0.887, LZ + 0.064), (x, 0.895, LZ - 0.01)], 0.014, "ladder")
+    # Bright return around the rear of the throat and its two sloping corners.
+    for a, b in zip([(-0.476, 0.23), (-0.31, 0.402), (0.31, 0.402)],
+                    [(-0.31, 0.402), (0.31, 0.402), (0.476, 0.23)]):
+        normal = Vector((b[0] - a[0], 0, b[1] - a[1]))
+        lip = face((a[0], 0, LZ + a[1]), normal, Y, "ladder")
+        lip("lampLens", sheet(rect(0, 2.251, normal.length, 2.347), 0.006))
+    # Two mitred enamel cheeks, set inside the lower lip. Their bright faces
+    # turn up to meet the angled portions of the warning ring.
+    for side in (-1, 1):
+        cheek = face((side * 0.486, 0, LZ), Z if side > 0 else NZ, Y, "ladder")
+        panel(cheek, "seal", 0.015 * side, 2.309, 0.585, 0.196, 0.007, 0.012, -0.042, b=0)
+        cheek("lampLens", sheet(rect(-0.253, 2.243, 0.242, 2.349), 0.01))
+        for j in range(5):
+            u = j * 0.091 - 0.242
+            cheek("red", sheet([(u, 2.355), (u + 0.041, 2.355),
+                                (u + 0.094, 2.408), (u + 0.053, 2.408)], 0.011))
+    # Join the clipped rear corners to the vertical cheeks.
+    throat = [(-0.486, 0.207), (-0.302, 0.453),
+              (0.302, 0.453), (0.486, 0.207)]
+    for a, b in zip(throat, throat[1:]):
+        tangent = Vector((b[0] - a[0], 0, b[1] - a[1]))
+        liner = face((a[0], 0, LZ + a[1]), tangent, Y, "ladder")
+        liner("steel", sheet(rect(0, 2.251, tangent.length, 2.406), 0.003))
+        liner("lampLens", sheet(rect(0, 2.251, tangent.length, 2.341), 0.008))
+        for j in range(int(tangent.length / 0.091)):
+            u = j * 0.091
+            liner("red", sheet([(u, 2.352), (u + 0.04, 2.352),
+                                (u + 0.086, 2.417), (u + 0.046, 2.417)], 0.014))
+        for u in (0.02, tangent.length - 0.02):
+            liner("seal", sheet(shape(u, 2.209, 0.013, 0.013, 0.004), 0.014))
+    for x in (-0.046, 0.091):
+        tube("steel", [(x, 0.02, LZ + 0.064), (x, 0.903, LZ + 0.064), (x, 0.911, LZ - 0.01)], 0.014, "ladder")
         for y in (0.133, 0.418, 0.699, 1.487, 2.065, 2.363):
             part("edge", rod(0.032, 0.034, (x, y, LZ)))
-    part("steel", rod(0.029, 2.473, (-0.008, 1.2365, LZ), "y", 14))
-    part("pipe", rod(0.022, 2.42, (-0.047, 1.21, LZ), "y", 9))
+    part("steel", rod(0.029, 2.473, (-0.066, 1.2365, LZ), "y", 14))
+    part("pipe", rod(0.022, 2.42, (-0.087, 1.21, LZ), "y", 9))
+    # Striped overhead plate.
     for j in range(12):
         x = -0.41 + j * 0.074
-        part("red", kit.move(kit.turn(kit.box(0.037, 0.083, 0.007, bevel=0), "z", -38), x, 2.458, LZ - 0.569))
+        part("red", kit.move(kit.turn(kit.box(0.037, 0.083, 0.007, bevel=0), "z", -38), x, 2.388, LZ - 0.569))
     for y in (0.12, 1.34, 1.79, 2.23):
         part("steel", rod(0.033, 0.056, (-0.048, y, LZ), "y", 9))
+    # Split clamps and pin heads on the back face of each tread.
+    rung_face = face((0, 0, LZ - 0.021), NX, Y, "ladder")
     for j in range(7):
-        y = 0.308 * j + 0.295
-        part("pipe", rod(0.017, 0.155, (0.042, y, LZ), "x"))
+        y = 0.332 * j + 0.331
+        part("pipe", rod(0.017, 0.178, (0.02, y, LZ), "x", 10))
         part("edge", rod(0.037, 0.042, (0, y, LZ)))
-    for x in (0.111, 0.14):
-        tube("pipe", [(x, 2.436 if x < 0.13 else 0.82, LZ), (x, 0.04, LZ)], 0.019, "ladder")
-    part("steel", pipe([(0, 0.865, LZ - 0.09), (0.184, 0.865, LZ - 0.09),
-                        (0.184, 0.03, LZ - 0.09)], 0.021, 10, 0.068))
-    for level in (0.08, 0.362, 0.682):
-        part("edge", rod(0.031, 0.053, (0.184, level, LZ - 0.09), "y", 10))
-        part("steel", rod(0.016, 0.219, (0.075, level, LZ - 0.09), "x", 8))
+        for x in (-0.049, 0.072):
+            rung_face("steel", sheet(shape(x, y, 0.019, 0.018, 0.004)))
+    for x in (0.059, 0.091):
+        tube("pipe", [(x, 2.436 if x < 0.08 else 0.82, LZ), (x, 0.04, LZ)], 0.019, "ladder")
+    part("steel", pipe([(-0.03, 0.832, LZ - 0.09), (0.146, 0.831, LZ - 0.09),
+                        (0.146, 0.03, LZ - 0.09)], 0.021, 12, 0.068))
+    for level in (0.091, 0.395, 0.705):
+        part("steel", rod(0.018, 0.104, (0.091, level, LZ - 0.045), "z", 8))
+        part("edge", rod(0.031, 0.053, (0.146, level, LZ - 0.09), "y", 10))
+        part("steel", rod(0.016, 0.219, (0.049, level, LZ - 0.09), "x", 8))
     for side in (-1, 1):
         for j in range(5):
             part("pipe", rod(0.015, 0.014, (0.576 * side, 0.044, LZ + (j - 2) * 0.105), "y", 6))
     # The visible striped throat runs inside the upper ring.
     throat = face((0, 0, LZ + 0.412), NX, Y, "ladder")
-    panel(throat, "edge", 0, 2.454, 0.93, 0.122, 0.008, 0.012, -0.012)
+    panel(throat, "edge", 0, 2.403, 0.93, 0.202, 0.008, 0.012, -0.012)
     for j in range(12):
         x = j * 0.071 - 0.392
-        throat("red", sheet([(x-0.04, 2.485), (x-0.005, 2.485), (x+0.043, 2.417), (x+0.008, 2.417)], 0.012))
+        throat("red", sheet([(x-0.04, 2.371), (x-0.005, 2.371), (x+0.043, 2.301), (x+0.008, 2.301)], 0.012))
 
 
 ladder()
@@ -777,28 +950,28 @@ for x, u in [(D, Z), (LEFT, NZ)]:
         wall(f, FRONT, BACK, H, DZ)
         panel(f, "panel_map_dark", DZ, 2.294, 1.206, 0.366, 0.029, 0.017)
         for s in (-1, 1):
-            panel(f, "panel_map_light", DZ + s * 0.544, 1.08, 0.103, 2.16, 0.075, 0.023, 0, 0.013)
+            panel(f, "panel_map_light", DZ + s * 0.547, 1.08, 0.077, 2.16, 0.078, 0.023, 0, 0.013)
         door((D, 0, DZ), Z, THROUGH, True)
-        lamp(f, "lampWhite", DZ + 0.002, 2.374, 0.695, 0.104, 0.08, 0.052)
+        lamp(f, "lampWhite", DZ + -0.005, 2.378, 0.687, 0.101, 0.08, 0.052)
         for k in [-1, 1]:
-            hx = DZ + k * 0.752
-            handle(f, hx, 1.162, 0.495)
+            hx = DZ + (0.719 if k > 0 else -0.724)
+            handle(f, hx, 1.202, 0.455, 0.039 if k < 0 else 0.051, 0.012)
             # Backing plates, inset hex fasteners and a swept return on each grip.
             for sign in (-1, 1):
-                hy = 1.162 + sign * 0.2475
-                panel(f, "edge", hx, hy, 0.103, 0.079, 0.044, 0.031, 0.024, 0.006, 3)
+                hy = 1.202 + sign * 0.2275
+                panel(f, "edge", hx, hy, 0.099, 0.079, 0.033, 0.031, 0.021, 0.006, 2)
                 for dx in (-0.034, 0.034):
-                    f("pipe", rod(0.007, 0.005, (hx + dx, hy, 0.046), "z", 6))
+                    f("pipe", rod(0.007, 0.005, (hx + dx, hy, 0.035), "z", 6))
             for c in range(3):
-                t = DZ + k * (0.79 + c * 0.477)
+                t = DZ + k * (0.809 + c * 0.477)
                 if not FRONT + 0.16 < t < BACK - 0.16:
                     continue
                 for y, h in [(0.441, 0.835), (1.232, 0.728), (1.742, 0.233), (1.989, 0.234), (2.29, 0.352)]:
-                    panel(f, "panel_map", t, y, 0.471, h, 0.021, 0.014)
+                    panel(f, "panel_map", t, y, 0.471, h, 0.021, 0.014, b=0)
                     if y <= 1.887:
                         f("red", ring(shape(t, y, 0.451, h - 0.023, 0.012), 0.007, 0.022))
                 for y in (0.865, 1.61, 1.858):
-                    panel(f, "seal", t - k * 0.2385, y, 0.19, 0.139, 0.035, 0.028, 0.02)
+                    panel(f, "seal", t - k * 0.2385, y + 0.055, 0.162, 0.119, 0.035, 0.028, 0.02)
     else:
         wall(f, -BACK, -FRONT)
 for z, u in [(FRONT, X), (BACK, NX)]:
@@ -806,60 +979,87 @@ for z, u in [(FRONT, X), (BACK, NX)]:
     wall(f, *((LEFT, D) if z == FRONT else (-D, -LEFT)))
     for k in range(5):
         panel(
-            f, "panel_map", (-1 if z == BACK else 1) * (LEFT + 0.344 + k * 0.69), 1.24, 0.678, 2.457, 0.022, 0.045
+            f, "panel_map", (-1 if z == BACK else 1) * (LEFT + 0.344 + k * 0.69), 1.24, 0.678, 2.457, 0.022, 0.045, b=0
         )
 # Seal the bay ends behind the station frames.
 box("panel_map_dark", (-0.934, 1.231, 0.222), (0.938, 2.462, 0.397))
-f = face((0, 0, 0.16), NX)
-lamp(f, "lampEdge", 0.497, 1.096, 0.042, 1.57, 0.2, 0.019)
+# The worklight sits in a raked end moulding shared by the two views.
+f = face((0.02, 0, 0.151), NX, (-0.031, 1, 0.003))
+lamp(f, "lampEdge", 0.485, 1.113, 0.04, 1.637, 0.2, 0.017)
+# Cover fastening heads and a split lower shroud around the recessed worklight.
+for height in (0.237, 1.978):
+    panel(f, "edge", 0.485, height, 0.088, 0.056, 0.191, 0.014, 0.151, b=0)
+    f("steel", sheet(shape(0.485, height, 0.012, 0.012, 0.004), 0.192))
+# The end clips wrap round the passage side of the opal strip.
+# The berth side exposes the diffuser right to the last screw.
+for h in (0.345, 1.926):
+    panel(f, "seal", 0.538, h, 0.14, 0.096, 0.33, 0.009, 0.266, b=0)
+    panel(f, "edge", 0.505, h, 0.071, 0.095, 0.332, 0.005, 0.282, b=0)
+    f("steel", sheet(shape(0.512, h, 0.011, 0.011, 0.004), 0.334))
 box("panel_map_dark", (-0.532, 1.24, 0.211), (0.205, 2.48, 0.401))
-for c in [-0.003, 0.665]:
+for c in (-0.018, 0.668):
     f = face((c, 0, 0), NX)
-    panel(f, "panel_map_dark", 0, 1.162, 0.708, 2.29, 0.005, 0.024, -0.317, 0.012)
+    panel(f, "panel_map_dark", 0, 1.162, 0.708, 2.29, 0.005, 0.024, -0.317, b=0)
     panel(f, "panel_map", 0, 2.031, 0.683, 0.601, 0.017, 0.017, 0, 0.008)
-    panel(f, "seal", 0, 1.76, 0.16, 0.072, 0.031, 0.024, 0.014)
-    panel(f, "seal", 0, 1.405, 0.58, 0.634, 0.033, 0.016, 0.005)
-    f("pipe", sheet(shape(0, 1.407, 0.543, 0.569), 0.035))
+    panel(f, "seal", 0, 1.76, 0.174, 0.077, 0.031, 0.024, 0.014)
+    panel(f, "seal", 0, 1.372, 0.564, 0.607, 0.033, 0.016, 0.005)
+    f("pipe", sheet(shape(0, 1.371, 0.524, 0.569), 0.035))
+    # Three narrow ventilator slots over the driver.
+    for row in range(3):
+        for sign in (-1, 1):
+            f("seal", sheet(shape(sign * 0.221, 1.819 + 0.02 * row, 0.123, 0.008, 0.003), 0.022))
+    # Raised sill across the top of the lens tray.
+    panel(f, "seal", 0, 1.684, 0.553, 0.019, 0.05, 0.006, 0.026, b=0)
     for j in range(16):
         for k in range(6):
-            x = (j - 7.5) * 0.031
-            y = 1.404 + (k - 2.5) * 0.092 + (-1) ** j * 0.024
+            x = (j - 7.5) * 0.03035 + (0.001 if c < 0.3 else -0.025)
+            y = 1.393 + (k - 2.5) * 0.091 + (-1) ** j * 0.0225
             loop = [
-                (x + 0.0327 * math.sin(i * math.pi / 3), y + 0.0327 * math.cos(i * math.pi / 3)) for i in range(6)
+                (x + 0.0339 * math.sin(i * math.pi / 3), y + 0.0339 * math.cos(i * math.pi / 3)) for i in range(6)
             ]
-            f("lampLocker", sheet(inset(wound(loop), 0.0036), 0.048))
+            inner = inset(wound(loop), 0.0049)
+            f("lampLocker", sheet(inner, 0.048))
             # Opposing facets shade the upper lip of each milled lens.
-            inner = inset(wound(loop), 0.0036)
             f("lampLens", sheet([inner[t] for t in [0, 1, 2]] + [(x, y)], 0.049))
-    # Recessed ledge and fasteners on the honeycomb bezel.
-    f("steel", ring(shape(0, 1.404, 0.598, 0.657, 0.025, 2), 0.007, 0.034))
+            # Diamond webs at the intersections of adjacent cells.
+            f("edge", sheet([(x - 0.014, y + 0.028), (x, y + 0.017),
+                             (x + 0.014, y + 0.028), (x, y + 0.04)], 0.051))
+    # Quarter-turn latch and narrow witness mark on the upper bins.
+    panel(f, "seal", 0, 1.745, 0.159, 0.071, 0.074, 0.012, 0.016, b=0)
+    f("edge", sheet(rect(-0.04, 1.741, 0.04, 1.748), 0.075))
+    f("steel", ring(shape(0, 1.371, 0.581, 0.638, 0.025, 2), 0.007, 0.034))
     for s in (-1, 1):
         for t in (-1, 1):
-            f("pipe", rod(0.0075, 0.009, (s * 0.271, 1.404 + t * 0.304, 0.036), "z", 6))
-        panel(f, "edge", s * 0.333 - 0.053, 0.551, 0.054, 1.042, 0.11, 0.018, -0.058)
+            f("pipe", rod(0.0075, 0.009, (s * 0.264, 1.371 + t * 0.286, 0.036), "z", 6))
+        panel(f, "edge", s * 0.333 - 0.084, 0.551, 0.054, 1.042, 0.11, 0.018, -0.058)
         for i in range(17):
-            y = 0.087 + i * 0.058
+            y = 0.047 + i * 0.058
             f(
                 "amber",
                 sheet(
                     [
-                        (s * 0.333 - 0.053 + x, y + s * x * 0.52 + dy)
+                        (s * 0.333 - 0.084 + x, y + s * x * 0.52 + dy)
                         for x, dy in [(-0.026, 0), (0.026, 0), (0.026, 0.022), (-0.026, 0.022)]
                     ],
                     0.112,
                 ),
             )
-    box("seal", (c, 0.067, -0.139), (0.581, 0.134, 0.349))
+    box("seal", (c, 0.067, -0.139), (0.581, 0.134, 0.349), 0)
     chair = "seat_1" if c < 0.3 else "seat_2"
     model.node(chair)
     f = face((c, 0, 0), NX, Y, chair)
-    panel(f, "fabric", 0, 0.608, 0.45, 0.949, 0.21, 0.083, 0.05, 0.015, 2)
+    panel(f, "fabric", 0, 0.608, 0.45, 0.949, 0.21, 0.083, 0.05, 0.015, 1)
     panel(f, "pad", 0, 1.02, 0.244, 0.186, 0.218, 0.076, 0.08, 0.025, 3)
     panel(f, "cushion", 0, 0.94, 0.432, 0.073, 0.285, 0.032, 0.175, 0.014, 2)
     # Rolled head pad, folded back plate and docking hooks.
     panel(f, "fabric", 0, 1.054, 0.237, 0.183, 0.224, 0.067, 0.165, 0.019, 3)
     for i in range(3):
-        panel(f, "fold", 0, 1.011 + 0.035 * i, 0.169, 0.009, 0.226, 0.004, 0.215, 0.002)
+        panel(f, "fold", 0, 1.011 + 0.035 * i, 0.169, 0.009, 0.226, 0.004, 0.215, 0)
+    # Padded welts climb diagonally around the folded head cushion.
+    for j in range(3):
+        tube("fold", [(c - 0.093, 0.999 + j * 0.039, -0.226),
+                      (c - 0.02, 1.034 + j * 0.038, -0.237),
+                      (c + 0.085, 1.059 + j * 0.035, -0.225)], 0.009, chair, 5)
     for side in (-1, 1):
         a = side * 0.188
         panel(f, "fabric", a, 0.627, 0.098, 0.541, 0.276, 0.038, 0.202, 0.016, 2)
@@ -876,7 +1076,7 @@ for c in [-0.003, 0.665]:
             pipe(
                 [
                     (a, 0.903, 0.273),
-                    (a, 0.729, 0.29),
+                    (a, 0.720, 0.29),
                     (side * 0.093, 0.651, 0.31),
                     (side * 0.119, 0.51, 0.289),
                     (side * 0.135, 0.289, 0.271),
@@ -899,97 +1099,130 @@ for c in [-0.003, 0.665]:
             ),
         )
         f("seal", sheet(shape(side * 0.133, 0.37, 0.13, 0.021, 0.006), 0.279))
-        panel(f, "pad", side * 0.179, 0.946, 0.072, 0.057, 0.302, 0.013, 0.235, 0.011, 2)
+        panel(f, "pad", side * 0.179, 0.946, 0.072, 0.057, 0.302, 0.013, 0.235, 0.011, 1)
     panel(f, "fold", 0, 0.79, 0.141, 0.156, 0.27, 0.025, 0.231, 0.006)
-    panel(f, "tape", 0, 0.835, 0.384, 0.032, 0.301, 0.012, 0.264)
+    panel(f, "tape", 0, 0.835, 0.384, 0.032, 0.301, 0.012, 0.264, b=0)
     panel(f, "steel", 0, 0.79, 0.076, 0.049, 0.311, 0.012, 0.274)
     pin = face((c + 0.075, 2.349, -0.117), X, Z)
     lamp(pin, "lampWhite", 0, 0, 0.06, 0.065, 0.031, 0.024)
-    box("seal", (c + 0.075, 2.372, -0.117), (0.136, 0.059, 0.176))
+    box("seal", (c + 0.075, 2.372, -0.117), (0.136, 0.059, 0.176), 0)
     # Shoulder straps, stitched harness web, release pivots and their hydraulic tails.
     f = face((c, 0, 0), NX, Y, chair)
     for side in (-1, 1):
         f("fold", pipe([(side * x, y, d) for x, y, d in
                         [(0.079, 0.866, 0.296), (0.155, 0.821, 0.314),
                          (0.19, 0.72, 0.317), (0.176, 0.576, 0.307),
-                         (0.134, 0.39, 0.285), (0.121, 0.279, 0.292)]], 0.012, 8, 0.033))
+                         (0.134, 0.39, 0.285), (0.121, 0.279, 0.292)]], 0.012, 6, 0.033))
         f("steel", rod(0.031, 0.024, (0.146 * side, 0.714, 0.337), "z", 10))
         f("seal", rod(0.018, 0.029, (0.146 * side, 0.714, 0.338), "z", 8))
         f("edge", ring(shape(side * 0.12, 0.473, 0.147, 0.209, 0.029, 3), 0.006, 0.267))
         f("fold", ring(shape(side * 0.12, 0.273, 0.139, 0.117, 0.03, 3), 0.007, 0.27))
         for y in (0.396, 0.546, 0.621):
-            panel(f, "edge", side * 0.126, y, 0.09, 0.014, 0.294, 0.006, 0.28)
+            panel(f, "edge", side * 0.126, y, 0.09, 0.014, 0.294, 0.006, 0.28, b=0)
         f("tape", pipe([(side * 0.169, 0.96, 0.308), (side * 0.108, 0.902, 0.328),
-                        (side * 0.124, 0.848, 0.325)], 0.018, 8, 0.036))
+                        (side * 0.124, 0.848, 0.325)], 0.018, 7, 0.036))
         f("pipe", rod(0.01, 0.013, (side * 0.161, 0.934, 0.327), "z", 8))
     f("fold", ring(shape(0, 1.054, 0.211, 0.158, 0.046, 4), 0.006, 0.226))
     f("tape", ring(shape(0, 0.936, 0.429, 0.062, 0.024, 2), 0.005, 0.288))
 # Berth joinery, clear of the rear work light.
-POST = -0.47
+POST = -0.472
 for z in (-3.038, -0.759):
-    box("edge", (POST - 0.048 if z < -2 else POST, 1.224, z), (0.114, 2.448, 0.092), 0.016)
-for y in (0.63, 1.535, 2.399):
-    box("steel", (-0.993, y, -1.8175), (1.116, 0.098, 2.118), 0.013)
-    box("edge", (-0.46, y - 0.004, -1.8175), (0.056, 0.116, 2.119), 0.014)
-    box("seal", (-0.447, y - 0.058, -1.8175), (0.04, 0.013, 1.962))
+    box("edge", (POST - 0.093 if z < -2 else POST - 0.011, 1.224, z), (0.184, 2.448, 0.136), 0.016)
+for y in (0.631, 1.562, 2.399):
+    box("steel", (-0.993, y, -1.8175), (1.116, 0.111, 2.118), 0.013)
+    box("edge", (-0.462, y - 0.018, -1.8175), (0.056, 0.129, 2.119), 0.011)
+    box("seal", (-0.447, y - 0.058, -1.8175), (0.04, 0.013, 1.962), 0)
     if y < 2:
+        y += 0.008 if y < 1 else -0.011
+        # Rounded toe return fits the notch at the head of each post.
+        box("edge", (-0.524, y - 0.023, -2.917), (0.122, 0.121, 0.184), 0.027)
         # Bedding follows a common datum in both berths.
-        box("fold", (-0.477, y + 0.053, -1.912), (0.038, 0.028, 1.886))
+        box("fold", (-0.477, y + 0.041, -1.912), (0.038, 0.028, 1.886), 0)
         box("edge", (-1.27, y + 0.291, -0.804), (0.481, 0.496, 0.042), 0.018)
-        box("fabric", (-0.981, y + 0.083, -1.8175), (0.955, 0.092, 2.008), 0.04)
+        box("fabric", (-0.981, y + 0.068, -1.8175), (0.955, 0.099, 2.008), 0.035)
+        # A gathered hem over the front of the pillow and the doubled cuff.
+        for side in (-1, 1):
+            points = []
+            for j in range(11):
+                px = -0.819 + (j - 5) * 0.063
+                pz = -1.069 + side * 0.218 * math.sqrt(1 - ((j - 5) / 6.0)**2)
+                points.append((px, y + 0.15 + 0.007 * math.cos(j * 2.32), pz))
+            tube("pad", points, 0.005, n=5)
         # Raised piping on the fitted sheet, deck brackets and lipped bunk rail.
-        for rise in (0.078, 0.131):
+        for rise in (0.076, 0.12):
             tube("pad", [(-0.512, y + rise, -2.757), (-0.496, y + rise, -2.698),
                          (-0.496, y + rise, -0.901), (-0.536, y + rise, -0.844)], 0.005, n=6)
         for z in (-2.823, -0.859):
-            box("panel_map_light", (-0.422, y, z), (0.025, 0.111, 0.085), 0.009)
+            box("panel_map_light", (-0.436, y, z), (0.013, 0.086, 0.061), 0.009)
             for h in (-0.027, 0.027):
-                add("steel", rod(0.009, 0.008, (-0.408, y + h, z), "x", 6))
-        box("pipe", (-0.428, y + 0.047, -1.82), (0.012, 0.012, 1.999))
+                add("steel", rod(0.009, 0.008, (-0.426, y + h, z), "x", 6))
+        # Inboard reveal with paired slots on the upright.
+        box("edge", (-0.366, y + 0.179, -0.789), (0.031, 0.426, 0.075), 0.009)
+        for notch in (0.018, 0.264):
+            box("seal", (-0.347, y + notch, -0.792), (0.006, 0.007, 0.069))
+        # Snap tabs and recessed screw heads on the vertical extrusion.
+        for offset in (0.171, 0.317):
+            box("seal", (-0.359, y + offset, -0.788), (0.005, 0.007, 0.06))
+        # Two pressed seams and a fastening line in the berth fascia.
+        rail = face((-0.431, y, -1.82), Z)
+        for line in (-0.054, 0.04):
+            rail("edge", sheet(rect(-0.98, line, 0.98, line + 0.004), 0.004))
+        for hole in range(9):
+            rail("steel", sheet(shape(-0.86 + hole * 0.215, -0.035, 0.009, 0.009, 0.003), 0.005))
+        box("pipe", (-0.439, y + 0.047, -1.82), (0.012, 0.012, 1.999), 0)
         # Rounded pillow and rolled, strapped blanket. The ripples run across the cloth.
         add(
             "cushion",
-            kit.ball(0.112, at=(-0.81, y + 0.161, -1.201), segments=14, rings=8, squash=(3.3, 0.602, 1.77)),
+            kit.ball(0.112, at=(-0.883, y + 0.127, -1.081), segments=16, rings=9, squash=(3.23, 0.787, 2.17)),
         )
         # Folded corners and the gathered front of the pillowcase.
         for j in range(5):
-            at = -1.156 + j * 0.091
-            tube("cushion", [(at - 0.03, y + 0.155, -1.41), (at, y + 0.202, -1.348),
-                             (at + 0.026, y + 0.209, -1.271)], 0.009, n=5)
+            at = -0.907 + j * 0.092
+            tube("cushion", [(at - 0.03, y + 0.128, -1.332), (at, y + 0.174, -1.254),
+                             (at + 0.026, y + 0.192, -1.196)], 0.004, n=5)
         for i in range(2):
             mat = "fold" if i == 0 else "fabric"
-            profile = [(0.066, -0.422), (0.079, -0.4)]
-            for j in range(14):
-                profile.append((0.059 + 0.004 * math.sin(j * 2.198 + i), -0.38 + 0.76 * j / 13))
+            profile = [(0.069, -0.422), (0.079, -0.4)]
+            for j in range(9):
+                profile.append((0.061 + 0.008 * math.sin(j * 2.198 + i), -0.38 + 0.76 * j / 8))
             profile.append((0.062, 0.419))
-            roll = kit.lathe([(0, -0.422)] + profile + [(0, 0.419)], 10)
-            add(mat, kit.move(kit.turn(roll, "z", 90), -1.028, y + 0.103 + i * 0.035, -2.678 + i * 0.041))
-        for x in (-1.269, -0.706):
-            add("tape", rod(0.084, 0.058, (x, y + 0.162, -2.667), "x", 12))
+            roll = kit.lathe([(0, -0.422)] + profile + [(0, 0.419)], 14)
+            # Cloth settles into a flattened ellipse, pinched at each strap.
+            for v in roll.verts:
+                x, t, h = v.co
+                dent = min(abs(t - 0.241), abs(t + 0.272))
+                v.co.x *= 1.32 - 0.31 * math.exp(-950 * dent**2)
+                v.co.z = h * 0.72 + 0.009 * math.sin(24*t + 35*x)
+            add(mat, kit.move(kit.turn(roll, "z", 90), -1.028, y + 0.096 + i * 0.029, -2.689 + i * 0.032))
+        for x in (-1.269, -0.756):
+            # Conform the dark wrap to the two offset rolls.
+            wrap = kit.lathe([(0.062, -0.037), (0.069, -0.033), (0.069, 0.033), (0.062, 0.037)], 16)
+            kit.scale(wrap, 1.48, 1, 1.14)
+            add("tape", kit.move(kit.turn(wrap, "z", 90), x, y + 0.108, -2.677))
+        # Fold the loose duvet back at the foot, over the restraint.
+        cloth = kit.box(0.767, 0.037, 0.437, bevel=0.015)
+        for v in cloth.verts:
+            x, t, h = v.co
+            v.co.y += 0.009 * math.sin(25*x + 5*h) + 0.005 * math.cos(33*h + 18*x)
+        add("fabric", kit.move(cloth, -0.922, y + 0.144, -2.311))
+        for x in (-1.21, -1.024, -0.674):
+            tube("pad", [(x, y + 0.148, -2.52), (x + 0.017, y + 0.17, -2.44),
+                         (x - 0.022, y + 0.161, -2.33)], 0.005, n=5)
+        # Twin rows of short ties set off the duvet from the softer pad.
+        for row in range(7):
+            u = -2.578 + row * 0.271
+            for offset in (-0.71, -1.239):
+                box("tape", (offset, y + 0.113, u), (0.034, 0.005, 0.009), 0)
         for j in range(6):
             box("fabric", (-1.49, y + 0.484, -0.952 - j * 0.353), (0.045, 0.818, 0.34), 0.015)
-        box("fold", (-0.969, y + 0.137, -1.084), (0.79, 0.015, 0.54), 0.005)
-        for x in (-1.244, -0.71):
-            for i in (-1, 1):
-                tube(
-                    "fold",
-                    [
-                        (x + i * 0.029, y + 0.146, -2.535),
-                        (x + i * 0.029, y + 0.263, -2.578),
-                        (x + i * 0.029, y + 0.292, -2.675),
-                        (x + i * 0.029, y + 0.233, -2.741),
-                        (x + i * 0.029, y + 0.141, -2.78),
-                    ],
-                    0.009,
-                    n=5,
-                )
+        box("fold", (-0.969, y + 0.127, -1.084), (0.79, 0.015, 0.54), 0.005)
         for j in range(3):
             tube(
                 "pad",
                 [
-                    (-1.22, y + 0.176, -1.302 + j * 0.047),
-                    (-0.938, y + 0.181, -1.316 + j * 0.05),
-                    (-0.631, y + 0.177, -1.3 + j * 0.048),
+                    (-1.22, y + 0.14, -1.302 + j * 0.047),
+                    (-0.938, y + 0.144, -1.316 + j * 0.05),
+                    (-0.631, y + 0.14, -1.3 + j * 0.048),
                 ],
                 0.007,
                 n=5,
@@ -1000,41 +1233,41 @@ box("panel_map_dark", (-1, 0.357, -1.818), (1.072, 0.611, 2.104))
 # A chamfered table across the eye line of 41. Kit turns around the origin.
 def desk(m, w, h, d, y):
     top = kit.turn(kit.box(w, h, d, bevel=0.012), "y", -39)
-    add(m, kit.move(top, 0.833, y, -3.078))
+    add(m, kit.move(top, 0.848, y, -3.107))
 
 
-desk("steel", 0.907, 0.042, 0.421, 0.704)
-box("edge", (0.833, 0.337, -3.078), (0.115, 0.674, 0.143))
-desk("seal", 0.89, 0.029, 0.401, 0.675)
-box("steel", (0.833, 0.042, -3.078), (0.478, 0.084, 0.362), 0.015)
+desk("steel", 0.967, 0.042, 0.471, 0.701)
+box("edge", (0.848, 0.337, -3.107), (0.115, 0.674, 0.143))
+desk("seal", 0.86, 0.029, 0.401, 0.665)
+box("steel", (0.848, 0.042, -3.107), (0.478, 0.084, 0.362), 0.015)
 # Reflective top with a rim and a shallow mess bowl.
 add(
     "edge",
     kit.move(
         kit.lathe(
-            [(0, 0), (0.096, 0), (0.101, 0.012), (0.106, 0.049), (0.099, 0.048), (0.09, 0.012), (0, 0.011)], 36
+            [(0, 0), (0.096, 0), (0.099, 0.008), (0.105, 0.043), (0.105, 0.047), (0.103, 0.05), (0.099, 0.049), (0.09, 0.012), (0, 0.011)], 36
         ),
-        0.755,
-        0.725,
+        0.748,
+        0.722,
         -3.037,
     ),
 )
-add("red", rod(0.094, 0.024, (0.755, 0.753, -3.037), "y", 22))
-for k in range(24):
+add("red", rod(0.094, 0.024, (0.748, 0.748, -3.037), "y", 22))
+for k in range(19):
     theta = k * 2.4
-    radius = 0.084 * math.sqrt(k / 24)
+    radius = 0.078 * math.sqrt(k / 19)
     add(
         "amber" if k % 3 else "red",
         kit.ball(
-            0.009,
-            at=(0.755 + radius * math.cos(theta), 0.767, -3.037 + radius * math.sin(theta)),
+            0.015,
+            at=(0.748 + radius * math.cos(theta), 0.76 + 0.005 * math.cos(theta * 3), -3.037 + radius * math.sin(theta)),
             segments=5,
             rings=3,
-            squash=(1, 0.43, 1),
+            squash=(1 + 0.24 * math.cos(theta), 0.86, 1 + 0.19 * math.sin(theta)),
         ),
     )
-box("steel", (-1.249, 0.741, -3.21), (0.744, 0.045, 0.657), 0.015)
-box("edge", (-1.474, 0.374, -3.326), (0.098, 0.746, 0.519))
+box("steel", (-1.282, 0.737, -3.21), (0.681, 0.045, 0.657), 0.015)
+box("edge", (-1.474, 0.366, -3.326), (0.098, 0.746, 0.519))
 origin = (0, 0, 0)
 
 
@@ -1056,7 +1289,7 @@ for name, m in model.mats.items():
     if name.startswith("lamp"):
         bs.inputs["Emission Color"].default_value = color.default_value
         bs.inputs["Emission Strength"].default_value = (
-            1.18 if name == "lampLocker" else 1.63 if name == "lampCyan" else 1.65 if name == "lampDeck" else 1.11
+            0.83 if name == "lampLocker" else 1.81 if name == "lampCyan" else 1.45 if name == "lampDeck" else 1.11
         )
     if "_map" in name:
         tile_name = name.split("_")[0]
@@ -1073,6 +1306,35 @@ for name, m in model.mats.items():
             else:
                 links.new(tex.outputs[0], color)
 
+
+def write_room():
+    """Preserve independent linear paint factors alongside shared texture images."""
+    import json
+    import struct
+    from pathlib import Path
+
+    # A texture link hides the default socket colour from Blender's exporter.
+    # Set the factors on the packed document without touching its binary streams.
+    path = Path(OUT)
+    model.write(OUT)
+    doc, binary = kit.pack.opened(OUT)
+    for material in doc["materials"]:
+        name = material["name"]
+        if not name.startswith("lamp"):
+            pbr = material["pbrMetallicRoughness"]
+            pbr["baseColorFactor"] = [*linear("#" + paints[name]), 1]
+    header = json.dumps(doc, separators=(",", ":")).encode()
+    header += b" " * (-len(header) % 4)
+    temp = path.with_suffix(".glb.packing")
+    with temp.open("wb") as output:
+        output.write(struct.pack("<4sII", b"glTF", 2, 28 + len(header) + len(binary)))
+        output.write(struct.pack("<I4s", len(header), b"JSON"))
+        output.write(header)
+        output.write(struct.pack("<I4s", len(binary), b"BIN\0"))
+        output.write(binary)
+    os.replace(temp, path)
+
+
 # kit lays out one metre per UV. Scale only the smaller tiles.
 for obj in model.made.values():
     uv = obj.data.uv_layers.active.data
@@ -1082,7 +1344,7 @@ for obj in model.made.values():
             for k in p.loop_indices:
                 uv[k].uv *= 3.125
 if not ARGS or "export" in ARGS:
-    model.write(OUT)
+    write_room()
     os.makedirs(SCRATCH, exist_ok=True)
     # Integration manifest, in the exported axes. One row per luminous surface.
     with open(os.path.join(SCRATCH, "fixtures.csv"), "w") as fp:
@@ -1102,7 +1364,7 @@ if not ARGS or "export" in ARGS:
 CAM = {
     "42": (0.707, 0.541, 0.224, -0.08651, 0.17733, 0.02342, 1230.39),
     "40": (CX - 1.539, 1.275, CZ - 5.04, 0.63583, -0.0106, -0.01615, 1669.56),
-    "41": (CX + 1.817, 1.486, CZ - 4.791, -0.43415, -0.09549, -0.03351, 1655.75),
+    "41": (CX + 1.817, 1.486, CZ - 4.791, -0.43443, -0.0954, -0.0322, 1636.75),
 }
 STILL = {"42": "42-corridor-ladder-end", "40": "40-crew-cabin-lockers-door", "41": "41-bunks"}
 
@@ -1115,7 +1377,7 @@ def B(p):
 def shoot(r):
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE"
-    scene.eevee.taa_render_samples = 12
+    scene.eevee.taa_render_samples = 12 if "export" in ARGS else 4
     scene.view_settings.view_transform = "Standard"
     scene.render.resolution_x = 1600
     scene.render.resolution_y = 900
@@ -1136,13 +1398,20 @@ def shoot(r):
             mix.inputs[0].default_value = 1
             mix.inputs[1].default_value = col.default_value
             if col.links:
-                tree.links.new(col.links[0].from_socket, mix.inputs[1])
+                paint = tree.nodes.new("ShaderNodeMixRGB")
+                paint.blend_type = "MULTIPLY"
+                paint.inputs[0].default_value = 1
+                paint.inputs[2].default_value = col.default_value
+                tree.links.new(col.links[0].from_socket, paint.inputs[1])
+                tree.links.new(paint.outputs[0], mix.inputs[1])
             tree.links.new(shade.outputs[0], mix.inputs[2])
             tree.links.new(mix.outputs[0], col)
 
     def spill(p, power, size=0.3, col=(0.18, 0.61, 1), target=None):
         l = bpy.data.lights.new("spill", "AREA" if target else "POINT")
         l.energy = power
+        # Broad sources approximate bounced light. Reserve the shadow atlas for direct fittings.
+        l.use_shadow = size < 0.85 and power > 1.1
         l.color = col
         if target:
             l.size = size
@@ -1154,6 +1423,15 @@ def shoot(r):
         if target:
             ob.rotation_euler = (B(target) - B(p)).to_track_quat("-Z", "Y").to_euler()
 
+    spill((-1.09, 1.77, 3.79), 9.7, 0.64, (0.07, 0.51, 1), (-1.36, 1.62, 4.89))
+    spill((0.21, 1.81, 0.913), 2.6, 0.59, (0.04, 0.35, 0.8), (1.2, 1.12, 1.15))
+    spill((0, 1.62, 8.05), 1.6, 0.36, (0.27, 0.97, 1), (0, 2.36, 8.49))
+    spill((CX - 0.38, 1.07, CZ - 0.22), 4.7, 0.59, (0.4, 0.91, 0.84), (CX - 0.32, 0, CZ - 0.44))
+    spill((CX + 0.44, 1.61, CZ - 0.29), 1.75, 0.46, (0.31, 0.86, 0.76), (CX + 0.44, 2.02, CZ))
+    spill((0, 1.91, 7.62), 2.6, 0.49, (0.4, 0.96, 1), (0.05, 2.42, 8.33))
+    spill((0.82, 1.05, 0.57), 3.9, 0.48, (0.09, 0.43, 0.98), (1.06, 1.2, 1.07))
+    spill((0, 1.47, 11.39), 24, 0.74, (0.09, 0.49, 0.99), (0, 1.22, 12.58))
+    spill((CX - 0.45, 0.32, CZ - 0.16), 3.1, 0.45, (0.42, 0.9, 0.87), (CX - 0.46, 0, CZ - 0.34))
     for z in RIBS:
         for s in [-1, 1]:
             spill((s * 0.966, 1.24, z - 0.047), 1.08, 0.21, (0.03, 0.56, 1))
@@ -1162,32 +1440,32 @@ def shoot(r):
         spill((0, 2.29, z), 3.9, 1.25, (0.17, 0.47, 1), (0, 0, z))
     spill((-0.16, 1.55, 2.08), 3.3, 0.79, (0.085, 0.42, 0.83), (-1.36, 1.4, 2.24))
     spill((0.66, 1.89, 3.05), 1.1, 0.28, (0.04, 0.66, 1), (1.22, 2.06, 3.49))
-    spill((-0.42, 1.7, 8.12), 3.1, 0.38)
+    spill((-0.42, 1.7, 8.12), 0.18, 0.38)
     spill((0.4, 1.83, 4.32), 3.9, 0.76, (0.07, 0.31, 0.71))
     spill((0, 1.83, 6.87), 6.1, 0.44, (0.16, 0.49, 0.8))
     spill((0, 1.29, 9.07), 6.7, 0.48, (0.23, 0.69, 0.91))
     spill((-0.61, 1.16, 1.152), 2.25, 0.58, (0.02, 0.42, 0.89))
     spill((-1.014, 0.196, 3.17), 1.91, 0.55)
     spill((-1.08, 2.14, 3.15), 2.4, 0.35, (0.02, 0.57, 1))
-    spill((0, 0.21, 4.77), 1.15, 0.65, (0.23, 0.69, 1), (0, 0, 4.77))
+    spill((0, 0.21, 4.77), 1.65, 0.65, (0.23, 0.69, 1), (0, 0, 4.77))
     spill((0, 0.15, 7.83), 1.42, 0.49, (0.12, 0.75, 1), (0, 0, 7.89))
     spill((1.13, 0.28, 0.5), 1.8)
     for x in [0, 0.72]:
-        spill((CX + x, 1.47, CZ - 0.15), 1.68, 0.49, (0.74, 0.98, 0.94), (CX + x, 0.68, CZ - 0.56))
-        spill((CX + x + 0.09, 2.23, CZ - 0.17), 0.225, 0.136, (0.55, 1, 0.86), (CX + x, 1.67, CZ + 0.03))
-    spill((CX - 0.46, 1.1, CZ - 0.38), 3.01, 0.33, (0.33, 0.86, 1))
+        spill((CX + x, 1.47, CZ - 0.15), 0.9, 0.49, (0.74, 0.98, 0.94), (CX + x, 0.68, CZ - 0.56))
+        spill((CX + x + 0.09, 2.23, CZ - 0.17), 0.33, 0.136, (0.55, 1, 0.86), (CX + x, 1.67, CZ + 0.03))
+    spill((CX - 0.46, 1.1, CZ - 0.38), 1.9, 0.33, (0.33, 0.86, 1))
     spill((CX + 1.68, 2.26, CZ + DZ), 1.65, 0.48, (0.36, 0.62, 0.84), (CX + 0.8, 1, CZ + DZ))
     spill((CX + 0.12, 1.86, CZ - 2.79), 6.5, 1, (0.32, 0.68, 0.84))
-    spill((CX - 0.25, 1.13, CZ - 2.18), 5.2, 0.68, (0.45, 0.78, 0.91), (CX - 1.38, 1.03, CZ - 1.8))
+    spill((CX - 0.25, 1.13, CZ - 2.18), 2.5, 0.68, (0.45, 0.78, 0.91), (CX - 1.38, 1.03, CZ - 1.8))
     spill((CX + 0.09, 0.861, CZ - 0.93), 2.45, 0.61, (0.31, 0.74, 0.89), (CX, 0.63, CZ))
     spill((CX + 0.84, 1.45, CZ - 2.142), 1.9, 0.6, (0.21, 0.52, 0.78), (CX + 1.79, 1, CZ - 2.11))
-    spill((CX - 1.16, 1.318, CZ - 1.59), 1.6, 0.33, (0.23, 0.61, 0.73), (CX - 0.88, 0.62, CZ - 1.81))
-    spill((CX + 0.25, 1.313, CZ - 2.35), 2.5, 0.38, (0.43, 0.81, 0.91), (CX + 0.52, 0.72, CZ - 3.13))
-    spill((CX - 0.28, 1.17, CZ - 3.49), 3.9, 0.49, (0.45, 0.78, 0.91), (CX - 1.21, 0.687, CZ - 3.23))
+    spill((CX - 1.16, 1.318, CZ - 1.59), 0.64, 0.33, (0.23, 0.61, 0.73), (CX - 0.88, 0.62, CZ - 1.81))
+    spill((CX + 0.25, 1.313, CZ - 2.35), 1.15, 0.38, (0.43, 0.81, 0.91), (CX + 0.52, 0.72, CZ - 3.13))
+    spill((CX - 0.28, 1.17, CZ - 3.49), 3.4, 0.49, (0.45, 0.78, 0.91), (CX - 1.21, 0.687, CZ - 3.23))
     spill((0.31, 2.015, 3.34), 0.74, 0.38, (0.05, 0.43, 0.82), (1.16, 1.86, 3.53))
-    spill((0, 1.95, 7.14), 1.07, 0.51, (0.11, 0.54, 0.92), (0, 2.352, 8.1))
-    spill((CX + 1.53, 0.995, CZ - 2.298), 1.07, 0.49, (0.51, 0.6, 0.69))
-    spill((CX - 0.417, 1.55, CZ - 2.86), 1.9, 0.45, (0.21, 0.6, 0.73), (CX - 0.968, 1.7, CZ - 2.41))
+    spill((0, 1.95, 7.14), 1.53, 0.51, (0.11, 0.54, 0.92), (0, 2.352, 8.1))
+    spill((CX + 1.53, 0.995, CZ - 2.298), 0.61, 0.49, (0.51, 0.6, 0.69))
+    spill((CX - 0.417, 1.55, CZ - 2.86), 0.6, 0.45, (0.21, 0.6, 0.73), (CX - 0.968, 1.7, CZ - 2.41))
     spill((CX + 0.08, 0.76, CZ - 2.998), 0.73, 0.56, (0.66, 0.86, 1), (CX + 0.2, 0.21, CZ - 0.28))
     spill((0.51, 1.875, 3.53), 1.21, 0.52, (0.04, 0.39, 0.91))
     spill((-0.327, 1.946, 6.89), 2.9, 0.47, (0.06, 0.51, 0.94))
@@ -1205,13 +1483,58 @@ def shoot(r):
     spill((0.13, 0.66, 3.52), 1.82, 0.97, (0.13, 0.43, 0.64), (0.05, 0, 3.95))
     spill((0.07, 1.73, 7.52), 1.32, 0.49, (0.26, 0.53, 0.69), (0, 2.47, 8.45))
     spill((0, 1.04, 11.184), 1.35, 0.43, (0.14, 0.44, 0.73), (0, 1, 12.41))
-    spill((CX + 0.02, 1.22, CZ - 1.48), 1.4, 0.65, (0.51, 0.78, 0.82), (CX + 0.22, 0.04, CZ - 1.82))
-    spill((CX - 0.79, 1.93, CZ - 2.54), 1.6, 0.43, (0.26, 0.57, 0.71), (CX - 0.77, 1.63, CZ - 2.52))
+    spill((CX + 0.02, 1.22, CZ - 1.48), 6, 0.65, (0.51, 0.78, 0.82), (CX + 0.22, 0.04, CZ - 1.82))
+    spill((CX - 0.79, 1.93, CZ - 2.54), 2.25, 0.43, (0.26, 0.57, 0.71), (CX - 0.77, 1.63, CZ - 2.52))
     spill((CX + 0.21, 1.06, CZ - 0.75), 1.25, 0.51, (0.63, 0.91, 0.87), (CX, 0.53, CZ - 0.17))
     spill((CX + 0.49, 1.25, CZ - 1.48), 4.11, 0.85, (0.36, 0.56, 0.76), (CX + D, 1, CZ + DZ))
     spill((CX + 0.68, 1.2, CZ - 3.04), 2.15, 0.64, (0.32, 0.53, 0.82), (CX + D, 1, CZ + DZ - 0.7))
     spill((CX - 0.48, 0.48, CZ - 0.22), 0.63, 0.45, (0.41, 0.76, 0.81))
-    spill((CX + 0.56, 1.25, CZ - 3.07), 3.2, 0.56, (0.54, 0.9, 0.93), (CX + 0.67, 0.715, CZ - 3.01))
+    spill((CX + 0.56, 1.25, CZ - 3.07), 1.2, 0.56, (0.54, 0.9, 0.93), (CX + 0.67, 0.715, CZ - 3.01))
+    spill((0, 1.28, 8.05), 1.2, 0.48, (0.24, 0.86, 1), (0, 2.39, 8.42))
+    spill((0, 1.2, 11.72), 7, 0.94, (0.17, 0.58, 0.97))
+    spill((-0.39, 1.72, 3.03), 6, 0.92, (0.11, 0.53, 0.95))
+    spill((0, 0.38, 7.25), 6.6, 0.91, (0.11, 0.62, 0.91))
+    spill((0.05, 1.88, 8.09), 1.46, 0.42, (0.34, 0.69, 0.78), (0, 2.36, 8.58))
+    spill((0, 1.27, 0.62), 7.6, 0.88, (0.15, 0.58, 1), (0, 1.15, 0))
+    spill((-0.66, 1.71, 3.21), 7.0, 0.68, (0.03, 0.54, 0.89), (-1.17, 1.89, 3.67))
+    spill((0.01, 1.4, 9.75), 5.1, 0.9, (0.09, 0.59, 0.85))
+    spill((0.28, 1.94, 3.65), 7.7, 0.91, (0.09, 0.42, 0.83), (-1.09, 1.95, 3.37))
+    spill((0, 0.56, 9.63), 3.5, 0.96, (0.06, 0.5, 0.94))
+    for station in (1.2, 3.9, 6.45, 9.2, 11.8):
+        spill((0, 1.51, station), 17, 0.96, (0.09, 0.44, 0.94))
+    spill((0, 0.56, 5.5), 3, 1.8, (0.17, 0.62, 0.88), (0, 0, 5.5))
+    spill((0.12, 0.67, 2.83), 2, 1, (0.21, 0.59, 0.88), (0, 0, 3.2))
+    spill((CX + 0.38, 1.9, CZ - 0.87), 4.9, 1.45, (0.48, 0.78, 0.78), (CX + 0.38, 0, CZ - 0.98))
+    spill((CX + 0.14, 1.66, CZ - 1.35), 2.3, 1.9, (0.32, 0.65, 0.78))
+    spill((CX - 0.121, 1.46, CZ - 2.819), 4, 1.28, (0.38, 0.73, 0.81), (CX - 0.59, 1.23, CZ - 1.65))
+    spill((CX + 0.43, 1.88, CZ - 1.05), 3.7, 1.18, (0.48, 0.78, 0.81), (CX + 0.22, 0.04, CZ - 1.35))
+    spill((CX - 0.92, 0.87, CZ - 1.07), 2.1, 0.93, (0.26, 0.67, 0.72))
+    spill((0.21, 0.52, 5.64), 3.75, 1.08, (0.11, 0.52, 0.89))
+    spill((-0.64, 1.98, 6.03), 3.9, 0.67, (0.05, 0.59, 0.88))
+    spill((CX - 0.75, 1.1, CZ - 2.59), 1.45, 0.9, (0.32, 0.67, 0.81), (CX - 0.79, 0.76, CZ - 2.45))
+    spill((CX + 0.08, 1.43, CZ - 0.56), 1.41, 0.97, (0.48, 0.78, 0.74), (CX + 0.23, 0, CZ - 1.12))
+    spill((CX + 0.41, 1.11, CZ - 0.96), 8.55, 0.94, (0.49, 0.77, 0.73), (CX + 0.4, 0, CZ - 1.26))
+    spill((0.04, 1.3, 7.69), 2.2, 0.65, (0.36, 0.77, 0.92), (0, 2.29, 8.52))
+    spill((CX + 0.38, 1.43, CZ - 0.49), 0.25, 0.51, (0.41, 0.81, 0.78), (CX + 0.48, 0.21, CZ - 0.61))
+    spill((CX + 1.24, 1.61, CZ - 0.76), 0.73, 0.7, (0.4, 0.58, 0.82), (CX + 1.84, 1.27, CZ - 1.52))
+    spill((-1.06, 1.85, 3.275), 0.35, 0.52, (0.03, 0.58, 1), (-1.34, 1.43, 2.91))
+    spill((0.67, 1.8, 3.38), 2.1, 0.47, (0.03, 0.62, 1), (1.34, 1.34, 4.77))
+    spill((CX + 0.92, 1.74, CZ - 0.93), 3.7, 0.75, (0.22, 0.46, 0.76), (CX + 1.85, 1.05, CZ - 2.38))
+    spill((CX - 0.368, 1.3, CZ - 0.83), 2.9, 0.57, (0.26, 0.67, 0.78), (CX - 0.49, 1.22, CZ - 0.696))
+    spill((0.017, 0.77, 6.97), 3.9, 1.18, (0.16, 0.68, 0.92), (0.02, 0, 7.75))
+    spill((CX + 0.26, 1.52, CZ - 2.36), 4, 1.25, (0.37, 0.53, 0.68), (CX + D, 1.21, CZ + DZ))
+    spill((CX - 0.164, 1.51, CZ - 1.47), 3, 0.66, (0.33, 0.62, 0.79), (CX - 0.53, 1.55, CZ - 1.79))
+    spill((-0.855, 0.455, 8.61), 2.8, 0.46, (0.18, 0.63, 0.99))
+    spill((-0.88, 1.761, 8.36), 4.8, 0.54, (0.08, 0.54, 0.97))
+    spill((CX - 0.32, 0.54, CZ - 0.26), 4.9, 0.48, (0.46, 0.91, 0.91), (CX - 0.53, 0, CZ - 0.31))
+    spill((CX + 0.701, 1.056, CZ - 2.82), 2.4, 1.3, (0.44, 0.67, 0.95), (CX + D, 1.3, CZ + DZ))
+    spill((-0.841, 1.957, 8.4), 3.3, 0.35, (0.03, 0.45, 1), (-1.34, 1.45, 9.21))
+    spill((0, 1.52, 8.12), 1.85, 0.82, (0.19, 0.87, 0.95), (0, 2.28, 8.33))
+    spill((0.12, 1.75, 7.56), 3.25, 0.32, (0.14, 0.71, 0.93), (-0.49, 2.26, 8.26))
+    spill((0, 0.35, 4.69), 3.2, 1.57, (0.14, 0.58, 0.87), (0, 0, 4.89))
+    spill((CX - 0.18, 1.28, CZ - 0.68), 1.3, 0.38, (0.27, 0.69, 0.74), (CX - 0.79, 1.071, CZ - 0.77))
+    spill((-0.212, 1.39, 8.32), 1.55, 0.42, (0.32, 0.9, 1), (-0.49, 2.32, 8.38))
+    spill((CX + 0.15, 1.3, CZ - 0.45), 2.4, 0.64, (0.4, 0.98, 0.82), (CX - 0.11, 2.12, CZ + 0.01))
     camera = bpy.data.objects.new("eye", bpy.data.cameras.new("eye"))
     scene.collection.objects.link(camera)
     scene.camera = camera
@@ -1283,7 +1606,7 @@ def overlay(path, still, target):
         return rgba
 
     def write(filename, rgba):
-        img = bpy.data.images.new("comparison", 1600, 900)
+        img = bpy.data.images.new("comparison", rgba.shape[1], rgba.shape[0])
         img.pixels.foreach_set(rgba.ravel())
         img.file_format = "PNG"
         img.filepath_raw = filename
@@ -1297,9 +1620,11 @@ def overlay(path, still, target):
         spread = np.exp(-2 * (np.pi * freq * 11) ** 2)
         kernel = spread[:, None, None] if axis == 0 else spread[None, :, None]
         bright = np.fft.irfft(np.fft.rfft(bright, axis=axis) * kernel, axis=axis)
-    frame[:, :, :3] += (1 - frame[:, :, :3]) * bright * 0.95
+    frame[:, :, :3] += (1 - frame[:, :, :3]) * bright * 1.37
     write(path, frame)
-    write(target, (frame + read(still)) * 0.5)
+    reference = read(still)
+    write(target, (frame + reference) * 0.5)
+    write(target.replace("overlay", "pair"), np.concatenate((reference, frame), axis=1))
 
 
 for arg in ARGS:

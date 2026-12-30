@@ -245,10 +245,12 @@ function store(zone, mats) {
   meshes(zone, b, mats, 'crate-store');
 }
 
-// The dorsal cargo access: built in its own metres and stood past the galley's crew passage.
+// The dorsal cargo access: built in its own metres and stood past the door in the galley's crew
+// passage, turned so its own +z runs on through that door.
 function cargo(zone, mats) {
   const b = bins();
   zone.position.set(...LAYOUT.cargo.shift);
+  zone.rotation.y = LAYOUT.cargo.turn;
   const area = { shapes: [LAYOUT.cargo.floor] };
   const { y } = area.shapes[0];
   narrowShell(zone, b, area, LAYOUT.cargo.entry, 2.64);

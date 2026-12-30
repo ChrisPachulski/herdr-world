@@ -20,13 +20,15 @@ import kit
 args = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
 round_no = next((a for a in args if a.isdigit()), None)
 kit.reset()
-palette = dict(panel_map='92a6b8', plate_map='8799aa', slot_map='8292a4',
+palette = dict(halo='bad7e6', bench='aa8194', padding='414d59', bulkhead='222833', night='141922', lampGrow='9ddaef', lampStrip='c3d5e0', panel_map='92a6b8', plate_map='8799aa', slot_map='617382',
                iron='1c2632', shadow='0c111a', rib='667b8d', alloy='acbfca',
-               pipe='738598', red='932332', warning='c9bd50', case='713643',
-               rubber='161d26', chalk='d4dce1', green='326567', leaf='365943',
-               lampLens='96adcb', lampPearl='a0c5de', lampIce='52cdff', lampWhite='e1edff', lampBlue='239aff', lampRed='ff1237',
-               screenGlass='07171b', screenData='6de1ba', screenHot='ff5431',
+               pipe='738598', red='932332', warning='c9bd50', case='733245',
+               rubber='161d26', chalk='d4dce1', green='326567', leaf='3d6545',
+               lampCell='6483a0', lampLens='93c4ed', lampPearl='96caee', lampIce='52cdff', lampWhite='e1edff', lampBlue='239aff', lampRed='ef0c33',
+               screenGlass='07171b', screenData='5fdbcc', screenHot='fd4434',
                screenText='d0ffcf')
+for column in range(9):
+    palette['lampHex'+str(column)]=bytes((158-10*column,211-12*column,245-13*column)).hex()
 def linear(h):
     return tuple(((c/255+.055)/1.055)**2.4 for c in bytes.fromhex(h))
 model = kit.Model('shop',{k:(linear(h),.35 if k in ('alloy','pipe') else .53,
@@ -58,12 +60,15 @@ def add(m,b,node='shop'):
                           size=(hi-lo).round(5).tolist()))
     model.add(node,m,b)
 
+solids=[]
 def box(m,x,y,z,w,h,d,node='shop',bevel=0):
     if not bay and m in ('red','iron') and abs(x)>3.78 and w<.04:
         face(m,[(x-math.copysign(w/2,x),y+i*h/2,z+j*d/2)
                 for i,j in [(-1,-1),(1,-1),(1,1),(-1,1)]][::1 if x<0 else -1],node)
         return
     add(m,kit.box(w,h,d,(x,y,z),bevel),node)
+    if not bevel and node=='shop':
+        solids.append(model.nodes[node]['pieces'][-1])
 
 def bar(m,a,b,w,d=None,node='shop'):
     v=Vector(b)-Vector(a)
@@ -78,13 +83,13 @@ def rod(m,p,r,length,axis='y',n=8,node='shop'):
     # The zero bevel leaves two coincident rings in each cap.
     bmesh.ops.remove_doubles(bm,verts=bm.verts[:],dist=.000001)
     bm.normal_update()
-    if length>r*4 and m in ('pipe','rib','iron','rubber','alloy') and r>.004:
+    if (length>r*4 or (axis=='x' and abs(p[2]-12.89)<.01)) and m in ('pipe','rib','iron','rubber','alloy') and r>.004:
         caps=[f for f in bm.faces if abs(f.normal['xyz'.index(axis)])>.99]
         bmesh.ops.delete(bm,geom=caps,context='FACES_ONLY')
     add(m,bm,node)
 
 def tube(m,ps,r,node='shop',n=8):
-    add(m,kit.tube(ps,r,min(n,4 if r<.024 else 7 if r<.1 else 12),1),node)
+    add(m,kit.tube(ps,r,min(n,4 if r<.024 else 10 if node=='stair' else 7 if r<.1 else 12),1),node)
 
 def face(m,points,node='shop'):
     bm=bmesh.new()
@@ -174,14 +179,14 @@ for a,b in [(-.614,-.525),(.525,1.47)]:
     else:
         box('plate_map',(a+b)/2,deck-.065,5.937,b-a,.13,.974)
         box('iron',(a+b)/2,deck-.087,6.852,b-a,.092,.856)
-        grating(.542,1.453,6.447,6.659,deck,23,4)
-box('case',0,deck-.099,6.965,1.05,.062,.63)
+        grating(.542,1.453,6.447,6.659,deck-.056,17,3)
+box('case',0,deck-.139,6.965,1.05,.049,.63)
 box('red',0,deck-.027,7.219,1.05,.032,.033)
-grating(-.598,.521,6.668,7.259,deck-.044,26,8)
+grating(-.598,.521,6.668,7.259,deck-.109,10,3)
 grating(.544,1.458,6.67,7.259,deck+.002,23,10)
 box('red',0,deck-.042,7.20,1.054,.073,.043)
 for i in range(12):
-    front('pipe',-.465+i*.084,deck-.033,7.184,.014,.014,cut=.003)
+    front('pipe',-.465+i*.084,deck-.033,7.184,.014,.014)
 box('shadow',0,deck-.105,6.05,1.042,.027,1.192,'hatch')
 box('pipe',.491,deck-.04,6.05,.061,.08,1.19,'hatch')
 for x in [-.476,.376]:
@@ -191,7 +196,7 @@ for x in [-.51,.444]:
     box('rib',x,deck-.035,6.05,.019,.07,1.19,'hatch')
 for z in [5.465,6.397,6.632]:
     box('rib',0,deck-.035,z,1.038,.07,.033,'hatch')
-grating(-.49,.426,5.47,6.62,deck-.081,10,3,'hatch')
+grating(-.49,.426,5.47,6.62,deck-.081,7,3,'hatch')
 for x in [-.538,.538]:
     box('red',x,deck-.079,6.05,.026,.152,1.2)
 for z in [5.435,6.665]:
@@ -207,18 +212,18 @@ for a,b in [(-2.25,-.614),(1.47,2.25)]:
         box('rib',x,deck-.03,6.363,.045,.085,1.81)
 for a,b in [(-2.25,-.549),(.549,2.25)]:
     box('rib',(a+b)/2,deck,5.517,b-a,.016,.035)
-for z in [4.18,4.69,5.147,7.259]:
-    box('rib',0,deck,z,4.5,.016,.035)
+for z in [4.18,4.69,5.18,7.259]:
+    box('rib',0,deck,z,4.5,.011,.029)
 box('rib',.995,deck,6.398,.896,.018,.034)
 # The raised border stops at the coaming so the inset can travel unimpeded.
 for x in [.597,1.457]:
-    box('pipe',x,deck+.002,5.942,.021,.008,.961)
+    box('pipe',x,deck+.002,5.942,.016,.008,.961)
     for z in [5.579,6.346]:
         rod('iron',(x,deck+.007,z),.006,.004,'y',5)
 for x in [-1.58,-.525,1.58]:
     box('pipe',x,deck-.012,4.801,.029,.042,1.302)
-for x in [.414,.876,.927,.978,1.029,1.08,1.252,1.298,1.344,1.39,1.436]:
-    face('lampLens',[(x+u*.008,deck+.004,5.297+v*.049)
+for x in [.383,.893,.947,1.002,1.056,1.112,1.337,1.39,1.443,1.496,1.549]:
+    face('lampLens',[(x+u*.008+v*(-.015 if x<.42 else -.001 if x<1.2 else -.007),deck+.004,5.275+v*.042)
                       for u,v in [(-1,-1),(-1,1),(1,1),(1,-1)]])
 for x in [-2.19,2.19]:
     box('rib',x,.57,5.1,.118,1.14,1.82)
@@ -237,46 +242,87 @@ for x in [-1.55,-.6,.6,1.55]:
 
 balcony=10.74
 box('plate_map',0,upper-.094,(L+balcony)/2,7.8,.188,L-balcony)
-box('iron',.105,upper-.084,(8.12+balcony)/2,1.168,.168,balcony-8.12)
-for x in [-.484,.214,.668]:
-    box('rib',x,upper-.246,9.41,.028,.046,2.64)
+box('iron',.297,upper-.084,(8.12+balcony)/2,1.478,.168,balcony-8.12)
+for x,dx in [(-.442,.032),(1.036,.226)]:
+    bar('rib',(x,upper-.257,8.12),(x+dx,upper-.257,8.915),.029)
+    bar('pipe',(x+dx,upper-.257,8.915),(x+dx,upper-.257,10.76),.023)
+    if x>0:
+        # Dog-leg return, shown in profile beyond the warning band.
+        p=Vector((x,upper-.175,8.12))
+        q=Vector((1.654,upper-.175,10.703))
+        face('rib',[(x-.059,upper-.24,8.12),(q.x-.059,upper-.24,10.703),
+                    (q.x-.059,upper-.105,10.703),(x-.059,upper-.105,8.12)])
+        bar('rib',p,q,.074,.071)
+        for h in (-.072,.072):
+            bar('pipe',p+Vector((0,h,0)),q+Vector((0,h,0)),.023)
+        for i in range(14):
+            a=p.lerp(q,.027+.066*i)
+            v=Vector((-.065,0,0))
+            face('red',[a+v+Vector(d) for d in [(0,.036,0),(.014,.036,.058),(.027,-.039,.115),(.013,-.039,.057)]])
+        face('iron',[(x,upper-.152,8.119),(q.x,upper-.152,q.z),
+                      (1.033,upper-.152,q.z)])
+        for y in [upper-.105,upper-.226]:
+            bar('rib',(x,y,8.12),(x+dx,y,8.915),.026)
+        for z in (8.18,8.598,8.992):
+            bar('pipe',(x,upper-.25,z),(x+.236*(z-8.12),upper-.127,z),.026)
+    box('alloy',x,upper-.192,8.057,.024,.175,.021)
+for x in [-.45,.417]:
+    box('rib',x,upper-.306,9.41,.032,.044,2.64)
 for z in [8.25,8.94,9.63,10.32]:
-    box('pipe',0,upper-.246,z,1.22,.019,.028)
+    box('pipe',.296+.119*(z-8.12),upper-.297,z,1.49+.238*(z-8.12),.019,.022)
+# Recessed grating with exposed cross-stays and a continuous lower rim.
+for x in np.linspace(-.41,.99,25):
+    face('pipe',[(x,upper-h,z) for z,h in [(8.15,.174),(8.15,.209),(8.56,.209),(8.56,.174)]])
+bar('rib',(-.45,2.47,10.69),(1.65,2.47,10.69),.053)
+bar('pipe',(.417,2.476,8.125),(.417,2.474,10.69),.021)
 for s in [-1,1]:
-    x=-.338 if s<0 else .337
+    x=-.328 if s<0 else .331
     bar('rib',(x,deck,foot),(x,upper,head),.043,.056,'stair')
     bar('alloy',(x+.031,deck+.01,foot-.034),(x+.031,upper,head-.034),.013,.011,'stair')
-    reach=.344 if s<0 else .04
-    lx=x-.292 if s<0 else x-.008
-    rail=[(lx+.122 if s<0 else x,deck,foot),(lx,deck+.952,foot)]
-    rail.extend((lx,deck+.954+.078*sin(t),foot+.078*(1-cos(t))) for t in np.linspace(.32,pi/2,5))
-    rail.extend([(lx+.079*(x-lx),deck+1.033,foot+reach+.05),
-                 (lx+.457*(x-lx),deck+1.046,foot+reach+.11),
-                 (lx+.735*(x-lx),deck+1.073,foot+reach+.138),
-                 (x-.071 if s<0 else x,deck+1.115,foot+reach+.175),(x-.056 if s<0 else x-.012,upper+.977,head+.12),
-                 (x,upper+1.035,head+.22),(x,upper+1.035,balcony)])
+    if s<0:
+        # Bent left rail follows the outside of the caution plate.
+        rail=[(-.524,deck,foot),(-.636,2.184,foot)]
+        rail.extend((-.574-.062*cos(t),2.184+.079*sin(t),foot+.037*sin(t))
+                    for t in np.linspace(.25,pi/2,6))
+        rail.extend([(-.498,2.294,7.45),(-.459,2.312,7.495),
+                     (-.436,2.339,7.55),(-.421,2.378,7.59),
+                     (-.418,2.456,7.64),(-.361,upper+.977,head+.12),
+                     (x,upper+1.035,head+.22),(x,upper+1.035,balcony)])
+    else:
+        reach=.04
+        lx=x-.009
+        rail=[(x,deck,foot),(lx,deck+.952,foot)]
+        rail.extend((lx,deck+.954+.078*sin(t),foot+.078*(1-cos(t))) for t in np.linspace(.32,pi/2,5))
+        rail.extend([(lx+.024*(x-lx),deck+1.038,foot+reach+.05),
+                     (lx+.232*(x-lx),deck+1.038,foot+reach+.11),
+                     (lx+.624*(x-lx),deck+1.049,foot+reach+.132),
+                     (x,deck+1.092,foot+reach+.158),
+                     (x-.007,deck+1.138,foot+reach+.165),
+                     (x-.046,upper+.977,head+.12),
+                     (x,upper+1.035,head+.22),(x,upper+1.035,balcony)])
     tube('alloy',rail,.024,'stair',10)
     # Cool rim on the curved landing rail and a bright chamfer on each riser.
     tube('pipe',[(u-.009,v+.017,w-.011) for u,v,w in rail[:10]],.006,'stair')
     for z in [8.28,9.48,10.68]:
         rod('pipe',(x,upper+.51,z),.024,1.02,'y',8,'stair')
+        rod('pipe',(x,upper+.045,z),.036,.075,'y',6,'stair')
     bar('rib',(x,deck+.09,foot+.16),(x,upper-.095,head+.16),.039,.043,'stair')
 for i in range(1,5):
     y,z=deck+i*(upper-deck)/4-.003,foot+i*.229+.044
-    box('plate_map',.004+.005*i,y-.023,z,.728,.04,.287,'stair')
+    box('plate_map',.012+.005*i,y-.023,z,.728,.04,.287,'stair')
     bar('pipe',(-.38+.007*i,y,z-.15),(.374+.007*i,y,z-.15),.01,node='stair')
-    for j in range(8):
-        a=j*.091-.36+.005*i
-        face('warning' if j%2 else 'shadow',[(a,y,z-.147),(a+.091,y,z-.147),
-            (a+.136,y-.043,z-.147),(a+.045,y-.043,z-.147)],'stair')
+    for j in range(10):
+        a=j*.0728-.36+.005*i
+        face('warning' if j%2 else 'shadow',[(a,y,z-.147),(a+.0728,y,z-.147),
+            (a+.11,y-.043,z-.147),(a+.0372,y-.043,z-.147)],'stair')
     for k in [-1,1]:
         rod('pipe',(k*.38,y-.03,z-.028),.039,.101,'x',8,'stair')
-for x in [.37,1.598]:
+for x in [.317,1.578]:
     tube('pipe',[(x,deck,foot),(x,deck+1.01,foot)],.026)
-for h in [.543,1.032]:
-    tube('pipe',[(.37,deck+h,foot),(2.32,deck+h,foot)],.022)
-    tube('alloy',[(.37,deck+h+.015,foot-.015),(2.32,deck+h+.015,foot-.015)],.005)
-    for x in [.372,1.598]:
+for h in [.52,1.008]:
+    tube('pipe',[(.311,deck+h,foot),(2.082,deck+h,foot)],.023,n=10)
+    tube('alloy',[(.311,deck+h+.015,foot-.015),(2.082,deck+h+.015,foot-.015)],.005)
+    for x in [.317,1.578]:
         rod('alloy',(x,deck+h,foot),.029,.067,'y',10)
         rod('iron',(x,deck+h,foot-.029),.009,.011,'z',6)
 for x in [-3.64,-2.25,-.54,.54,1.86,2.795,3.55]:
@@ -284,7 +330,7 @@ for x in [-3.64,-2.25,-.54,.54,1.86,2.795,3.55]:
 for a,b in [(-3.86,-.53),(.53,3.84)]:
     for y in [upper+.434,upper+1.048]:
         rod('pipe',((a+b)/2,y,balcony),.026,b-a,'x')
-for a,b,z in [(-3.9,-.61,balcony),(.61,3.9,balcony),(-.442,.732,8.12)]:
+for a,b,z in [(-3.9,-.61,balcony),(.61,3.9,balcony),(-.442,1.036,8.12)]:
     box('rib',(a+b)/2,upper-.189 if z<9 else upper-.15,z,b-a,.148,.08)
     if z<9:
         box('pipe',(a+b)/2,upper-.265,z-.031,b-a,.046,.057)
@@ -292,13 +338,21 @@ for a,b,z in [(-3.9,-.61,balcony),(.61,3.9,balcony),(-.442,.732,8.12)]:
         box('pipe',(a+b)/2,y,z-.04,b-a,.034,.026)
     for i in range(int((b-a)/.12)):
         x=a+.03+i*.12
-        strip('red',(x,upper-.128,z-.042),(x+.065,upper-.211,z-.042),.05)
+        strip('red',(x,upper-.137,z-.042),(x+.056,upper-.207,z-.042),.039)
+# Bridge lip, corner plates, underside conduit and bolt rows.
+for x in (-.438,1.031):
+    for y in (upper-.113,upper-.218):
+        front('iron',x,y,8.039,.024,.023,cut=.005)
+    box('pipe',x,upper-.276,8.44,.035,.017,.623)
+for i in range(13):
+    x=-.384+i*.113
+    front('iron',x,upper-.093,8.023,.01,.01)
+    box('rubber',x,upper-.256,8.304,.012,.011,.323)
 # Hazard paint over the two bridge cheeks.
-for x in [-.442,.732]:
-    box('rib',x,upper-.192,9.43,.042,.166,2.62)
-    for i in range(19):
-        z=8.174+i*.135
-        face('red',[(x+.023,upper-y,z+t) for y,t in [(.12,0),(.12,.054),(.203,.117),(.203,.063)]])
+box('rib',-.442,upper-.192,9.43,.042,.166,2.62)
+for i in range(19):
+    z=8.174+i*.135
+    face('red',[(-.419,upper-y,z+t) for y,t in [(.12,0),(.12,.054),(.203,.117),(.203,.063)]])
 box('iron',-.689,upper-.217,8.072,.259,.231,.02,bevel=.015)
 text('red','CAUTION',-.689,upper-.204,8.059,.041)
 text('red','EDGE',-.689,upper-.265,8.059,.028)
@@ -323,9 +377,9 @@ for x in [-3.3,3.3]:
         box('iron',x*.528,y,10.821,2.05,.032,.122)
 
 def gate(u,v):
-    return (1.882+.731*u+.079*v,deck+.019+v*(.866+.097*u),7.31-.385*u+.047*v)
+    return (1.867+.796*u+.087*v,deck+.014+v*(.91+.086*u),7.31-.365*u+.047*v)
 for i in range(24):
-    for u,v,du,dv in [(i/23,0,.004,0),(0,i/23,0,.006)]:
+    for u,v,du,dv in [(i/23,0,.0039,0),(0,i/23,0,.0047)]:
         edge=(0,1) if du else (1,0)
         a,b=Vector(gate(u,v)),Vector(gate(u+edge[0],v+edge[1]))
         t=Vector((du,dv,0))
@@ -340,7 +394,7 @@ def curve(points,t):
 for level in [0,upper]:
     for i,(outside,inside,y0,y1) in enumerate([
             (-2.981,-2.079,2.033,2.285),(-1.993,-1.388,2.001,2.242),
-            (-.837,-.564,1.953,2.2),(.375,.254,1.945,2.193),
+            (-.837,-.564,1.953,2.2),(.363,.254,1.945,2.193),
             (1.467,1.022,1.993,2.221),(2.272,1.586,1.993,2.263),
             (3.119,2.123,2.033,2.301)]):
         if level:
@@ -352,7 +406,7 @@ for level in [0,upper]:
         # Roll the web over the shoulder before it flattens beneath the hub.
         p[1]=(outside,level+y0+.38,13.18)
         p[2]=(inside*.81,hub_y-.025,12.68)
-        path=[curve(p,t) for t in np.linspace(0,1,12)]
+        path=[curve(p,t) for t in np.linspace(0,1,9 if not level else 8)]
         tube('rib',path,.069,n=7)
         if not level or i in (0,2,4,6):
             line=[(x+.082,y+.012,z-.027) for x,y,z in path]
@@ -368,31 +422,68 @@ for level in [0,upper]:
         if i in [0,1,4,5,6]:
             arch=[(outside,level+.38,12.84),(outside,level+1.44,12.84)]
             arch.extend((outside+(inside-outside)*(1-cos(t)),level+1.44+.58*sin(t),
-                         12.84-.51*(1-cos(t))) for t in np.linspace(.13,pi/2,6))
+                         12.84-.51*(1-cos(t))) for t in np.linspace(.13,pi/2,5))
             tube('pipe',arch,.04,n=6)
-            tube('iron',[(x+.068,y,z) for x,y,z in arch],.019,n=6)
+            tube('iron',[(x+.068,y,z) for x,y,z in arch],.019,n=4)
             for h in [1.09,1.43]:
                 rod('alloy',(outside,level+h,12.84),.051,.041,'y',6)
         inset=Vector((0,-.019,-.028))
         if i<6:
+            start=a+inset
             end=b+inset
             if level and i==5:
-                end=a.lerp(b,.336)+inset
-            start=a+inset
+                start=Vector((1.864,5.062,12.83))
+                end=Vector((1.927,4.833,12.32))
             # Use the longer diagonal only on the outermost socket.
             if not level and i==2:
                 start=a.lerp(b,.212)+inset
                 end=b+Vector((0,-.058,-.024))
             if not level and i==4:
                 end=b+Vector((0,-.072,-.024))
-            if level and i in [2,3,4]:
-                start+=Vector((-.108,.046,0))
-                end+=Vector((-.109,.067,0))
+            if level and i in (1,2,3,4):
+                # Independent sockets sit proud of the rolled rib.
+                # Top sockets are on the underside of the truss.
+                # The back plate and LEDs share a centre line in plan.
+                a1,b1=[((-1.957,4.861),(-1.396,4.874)),
+                       ((-.821,4.678),(-.535,4.701)),
+                       ((.39,4.647),(.317,4.682)),
+                       ((2.272,5.118),(2.041,5.036))][i-1]
+                start=Vector((*a1,12.83))
+                end=Vector((*b1,11.86))
+                # Keep diffusers below both the spine and its crossing ties.
+                if i in (2,3):
+                    start.z-=.954
+                    end.z-=.847
+                    start.x+=.181 if i==2 else .049
+                    end.x+=.15 if i==2 else .057
+                    start.y-=.334
+                    end.y-=.337
+                    # Out along the filmed lines of sight, past the end deck's walk,
+                    # which they crossed at the height of a face.
+                    lens=Vector((.831,1.633,4.16))
+                    start=lens+(start-lens)*1.086
+                    end=lens+(end-lens)*1.086
+                bar('iron',start,end,.078,.043)
+                start.y-=.057 if i in (1,4) else .049
+                end.y-=.057 if i in (1,4) else .049
+                start.z-=.037
+                end.z-=.037
+                for socket in (start,end):
+                    rod('rib',socket+Vector((0,.017,0)),.035,.022,'z',6)
+            if not level and i in (4,5):
+                end+=Vector((.142,-.062,0))
+                start+=Vector((.145,-.006,0))
+            if level and i==0:
+                start+=Vector((.055,.054,0))
+                end+=Vector((.072,.068,0))
             if not level and i==0:
-                end=b+Vector((-.067,-.043,-.026))
-            elif level and i==4:
-                end+=Vector((-.05,.041,.005))
-            bar('lampIce',start,end,.05,.023)
+                end=b+Vector((-.026,-.025,-.026))
+
+            if not level and i in (4,5):
+                socket_a=start-inset
+                socket_b=end-inset
+                bar('iron',socket_a,socket_b,.085,.04)
+            bar('lampIce',start,end,.043,.022)
             light((start+end)/2+Vector((0,-.091,-.132)),8,.24,(.15,.47,.76))
         box('rib',outside,level+.68,13.21,.135,1.36,.16)
     hub=level+2.492 if level==0 else level+2.602
@@ -401,8 +492,8 @@ for level in [0,upper]:
     if level:
         # Pendant hangs clear of the curved return pipe.
         rod('pipe',(-.385,5.298,12.195),.096,.168,'y',16)
-        rod('lampWhite',(-.385,5.205,12.195),.033,.04,'y',18)
-        light((-.385,5.155,12.079),11,.131,(.66,.827,1))
+        rod('lampWhite',(-.407,5.205,12.195),.033,.04,'y',18)
+        light((-.407,5.155,12.079),14,.131,(.66,.827,1))
     else:
         box('lampPearl',-.16,hub-.109,11.1,.36,.032,.102)
         rod('lampWhite',(.001,hub-.133,10.905),.026,.032,'y',16)
@@ -420,15 +511,15 @@ for level in [0,upper]:
         for dz,r,m in [(0,.06,'rib'),(.135,.04,'iron'),(.198,.023,'pipe')]:
             path=[(s*3.31,level+.12,12.67+dz),(s*2.89,level+1.316,12.67+dz)]
             path.extend((s*(2.22+.67*cos(t)),level+1.316+.88*sin(t),12.67+dz)
-                        for t in np.linspace(.18,pi/2,6))
-            tube(m,path,r,n=8)
+                        for t in np.linspace(.18,pi/2,5))
+            tube(m,path,r,n=6)
     for x in [-1.334,1.031]:
         box('rib',x,level+.484,12.96,1.13,.92,.72)
         box('iron',x,level+.978,12.96,1.2,.07,.85)
         box('iron',x,level+1.018,12.68,1.05,.018,.025)
         for j in [-1,0,1]:
-            box('rib' if level else 'lampBlue',x+.348*j,level+.45,12.49,.046,.812,.032)
-        light((x,level+.702,12.207),58,.48,(.019,.39,.96))
+            box('rib' if level else 'lampBlue',x+.348*j,level+.45,12.49,.07,.812,.032)
+        light((x,level+.702,12.207),28,.48,(.019,.39,.96))
     for s in [-1,1]:
         x=s*2.967
         face('lampPearl',[(x+s*u,level+h,13.293) for u,h in
@@ -437,10 +528,12 @@ for level in [0,upper]:
         # The perforations stop at the angled webs of the end windows.
         for k in range(9):
             for t in range(9):
+                if (t<2 and abs(k-4)<3) or (s*(k-4)>2 and t>5) or (t<2 and k%3==0):
+                    continue
                 u=.09*(k-4)+s*.014
                 v=.091*(t-4)+.043*(k%2)
-                face('iron',[(x+u+.036*cos(t),level+1.237+v+.036*sin(t),13.204)
-                             for t in np.arange(6)*pi/3])
+                face('iron',[(x+u+.042*cos(t),level+1.453+v+.042*sin(t),13.204)
+                             for t in np.arange(4)*pi/2+.35])
         bar('rib',(s*3.48,level,13),(s*2.49,level+1.77,13),.19)
         if not level:
             face('pipe',[(x+s*dx,h,13.038) for dx,h in
@@ -453,31 +546,31 @@ for level in [0,upper]:
 box('alloy',-.071,.923,10.8,1.063,.13,1.46)
 box('iron',0,.47,10.8,.72,.94,1.1)
 rod('iron',(0,1.32,10.8),.23,.57)
-box('iron',0,1.515,11.12,1.14,.66,.07)
-front('screenGlass',0,1.515,11.08,1.08,.6,'screen_mill')
+box('iron',.023,1.515,11.12,1.034,.62,.07)
+front('screenGlass',.023,1.515,11.08,.998,.569,'screen_mill')
 for i in range(10):
     for x,w in [(-.414,.09),(-.115,.396),(.209,.157),(.42,.12)]:
         if x<0 and x>-.25:
             for j in range(6):
                 front('screenData',x+.065*j-.176,1.278+.05*i,11.075,.03,.024,'screen_mill')
         else:
-            front('screenData',x,1.278+.05*i,11.075,w,.01 if i%3 else .023,'screen_mill')
+            front('screenData',x+.019,1.278+.05*i,11.075,w,.01 if i%3 else .023,'screen_mill')
 
-light((3.09,3.35,7.04),17,1)
-light((-.77,2.91,7.04),31,.72,(.06,.38,.94))
-light((.3,3.8,5.32),36,1.2,(.086,.41,.97))
+light((3.09,3.35,7.04),23,1)
+light((-.77,2.91,7.04),27,.72,(.06,.38,.94))
+light((.3,3.8,5.32),28,1.2,(.086,.41,.97))
 box('iron',3.43,1.74,7.47,.59,1.0,.51)
 box('iron',3.37,1.84,7.14,.61,1.22,.36)
-box('rubber',2.836,2.026,7.551,.56,1.36,.278,'seat_F8',.096)
+box('padding',2.836,2.026,7.551,.56,1.36,.278,'seat_F8',.096)
 box('iron',2.94,1.57,7.17,.68,.15,.69,'seat_F8')
 
 
 # Repair station, local z increases into the wall
 bay=True
-box('panel_map',-1.49,2.85,2.75,.1,5.7,5.5)
+box('night',-1.49,2.85,2.75,.1,5.7,5.5)
 box('panel_map',2.55,2.85,1.858,.1,5.7,3.716)
-box('panel_map',.47,3.14,3.99,4.1,1.62,.18)
-box('panel_map',-.45,1.1,3.99,2,2.2,.18)
+box('night',.47,3.14,3.99,4.1,1.62,.18)
+box('night',-.45,1.1,3.99,2,2.2,.18)
 box('plate_map',1.748,-.075,4.55,1.492,.15,1.3)
 box('iron',1.753,1.25,5.25,1.505,2.5,.16)
 box('iron',1.753,2.511,4.57,1.505,.076,1.235)
@@ -490,32 +583,32 @@ box('rib',1.5,2.25,3.85,2.0,.15,.18)
 box('rib',.63,1.1,3.85,.88,2.2,.18)
 box('iron',.515,1.415,3.75,.45,1.1,.02)
 box('lampRed',1.845,2.065,3.65,1.308,.012,.019)
-for y in [1.223,1.413]:
-    box('lampWhite',1.851,y+.019,3.987,1.31,.006,.022)
-    light((1.99,y+.025,3.976),11,.33,(.47,.68,1))
+for y in [1.214,1.403]:
+    box('lampGrow',1.851,y-.002,3.987,1.31,.012,.022)
+    light((1.99,y+.014,3.925),4,.33,(.47,.68,1))
 
 box('alloy',.055,.951,2.416,2.007,.15,.664)
 box('shadow',0,1.015,2.425,2.05,.012,.603)
-box('lampWhite',.11,1.017,2.706,1.935,.024,.043)
-box('lampWhite',.116,1.026,2.673,1.939,.021,.047)
-box('lampWhite',1.062,1.022,2.42,.026,.017,.608)
+box('lampWhite',.099,1.031,2.74,1.957,.025,.035)
+box('lampWhite',.112,1.031,2.713,1.939,.018,.021)
+box('lampWhite',1.062,1.026,2.453,.017,.012,.62)
 for x in [-.88,.88]:
     box('iron',x,.425,2.46,.21,.85,.7)
-light((0,1.143,2.66),64,.65,(.97,.81,.8))
-light((.879,1.313,3.473),3,.352,(.14,.89,.57))
-light((-1.18,1.62,2.65),9,.72,(.61,.76,1))
+light((0,1.143,2.66),24,.65,(.78,.83,.99))
+light((.879,1.313,3.473),4,.352,(.14,.89,.57))
+light((-1.18,1.62,2.65),2,.72,(.61,.76,1))
 light((1.66,1.91,3.54),10,.65,(1,.018,.045))
-light((1.68,1.3,4.31),9,.42)
+light((1.68,1.3,4.31),3,.42)
 
 # Recessed channels, raised border and individual screws
-for y in [.882,1.001]:
-    box('alloy',.03,y,2.064,2.018,.009,.014)
+for y in [.876,.994]:
+    box('alloy',-.006,y,2.064,2.09,.009,.014)
 for i in range(13):
-    front('iron',-.91+i*.155,.979,2.056,.013,.013,cut=.003)
+    front('iron',-.91+i*.155,.979,2.056,.013,.013)
 for s in [-1,1]:
     for i in range(4):
         rod('rubber',(s*.982,.94,2.16+.153*i),.022,.044,'x')
-light((.04,1.113,2.131),9,.65,(1,.26,.24))
+light((.04,1.113,2.131),7,.65,(1,.26,.24))
 # Offset sockets on the two outer trays
 for a in [-.71,-.16,.61]:
     for i in range(4):
@@ -525,15 +618,23 @@ for x,z in [(-.44,2.48),(.36,2.37),(.903,2.504)]:
     for side in [-1,1]:
         rod('iron',(x+.051*side,1.041,z),.023,.012,'x',8)
 # Bench tool tray. Separate lip, inset channels, clamps, sockets and hand tools.
-for z in [2.102,2.774]:
-    box('pipe',.066,1.001,z,1.988,.031,.038)
+for z in [2.102,2.784]:
+    box('pipe',.066,.998,z,1.988,.03,.038)
 for x in [-.983,1.035]:
     box('alloy',x,1.012,2.46,.056,.038,.75)
     for y in [.857,.97]:
         box('pipe',x,y,2.46,.084,.017,.755)
 for i in range(4):
-    box('pipe',-.48,.908+i*.022,2.075,.993,.019,.037)
-box('rib',.537,.956,2.082,1.031,.116,.027)
+    box('pipe',-.534,.899+i*.022,2.075,1.083,.019,.037)
+box('bench',.525,.947,2.082,1.041,.126,.027)
+for i in range(8):
+    x=-.921+.126*i
+    front('iron',x,.961,2.053,.014,.014,cut=.003)
+    front('pipe',x-.004,.964,2.051,.004,.005)
+for i in range(3):
+    front('iron',.012,.912+i*.037,2.051,.018,.017)
+for i in range(5):
+    front('case',.202+.089*i,.988,2.067,.064,.004)
 for i in range(7):
     x=-.767+i*.269
     box('rubber',x,1.023,2.414,.246,.009,.539)
@@ -541,7 +642,7 @@ for i in range(7):
         box('pipe',x+s*.124,1.029,2.414,.015,.015,.549)
     for z in [2.202,2.57]:
         rod('shadow',(x,1.033,z),.049,.009,'y',6)
-        rod('alloy',(x,1.039,z),.032,.017,'y',12)
+        rod('alloy',(x,1.039,z),.032,.017,'y',8)
         rod('iron',(x,1.05,z),.018,.009,'y',5)
     lean=.071*sin(i*4+1)
     drift=.027*sin(3*i)
@@ -567,44 +668,67 @@ for x in [-.88,.88]:
 # Headlight, double surround, exposed roller and drive link on the left.
 box('iron',-1.448,1.535,2.79,.022,1.04,.84)
 # Every neighbouring pair shares one recessed wall.
-for i in range(11):
-    for j in range(15):
-        z=2.397+i*.055
-        y=1.042+j*.06351+(i%2)*.031755
-        def cell(x,r):
-            return [(x,y+r*sin(k*pi/3),z+r*cos(k*pi/3)) for k in range(6)]
-        rim=cell(-1.346,.03667)
-        lens_ring=cell(-1.359,.0364)
+def cell(x,y,z,r):
+    return [(x,y+r*sin(k*pi/3+pi/6),z+r*cos(k*pi/3+pi/6)) for k in range(6)]
+
+# Flat sides of the cells meet the upright. A continuous row of lenses
+# fades into the recess, with the bright edge on the lamp side.
+pitch=.0399
+for j in range(15):
+    for i in range(9):
+        z=2.342+(i+.5*(j%2))*pitch*math.sqrt(3)
+        y=1.093+j*1.5*pitch
+        rim=cell(-1.324,y,z,pitch)
+        lens_ring=cell(-1.343,y,z,pitch*.996)
         for k in range(6):
             if k>=3 and i>0 and 0<j<14:
                 continue
-            face('rib' if k in (2,3) else 'pipe',[rim[k-1],rim[k],lens_ring[k],lens_ring[k-1]])
-        face('lampLens' if (i+2*j)%7 else 'lampPearl',lens_ring[::-1])
-        if j%3==1:
-            face('alloy',[lens_ring[2],lens_ring[3],(-1.358,y+.005,z-.019)])
+            face('halo' if k in (0,1,2) else 'rib',[rim[k-1],rim[k],lens_ring[k],lens_ring[k-1]])
+        tone='lampHex'+str(round((z-2.342)*13))
+        face(tone,lens_ring[::-1])
+        if j%3==0:
+            face('pipe',[lens_ring[4],lens_ring[5],(-1.338,y-.026,z+.001)])
+
 for y in [1.01,2.039]:
     box('rib',-1.355,y,2.8,.163,.084,1.05)
 box('iron',-1.38,2.183,2.8,.13,.221,1.91)
 box('red',-1.304,2.085,2.8,.024,.014,1.87)
-for z in [2.283,3.249]:
+for z in [2.243,3.249]:
     box('alloy',-1.386,1.445,z,.108,1.26,.102)
-for z in [2.212,3.349]:
-    lift=.016 if z<3 else -.117
-    box('iron',-1.292,2.216+lift,z,.082,.112,.839,bevel=.019)
-    rod('lampWhite',(-1.24,2.219+lift,z),.031,.734,'z',24)
+# Lens carrier reveal and its two captured fasteners.
+for h in (1.146,1.89):
+    for z in (2.273,3.2):
+        rod('iron',(-1.301,h,z),.008,.007,'x',6)
+for z in [2.214,3.364]:
+    lift=-.003 if z<3 else -.112
+    box('iron',-1.292,2.216+lift,z,.082,.112,.836,bevel=.019)
+    box('alloy',-1.249,2.164+lift,z,.024,.01,.818)
+    box('rubber',-1.256,2.257+lift,z,.015,.016,.781)
+    for end in (-1,1):
+        rod('pipe',(-1.251,2.179+lift,z+end*.389),.005,.008,'x',5)
+    rod('lampWhite',(-1.24,2.209+lift,z-.004),.03,.714,'z',24)
     for d in [-1,1]:
-        rod('pipe',(-1.24,2.218+lift,z+d*.383),.048,.026,'z',12)
-        rod('iron',(-1.24,2.218+lift,z+d*.405),.043,.019,'z',12)
-    light((-1.112,2.039,z),14,.29,(.66,.78,1))
-for z in [3.266,3.634]:
-    rod('rib',(-1.301,2.465,z),.107,.046,'x',20)
-    rod('pipe',(-1.262,2.465,z),.086,.047,'x',20)
-    rod('iron',(-1.215,2.465,z),.037,.065,'x',10)
-    for i in range(4):
-        rod('iron',(-1.235,2.465+.068*sin(i*pi/4),z+.068*cos(i*pi/4)),.006,.01,'x',5)
-rod('pipe',(-1.185,2.465,3.52),.023,.39,'z')
+        rod('pipe',(-1.24,2.209+lift,z-.004+d*.369),.048,.026,'z',12)
+        rod('iron',(-1.24,2.209+lift,z-.004+d*.39),.043,.019,'z',12)
+    light((-1.112,2.039,z),3,.29,(.66,.78,1))
+for z in [3.144,3.51]:
+    rod('rib',(-1.301,2.438,z),.107,.046,'x',20)
+    rod('pipe',(-1.262,2.438,z),.086,.047,'x',20)
+    rod('iron',(-1.215,2.438,z),.037,.065,'x',10)
+
+rod('pipe',(-1.185,2.438,3.327),.022,.389,'z')
+for z in (3.144,3.51):
+    for k in range(12):
+        a=k*pi/6
+        face('shadow',[(-1.234,2.438+.065*sin(a)+du,z+.065*cos(a)+dv)
+                       for du,dv in [(-.006,0),(0,.006),(.006,0),(0,-.006)]])
+    box('alloy',-1.194,2.439,z,.045,.056,.061)
+    bar('iron',(-1.164,2.433,z),(-1.164,2.38,z+.04),.008)
+box('lampWhite',-1.24,2.121,2.878,.036,.019,.121)
+light((-1.223,2.103,2.783),3,.109,(.28,.6,.99))
+light((-1.274,1.644,2.44),3,.49,(.33,.55,.81))
 for j in range(4):
-    box('panel_map',-1.405,1.17+.221*j,3.56,.06,.206,.324)
+    box('night',-1.405,1.17+.221*j,3.56,.06,.206,.324)
     box('iron',-1.36,1.165+.221*j,3.5,.062,.04,.105)
 box('iron',-.99,.899,3.51,.42,.79,.5,bevel=.036)
 for i in range(7):
@@ -613,7 +737,11 @@ for x in [-1.16,-.93]:
     box('rubber',x,1.016,3.232,.044,.65,.045)
 
 # Repair reader and stores portal
-panel(-.413,.992,3.85,1.108,1.787,'shadow')
+for x in [-1.07,-.302]:
+    for y in [1.089,1.488,1.887]:
+        front('night',x,y,3.875,.733,.383,cut=.038)
+        front('iron',x,y-.183,3.872,.506,.009)
+        front('iron',x+.297,y-.091,3.871,.029,.015)
 box('iron',.537,1.31,3.78,.742,1.683,.145)
 box('alloy',.537,1.31,3.756,.715,1.645,.118)
 box('rib',.551,1.31,3.713,.703,1.634,.059)
@@ -623,12 +751,21 @@ text('screenText','AUTOMATED SYSTEM REPAIR',.485,1.901,3.633,.015,'screen_repair
 for j in range(2):
     for i in range(16):
         y=1.116+j*.444+.021*i
-        for x,w in [(.348,.058),(.432,.082),(.55,.121),(.665,.059)]:
+        for x,w in [(.344,.058),(.429,.091),(.551,.124),(.668,.061)]:
             front('screenText' if x>.6 else 'screenData',x,y,3.64,w*(.7+.28*sin(i*x*5)**2),
-                  .016 if x>.6 else .005,'screen_repair')
+                  .017 if x>.6 else .006,'screen_repair')
 front('screenData',.515,1.515,3.639,.383,.076,'screen_repair')
+front('screenData',.661,1.519,3.627,.045,.047,'screen_repair',cut=.006)
+for j in range(12):
+    a=j*pi/6
+    strip('screenText',(.349+.017*cos(a),1.519+.017*sin(a),3.627),
+          (.349+.017*cos(a+pi/6),1.519+.017*sin(a+pi/6),3.627),.004,'screen_repair')
+    for x in [.297,.746]:
+        front('iron',x,.978+.086*j,3.642,.006,.006)
 front('screenGlass',.515,1.515,3.638,.375,.068,'screen_repair')
 text('screenData','MACHINE 03-02',.494,1.516,3.632,.018,'screen_repair')
+for x in (.31,.714):
+    front('screenData',x,1.886,3.632,.021,.005,'screen_repair')
 for i in range(4):
     box('pipe',.82,1.69+i*.074,3.664,.124,.058,.042)
     rod('iron',(.793,1.69+i*.074,3.636),.009,.022,'z',6)
@@ -642,7 +779,7 @@ def surround(x,y,z,w,h,r,width,depth,m):
         a,b=w/2-r,h/2-r
         return [(x+sx*a+(r-offset)*cos(t),y+sy*b+(r-offset)*sin(t))
                 for i,(sx,sy) in enumerate([(1,1),(-1,1),(-1,-1),(1,-1)])
-                for t in np.linspace(i*pi/2,(i+1)*pi/2,6)]
+                for t in np.linspace(i*pi/2,(i+1)*pi/2,5)]
     outer,inner=loop(0),loop(width)
     for i,q in enumerate(outer):
         face(m,[(*outer[i-1],z),(*inner[i-1],z),(*inner[i],z),(*q,z)])
@@ -655,16 +792,16 @@ for i,m in enumerate(['pipe','shadow','rib','iron']):
 box('iron',1.581,2.25,3.84,1.84,.19,.19)
 grip(1.455,2.325,3.72,.519)
 front('shadow',2.041,2.305,3.728,.534,.064)
-text('chalk','A4-TCHI 5-299-RD',2.048,2.298,3.724,.024,'shop',1.31)
+text('chalk','A4-TCHI 5-299-RD',2.078,2.298,3.724,.024,'shop',1.11)
 front('warning',1.772,2.305,3.719,.055,.048)
 strip('shadow',(1.752,2.285,3.717),(1.792,2.325,3.717),.018)
 tube('iron',[(.18,2.35,3.84),(.18,2.415,3.84),(.25,2.445,3.84),(2.4,2.445,3.84)],.055)
-rod('pipe',(-.596,1.91,3.72),.043,.374,'x')
-rod('iron',(-.315,1.91,3.72),.027,.21,'x')
+rod('pipe',(-.423,1.929,3.72),.034,.396,'x')
+rod('iron',(-.177,1.929,3.72),.021,.203,'x')
 for k in range(7):
-    rod('alloy',(-.746+k*.051,1.91,3.72),.048,.011,'x')
-bar('pipe',(-.22,1.91,3.72),(-.17,2.065,3.72),.017)
-bar('alloy',(-.25,1.975,3.72),(-.16,1.958,3.72),.013)
+    rod('alloy',(-.599+k*.051,1.929,3.72),.048,.011,'x',6)
+bar('pipe',(-.183,1.917,3.72),(-.132,2.065,3.72),.017)
+bar('alloy',(-.22,1.975,3.72),(-.133,1.958,3.72),.013)
 
 # Store rack label plates and wire basket stops
 for j in range(5):
@@ -686,25 +823,46 @@ for j in range(3):
     for h in (.024,.084):
         rod('alloy',(1.785,y+h,4.028),.006,1.42,'x')
     for i in range(16):
-        x=1.116+.09*i
+        x=1.111+.088*i
         front('iron',x,y+.052,4.018,.008,.104)
         tone=['green','case','shadow','leaf','shadow'][(i*3+j)%5]
         front(tone,x,y+.085,4.087,.084,.128)
         face(tone,[(x+dx,y+.149,4.158+dz) for dx,dz in [(-.042,-.071),(-.042,.071),(.042,.071),(.042,-.071)]])
         face(tone,[(x-.042,y+.085+dy,4.158+dz) for dy,dz in [(-.064,-.071),(-.064,.071),(.064,.071),(.064,-.071)]])
-        for k in range(4):
-            a=i+j*3+pi*k*.5
+        for k in range(5):
+            a=i*2.279+j*3+2*pi*k/5+.54*sin(31*i+k)
             side=Vector((cos(a),.6,sin(a)))
             edge=Vector((-side.z,0,side.x))
             base=Vector((x,y+.109,4.105))
-            top=base+.105*side+Vector((0,.035+.02*sin(i+k),0))
-            mid=(base+top)/2
-            face('leaf' if k%3 else 'green',[base,mid+edge*.031,top,mid-edge*.031])
+            top=base+(.079+.072*sin(i*15+k*3))*side+Vector((0,.004+.057*sin(i+k),-.11))
+            # Fold the last tips back inside the tray lip and the stores jamb.
+            top.x=min(top.x,2.489)
+            mid=(base+top)/2+Vector((.013*cos(i+k),.018*sin(i+2*k),-.022))
+            mid.x=min(mid.x,2.447)
+            width=.009+.014*cos(i*11-j*k)**2
+            face(['leaf','green','case','shadow'][(i*7+j+k)%4],[base,mid+edge*width,top,mid-edge*width])
 for j in range(2):
+    light((1.91,1.215+j*.185,3.84),.88,.29,(.55,.87,1))
     for i in range(33):
-        front('lampWhite',1.192+i*.039,1.22+j*.184+.007*sin(i*4),3.956,.016,.011)
+        x=1.192+i*.038
+        for k in range(3):
+            y=1.24+.185*j+.047*cos(i*7.45+k*4+j*3)-.021*k
+            cx=x+.017*sin(i*k+j)
+            spread=.014+.01*sin(i*11+k)
+            face(['leaf','shadow','green','rubber'][(i+j+k*7)%4],
+                 [(cx-spread,y,3.934),(cx-.007,y+.037,3.928),
+                  (cx+spread,y-.006,3.943),(cx+.009,y-.021,3.941)])
+        front('lampGrow',1.192+i*.038+.009*sin(i*12.7),1.247+j*.184+.009*sin(i*4),3.925,.032+.006*sin(i*9),.014+.006*cos(i*7))
         if i%2:
-            front('leaf',1.204+i*.039,1.211+j*.185+.014*cos(i*2),3.939,.022,.032)
+            front('leaf',1.204+i*.038,1.223+j*.185+.021*cos(i*2),3.912,.012,.024)
+        # A second ring of narrow, angled shoots in front of the trough.
+        for k in range(2):
+            a=i*1.72+j*9+k*2.39
+            v=1.156+j*.185+.069*sin(19*a)
+            u=x+.027*sin(3*a)
+            face(['green','leaf','shadow','case'][int(abs(13*a))%4],
+                 [(u,v-.016,3.921),(u-.011,v+.013,3.916),
+                  (u+.048*cos(a),v+.047*sin(a),3.896),(u+.007,v+.007,3.91)])
 for i in range(7):
     rod('pipe',(1.72,.12+i*.247,4.96),.027,1.46,'x',6)
 for z in [4.2,4.48,4.77]:
@@ -712,16 +870,34 @@ for z in [4.2,4.48,4.77]:
 box('pipe',1.343,1.898,4.21,.455,.14,.047)
 for i in range(9):
     for j in range(3):
-        front('shadow',1.151+i*.047,1.825+j*.04,4.182,.024,.018)
+        front('shadow',1.151+i*.047,1.825+j*.04,4.182,.016,.012)
 for x,y,z,w,h in [(1.758,.223,4.05,.539,.39),(1.758,.625,4.05,.52,.39),
                   (2.206,.3,4.1,.635,.6),(-.53,.68,1.51,.607,.458)]:
     box('case',x,y,z,w,h,.55,bevel=.046)
+    if x<0:
+        tube('case',[(-.329,.891,1.274),(-.223,.848,1.211),(-.173,.766,1.226),
+                     (-.089,.733,1.314),(-.012,.699,1.322),(.064,.641,1.31)],.018)
+        for i in range(3):
+            a=-.758+.067*i
+            z=1.581-.083*i
+            face('chalk' if i%2==0 else 'pipe',[(a,.931,z),(a-.044,.931,z-.143),
+                    (a+.245,.931,z-.24),(a+.27,.931,z-.083)])
+            for j in range(3):
+                bar('iron',(a+.025,.932,z-.09-j*.018),(a+.172,.932,z-.133-j*.018),.007,.002)
+        for i in range(4):
+            bar('iron',(-.67,.924,1.312+i*.03),(-.557,.924,1.313+i*.03),.01,.004)
+        box('rubber',-.358,.913,1.335,.029,.018,.246)
+        box('alloy',-.358,.926,1.334,.041,.008,.048)
+        tube('case',[(-.65,.925,1.211),(-.37,.937,1.274),(-.279,.912,1.36),
+                     (-.328,.919,1.54),(-.497,.925,1.447)],.013)
+        for i in range(3):
+            box('pipe',-.674+i*.112,.939,1.281+.035*i,.126,.006,.033)
     for i in [-1,1]:
         box('rubber',x+w*.31*i,y,z,.034,h+.011,.56)
         box('pipe',x+w*.31*i,y,z-.288,.07,.05,.022)
         box('case',x,y+h*.286*i,z-.269,w+.018,.039,.058)
     grip(x,y,z-.28,w*.28,'iron')
-box('lampRed',1.896,.554,3.717,.113,.072,.039)
+box('lampRed',1.919,.554,3.747,.116,.068,.039)
 tube('case',[(-.73,.826,1.231),(-.53,.681,1.122),(-.338,.612,1.11),
              (-.264,.81,1.192),(-.205,.864,1.432)],.028)
 box('rib',-.53,.423,1.51,.632,.064,.624)
@@ -730,22 +906,42 @@ light((-.26,.996,1.72),9,.55,(.89,.59,.65))
 # The round tool in 45 has no visible resting place. An inferred dock
 # holds it above the last row of the tray. The whole tool can be lifted out.
 node='reel_tool'
-rod('case',(.523,1.392,3.141),.129,.082,'z',32,node)
-for r,z,m in [(.135,3.095,'red'),(.052,3.081,'shadow'),(.032,3.065,'iron')]:
-    rod(m,(.523,1.392,z),r,.024,'z',24,node)
+rod('case',(.512,1.396,3.141),.135,.082,'z',32,node)
+for r,z,m in [(.116,3.095,'red'),(.044,3.081,'shadow'),(.024,3.065,'iron')]:
+    rod(m,(.531,1.39,z),r,.024,'z',24,node)
 for j in range(5):
     a=2*pi*j/5+.28
-    strip('case',(.523+.09*cos(a),1.396+.09*sin(a),3.079),
-          (.523+.106*cos(a+.407),1.396+.106*sin(a+.407),3.079),.012,node)
+    strip('iron',(.531+.082*cos(a),1.39+.082*sin(a),3.078),
+          (.531+.101*cos(a+.36),1.39+.101*sin(a+.36),3.078),.005,node)
+    strip('case',(.531+.09*cos(a),1.39+.09*sin(a),3.079),
+          (.531+.106*cos(a+.407),1.39+.106*sin(a+.407),3.079),.012,node)
 for j,m in enumerate(['iron','pipe','red','rubber']):
     y=1.35-j*.074
-    bar(m,(.577+.059*j,y,3.131),(.636+.059*j,y-.074,3.131),.099,.096,node)
+    bar(m,(.558+.058*j,y,3.131),(.614+.058*j,y-.074,3.131),.099,.096,node)
 box('iron',.84,1.044,3.129,.156,.089,.164,bevel=.019)
 bar('pipe',(.841,1.066,3.115),(.952,.843,2.771),.037)
+# Face plate register screws and a slotted boss around the rewind spindle.
+for i in range(5):
+    a=i*2*pi/5+.311
+    for radius,offset in ((.081,.0),(.086,.086),(.091,.172)):
+        front('iron',.531+radius*cos(a+offset),1.39+radius*sin(a+offset),3.075,.007,.012,node)
+for i in range(8):
+    a=i*pi/4
+    front('pipe',.531+.033*cos(a),1.39+.033*sin(a),3.068,.005,.005,node)
+for i in range(7):
+    u=.136+.127*i
+    front('shadow',u,.95,2.064,.012,.008)
+    front('alloy',u,.948,2.063,.007,.002)
+for x in (.012,1.024):
+    box('iron',x,.947,2.061,.009,.123,.014)
+    for y in (.905,.943,.981):
+        front('pipe',x,y,2.05,.011,.011)
+for i in range(8):
+    front('shadow',-.88+i*.126,.908,2.053,.013,.01)
 # The red indicator on the wall behind the tall technician and the lens over
 # the monitor port. They are part of the repair station.
-box('lampRed',.067,1.462,3.746,.012,.034,.018)
-light((.035,1.46,3.681),3.7,.059,(1,.009,.031))
+box('lampRed',.086,1.462,3.746,.012,.034,.018)
+light((.048,1.46,3.739),7,.07,(1,.009,.031))
 rod('iron',(1.49,2.405,3.75),.046,.061,'z',8)
 rod('lampRed',(1.49,2.405,3.718),.018,.014,'z',8)
 bay=False
@@ -805,18 +1001,22 @@ for tile in ['panel','plate','slot']:
         bake_tile(tile)
 
 # Shallow drilled slots and stamped kick plates around the front deck.
-for x in [.935,1.596]:
+for x in [.768,1.217]:
     for i in range(6):
-        xx=x-.206+i*.083
-        for z in [5.62,5.78,5.98,6.13,6.265]:
-            for m,dz,w,d in [('shadow',0,.024,.068),('pipe',.037,.026,.006)]:
-                face(m,[(xx+u*w/2,deck+.001,z+dz+v*d/2)
+        xx=x+i*.062
+        for z in [5.81,5.981,6.254,6.426]:
+            for m,dz,w,d in [('shadow',0,.016,.042),('alloy',-.023,.015,.004)]:
+                face(m,[(xx+u*w/2+.005*v,deck+.002,z+dz+v*d/2)
                         for u,v in [(-1,-1),(-1,1),(1,1),(1,-1)]])
 # Correct the rail drop at the right edge and carry the bars clear of the table below.
 for u in [0,1]:
-    bar('rib',gate(u,0),gate(u,1),.026,.038,'mesh_gate')
-    bar('pipe',gate(0,u),gate(1,u),.025,.038,'mesh_gate')
-light((1.11,2.26,6.74),6,.45,(.89,.72,.64))
+    bar('rib',gate(u,0),gate(u,1),.018,.038,'mesh_gate')
+    bar('pipe',gate(0,u),gate(1,u),.017,.038,'mesh_gate')
+    for v in (.175,.814):
+        x,y,z=gate(u,v)
+        box('iron',x,y,z-.022,.034,.059,.014,'mesh_gate')
+        rod('pipe',(x,y,z-.033),.007,.012,'z',6,'mesh_gate')
+light((1.11,2.26,6.74),7,.45,(.89,.72,.64))
 
 # Joggled frames over the overhead strips. The lower light bars sit below the
 # rib instead of disappearing in it. The two splayed ends continue to the deck.
@@ -824,28 +1024,28 @@ for level in [0,upper]:
     for i in range(-3,4):
         x=i*.98
 
-        box('panel_map',x+.47,level+1.332,13.312,.86,.393,.118)
-        box('iron',x+.47,level+1.331,13.218,.71,.32,.114)
+        box('panel_map',x+.47,level+1.332,13.312,.81,.393,.118)
+        box('iron',x+.47,level+1.331,13.218,.63,.32,.114)
         for j in [-1,1]:
             front('rubber',x+.465+j*.163,level+1.338,13.095,.252,.122)
         if i%2:
             grip(x+.47,level+1.278,13.085,.21)
         if i==0 and level:
-            box('iron',x+.049,level+.974,11.71,.84,.54,.118)
-            front('screenGlass',x+.049,level+.974,11.641,.79,.464,'screen_gallery')
+            box('iron',x-.07,level+.918,11.71,.84,.54,.118)
+            front('screenGlass',x-.07,level+.918,11.641,.79,.464,'screen_gallery')
             for j in range(8):
-                front('screenData',x+.046,level+.806+j*.048,11.628,.579,.018,'screen_gallery')
-                front('screenText',x-.312,level+.806+j*.048,11.625,.059,.021,'screen_gallery')
+                front('screenData',x-.073,level+.75+j*.048,11.628,.579,.018,'screen_gallery')
+                front('screenText',x-.431,level+.75+j*.048,11.625,.059,.021,'screen_gallery')
     for s in [-1,1]:
         x=s*2.967
         for r,m in [(.205,'iron'),(.161,'rib'),(.133,'shadow')]:
-            rod(m,(x,level+1.198,13.093+r*.22),r,.058,'z',12)
+            rod(m,(x,level+1.198,13.093+r*.22),r,.058,'z',8)
         for k in [-1,1]:
             rod('shadow',(x+k*.157,level+1.214,13.196),.12,.088,'z',10)
             rod('rib',(x+k*.157,level+1.214,13.142),.07,.039,'z',10)
         arc=[(s*3.48,level,12.82),(s*2.98,level+1.48,12.82)]
-        arc.extend((s*(2.22+.76*cos(t)),level+1.48+.69*sin(t),12.82) for t in np.linspace(.19,pi/2,8))
-        tube('rib',arc,.094)
+        arc.extend((s*(2.22+.76*cos(t)),level+1.48+.69*sin(t),12.82) for t in np.linspace(.19,pi/2,6))
+        tube('rib',arc,.076)
         tube('red',[(x,y,z-.097) for x,y,z in arc[1:7]],.018)
         tube('pipe',[(s*3.52,level,11.63),(s*3.52,level+1.9,11.63),
                      (s*3.44,level+2.25,11.63),(s*3.2,level+2.55,11.63),(s*2.94,level+2.69,11.63)],.078)
@@ -854,7 +1054,7 @@ for level in [0,upper]:
             box('rib',x+.36*j,level+.483,12.548,.338,.856,.049)
             box('iron',x+.36*j,level+.784,12.515,.172,.038,.021)
             front('red',x+.36*j+.11,level+.84,12.509,.045,.022)
-        box('lampLens',x,level+1.009,12.49,.942,.016,.088)
+        box('lampLens',x,level+1.009,12.49,.942,.02,.088)
 
 
 
@@ -885,13 +1085,52 @@ for x in (-.392,.392):
     for z in [7.63,7.882,8.053]:
         y=deck+(z-foot)*1.56/.9
         rod('pipe',(x,y,z),.028,.011,'x',8,'stair')
+light((.36,2.218,8.966),5,.71,(.28,.53,.82))
+for x in (-.414,.423):
+    for z in (8.258,8.94,9.63,10.32):
+        face('alloy',[(x+u*.019,upper-.333,z+v*.021)
+                      for u,v in [(-1,-1),(-1,1),(1,1),(1,-1)]])
+        face('iron',[(x+u*.006,upper-.334,z+v*.007)
+                     for u,v in [(-1,-1),(-1,1),(1,1),(1,-1)]])
 for j in range(4):
-    box('rib',.061,upper-.258,8.48+j*.407,1.169,.027,.022)
-for x in [-.451,.723]:
-    angle=[(x,upper-.211,8.262),(x,upper-.254,8.647),
-           (x*.856,upper-.298,9.696),(x*.781,upper-.272,10.575)]
+    box('rib',.299+j*.046,upper-.259,8.48+j*.407,1.478+.092*j,.02,.022)
+for x in [-.451,.422]:
+    angle=[(x,upper-.272,8.262),(x+.003,upper-.276,8.647),
+           (x+.034,upper-.269,9.696),(x+.068,upper-.268,10.575)]
     tube('pipe',angle,.016,n=6)
-light((.916,deck+.272,5.9),12,.54,(.055,.246,.58))
+light((.916,deck+.272,5.9),8,.54,(.021,.327,.773))
+# Rear wall manifold, red shutoffs, stowage cases and worktop clamps.
+for x in (-1.31,1.24):
+    for i in range(3):
+        z=12.596
+        u=x-.29+i*.29
+        box('iron',u,.469,z-.131,.268,.851,.09)
+        front('rib',u,.48,z-.18,.243,.814,cut=.017)
+        front('shadow',u,.813,z-.185,.082,.022)
+        front('red',u+.064,.872,z-.185,.034,.013)
+        for dx in (-.105,.105):
+            front('pipe',u+dx,.85,z-.185,.013,.013)
+    for k in range(4):
+        front('rubber',x-.29+.174*k,1.44,12.734,.131,.168,cut=.017)
+        front('pipe',x-.29+.174*k,1.454,12.73,.067,.012)
+    for h in (1.143,1.476,1.688):
+        rod('case',(x+.168,h,12.711),.047,.087,'z')
+        strip('red',(x+.131,h-.041,12.662),(x+.205,h+.041,12.662),.014)
+    tube('rubber',[(x-.266,1.47,12.687),(x-.301,1.243,12.652),
+                   (x-.224,1.117,12.67),(x-.103,1.239,12.732)],.012)
+for x in (1.655,-2.944):
+    box('iron',x,1.256,11.976,.381,.495,.399,bevel=.028)
+    for i in range(5):
+        front('rubber',x,1.257+i*.037,11.773,.274,.018)
+    front('pipe',x-.097,1.199,11.768,.096,.048)
+    grip(x,1.446,11.774,.209,'rubber')
+for x in (-.312,.216):
+    for k in range(3):
+        rod('pipe',(x,1.28+k*.134,10.546),.064,.116,'y',10)
+        box('iron',x,1.282+k*.134,10.451,.121,.055,.083)
+    tube('rubber',[(x,1.582,10.547),(x*1.157,1.674,10.411),
+                   (x*1.351,1.252,10.487),(x*1.418,1.048,10.296)],.016)
+light((1.514,1.51,11.463),4,.438,(.55,.685,.746))
 # Rotary mill, spindle stack, forearm and two independent readouts
 for y,r,h,m in [(1.064,.335,.048,'iron'),(1.097,.276,.029,'alloy'),(1.167,.258,.087,'panel_map'),
                 (1.231,.283,.037,'pipe'),(1.372,.224,.041,'alloy'),(1.47,.242,.092,'rib')]:
@@ -914,21 +1153,23 @@ for i in range(3):
     rod('alloy',(-.301,1.013,10.001+i*.135),.055,.024,'z',12)
 tube('pipe',[(.331,1.061,10.371),(.331,1.374,10.371),(.448,1.53,10.269)],.028)
 def arm_point(x,y,z):
-    return (x-.158,y+.038,z)
+    # The outer red rails locate the swivelling display. Set the data
+    # towards the top of the frame, within its original travel envelope.
+    return (x-.138,y+.029,z)
 def arm_line(m,a,b,w,node):
     strip(m,arm_point(*a),arm_point(*b),w,node)
-for a,b in [((.27,1.153,10.142),(.51,1.76,10.142)),((.45,1.2,10.141),(.624,1.716,10.141))]:
+for a,b in [((.286,1.18,10.142),(.455,1.764,10.142)),((.426,1.144,10.141),(.574,1.733,10.141))]:
     arm_line('screenHot',a,b,.023,'screen_arm')
-arm_line('screenHot',(.45,1.196,10.141),(.27,1.153,10.141),.023,'screen_arm')
-arm_line('screenHot',(.508,1.756,10.141),(.624,1.716,10.141),.023,'screen_arm')
-arm_line('screenGlass',(.388,1.233,10.132),(.559,1.699,10.132),.102,'screen_arm')
+arm_line('screenHot',(.426,1.144,10.141),(.286,1.18,10.141),.023,'screen_arm')
+arm_line('screenHot',(.455,1.764,10.141),(.574,1.733,10.141),.023,'screen_arm')
+arm_line('screenGlass',(.344,1.249,10.132),(.502,1.715,10.132),.094,'screen_arm')
 for i in [-1,1]:
-    arm_line('screenData',(.369+i*.024,1.282,10.126),(.504+i*.024,1.677,10.126),.03,'screen_arm')
-    arm_line('screenText',(.394+i*.024,1.365,10.123),(.473+i*.024,1.621,10.123),.008,'screen_arm')
+    arm_line('screenData',(.351+i*.024,1.304,10.126),(.46+i*.024,1.699,10.126),.03,'screen_arm')
+    arm_line('screenText',(.379+i*.024,1.387,10.123),(.447+i*.024,1.643,10.123),.008,'screen_arm')
 for i in range(6):
-    arm_line('screenText',(.345+i*.024,1.31+i*.065,10.122),(.428+i*.024,1.33+i*.065,10.122),.009,'screen_arm')
+    arm_line('screenText',(.338+i*.024,1.332+i*.065,10.122),(.421+i*.024,1.352+i*.065,10.122),.009,'screen_arm')
 light((.41,1.752,10.016),5,.245,(1,.095,.025))
-light((-.05,1.676,10.771),37,.29,(.23,.73,.85))
+light((-.05,1.676,10.771),19,.29,(.23,.73,.85))
 for i in range(3):
     rod('pipe',(.289,1.121+i*.123,10.42),.068,.112,'y',12)
     rod('iron',(.289,1.17+i*.123,10.42),.076,.026,'y',12)
@@ -949,26 +1190,34 @@ for i in range(4):
     box('iron',3.542,2.34-i*.077,7.33,.211,.031,.083)
 for i in range(5):
     box('alloy',1.985+i*.146,1.881,7.269,.096,.015,.021)
-light((2.836,2.68,6.623),13,.46,(.54,.76,1))
+light((2.836,2.68,6.623),3,.46,(.7,.82,1))
 light((2.88,3.624,7.487),12,.74,(.33,.49,.58))
-light((.275,deck+.62,6.758),7,.42,(.074,.34,.8))
-light((-.18,2.409,9.11),9,.48,(.42,.58,.8))
+light((.275,deck+.62,6.758),11,.42,(.074,.34,.8))
+light((-.18,2.409,9.11),6,.48,(.42,.58,.8))
+light((-.48,1.916,7.031),6,.41,(.062,.275,.665))
+light((.255,1.314,10.03),8,.411,(.44,.682,.731))
+light((2.69,2.418,6.869),3,.445,(.412,.614,.753))
 light((-1.56,3.21,9.83),36,.68,(.039,.55,.94))
 light((-.17,1.165,10.162),4,.25,(.32,.71,1))
+for h in (2.716,2.867):
+    for x in (3.176,3.465):
+        front('iron',x,h,7.248,.018,.018,cut=.004)
+for j in range(6):
+    front('pipe',3.566,2.737+.022*j,7.244,.012,.009)
 for i in range(4):
     rod('iron',(3.271+i*.106,2.437,7.307),.011,.014,'z',6)
 # F8 control housing
-box('rib',3.575,2.86,7.57,.728,3.22,.41)
+box('pipe',3.575,2.86,7.57,.728,3.22,.41)
 for x in (3.29,3.827):
     box('pipe',x,2.86,7.356,.019,2.95,.017)
 box('iron',3.383,2.792,7.33,.521,.239,.086)
-box('alloy',3.383,2.792,7.278,.484,.194,.036)
+box('chalk',3.383,2.792,7.278,.484,.194,.036)
 front('screenGlass',3.265,2.794,7.253,.143,.079,'screen_F8')
 strip('screenData',(3.227,2.775,7.25),(3.293,2.816,7.25),.021,'screen_F8')
 for x in [3.405,3.51]:
     rod('shadow',(x,2.802,7.243),.038,.064,'z',18)
     rod('pipe',(x,2.802,7.205),.024,.019,'z',18)
-text('red','F8',3.28,2.589,7.249,.114,'shop',1.32)
+text('case','F8',3.288,2.592,7.249,.105,'shop',1.24)
 box('iron',3.105,1.826,6.897,.123,1.06,.13)
 for j in range(10):
     strip('warning',(3.057,1.349+j*.098,6.828),(3.117,1.446+j*.098,6.828),.029)
@@ -980,16 +1229,18 @@ for h in [1.386,1.715,2.105]:
     rod('pipe',(2.992,h,6.892),.016,.034,'z',8)
 seat='seat_F8'
 # Upholstery is a tapered stack, with a kicked-back pad on top of each bolster.
-for y,w,h,lean in [(2.027,.556,.677,.022),(2.453,.543,.209,.033),(2.684,.382,.312,.19)]:
+for y,w,h,lean in [(2.027,.556,.677,.022),(2.453,.496,.209,.033),(2.678,.375,.293,.081)]:
     sections=[]
     for t,k in [(-.50,.69),(-.377,.986),(.239,1),(.43,.917),(.50,.674)]:
-        sections.append(dict(cx=2.914,cz=7.311+lean*t,y=y+h*t,rx=w*k*.5,rz=.085*k,n=3.42))
-    add('panel_map',kit.loft(sections,segments=18),seat)
+        sections.append(dict(cx=2.844-lean*t*.29,cz=7.314+lean*t,y=y+h*t,rx=w*k*.5,rz=.085*k,n=3.42))
+    add('padding',kit.loft(sections,segments=16),seat)
     for side in [-1,1]:
-        tube('rubber',[(2.914+side*.428*w*k,y+t*h,7.258+lean*t)
+        tube('rubber',[(2.844-lean*t*.29+side*.428*w*k,y+t*h,7.218+lean*t)
                        for t,k in [(-.43,.858),(.28,1),(.45,.84)]],.02,seat)
+for h in (2.258,2.324):
+    strip('bulkhead',(2.641,h,7.209),(3.047,h,7.209),.005,seat)
 for s in [-1,1]:
-    x=2.886+s*.278
+    x=2.855+s*.278
     tube('pipe',[(x,1.514,7.21),(x,1.832,7.22),(x,1.897,7.184),(x,1.897,6.877)],.024,seat)
     box('rubber',x,1.912,7.015,.086,.071,.316,seat,.024)
     tube('iron',[(x,2.543,7.272),(x-s*.08,2.382,7.192),(x-s*.094,1.85,7.121),
@@ -1006,7 +1257,7 @@ tube('pipe',[(2.26,2.241,7.223),(2.31,2.329,7.193),(2.42,2.38,7.182),
              (2.548,2.356,7.237),(2.482,2.212,7.327)],.022,n=8)
 for i in range(5):
     for j in range(2):
-        rod('lampBlue',(2.222+i*.034,2.004+j*.043,7.225),.008,.013,'z',6)
+        rod('lampBlue',(2.222+i*.038,2.017+j*.028,7.225),.008,.013,'z',6)
 for x in [2.073,2.47]:
     box('pipe',x,1.744,7.27,.043,.99,.044)
 # Paneled side wall and the two long tool carriers
@@ -1017,7 +1268,7 @@ for s in [-1,1]:
     for j in range(6):
         z=6.2+j*1.223
         for y in [1.068,2.862,4.66]:
-            box('panel_map',s*3.872,y,z,.117,1.772,1.201)
+            box('bulkhead' if s>0 else 'panel_map',s*3.872,y,z,.117,1.772,1.201)
             for k in [-1,1]:
                 box('red',s*3.808,y+.792*k,z,.022,.012,.893)
                 box('iron',s*3.805,y,z+.413*k,.035,1.55,.022)
@@ -1025,11 +1276,11 @@ for s in [-1,1]:
         z=9.374+i*.907 if s>0 else 7.53+i*1.04
         box('iron',s*3.684,4.042,z,.126,.203,1.01)
         if s>0 and i<3:
-            centre,length=[(9.374,.734),(10.128,.537),(11.012,.967)][i]
-            box('lampIce',s*3.608,4.053,centre,.036,.056,length)
+            centre,length=[(8.976,.889),(9.85,.451),(10.856,.905)][i]
+            box('lampStrip',s*3.608,4.079,centre,.036,.068,length)
             for end in [-1,1]:
-                box('pipe',s*3.616,4.053,centre+end*(length/2+.019),.061,.08,.032)
-            light((s*3.468,4.037,centre),7,.325,(.216,.62,.995))
+                box('pipe',s*3.616,4.079,centre+end*(length/2+.019),.061,.08,.032)
+            light((s*3.468,4.037,centre),4,.325,(.64,.76,.87))
         box('red',s*3.61,3.921,z,.044,.014,1.01)
     for y in [2.41,2.94]:
         rod('iron',(s*3.566,y,9.54),.105,1.78,'z',12)
@@ -1042,6 +1293,17 @@ for s in [-1,1]:
                        (s*3.44,y-.449,8.534),(s*3.512,y-.396,9.38)],.035)
     for j in range(3):
         rod('pipe',(s*3.548,4.974+j*.093,9.641),.042,7.36,'z',8)
+# Recessed carriers with dog-leg access seams under the white strip.
+for j in range(4):
+    z=8.04+j*.642
+    for y in (3.03,3.394,3.758):
+        box('bulkhead',3.793,y,z,.029,.349,.629)
+        for end in [-1,1]:
+            bar('iron',(3.774,y-.169,z+end*.307),(3.774,y-.092,z+end*.269),.014)
+            box('iron',3.774,y+.015,z+end*.269,.011,.188,.009)
+            box('shadow',3.772,y-.087,z+end*.263,.012,.021,.047)
+            face('iron',[(3.769,y+.087+u,z+end*.262+v) for u,v in ((-.01,0),(0,.01),(.01,0),(0,-.01))])
+        box('bulkhead',3.777,y-.136,z,.017,.026,.336)
 # Work lights and paired handwheels at the upper level
 for s in [-1,1]:
     x=s*2.356
@@ -1095,7 +1357,31 @@ for z in [1.395,3.804,6.1,8.81]:
         box('alloy',x,H-.283,z,.886,.019,.108)
 
 
-# Annotate the model with each lamp extent for lighting in the hangar.
+# Discard a fixed face only when all its corners are buried inside
+# the same solid box. Moving assemblies retain their mating faces.
+bounds=np.asarray([[tuple(p.co) for p in v.data.vertices] for v in solids])
+low,high=bounds.min(axis=1),bounds.max(axis=1)
+for ob in model.nodes['shop']['pieces']:
+    mesh=ob.data
+    xyz=np.array([v.co[:] for v in mesh.vertices])
+    candidates=np.all((low<xyz.max(axis=0))&(high>xyz.min(axis=0)),axis=1)
+    if not candidates.any():
+        continue
+    inside=np.all((low[candidates,None,:]<xyz-.00001)&(high[candidates,None,:]>xyz+.00001),axis=2)
+    back=[f.index for f in mesh.polygons if inside[:,list(f.vertices)].all(axis=1).any()]
+    if back and len(back)<len(mesh.polygons):
+        bm=bmesh.new()
+        bm.from_mesh(mesh)
+        bm.faces.ensure_lookup_table()
+        bmesh.ops.delete(bm,geom=[bm.faces[i] for i in back],context='FACES')
+        bm.to_mesh(mesh)
+        bm.free()
+# Game assembly envelope, measured on the round 24 binary. Check before
+# writing the export so outlying hardware cannot change the room extents.
+limits=[(min(v.co[axis] for n in model.nodes.values() for ob in n['pieces'] for v in ob.data.vertices),
+         max(v.co[axis] for n in model.nodes.values() for ob in n['pieces'] for v in ob.data.vertices))
+        for axis in range(3)]
+assert np.allclose(limits,[(-5.5,4.02),(-.16,5.82),(-.05,13.56)],atol=.0001),limits
 count=model.finish()
 print('TRIS',sum(count.values()),count,flush=True)
 sc=bpy.context.scene
@@ -1105,9 +1391,9 @@ for m,mat in model.mats.items():
     if m.startswith(('lamp','screen')):
         bs.inputs['Emission Color'].default_value=(*linear(palette[m]),1)
         bs.inputs['Emission Strength'].default_value={
-            'lampLens':.36,'lampPearl':.29,'lampWhite':8,'lampIce':3.36,
-            'lampBlue':4,'screenData':1.23,'screenHot':1.08,'screenText':.61,
-        }.get(m,3.2 if m.startswith('lamp') else .7)
+            'lampGrow':6.52,'lampStrip':1.87,'lampCell':.296,'lampLens':.74,'lampPearl':.59,'lampWhite':6.1,'lampIce':3.36,
+            'lampBlue':4,'screenData':1.23,'screenHot':.92,'screenText':.61,
+        }.get(m,.585 if m.startswith('lampHex') else 3.2 if m.startswith('lamp') else .7)
     if m.endswith('_map'):
         tile=m[:-4]
         for kind in ['color','normal']:
@@ -1241,7 +1527,7 @@ if round_no:
         # The bay has two high-output work tubes. In the stair shot only
         # the rib lamps, inspection spots and window returns light the room.
         bg.inputs[1].default_value=.086 if bay else .129
-        sc.view_settings.exposure=-.69 if bay else -.445
+        sc.view_settings.exposure=-.566 if bay else -.294
         cam.data.lens=focal*36/1600
         sc.render.resolution_y=h
         suffix=round_no+'-'+label[:2]+'.png'
@@ -1257,12 +1543,11 @@ if round_no:
         reference=read(ROOT.parent/'refs/rocinante/frames'/(label+'.jpg')).reshape(h,1600,4)
         rendered=read(sc.render.filepath).reshape(h,1600,4)
         blend.pixels.foreach_set(((reference+rendered)*.5).ravel())
-        if not bay:
-            side=bpy.data.images.new('pair',3200,h)
-            side.pixels.foreach_set(np.concatenate([reference,rendered],axis=1).ravel())
-            side.filepath_raw=str(OUT/('side'+suffix))
-            side.file_format='PNG'
-            side.save()
+        side=bpy.data.images.new('pair',3200,h)
+        side.pixels.foreach_set(np.concatenate([reference,rendered],axis=1).ravel())
+        side.filepath_raw=str(OUT/('side'+suffix))
+        side.file_format='PNG'
+        side.save()
         blend.filepath_raw=str(OUT/('overlay'+suffix))
         blend.file_format='PNG'
         blend.save()

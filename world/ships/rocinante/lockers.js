@@ -7,22 +7,24 @@
 // docking collar at the end of a short tube from the hull's doorway.
 //
 // What this file adds to the model is what moves, lights up or changes: the lamps that light the
-// room, the two pairs of doors by the lock (airlock.js), what the status panel reads, the glazing
-// of the suit bays, which swings open, the gun locker (armoury.js), and the ship's trunk in the
-// recess on the keel side with the ladder up and down and the lift (trunk.js).
+// room, the two pairs of doors by the lock (airlock.js), what the status panel and the suit board
+// read, the glazing of the suit bays, which swings open, the gun locker (armoury.js), the hatch in the
+// deck down to the machine shop, and the ship's trunk in the recess on the keel side with the ladder
+// up and down and the lift (trunk.js).
 //
 // What this file gives, as every part of the inside does (stock.js, rooms):
 //   AREAS and DOORWAYS       from plan.js
 //   build({ zones, parts })  fills the airlock's zone and returns what idle moves
-//   controls                 the lock's panels, the suit bays, the gun locker and the store's door
+//   controls                 the lock's panels, the suit bays, the gun locker, the deck's hatch and
+//                            the store's door
 //   idle(t, own, drive)      the status panel and the lock's lamps, and the lamps in battle
 //   doors(ajar, own, side)   a pair of the lock's doors, set by rocinante.js
 //   cockpit(g)               the lamps round the doorway outside while boarding
 import { THREE, basic, glow, text } from '../../../storyboard/rig.js';
 import { roundedBox } from '../../../storyboard/shipkit.js';
-import { AREAS as ALL, DOORWAYS as WAYS, LOCKERS, SILL_OVERLAP, inLockers } from './plan.js';
-import { hitBox, FACE, LAMPS } from './kit.js';
-import { read, deckModel, gap, roomLamps, flatGlass, livePane, callPanel } from './model.js';
+import { AREAS as ALL, DOORWAYS as WAYS, LOCKERS, SHOP, SILL_OVERLAP, inLockers } from './plan.js';
+import { hitBox, bars, lifted, FACE, LAMPS, SCREEN } from './kit.js';
+import { read, deckModel, roomLamps, flatGlass, livePane, shaft, blank, callPanel } from './model.js';
 import { redraw } from './faces.js';
 import { glowing, castOf, lit } from './cast.js';
 import { trunk, tunnel } from './trunk.js';
@@ -39,23 +41,28 @@ const clamp = (v) => Math.min(1, Math.max(0, v));
 const smooth = (p) => p * p * (3 - 2 * p);
 
 // The lamps that light the room, at the model's own fittings: the lock's ceiling and its ribs' cyan
-// strips, the red seals at its inner doors, the lit deck, the backs of the suit bays, the strips in
+// strips, the wash over the docking collar, the backs of the suit bays, the lit deck, the strips in
 // the suit store's ceiling, and the uprights at its far end and by the trunk.
 const ROOM_LAMPS = [
-  { at: [0.1, 2.1, 1.2], color: '#86CCEA', power: 3.6, reach: 5 },
+  { at: [0.1, 2.1, 1.6], color: '#86CEE2', power: 7.0, reach: 5 },
   { at: [-0.85, 0.9, 2.2], color: '#58C4EC', power: 1.3, reach: 3 },
-  { at: [-0.9, 1.9, 3.0], color: '#F0163C', power: 0.4, reach: 1.8 },
+  { at: [0, 1.5, -1.9], color: '#78B4CC', power: 6.0, reach: 4 },
   { at: [2.35, 1.4, 5.3], color: '#DCEFE8', power: 2.6, reach: 4 },
   { at: [2.2, 1.4, 6.9], color: '#DCEFE8', power: 2.2, reach: 4 },
-  { at: [0, 0.45, 5.9], color: '#A8DCE4', power: 1.8, reach: 3.6 },
-  { at: [0.7, 2.4, 5.6], color: '#7CC4E4', power: 3.2, reach: 5.5 },
-  { at: [-1.7, 2.4, 5.4], color: '#7CC4E4', power: 2.4, reach: 5 },
-  { at: [-0.1, 1.2, 7.2], color: '#58C4EC', power: 2.0, reach: 3.5 },
+  { at: [0, 0.45, 5.9], color: '#A8E0E2', power: 4.4, reach: 3.6 },
+  { at: [0.7, 2.4, 5.6], color: '#7CC8DE', power: 7.0, reach: 5.5 },
+  { at: [-1.7, 2.4, 5.4], color: '#7CC8DE', power: 5.0, reach: 5 },
+  { at: [-0.1, 1.2, 7.2], color: '#58C4EC', power: 3.0, reach: 3.5 },
   { at: [-3.1, 1.7, 5.9], color: '#A8D4E8', power: 1.4, reach: 3 },
 ];
 const CHAMBER = 0;                                  // the first is the lock's, which takes the cycle's colour
 const BAYS = [3, 4];                                // the suit bays' light, which stays white at battle stations
+// The inner leaves carry a deep blue shade from their baking: drawn paler and warmer, they are the show's grey (frame 20).
+const PALER = [2.6, 1.6, 1.35];
 const BATTLE = /^lamp_(strip|pin)/;
+const LOW = inLockers([0.1, 2.1, 0.7]);             // where it hangs, dimmed, while both pairs of doors are shut: over the outer pair
+const INTERLOCK = 1;                                // and the ribs' own, which goes red with it
+const CRIMSON = new THREE.Color('#FF1034');
 const GREEN = new THREE.Color(LAMPS.green);
 const AMBER = new THREE.Color(LAMPS.amber);
 
@@ -74,7 +81,7 @@ export function doors(ajar, own, side = 'outer') {
 // The part of the status panel that is live, between its two pairs of keys: whether the inner doors
 // are locked, and the air in the lock. In the model's own pinks, as the show has it.
 const PINK = { ground: '#0C2231', rim: '#D5548B', fill: '#7E2850', ice: '#B9F7FB', lime: '#A9D98A' };
-const LIVE = { v0: 0.32, v1: 0.8 };
+const LIVE = { v0: 0.255, v1: 0.785 };
 const statusFace = ({ inner, outer, pressure, equalizing }) => (pen, w, h) => {
   const words = (line, x, y, size, color, align = 'center') => text(pen, line, w * x, h * y,
     { font: `700 ${Math.round(h * size)}px ${FACE}`, color, align, base: 'middle', track: '1px' });
@@ -106,7 +113,7 @@ const statusFace = ({ inner, outer, pressure, equalizing }) => (pen, w, h) => {
   }
 };
 // The keys the model draws over and under it, each where it is on the panel's glass.
-const KEYS = [['inner', true, 0.21, 0.878], ['inner', false, 0.75, 0.878], ['outer', true, 0.21, 0.166], ['outer', false, 0.75, 0.166]];
+const KEYS = [['inner', true, 0.21, 0.86], ['inner', false, 0.75, 0.86], ['outer', true, 0.21, 0.13], ['outer', false, 0.75, 0.13]];
 
 ///////////////
 // The suit bays
@@ -119,17 +126,20 @@ const OWNERS = [
   ['burton', 'airlock-suit-burton', "Amos's suit bay: open or shut it"],
 ];
 const SWING = 1.6;                                  // how far a bay's glazing swings open, radians
+const LID = 1.45;                                   // and the hatch's lid
 
-// The bays' glazing, taken out of the model a pane at a time and hung on its edge in a steel frame.
-function hangBays(root, node) {
-  const mesh = node.children.find((child) => child.material.name === 'locker_glazing');
-  const { position } = mesh.geometry.attributes;
-  mesh.removeFromParent();
+// The bays' glazing, each a pane of the model's own (pane_1 to pane_5, its foot's two corners first),
+// hung on its edge in a steel frame.
+const PANES = 5;
+function hangBays(root, nodes) {
   const steel = new THREE.MeshStandardMaterial({ color: '#6E828E', roughness: 0.4, metalness: 0.5 });
   const bays = {};
-  for (let i = 0; i < position.count / 4; i += 1) {
-    const [a, b] = [0, 1].map((k) => [position.getX(i * 4 + k), position.getZ(i * 4 + k)]);
-    const [low, high] = [position.getY(i * 4), position.getY(i * 4 + 2)];
+  for (let i = 0; i < PANES; i += 1) {
+    const mesh = nodes[`pane_${i + 1}`];
+    const { position } = mesh.geometry.attributes;
+    mesh.removeFromParent();
+    const [a, b] = [0, 1].map((k) => [position.getX(k), position.getZ(k)]);
+    const [low, high] = [position.getY(0), position.getY(2)];
     const wide = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const bay = new THREE.Group();
     bay.position.set(a[0], low, a[1]);
@@ -154,34 +164,76 @@ function hangBays(root, node) {
   return bays;
 }
 
+// The suit board on its bracket by the lock: each suit's oxygen, power and seal, and whether its bay
+// stands open. Its glass is the model's (screen_suits), whose own drawing it takes the place of.
+const BOARD = { point: (u, v) => [0.783 + 0.588 * u, 1.355 + 0.39 * v, 3.703 + 0.179 * u], out: [-0.291, 0, 0.957], columns: 1 };
+const SUITS = [['holden', 0.98, 0.96], ['nagata', 1.0, 0.91], ['kamal', 0.97, 0.88], ['burton', 0.93, 0.99], ['spare', 1.0, 1.0]];
+const openBays = (own) => SUITS.map(([owner]) => own.bays[owner].open > 0.02);
+const suitBoard = (open) => (pen, w, h) => {
+  const words = (line, x, y, size, color, align = 'left') => text(pen, line, w * x, h * y,
+    { font: `700 ${Math.round(h * size)}px ${FACE}`, color, align, base: 'middle', track: '1px' });
+  pen.fillStyle = SCREEN.glass;
+  pen.fillRect(0, 0, w, h);
+  words('SUIT STATUS', 0.05, 0.12, 0.12, SCREEN.caption);
+  SUITS.forEach(([owner, ...levels], i) => {
+    const y = 0.3 + i * 0.148;
+    words(owner.toUpperCase(), 0.05, y, 0.085, SCREEN.caption);
+    bars(pen, w * 0.36, h * (y - 0.045), w * 0.3, h * 0.11, levels, SCREEN.cyan);
+    words(open[i] ? 'OPEN' : 'SEALED', 0.95, y, 0.08, open[i] ? SCREEN.amber : LAMPS.green, 'right');
+  });
+};
+
+///////////////
+// The hatch in the deck
+///////////////
+
+// The lid down to the machine shop, hung on its edge by the wall, and the dark shaft under it.
+function hangHatch(root, lid) {
+  const { at: [x, z], half } = LOCKERS.hatch;
+  const hinge = new THREE.Group();
+  hinge.position.set(x - half[0], -0.004, 0);       // let in, so the feet pass over its wheel
+  lid.position.x = -hinge.position.x;
+  hinge.add(lid);
+  root.add(hinge);
+  shaft(root, LOCKERS.hatch, -0.1, -1.3);
+  hitBox(root, 'roci-shop-down', half[0] * 2, 0.1, half[1] * 2, x, 0.03, z);
+  return hinge;
+}
+
 ///////////////
 // Building
 ///////////////
 
 export function build({ zones, parts }) {
   const zone = zones.airlock;
-  const model = deckModel(zone, BYTES, { at: LOCKERS.at, turn: LOCKERS.turn, gain: { lamp_deck: 0.6, screen_status: 0.55 } });
+  const model = deckModel(zone, BYTES, { at: LOCKERS.at, turn: LOCKERS.turn, gain: { lamp_deck: 0.3, screen_status: 0.115 } });
   const { root, nodes, materials } = model;
   // The way in from the hull's doorway, as tall as that is, to the model's docking collar: over it the
   // eye comes down from the hull's scale to the room's (floorplan.js).
   const door = -LOCKERS.tube;
   tunnel(root, [{ z: door, half: 0.95, high: 3.12 }, { z: door * 0.72, half: 1.2, high: 2.9 }, { z: -1.22, half: 1.41, high: 2.52 }],
     { floor: [door - SILL_OVERLAP, -0.6], tread: 1.0 });
-  // The recess on the keel side, shut by a plate in the model, opens onto the ship's trunk.
-  gap(nodes.lockers, 'panel_map', (x) => x < -3.6, [5.13, 6.62]);
-
   const own = {
-    model, now: 0, burnAt: null, lock: interlock(), shown: '',
+    model, now: 0, burnAt: null, lock: interlock(), sealed: 1, hung: inLockers(ROOM_LAMPS[CHAMBER].at), shown: '',
     lights: roomLamps(zone, [0, 0, 0], ROOM_LAMPS.map((lamp) => ({ ...lamp, at: inLockers(lamp.at) }))),
     glows: glowing(materials, BATTLE),
     telltale: materials.screen_ink,
-    bays: hangBays(root, nodes.lockers),
+    bays: hangBays(root, nodes),
     guns: gunLocker(root, LOCKERS.guns, Math.PI),
+    hatch: hangHatch(root, nodes.floor_hatch),
   };
+  blank(nodes.screen_suits);
+  own.suits = openBays(own);
+  own.board = livePane(root, BOARD, suitBoard(own.suits), { off: 0.005, ppm: 900 });
   parts.spine.lights.airlock = own.lights;          // spine.js's idle gives them the ship's cast with every other deck's
   for (const [side, [left, right, shut]] of Object.entries(PAIRS)) {
     own[side] = [[left, -shut], [right, shut]].map(([name, by]) => Object.assign(nodes[name], { userData: { shut: by } }));
     doors(0, own, side);
+  }
+  for (const mesh of own.inner.flatMap((leaf) => leaf.children)) {
+    if (!mesh.material.isMeshStandardMaterial || mesh.material.transparent) continue;
+    mesh.material = mesh.material.clone();
+    mesh.material.color.multiply(new THREE.Color(...PALER));
   }
 
   // The status panel: its keys each a box to point at, and what it reads drawn live between them.
@@ -190,7 +242,8 @@ export function build({ zones, parts }) {
   for (const [side, open, u, v] of KEYS) hitBox(root, `roci-airlock-${side}-${open ? 'open' : 'close'}`, 0.12, 0.1, 0.08, ...glass.point(u, v));
   hitBox(root, 'roci-cycle', 0.22, 0.34, 0.12, 1.915, 1.59, 3.85);
 
-  parts.spine.lifts.airlock = trunk(root, 'airlock', { at: [-3.66, 0, 5.875], turn: Math.PI / 2, half: 0.74, high: 2.28 });
+  // The recess on the keel side opens onto the ship's trunk.
+  parts.spine.lifts.airlock = trunk(root, 'airlock', { at: [-3.66, 0, 5.875], turn: Math.PI / 2, half: 0.74, high: 2.28, apron: 0.56 });
   callPanel(root, [-3.36, 1.22, 5.135]);
   hitBox(root, 'roci-lift-airlock', 0.2, 0.36, 0.14, -3.36, 1.22, 5.18);
   hitBox(root, 'roci-crate-store', 0.9, 1.9, 0.16, -0.1, 1.05, 7.86);
@@ -233,6 +286,10 @@ export const controls = [
       if (!bay) return;
       bay.open = swung(p, state);
       bay.hinge.rotation.y = SWING * bay.open;
+      const suits = openBays(own);
+      if (suits.join() === own.suits.join()) return;
+      own.suits = suits;
+      redraw(own.board, suitBoard(suits));
     },
   })),
   {
@@ -252,11 +309,19 @@ export const controls = [
     label: `Airlock: ${open ? 'open' : 'close'} ${side} doors`,
     move: (p, own, { count }) => pressed(own, side + open, count, (lock) => command(lock, side, open)),
   })),
+  {
+    id: 'shop-down', part: 'roci-shop-down', kind: 'ladder', act: 'go', label: 'Deck hatch: climb down to the machine shop', seconds: 1.4,
+    to: { ...SHOP.stand, seconds: 1.4, how: 'dip' },
+    move: (p, own) => {
+      if (own?.hatch) own.hatch.rotation.z = LID * lifted(p);
+    },
+  },
   { id: 'airlock-store', part: 'roci-crate-store', kind: 'door', act: 'go', label: 'Crate store: go in', to: LOCKERS.toStore },
 ];
 
 export function idle(t, own, drive = {}) {
   if (!own?.lock) return;
+  const since = Math.min(0.1, Math.max(0, t - own.now));
   own.now = t;
   const { lock } = own;
   const shown = [lock.inner > 0, lock.outer > 0, Math.round(lock.pressure * 50), lock.equalizing].join();
@@ -268,5 +333,13 @@ export function idle(t, own, drive = {}) {
   const color = Math.max(lock.inner, lock.outer) >= 0.99 ? GREEN : AMBER;
   own.telltale.color.copy(color);
   own.lights[CHAMBER].color.lerp(color, 0.2);
+  // Sealed at both ends, the lock's work lamp goes down and the interlock's red comes up (frame 18),
+  // until one of the pairs is asked to open.
+  const sealed = lock.inner === 0 && lock.outer === 0 && !lock.want ? 1 : 0;
+  own.sealed += Math.sign(sealed - own.sealed) * Math.min(Math.abs(sealed - own.sealed), since / 0.4);
+  own.lights[CHAMBER].intensity *= 1 - 0.68 * own.sealed;
+  own.lights[CHAMBER].position.set(...own.hung.map((v, d) => v + (LOW[d] - v) * own.sealed));
+  own.lights[INTERLOCK].color.lerp(CRIMSON, 0.7 * own.sealed);
+  own.lights[INTERLOCK].intensity *= 1 - 0.4 * own.sealed;
   lit(own, castOf(t, own, drive), (i) => BAYS.includes(i));
 }

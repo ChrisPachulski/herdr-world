@@ -8,8 +8,9 @@
 //              to a metre
 //              (a plate underfoot shines as the file says)
 //   the rest   the material's own colour, in one of the finishes below
-// All but the lamps and screens carry the shade Blender baked onto their corners. The lamps that
-// light the room are the deck's own (roomLamps), placed where the model has its fittings.
+// All but the lamps and screens carry the shade Blender baked onto their corners, and so do the lamps a
+// deck names (`falloff`), whose light dies away across them. The lamps that light the room are the
+// deck's own (roomLamps), placed where the model has its fittings.
 import { THREE, basic, canvasTex } from '../../../storyboard/rig.js';
 import { parse } from '../glb.js';
 
@@ -69,10 +70,11 @@ function carried(bytes) {
 
 // The three material for a glTF one. `maps` says which pictures a mapped material is laid with, by
 // the start of its name: { panel_map: ['ops-panel', 1.0], ... }, the file's name and metres a tile.
-function painted(gltf, maps, gain, tints, inside) {
+function painted(gltf, { maps, gain, tints, falloff, paint }, inside) {
   const { name = '', pbrMetallicRoughness: pbr = {}, normalTexture, emissiveTexture, emissiveFactor = [1, 1, 1], extensions, alphaMode } = gltf;
   const [r, g, b, opacity] = pbr.baseColorFactor ?? [1, 1, 1, 1];
-  const color = pbr.baseColorFactor ? new THREE.Color(r, g, b) : new THREE.Color(tints[name] ?? '#FFFFFF');
+  const coat = paint[name];
+  const color = coat ? new THREE.Color(coat.color) : pbr.baseColorFactor ? new THREE.Color(r, g, b) : new THREE.Color(tints[name] ?? '#FFFFFF');
   const clear = alphaMode === 'BLEND';
   let made;
   if (/^(lamp|screen)/.test(name)) {
@@ -82,8 +84,9 @@ function painted(gltf, maps, gain, tints, inside) {
       color.setRGB(...emissiveFactor).multiplyScalar(extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1);
     }
     made.color.copy(color).multiplyScalar(gain[name] ?? 1);
+    made.vertexColors = !!falloff?.test(name);
   } else {
-    const [roughness, metalness] = pbr.baseColorTexture && name.startsWith('plate') ? [pbr.roughnessFactor ?? 1, pbr.metallicFactor ?? 1] : FINISH[finishOf(name)];
+    const [roughness, metalness] = coat?.finish ? coat.finish : pbr.baseColorTexture && name.startsWith('plate') ? [pbr.roughnessFactor ?? 1, pbr.metallicFactor ?? 1] : FINISH[finishOf(name)];
     made = new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true, side: THREE.DoubleSide, transparent: clear, opacity: clear ? opacity : 1, depthWrite: !clear });
     const laid = Object.keys(maps).find((start) => name.startsWith(start));
     if (laid) {
@@ -95,6 +98,7 @@ function painted(gltf, maps, gain, tints, inside) {
       if (normalTexture) made.normalMap = inside(normalTexture, false);
     }
     made.userData.laid = !!laid || !!pbr.baseColorTexture;
+    made.userData.own = !!coat?.finish;
   }
   made.name = name;
   return made;
@@ -114,7 +118,7 @@ function join(node) {
   const heaps = new Map();
   for (const mesh of [...node.children]) {
     const { material: m, geometry: g } = mesh;
-    if (!mesh.isMesh || !m.isMeshStandardMaterial || m.userData.laid || m.transparent || !g.attributes.color) continue;
+    if (!mesh.isMesh || !m.isMeshStandardMaterial || m.userData.laid || m.userData.own || m.transparent || !g.attributes.color) continue;
     const finish = finishOf(m.name);
     if (!heaps.has(finish)) heaps.set(finish, []);
     heaps.get(finish).push(mesh);
@@ -152,15 +156,17 @@ function join(node) {
 // The model `bytes` in `parent`, its origin at `at` in the room and turned by `turn`. Gives
 // { root, nodes, materials }: the nodes by their names and the lamps' and screens' materials by
 // theirs. `gain` makes a lamp brighter or dimmer than its own colour, by name; `tints` colours a
-// pictured surface the file gives no colour of its own.
-export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {} }) {
+// pictured surface the file gives no colour of its own; `paint` gives a surface or a lamp another
+// colour than the file's, by name, and with `finish` its own [roughness, metalness]. The lamps whose
+// names `falloff` matches take their light at each corner from the file.
+export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {}, falloff = null, paint = {} }) {
   const root = new THREE.Group();
   root.position.set(...at);
   root.rotation.y = turn;
   const inside = carried(bytes);
   const materials = {};
   root.add(...parse(bytes, (gltf) => {
-    const made = painted(gltf, maps, gain, tints, inside);
+    const made = painted(gltf, { maps, gain, tints, falloff, paint }, inside);
     materials[made.name] = made;
     return made;
   }));
@@ -173,36 +179,6 @@ export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, t
   }
   parent.add(root);
   return { root, nodes, materials };
-}
-
-// Cut a gap from z0 to z1 through what of a node's `material` lies wholly where `inside(x, y, z)` says:
-// a wall or a skirting the model runs across a doorway that is walked through here.
-export function gap(node, material, inside, [z0, z1]) {
-  const mesh = node.children.find((child) => child.material.name === material);
-  const { attributes, index } = mesh.geometry;
-  const names = Object.keys(attributes);
-  const corner = (i) => Object.fromEntries(names.map((name) => [name, Array.from({ length: attributes[name].itemSize }, (_, k) => attributes[name].getComponent(i, k))]));
-  const between = (a, b, k) => Object.fromEntries(names.map((name) => [name, a[name].map((v, d) => v + (b[name][d] - v) * k)]));
-  const depth = (c) => c.position[2];
-  // The part of a run of corners on the side of z = `at` that `way` (-1 or 1) looks to.
-  const clip = (corners, at, way) => corners.flatMap((a, i) => {
-    const b = corners[(i + 1) % corners.length];
-    const [da, db] = [a, b].map((c) => way * (depth(c) - at));
-    return [...(da >= 0 ? [a] : []), ...(da * db < 0 ? [between(a, b, da / (da - db))] : [])];
-  });
-  const out = Object.fromEntries(names.map((name) => [name, []]));
-  const put = (corners) => {
-    for (let i = 2; i < corners.length; i += 1) for (const c of [corners[0], corners[i - 1], corners[i]]) for (const name of names) out[name].push(...c[name]);
-  };
-  for (let i = 0; i < index.count; i += 3) {
-    const corners = [0, 1, 2].map((k) => corner(index.getX(i + k)));
-    if (!corners.every(({ position }) => inside(...position))) put(corners);
-    else for (const [at, way] of [[z0, -1], [z1, 1]]) put(clip(corners, at, way));
-  }
-  const geometry = new THREE.BufferGeometry();
-  for (const name of names) geometry.setAttribute(name, new THREE.Float32BufferAttribute(out[name], attributes[name].itemSize));
-  geometry.setIndex(Array.from({ length: out.position.length / 3 }, (_, i) => i));
-  mesh.geometry = geometry;
 }
 
 // The lamps that light the deck, each { at: [x, y, z] in the model, color, power, reach }: point

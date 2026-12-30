@@ -58,6 +58,13 @@ let doors = [];                                     // every door last built: { 
 let gallery = null;                                 // the gallery last built (bowl.js galleryOf)
 let drawnFor = null;
 let lamp = null;                                    // the one real light in the gallery, kept by the owner
+// That light, dark until the owner is in the gallery. The hangar has it in the scene from its first
+// picture, before there is a gallery: a light more is another shader for everything it could fall on,
+// so its coming with the ships had every shader made till then made again.
+export function galleryLamp() {
+  lamp ??= new THREE.PointLight('#E4F0FF', 0, 18, 1.2);
+  return lamp;
+}
 
 // The glass's line in plan, as the plaza and the lane see it: from the back of the right-hand
 // lane end (x > 0) along that end, round a rounded corner onto the face, all the way round the
@@ -1005,8 +1012,7 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
   root.userData.built = built;
   root.userData.mirror = { meshes: glass, line, top: GLASS_TOP, hide: [clear] };
   mirrorGlass(root.userData.mirror);
-  if (!lamp) lamp = new THREE.PointLight('#E4F0FF', 0, 18, 1.2);
-  root.add(lamp);
+  root.add(galleryLamp());
   return root;
 }
 

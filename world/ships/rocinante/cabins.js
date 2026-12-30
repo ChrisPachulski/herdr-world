@@ -5,8 +5,8 @@
 // lit lockers.
 //
 // What this file adds to the model is what moves, lights up or changes: the lamps that light the
-// deck, the doors that slide, what is seen behind the ones that open, and the bulkhead at the
-// corridor's near end. The lift is behind the door at its far end.
+// deck, the doors that slide, and what is seen behind the ones that open. The lift is behind the
+// door at the corridor's far end.
 //
 // What this file gives, as every part of the inside does (stock.js, rooms):
 //   AREAS and DOORWAYS       from plan.js
@@ -15,17 +15,15 @@
 //   idle(t, own, drive)      the berth out of the pointer's reach while lain in, and the lamps in battle
 //   allows(own, x, y, z)     whether the feet may stand there: not in the cabin's doorway while it is shut
 import { AREAS as ALL, DOORWAYS as WAYS, CABINS, inCabins } from './plan.js';
-import { hitBox } from './kit.js';
-import { read, deckModel, gap, roomLamps, callPanel } from './model.js';
+import { hitBox, part } from './kit.js';
+import { read, deckModel, roomLamps, callPanel } from './model.js';
 import { glowing, castOf, lit } from './cast.js';
-import { alcove, bulkhead } from './trunk.js';
+import { alcove } from './trunk.js';
 
 export const AREAS = ALL.cabins;
 export const DOORWAYS = WAYS.cabins;
 
 const BYTES = await read(new URL('./cabins.glb', import.meta.url));
-// The paint under the baked pictures, as blender/cabins.py has it.
-const TINTS = { panel_map: '#485465', panel_map_dark: '#252E3A', panel_map_light: '#647481', deck_map: '#586B76', plate_map: '#45515C' };
 
 const ease = (p) => p * p * (3 - 2 * p);
 
@@ -33,16 +31,16 @@ const ease = (p) => p * p * (3 - 2 * p);
 // ceiling, the cyan strips up its arches, and in the cabin the lit lockers, the pin lamps over them
 // and the light over the door.
 const ROOM_LAMPS = [
-  { at: [0, 1.9, 1.7], color: '#6FB6E2', power: 3.0, reach: 5 },
-  { at: [0, 1.9, 4.9], color: '#8CC6EC', power: 3.6, reach: 5.5 },
+  { at: [0, 1.9, 1.7], color: '#78BADC', power: 4.0, reach: 5 },
+  { at: [0, 1.9, 4.9], color: '#90C8E4', power: 4.6, reach: 5.5 },
   { at: [0.35, 1.7, 7.0], color: '#6FB6E2', power: 2.4, reach: 4.5 },
-  { at: [0, 1.9, 10.1], color: '#8CC6EC', power: 3.4, reach: 5 },
+  { at: [0, 1.9, 10.1], color: '#8CC6EC', power: 4.0, reach: 5 },
   { at: [0.8, 1.15, 0.55], color: '#1FA8DC', power: 2.4, reach: 3 },
   { at: [-0.75, 1.15, 3.2], color: '#1FA8DC', power: 2.4, reach: 3.2 },
   { at: [0, 1.15, 12.0], color: '#2A98E0', power: 2.4, reach: 3.2 },
-  { at: [3.05, 1.45, 8.9], color: '#DDEDEE', power: 1.8, reach: 4.5 },
-  { at: [2.95, 1.9, 6.9], color: '#8FC0CE', power: 2.8, reach: 4.5 },
-  { at: [2.0, 2.1, 7.6], color: '#A6CCDC', power: 1.6, reach: 4 },
+  { at: [3.05, 1.45, 8.9], color: '#DDEDEE', power: 2.2, reach: 4.5 },
+  { at: [2.95, 1.9, 6.9], color: '#9CC8CC', power: 4.0, reach: 4.5 },
+  { at: [2.0, 2.1, 7.6], color: '#A6CCDC', power: 2.4, reach: 4 },
 ];
 const LOCKERS = [7];                                // the lockers' light, which stays white at battle stations
 const BATTLE = /^lamp(Cyan|White|Diffuser|Deck|Edge)/;
@@ -74,7 +72,7 @@ function setDoor(door, open) {
 
 export function build({ zones, parts }) {
   const zone = zones.cabins;
-  const model = deckModel(zone, BYTES, { at: CABINS.at, tints: TINTS, gain: { lampWhite: 1.2, lampLocker: 0.85 } });
+  const model = deckModel(zone, BYTES, { at: CABINS.at, gain: { lampWhite: 1.2, lampLocker: 0.85, lampDeck: 1.6 } });
   const { root, nodes, materials } = model;
   const own = {
     model, now: 0, burnAt: null, doors: {},
@@ -89,20 +87,20 @@ export function build({ zones, parts }) {
     hitBox(zone, `roci-door-${name}`, 0.16, 2.0, 0.86, ...inCabins([x + side * 0.05, 1.05, z]));
     if (!through) alcove(root, { at: [x + side * 0.12, y, z], turn: side * -Math.PI / 2, half: 0.47, high: 2.11 });
   }
-  // The model runs the corridor's skirting across the cabin's doorway.
-  gap(nodes.cabins, 'panel_map_dark', (x, y, z) => x > 1 && x < 1.55 && y > 0 && y < 0.34 && z > 6.2 && z < 8.8, [7.03, 7.98]);
   setDoor(own.doors.holden, 1);                     // which stands open until it is shut
 
   // The ladder up through the deck, its upper part to point at going up and its lower going down;
-  // the lift behind the door at the end; and the bulkhead at the other.
+  // the lift behind the door at the end; and the door the corridor is entered by at the other.
   hitBox(zone, 'roci-ladder-up-cabins', 0.5, 1.2, 0.5, ...inCabins([0, 1.75, 8.1]));
   hitBox(zone, 'roci-ladder-down-cabins', 0.5, 1.1, 0.5, ...inCabins([0, 0.58, 8.1]));
-  Object.assign(nodes.door_end.userData, { rest: 0, side: 1, travel: SLIDE });
+  for (const leaf of [nodes.door_end, nodes.door_entry]) Object.assign(leaf.userData, { rest: 0, side: 1, travel: SLIDE });
   parts.spine.lifts.cabins = [nodes.door_end];
   alcove(root, { at: [0, 0, 12.69], turn: Math.PI, half: 0.47, high: 2.11, deep: 1.1 });
   callPanel(root, [-0.68, 1.22, 12.55], Math.PI);
   hitBox(zone, 'roci-lift-cabins', 0.2, 0.36, 0.14, ...inCabins([-0.68, 1.22, 12.52]));
-  bulkhead(root, { at: [0, 0, 0.02], half: 1.46, high: 2.62 });
+  own.entry = [nodes.door_entry];
+  alcove(root, { at: [0, 0, -0.08], half: 0.47, high: 2.11 });
+  hitBox(zone, 'roci-door-entry', 0.86, 2.0, 0.16, ...inCabins([0, 1.05, -0.02]));
 
   const [x, y, z] = CABINS.berth.eye;
   own.berth = hitBox(zone, 'roci-bunk', 1.0, 0.5, 2.0, x, y - 0.25, z - 0.4);
@@ -137,6 +135,14 @@ export const controls = [
   door('burton', "Burton's cabin: open or shut the door"),
   door('head', 'Head: open or shut the door'),
   door('holden', "Holden and Naomi's cabin: shut or open the door", true),
+  {
+    id: 'cabins-entry',
+    part: 'roci-door-entry',
+    kind: 'door',
+    label: 'Keel passage: open or shut the door',
+    seconds: 0.9,
+    move: (p, own, state) => part(own?.entry, ease(state?.on ? p : 1 - p)),
+  },
   {
     id: 'cabins-bunk',
     part: 'roci-bunk',

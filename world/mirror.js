@@ -718,8 +718,9 @@ const state = {
 
 // The renderer always has exactly one clipping plane, so a probe's cut never changes how many it
 // has: a change would make every material in the hall switch to another shader. Out of a probe
-// the plane lies far under the floor and cuts nothing.
-function cutting(renderer) {
+// the plane lies far under the floor and cuts nothing. The hangar sets it before its first picture,
+// or every shader made till the glass is first drawn would be made again.
+export function cutting(renderer) {
   if (renderer.clippingPlanes.length !== 1 || renderer.clippingPlanes[0] !== state.cut) renderer.clippingPlanes = [state.cut];
 }
 function cutAway(plane = null) {

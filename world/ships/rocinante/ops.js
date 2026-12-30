@@ -37,16 +37,25 @@ const clamp = (v) => Math.min(1, Math.max(0, v));
 // most the engine draws at once.
 const both = (x, y, z, rest) => [{ at: [x, y, z], ...rest }, { at: [-x, y, z], ...rest }];
 const ROOM_LAMPS = [
-  ...both(1.20, 1.55, 1.9, { color: '#9AD8F2', power: 2.0, reach: 5 }),
-  ...both(1.20, 1.50, 9.6, { color: '#9AD8F2', power: 2.0, reach: 5 }),
-  ...both(2.75, 1.95, 6.1, { color: '#C4EAF6', power: 2.0, reach: 4.2 }),
-  ...both(1.25, 0.40, 5.0, { color: '#22ACDC', power: 4.6, reach: 6.5 }),
-  { at: [0, 1.9, 3.2], color: '#28A8D6', power: 3.4, reach: 6 },
-  { at: [0, 4.0, 5.7], color: '#28A2D0', power: 9.0, reach: 11 },
+  ...both(1.10, 1.55, 1.9, { color: '#C6E6F0', power: 4.8, reach: 5 }),
+  ...both(1.20, 1.50, 9.6, { color: '#C6E6F0', power: 4.2, reach: 5 }),
+  ...both(2.75, 1.95, 6.1, { color: '#CDEAF0', power: 7.0, reach: 4.4 }),
+  ...both(1.25, 0.40, 5.0, { color: '#30A6D2', power: 5.4, reach: 6.5 }),
+  { at: [0, 1.9, 3.2], color: '#34A2CE', power: 4.4, reach: 6 },
+  { at: [0, 4.0, 5.7], color: '#2E9ED0', power: 9.5, reach: 11 },
 ];
 const FROSTED = 4;                                  // the first of them, the frosted panels', which stay white at battle stations
 // The lamps that turn red at battle stations; the frosted panels and the spots stay as they are.
 const BATTLE = /^lamp(Strip|Lens|Edge|Rim|Arch|Well)/;
+// The frosted glass is a cold white, which the file has nearer grey; the walls' frames are darker than
+// the file has them and the grating underfoot paler.
+const PAINT = {
+  panel_map: { color: '#282F35' }, panel_map_light: { color: '#525E64' }, grate: { color: '#B0B8B0' }, plate_map: { color: '#3A4448' },
+  doorEntry: { color: '#B4D8E6' }, lampFrost: { color: '#D2F6FB' }, lampFrostMid: { color: '#C6F0F8' }, lampFrostDim: { color: '#BCEBF6' },
+};
+// The panels whose light dies away toward their edges, as the model has it on their corners.
+const FALLOFF = /^lamp(Frost|Lens)/;
+const GAIN = { lampFrost: 1.25, lampFrostMid: 1.25, lampFrostDim: 1.25, lampLens: 1.4, lampLensHot: 1.4, lampLensLow: 1.4 };
 
 ///////////////
 // Live faces
@@ -286,7 +295,7 @@ function recess(bins, [x0, x1], [y0, y1], mouth, back) {
 export function build({ zones, parts }) {
   const zone = zones.ops;
   const mats = surfaces();
-  const model = deckModel(zone, BYTES, { at: OPS.at, maps: MAPS });
+  const model = deckModel(zone, BYTES, { at: OPS.at, maps: MAPS, falloff: FALLOFF, gain: GAIN, paint: PAINT });
   const { nodes, materials } = model;
   const own = {
     model, couches: {}, sat: null, satAt: -Infinity, now: 0, burnAt: null, navLit: 0,
