@@ -24,7 +24,7 @@ const { kit } = await import('../../../storyboard/shipkit.js');
 const { standAt, walkStep, within, doorwayOf, hullMap } = await import('../../floorplan.js');
 const { missedJoins } = await import('../testkit.mjs');
 const { default: rocinante } = await import('../rocinante.js');
-const { DECKS, ORDER, LOCKERS, GALLEY, CABINS, OPS, inGalley, inCabins, inOps, inLockers, inShop, inEngineering, SHOP, SCREEN } = await import('./plan.js');
+const { DECKS, ORDER, LOCKERS, GALLEY, CABINS, OPS, LIFTS, STOPS, DOORS_OPEN, inGalley, inCabins, inOps, inLockers, inShop, inEngineering, SHOP, SCREEN } = await import('./plan.js');
 const { create: flightScene, stage } = await import('./burn.js');
 const { doors: roomDoors } = await import('./lockers.js');
 const { flatGlass } = await import('./model.js');
@@ -133,6 +133,117 @@ test("Every one of Rocinante's ladders and lifts sets the owner down on a floor 
     const [x, y, z] = control.to.at;
     assert.ok(standAt(plan, x, z, y), `${control.id} lands at ${control.to.at}`);
     assert.ok(Object.values(DECKS).includes(y), `${control.id} lands on a deck`);
+  }
+});
+
+// A lift's control worked from where the lift sets the owner down on its deck, a tick at a time as
+// the cabin does it: the climb's path, the control's move, then the spine's idle. `seen` is told each
+// tick { p, t, feet }. Gives the seconds until the doors have opened at the other end.
+const spine = await import('./spine.js');
+let pressed = 0;
+function rideLift(room, id, seen = () => {}) {
+  const control = controls.find((c) => c.id === id);
+  const { to, seconds } = control;
+  const deck = STOPS.find((stop) => id.startsWith(`${stop}-lift`));
+  const start = controls.find((c) => c.to?.how === 'climb' && c.id.includes('-lift') && c.to.at[1] === DECKS[deck]).to;
+  const feet = { x: start.at[0], y: start.at[1], z: start.at[2], yaw: LIFTS[deck].out + Math.PI, pitch: 0 };
+  const from = [feet.x, feet.y, feet.z];
+  const span = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+  const split = span(from, to.from) / (span(from, to.from) + span(to.from, to.at));
+  const began = room.spine.now + 1;
+  pressed += 1;
+  for (let t = 0; t < seconds + 3; t += 1 / 60) {
+    const p = Math.min(1, t / seconds);
+    const k = p * p * (3 - 2 * p);
+    const [a, b, j] = k < split ? [from, to.from, k / split] : [to.from, to.at, (k - split) / (1 - split)];
+    [feet.x, feet.y, feet.z] = a.map((v, i) => v + (b[i] - v) * j);
+    if (t - 1 / 60 < seconds) control.move(p, room, { on: true, count: pressed });
+    spine.idle(began + t, room.spine, { phase: 'docked', zone: deck, feet });
+    seen({ p, t, feet });
+  }
+  return seconds + DOORS_OPEN;
+}
+
+test("Rocinante's lift stops at every deck it has a door on, and from each goes to every other", () => {
+  assert.deepEqual(STOPS, ORDER.filter((deck) => deck !== 'cockpit'));
+  const scene = new THREE.Scene();
+  rocinante.interior.build(scene, {});
+  for (const from of STOPS) {
+    const zone = scene.getObjectByName(`zone:${from}`);
+    for (const to of STOPS.filter((deck) => deck !== from)) {
+      const control = controls.find((c) => c.id === `${from}-lift-${to}`);
+      assert.equal(control.to.at[1], DECKS[to], `${control.id} goes to ${to}`);
+      assert.match(control.label, STOPS.indexOf(to) > STOPS.indexOf(from) ? /^Lift: up to / : /^Lift: down to /);
+      assert.ok(zone.getObjectByName(control.part), `${control.part} is on ${from}`);
+    }
+  }
+});
+
+test("Rocinante's lift takes longer the more decks it crosses, about 1.2 seconds a deck and 7 at the most, and no way aboard moves the owner over more than one deck in under 2 seconds", () => {
+  const crossed = (from, to) => Math.abs(STOPS.indexOf(from) - STOPS.indexOf(to));
+  const times = [];
+  for (const from of STOPS) {
+    for (const to of STOPS.filter((deck) => deck !== from)) {
+      const { seconds, to: way } = controls.find((c) => c.id === `${from}-lift-${to}`);
+      assert.equal(seconds, way.seconds);
+      (times[crossed(from, to)] ??= new Set()).add(Math.round(seconds * 1000) / 1000);
+    }
+  }
+  const ridden = times.slice(1).map((set) => [...set]);
+  assert.ok(ridden.every((set) => set.length === 1), 'the same whichever decks they are');
+  for (let i = 1; i < ridden.length; i += 1) assert.ok(Math.abs(ridden[i][0] - ridden[i - 1][0] - 1.2) < 1e-6);
+  assert.ok(ridden.at(-1)[0] + DOORS_OPEN <= 7.001);
+
+  const scene = new THREE.Scene();
+  rocinante.interior.build(scene, {});
+  const levels = ['engineering', 'shop', ...ORDER];
+  const levelOf = (y) => levels.reduce((best, deck) => (Math.abs(DECKS[deck] - y) < Math.abs(DECKS[best] - y) ? deck : best));
+  for (const { id, part, to } of controls.filter((c) => c.act === 'go')) {
+    let zone = scene.getObjectByName(part);
+    while (!zone.userData.zone) zone = zone.parent;
+    const home = { 'crate-store': 'airlock', cargo: 'galley' }[zone.userData.zone] ?? zone.userData.zone;
+    const decks = Math.abs(levels.indexOf(home) - levels.indexOf(levelOf(to.at[1])));
+    assert.ok(decks <= 1 || (to.seconds ?? 0) >= 2, `${id} crosses ${decks} decks in ${to.seconds} s`);
+  }
+});
+
+test("Rocinante's lift carries the owner in a shut car that names each deck it passes, and leaves every deck as it was", () => {
+  const scene = new THREE.Scene();
+  const room = rocinante.interior.build(scene, {});
+  spine.idle(0, room.spine, { phase: 'docked', zone: 'airlock' });
+  const { car, lifts } = room.spine;
+  const said = [];
+  const { read } = car;
+  car.read = (now) => { if (said.at(-1) !== now.name) said.push(now.name); read(now); };
+  let gate = 1;
+  const { open } = car;
+  car.open = (k) => { gate = k; open(k); };
+  const look = () => {
+    const shown = [];
+    scene.traverse((o) => shown.push(o.visible, o.geometry?.index?.count ?? 0));
+    return JSON.stringify([shown, Object.values(lifts).map((leaves) => leaves.map((leaf) => leaf.position.x.toFixed(6)))]);
+  };
+  spine.idle(0.5, room.spine, { phase: 'docked', zone: 'airlock' });
+  const before = look();
+  for (const [from, to] of STOPS.flatMap((a) => STOPS.filter((b) => b !== a).map((b) => [a, b]))) {
+    said.length = 0;
+    let shutAt = null;
+    let openAt = null;
+    const all = rideLift(room, `${from}-lift-${to}`, ({ p, t, feet }) => {
+      if (gate <= 0 && p < 1) shutAt ??= t;
+      if (p === 1 && gate >= 0.999) openAt ??= t;
+      const [low, high] = [DECKS[from], DECKS[to]].sort((a, b) => a - b);
+      if (feet.y > low + 1 && feet.y < high - 1) {
+        assert.ok(car.root.visible, 'the car is there');
+        assert.ok(Math.hypot(car.root.position.x - feet.x, car.root.position.y - feet.y, car.root.position.z - feet.z) < 1e-6, 'round the owner');
+      }
+      if (feet.y > low + 2 && feet.y < high - 1) assert.ok(gate < 0.5, `its doors are shutting or shut between ${from} and ${to}`);
+    });
+    const [a, b] = [STOPS.indexOf(from), STOPS.indexOf(to)];
+    const between = STOPS.slice(Math.min(a, b), Math.max(a, b) + 1).map((deck) => LIFTS[deck].name);
+    assert.deepEqual(said, a < b ? between : between.reverse(), `${from} to ${to}`);
+    assert.ok(shutAt !== null && openAt !== null && Math.abs(openAt - all) < 0.06, `the doors open at ${openAt}, ${all} s in`);
+    assert.equal(look(), before, `${from} and ${to} are as they were`);
   }
 });
 
@@ -474,7 +585,7 @@ test("Rocinante's ways between rooms stand on the model's own doors and lids, wh
     scene.updateMatrixWorld(true);
     return new THREE.Box3().setFromObject(scene.getObjectByName(`zone:${zone}`).getObjectByName(name));
   };
-  for (const [id, zone, node] of [['shop-down', 'airlock', 'floor_hatch'], ['galley-lift', 'galley', 'lift_door'], ['galley-cargo', 'galley', 'cargo_door'], ['galley-up', 'galley', 'ladder'], ['galley-down', 'galley', 'ladder']]) {
+  for (const [id, zone, node] of [['shop-down', 'airlock', 'floor_hatch'], ['galley-cargo', 'galley', 'cargo_door'], ['galley-up', 'galley', 'ladder'], ['galley-down', 'galley', 'ladder']]) {
     const { part, move } = controls.find((c) => c.id === id);
     const shut = boxOf(zone, node);
     assert.ok(shut.intersectsBox(boxOf(zone, part)), `${id} is worked on ${node}`);
@@ -588,9 +699,9 @@ test("Rocinante's ops is its Blender model: four couches to sit in, each over it
   });
   const press = (id, p, on) => controls.find((c) => c.id === id).move(p, room, { on, count: 1 });
   const [left, right] = ['door_entry_l', 'door_entry_r'].map((name) => zone.getObjectByName(name));
-  press('ops-lift', 0.5, true);
-  assert.ok(left.position.x > 0.7 && right.position.x < -0.7, 'door 36-A parts for the lift');
-  press('ops-lift', 1, true);
+  let widest = 0;
+  rideLift(room, 'ops-lift', ({ p }) => { if (p < 0.4) widest = Math.max(widest, Math.min(left.position.x, -right.position.x)); });
+  assert.ok(widest > 0.7, 'door 36-A parts for the lift');
   assert.ok(Math.abs(left.position.x) + Math.abs(right.position.x) < 1e-9, 'and shuts behind it');
   const stores = zone.getObjectByName('door_far');
   press('ops-stores', 1, true);

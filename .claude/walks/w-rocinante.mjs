@@ -20,10 +20,10 @@ const rig = process.env.ROCI_RIG || path.resolve(LANE, '..', 'rig');
 const rigModule = (file) => import(pathToFileURL(path.join(rig, file)).href);
 const { reacher } = await rigModule('reach.mjs');
 const { rep, walkTo, route, until, key, legs, fps, board, face } = await rigModule('common.mjs');
-const { PORCH, DECKS, COCKPIT, inShop, inEngineering, inOps, inLockers, inGalley, inCabins, inMedbay } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
+const { PORCH, DECKS, STOPS, COCKPIT, inShop, inEngineering, inOps, inLockers, inGalley, inCabins, inMedbay } = await import(path.join(LANE, 'world/ships/rocinante/plan.js'));
 const { GANTRY, SILL } = await import(path.join(LANE, 'world/ships/rocinante/hull.js'));
 
-const PARTS = ['roci-shop-stair', 'roci-shop-stair-down', 'roci-ladder-down-airlock', 'roci-ladder-up-airlock', 'roci-lift-airlock', 'roci-shop-down', 'roci-crate-store', 'roci-store-out', 'roci-shop-up', 'roci-engineering-down', 'roci-engineering-up', 'roci-ladder-up-ops', 'roci-ladder-down-cockpit', 'roci-locker-holden', 'roci-locker-nagata', 'roci-locker-kamal', 'roci-locker-burton', 'roci-gun-locker', 'roci-cycle', 'roci-airlock-inner-open', 'roci-airlock-inner-close', 'roci-airlock-outer-open', 'roci-airlock-outer-close', 'roci-shop-diagnostics', 'roci-reactor-status', 'roci-cargo-hatch', 'roci-cargo-out', 'roci-galley-cargo', 'roci-ladder-up-galley', 'roci-ladder-down-galley', 'roci-lift-galley', 'roci-door-entry', 'roci-coffee', 'roci-galley-comms', 'roci-table', 'roci-door-kamal', 'roci-door-burton', 'roci-door-head', 'roci-door-holden', 'roci-bunk', 'roci-autodoc-display', 'roci-autodoc-bed', 'roci-couch-command', 'roci-couch-station', 'roci-couch-tactical', 'roci-couch-nav', 'roci-door-stores', 'roci-ladder-up-gantry', 'roci-ladder-down-gantry', 'roci-ladder-down-ops', 'roci-lift-ops', 'roci-pdc-panel', 'roci-plot', 'roci-nav', 'roci-couch-copilot', 'roci-touch-toggle', 'roci-comms', 'roci-pilot', 'roci-throttle', 'roci-nav-cockpit'];
+const PARTS = ['roci-shop-stair', 'roci-shop-stair-down', 'roci-ladder-down-airlock', 'roci-ladder-up-airlock', 'roci-lift-airlock', 'roci-shop-down', 'roci-crate-store', 'roci-store-out', 'roci-shop-up', 'roci-engineering-down', 'roci-engineering-up', 'roci-ladder-up-ops', 'roci-ladder-down-cockpit', 'roci-locker-holden', 'roci-locker-nagata', 'roci-locker-kamal', 'roci-locker-burton', 'roci-gun-locker', 'roci-cycle', 'roci-airlock-inner-open', 'roci-airlock-inner-close', 'roci-airlock-outer-open', 'roci-airlock-outer-close', 'roci-shop-diagnostics', 'roci-reactor-status', 'roci-cargo-hatch', 'roci-cargo-out', 'roci-galley-cargo', 'roci-ladder-up-galley', 'roci-ladder-down-galley', 'roci-lift-galley', 'roci-door-entry', 'roci-coffee', 'roci-galley-comms', 'roci-table', 'roci-door-kamal', 'roci-door-burton', 'roci-door-head', 'roci-door-holden', 'roci-bunk', 'roci-autodoc-display', 'roci-autodoc-bed', 'roci-couch-command', 'roci-couch-station', 'roci-couch-tactical', 'roci-couch-nav', 'roci-door-stores', 'roci-ladder-up-gantry', 'roci-ladder-down-gantry', 'roci-ladder-down-ops', 'roci-lift-ops', 'roci-pdc-panel', 'roci-plot', 'roci-nav', 'roci-couch-copilot', 'roci-touch-toggle', 'roci-comms', 'roci-pilot', 'roci-throttle', 'roci-nav-cockpit', 'roci-lift-cabins', 'roci-lift-medbay', ...STOPS.flatMap((deck) => STOPS.filter((to) => to !== deck).map((to) => `roci-lift-${deck}-${to}`))];
 const STAIR = (GANTRY.x[0] + GANTRY.x[1]) / 2;
 // The stair is walked square on, off its foot and onto it a step out on the deck: a newel post
 // stands at each corner of the foot (plan.js PORCH.blocks), and the straight line between the
@@ -204,13 +204,13 @@ export default async ({ page, wait, shot, press, point }) => {
       'cockpit-down': 'roci-ladder-down-cockpit',
       'gantry-up': 'roci-ladder-up-gantry',
       'gantry-down': 'roci-ladder-down-gantry',
-      'ops-lift': 'roci-lift-ops',
-      'galley-lift': 'roci-lift-galley',
       'galley-cargo': 'roci-galley-cargo',
       'cargo-out': 'roci-cargo-out',
     }[id];
     const ladder = /^(.+)-(up|down)$/.exec(id);
-    if (part) await reach(id, part);
+    const lift = /^(.+)-lift(-.+)?$/.exec(id);              // the lift's door, or a button on the board beside it
+    if (lift) await reach(id, `roci-lift-${lift[1]}${lift[2] ?? ''}`);
+    else if (part) await reach(id, part);
     else if (ladder) await reach(id, `roci-ladder-${ladder[2]}-${ladder[1]}`);
     else await press(id);
     const r = await until(page, (x) => x.zone === zone && !x.going, 20000);
@@ -413,9 +413,16 @@ export default async ({ page, wait, shot, press, point }) => {
   await climb('down the galley\'s ladder to the suit store', 'galley-down', 'airlock');
   await climb('back up to the galley', 'airlock-up', 'galley');
   await to('along the landing to the lift', mess(1.15, -0.8), 'galley');
-  await climb('up in the galley\'s lift to ops', 'galley-lift', 'ops');
-  await climb('down in the lift to the airlock deck', 'ops-lift', 'airlock');
-  await climb('up the ladder to the galley again', 'airlock-up', 'galley');
+  // The lift, stop by stop: from each board to the next deck, by the door itself, and the whole way down.
+  await climb('up in the galley\'s lift to the crew deck', 'galley-lift-cabins', 'cabins');
+  await climb('up in the lift to the medical bay', 'cabins-lift-medbay', 'medbay');
+  await climb('up in the lift to ops, by its door', 'medbay-lift', 'ops');
+  await climb('down in the lift from ops to the galley', 'ops-lift-galley', 'galley');
+  await climb('up in the lift from the galley to ops', 'galley-lift-ops', 'ops');
+  const began = Date.now();
+  await climb('down in the lift from the top to the airlock deck', 'ops-lift-airlock', 'airlock');
+  await leg(`which is a ride, not a door (${((Date.now() - began) / 1000).toFixed(1)} s)`, { ok: Date.now() - began > 6000 });
+  await climb('up in the lift to the galley again', 'airlock-lift-galley', 'galley');
   await face(page, inGalley([0.45, 1.1, -1.9]), null);
   await shot('rocinante-6b-galley-landing');
   await to('in from the landing, before the display on the wall', mess(-2.5, 3.0), 'galley');
@@ -561,7 +568,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await to('along the gantry to the ladder', deck(0, 7.1), 'ops');
   await climb('climb down to ops', 'gantry-down', 'ops');
   await to('round the well to the lift', deck(0.9, 0.8), 'ops');
-  await climb('down in the lift to the airlock deck', 'ops-lift', 'airlock');
+  await climb('down in the lift to the airlock deck', 'ops-lift-airlock', 'airlock');
   await to('to the inner doors', lock(0, 4.6), 'airlock');
   await to('through the lock', lock(0, 1.6), 'airlock');
   await face(page, [-4.4, 1.7, 0], null);

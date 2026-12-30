@@ -274,7 +274,7 @@ export const OPS = {
 ///////////////
 
 // Where the ladder and the lift set the owner down on each deck, in front of the way they came by.
-// Each is a short dip to the deck it goes to.
+// The ladder is a short dip to the deck it goes to.
 const LANDINGS = {
   airlock: { ladder: LOCKERS.ladder, lift: LOCKERS.ladder },
   galley: { ladder: GALLEY.stand, lift: GALLEY.lift },
@@ -283,7 +283,28 @@ const LANDINGS = {
   ops: { ladder: { at: inOps([0, 0, 3.62]), facing: PI }, lift: OPS.lift },
 };
 export const ladderTo = (deck) => ({ ...LANDINGS[deck].ladder, seconds: 1.4, how: 'dip' });
-export const liftTo = (deck) => ({ ...LANDINGS[deck].lift, seconds: 1.4, how: 'dip' });
+
+// The lift, stop by stop from the bottom: the middle of its door on the floor there, the way that
+// looks out of it (`out`, a facing), and the deck's name as its signs have it. `hatch`: the opening
+// is the ladder's too and stands open, its leaves shut across it only as the car comes and goes.
+export const LIFTS = {
+  airlock: { door: inLockers([-3.66, 0, 5.875]), out: 0, name: 'AIRLOCK', hatch: true },
+  galley: { door: inGalley([GALLEY.liftDoor.at[0], 0, GALLEY.liftDoor.at[1]]), out: PI, name: 'GALLEY' },
+  cabins: { door: inCabins([0, 0, 12.6]), out: 0, name: 'CREW DECK' },
+  medbay: { door: inMedbay([0, 0, 0]), out: PI, name: 'MEDICAL', hatch: true },
+  ops: { door: inOps([0, 0, 0]), out: PI, name: 'OPS' },
+};
+export const STOPS = Object.keys(LIFTS);
+const CAR_IN = 0.76;                                // from a stop's door to the middle of the car standing there
+export const carAt = (deck) => {
+  const { door: [x, y, z], out } = LIFTS[deck];
+  return [round(x + Math.sin(out) * CAR_IN), y, round(z + Math.cos(out) * CAR_IN)];
+};
+// A ride: into the car, up or down the trunk at 1.2 s a deck, eased at both ends, and out of it on
+// the landing. The doors then take DOORS_OPEN more to open (spine.js).
+export const DOORS_OPEN = 0.6;
+export const rideSeconds = (from, to) => round(1.6 + 1.2 * Math.abs(STOPS.indexOf(to) - STOPS.indexOf(from)));
+export const liftTo = (from, to) => ({ ...LANDINGS[to].lift, from: carAt(from), turn: true, pitch: 0, seconds: rideSeconds(from, to), how: 'climb' });
 
 ///////////////
 // Floors and blocks
@@ -650,7 +671,7 @@ export const MONITOR = OPS.plot;
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its hatchways may hold.
 export const BUDGET = {
-  spine: 100,      // no more than the fill
+  spine: 900,      // the lift's car, and its signs and buttons on five decks
   airlock: 58500,  // the airlock and the suit store: its Blender model is 44,825 of them
   galley: 50000,   // the galley: its Blender model is 44,748 of them
   cabins: 52000,   // the crew deck: its Blender model is 44,582 of them
