@@ -4,21 +4,21 @@ import path from 'node:path';
 import { rep, board, face, fps } from './common.mjs';
 import { SHIP, docked, closePanel } from './w-planetexpress.mjs';
 
-const { HOLD_Y: H } = await import(path.join(process.env.LANE, 'world/ships/planetexpress/plan.js'));
+const { inRoom } = await import(path.join(process.env.LANE, 'world/ships/planetexpress/plan.js'));
 
-// [area, where the feet stand, what the head is turned to]
+// [area, its model, where the feet stand in it, what the head is turned to]
 const VIEWS = [
-  ['hold', [0, H, 5.6], [0, H + 0.9, 0]],
-  ['hatch', [1.9, 0, 0.45], [-1.2, 0.7, -2.0]],
-  ['passage', [0, 0, -3.35], [0, 1.4, -6]],
-  ['closet', [1.3, 0, -4.1], [2.3, 1.1, -4.2]],
-  ['quarters', [-1.3, 0, -3.4], [-2.1, 1.1, -5]],
-  ['engine', [0, 0, -5.5], [-0.9, 0.9, -7.6]],
-  ['corridor', [-0.6, 0, 1.3], [-0.9, 1.3, 6.6]],
-  ['lounge', [1.1, 0, 1.2], [2.6, 0.9, 3.2]],
-  ['galley', [1.1, 0, 6.0], [2.6, 0.9, 4.4]],
-  ['bridge', [0, 0, 7.4], [0, 1.1, 11]],
-];
+  ['hold', 'hold', [0, 0, 1.4], [0, 1.2, 10]],
+  ['hatch', 'hatch', [-2.4, 0, 3.8], [2.4, 0.9, 0]],
+  ['passage', 'passage', [0, 0, 1.0], [0, 1.5, 7]],
+  ['closet', 'closet', [6, 0, 0.4], [6, 1.3, 2]],
+  ['quarters', 'quarters', [2.3, 0, 1.8], [-0.9, 1.3, 1.6]],
+  ['engine', 'engine', [0, 0, 1.2], [0, 1.7, 7]],
+  ['corridor', 'hall', [-0.9, 0, 13.4], [-0.9, 1.3, 1]],
+  ['lounge', 'blueroom', [1.9, 0, 7.4], [-0.6, 1.0, 1]],
+  ['galley', 'galley', [-1.9, 0, 0.9], [0.8, 1.0, 6]],
+  ['bridge', 'bridge', [0, 0, 0.8], [0, 1.2, 7]],
+].map(([area, room, at, look]) => [area, inRoom(room, at), inRoom(room, look)]);
 
 export default async (ctx) => {
   const { page, wait, shot } = ctx;
@@ -51,7 +51,7 @@ export default async (ctx) => {
     console.log('view', area, JSON.stringify((await rep(page)).feet));
     await shot('wide-' + area);
   }
-  await face(page, [0, 1.1, 11]);
+  await face(page, inRoom('bridge', [0, 1.1, 8]));
   await wait(1500);
   await shot('wide-bridge-window');
 };

@@ -1,24 +1,18 @@
-// The Planet Express ship's own materials and fittings, shared by every file in this folder: the
-// palette, the inside's surfaces, a batch that merges static parts by material, the bar helper,
-// and the canvas drawings (the company's logo, the green doors, the console panels and faces, the
-// package stamp, the diamond floor plate and the hazard stripes).
+// The Planet Express ship's own materials and fittings, for the hull (hull.js), the burn and the few
+// things aboard that are not in the rooms' models: the palette, a batch that merges static parts by
+// material, and the shapes and paints the hull is made of. The rooms are drawn by model.js.
 //
 // The colours are the show's flat cartoon ones. The hull's green is "Electric Mucus" (Bender's
 // Game), the fins a darker green and the bumper red-orange (Volpin Props' build of the ship); the
 // engine burns blue and the logo is the roundel on the main fin ("The Problem with Popplers" and
-// the opening titles). The bridge is taken from frames of "The Problem with Popplers" on the fan
-// wiki: green walls and vault with yellow-green strip lamps in dark green housings, an olive frame
-// round the window's panes, dark slate consoles with teal tops, blue keypads and rows of round
-// buttons, tan padded chairs on dark pedestals, red twin tanks and grey pipes on the walls, and a
-// dark grey-green deck. The corridor, the hold and the lounge are not shown in those frames; their
-// colours are chosen to sit with the bridge's.
+// the opening titles).
 //
 // The rebuild's colours (SOURCE below) are read off the reference frames in the ship's board
 // (refs/planetexpress/board.md); design.md gives each frame. `cel` is the show's colours: outside,
 // flat bands of light and shade with an emissive floor, so a face turned from every lamp is still its
 // colour; aboard, the same colour in the grain of a real surface, lit by the room's lamps and fill.
 // `ink` is a dark outline round a shape.
-import { THREE, std, basic, place, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
+import { THREE, std, basic, place } from '../../../storyboard/rig.js';
 import { palette, wear } from '../../../storyboard/shipkit.js';
 
 export const PAL = {
@@ -112,29 +106,6 @@ export function hash(i) {
 ///////////////
 // Materials
 ///////////////
-
-let shared = null;
-// The surfaces the inside is lined and fitted with, made once and shared by every part.
-export function surfaces() {
-  if (shared) return shared;
-  shared = {
-    wall: finish(std(PAL.wall, { flat: false, side: THREE.DoubleSide }), 'plating'),
-    panel: finish(std(PAL.panel), 'plating'),
-    trim: finish(std(PAL.trim), 'enamel'),
-    chrome: finish(std('#C8D0D4', { metal: 0.7 }), 'metal'),
-    deck: finish(std(PAL.deck), 'tiles'),
-    console: finish(std(PAL.console), 'enamel'),
-    top: finish(std(PAL.consoleTop), 'enamel'),
-    face: finish(std(PAL.face), 'enamel'),
-    keypad: finish(std(PAL.keypad), 'enamel'),
-    seat: finish(std(PAL.chair), 'hide'),
-    crew: finish(std(PAL.crew), 'hide'),
-    gray: finish(std(PAL.gray, { metal: 0.3 }), 'metal'),
-    door: finish(std('#6E9483'), 'enamel'),
-    glass: basic('#CFEFFF', { opacity: 0.12 }),
-  };
-  return shared;
-}
 
 const lamps = new Map();
 // A lamp that glows in its own colour, unlit by the room.
@@ -316,14 +287,6 @@ export function barMatrix(a, b, grow = 0) {
   return new THREE.Matrix4().compose(at, turn, new THREE.Vector3(1, 1, length));
 }
 
-// What of a zone lies behind its door: every part of it but the door's leaves and the lamps (which
-// the cabin pools and lights by itself). A room hides these while its door is shut and the owner
-// is outside it, so that from the corridor a shut door costs no more than its leaves.
-export function behind(zone, leaves) {
-  const keep = new Set(leaves.map(({ leaf }) => leaf));
-  return zone.children.filter((child) => !keep.has(child) && !child.isPointLight);
-}
-
 // A padded block w wide, h tall and d deep, centred on the origin: a rounded rectangle of w by h
 // with corners of radius r, its edges rounded over by `pad` front and back, as upholstery is.
 export function cushion(w, h, d, r = 0.06, pad = Math.min(0.04, d / 3)) {
@@ -387,328 +350,9 @@ export function bar(parent, a, b, w, h, material, grow = 0, shadow = false) {
   return mesh;
 }
 
-// A padded chair, as on the show's bridge: tan upholstery on a dark pedestal, a seat cushion with
-// a rolled front, a high rounded back wrapped by a bolster each side, a headrest, and padded arms
-// on struts. `lamps` puts lit buttons on the arms. Built facing +z into a batch, at the origin;
-// `back` and `low` take the parts above and below the seat, so the back can be left out of what
-// the pointer picks.
-export function paddedChair(low, back, s, lamps) {
-  const pad = finish(std(PAL.chair, { flat: false }), 'hide');
-  const seam = finish(std(PAL.chairSeam, { flat: false }), 'hide');
-  const dark = finish(std(PAL.pedestal, { metal: 0.4, flat: false }), 'metal');
-  // the pedestal: a round foot, the column and the swivel under the seat
-  low.add(new THREE.CylinderGeometry(0.3, 0.36, 0.07, 20), dark, 0, 0.035, 0.03);
-  low.add(new THREE.CylinderGeometry(0.075, 0.11, 0.34, 14), dark, 0, 0.24, 0.03);
-  low.add(new THREE.CylinderGeometry(0.2, 0.16, 0.05, 18), dark, 0, 0.43, 0.03);
-  // the seat, its rolled front and the piping round it
-  low.add(cushion(0.62, 0.58, 0.15, 0.1, 0.05), pad, 0, 0.53, 0.06, 0, Math.PI / 2);
-  low.add(new THREE.CylinderGeometry(0.075, 0.075, 0.58, 14).rotateZ(Math.PI / 2), pad, 0, 0.55, 0.33);
-  low.add(new THREE.BoxGeometry(0.6, 0.02, 0.02), seam, 0, 0.47, 0.36);
-  // the arms: a padded rest on a strut each side, a lit button panel at the front of each
-  for (const side of [-1, 1]) {
-    low.add(new THREE.BoxGeometry(0.05, 0.2, 0.05), dark, side * 0.36, 0.67, 0.18);
-    low.add(new THREE.BoxGeometry(0.05, 0.2, 0.05), dark, side * 0.36, 0.67, -0.12);
-    low.add(cushion(0.13, 0.11, 0.56, 0.04, 0.04), pad, side * 0.37, 0.8, 0.04);
-    low.add(new THREE.BoxGeometry(0.1, 0.02, 0.15), s.trim, side * 0.37, 0.862, 0.22);
-    if (lamps) for (let k = 0; k < 3; k += 1) low.add(new THREE.BoxGeometry(0.03, 0.016, 0.03), lit([PAL.green, PAL.yellow, PAL.red][(k + (side > 0 ? 0 : 1)) % 3]), side * 0.37, 0.874, 0.17 + k * 0.05);
-  }
-  // the back, leaning back a little: the main pad, a bolster up each side turned in, the
-  // headrest over it, and on its rear the seam piping and the cross stitch the show draws there
-  const lean = -0.14;
-  back.add(cushion(0.6, 0.98, 0.17, 0.16, 0.05), pad, 0, 1.06, -0.24, 0, lean);
-  for (const side of [-1, 1]) back.add(cushion(0.13, 0.86, 0.2, 0.06, 0.05), pad, side * 0.33, 1.0, -0.2, -side * 0.42, lean);
-  back.add(cushion(0.46, 0.26, 0.16, 0.1, 0.05), pad, 0, 1.68, -0.33, 0, lean);
-  back.add(cushion(0.5, 0.86, 0.02, 0.13, 0.008), seam, 0, 1.06, -0.338, 0, lean);
-  for (const turn of [0.7, -0.7]) back.add(new THREE.BoxGeometry(0.018, 0.2, 0.012), seam, 0.16, 1.4, -0.4, 0, lean, turn);
-}
-
 ///////////////
 // Drawings
 ///////////////
-
-// The Planet Express logo, the roundel the ship carries on its main fin: a black ring round a
-// cream band with PLANET round its top and EXPRESS round its foot, and inside it a red disc with
-// the company's ship in black silhouette flying up and to the right, three speed lines trailing
-// behind it out past the band. It fills the smaller of the canvas's sides, centred.
-export function peLogo(pen, w, h) {
-  const r = Math.min(w, h) * 0.47;
-  const cx = w / 2;
-  const cy = h / 2;
-  const disc = (radius, color) => {
-    pen.fillStyle = color;
-    pen.beginPath();
-    pen.arc(cx, cy, radius, 0, Math.PI * 2);
-    pen.fill();
-  };
-  disc(r, PAL.ink);
-  disc(r * 0.93, PAL.cream);
-  disc(r * 0.6, PAL.ink);
-  disc(r * 0.56, PAL.logoRed);
-  // The name round the band: PLANET over the top reading left to right, EXPRESS under the foot.
-  const size = Math.round(r * 0.26);
-  pen.font = `900 ${size}px ${FACE}`;
-  pen.fillStyle = PAL.ink;
-  pen.textAlign = 'center';
-  pen.textBaseline = 'middle';
-  const round = (word, middle, top) => {
-    const ring = r * 0.765;
-    const step = (top ? 0.215 : 0.2);
-    [...word].forEach((letter, k) => {
-      const a = middle + (top ? 1 : -1) * (k - (word.length - 1) / 2) * step;
-      pen.save();
-      pen.translate(cx + Math.cos(a) * ring, cy + Math.sin(a) * ring);
-      pen.rotate(a + (top ? Math.PI / 2 : -Math.PI / 2));
-      pen.fillText(letter, 0, 0);
-      pen.restore();
-    });
-  };
-  round('PLANET', -Math.PI / 2, true);
-  round('EXPRESS', Math.PI / 2, false);
-  pen.save();
-  pen.translate(cx, cy);
-  pen.rotate(-0.55);
-  // The speed lines, from behind the ship out across the band and past the ring.
-  pen.strokeStyle = PAL.ink;
-  pen.lineCap = 'round';
-  [-0.12, 0, 0.12].forEach((off, k) => {
-    pen.lineWidth = r * (0.05 - k * 0.008);
-    pen.beginPath();
-    pen.moveTo(-r * 0.28, r * off);
-    pen.lineTo(-r * (1.18 - Math.abs(off) * 1.2), r * off * 1.4);
-    pen.stroke();
-  });
-  // The ship in silhouette: a fat bullet, fattest near the nose, tapering to the engine, its top
-  // fin and two lower fins swept back.
-  pen.fillStyle = PAL.ink;
-  pen.beginPath();
-  pen.moveTo(-r * 0.3, -r * 0.07);
-  pen.quadraticCurveTo(r * 0.05, -r * 0.2, r * 0.32, -r * 0.12);
-  pen.quadraticCurveTo(r * 0.47, -r * 0.05, r * 0.48, 0);
-  pen.quadraticCurveTo(r * 0.47, r * 0.05, r * 0.32, r * 0.12);
-  pen.quadraticCurveTo(r * 0.05, r * 0.2, -r * 0.3, r * 0.07);
-  pen.closePath();
-  pen.fill();
-  for (const side of [-1, 1]) {
-    pen.beginPath();
-    pen.moveTo(-r * 0.02, side * r * 0.12);
-    pen.lineTo(-r * 0.36, side * r * 0.36);
-    pen.lineTo(-r * 0.27, side * r * 0.06);
-    pen.closePath();
-    pen.fill();
-  }
-  // The window, picked out in the disc's red.
-  pen.fillStyle = PAL.logoRed;
-  pen.beginPath();
-  pen.ellipse(r * 0.33, -r * 0.04, r * 0.06, r * 0.03, 0, 0, Math.PI * 2);
-  pen.fill();
-  pen.restore();
-}
-
-// A closed sliding door in a bulkhead: a pair of green leaves with a round window in each, a lit
-// pad beside them and the door's name over it.
-export function peDoor(label) {
-  return (pen, w, h) => {
-    pen.fillStyle = '#33433C';
-    pen.fillRect(0, 0, w, h);
-    pen.fillStyle = '#6E9483';
-    pen.fillRect(w * 0.08, h * 0.12, w * 0.84, h * 0.86);
-    pen.strokeStyle = '#2B3530';
-    pen.lineWidth = w * 0.02;
-    pen.beginPath();
-    pen.moveTo(w * 0.5, h * 0.12);
-    pen.lineTo(w * 0.5, h);
-    pen.stroke();
-    pen.fillStyle = '#1C2A30';
-    for (const x of [0.29, 0.71]) {
-      pen.beginPath();
-      pen.arc(w * x, h * 0.36, w * 0.09, 0, Math.PI * 2);
-      pen.fill();
-    }
-    pen.fillStyle = '#7CE0B0';
-    pen.fillRect(w * 0.8, h * 0.52, w * 0.07, h * 0.04);
-    const font = fitFont(pen, label, w * 0.9, Math.round(h * 0.06), FACE, 800, 2);
-    text(pen, label, w * 0.5, h * 0.08, { font, color: '#FFE1B4', align: 'center', track: '2px' });
-  };
-}
-
-// One instrument panel on a console. `kind` picks what it shows: 'gauges', 'bars', 'scope', 'nav',
-// 'keys', or 'quiet' for the plain ones at the lower left of the view, where the list of sessions
-// is drawn.
-export function dashPanel(kind) {
-  return (pen, w, h) => {
-    pen.fillStyle = kind === 'quiet' ? '#0C1311' : '#08110F';
-    pen.fillRect(0, 0, w, h);
-    pen.strokeStyle = '#2E4A40';
-    pen.lineWidth = h * 0.03;
-    pen.strokeRect(h * 0.03, h * 0.03, w - h * 0.06, h - h * 0.06);
-    const gauge = (x, y, r, color, sweep) => {
-      pen.lineWidth = r * 0.24;
-      pen.strokeStyle = '#1F302A';
-      pen.beginPath();
-      pen.arc(x, y, r, Math.PI * 0.75, Math.PI * 2.25);
-      pen.stroke();
-      pen.strokeStyle = color;
-      pen.beginPath();
-      pen.arc(x, y, r, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * sweep));
-      pen.stroke();
-    };
-    const label = (words, x, y, color = '#BFE8D2') => text(pen, words, x, y, { font: `700 ${Math.round(h * 0.11)}px ${FACE}`, color, align: 'center', track: '2px' });
-    if (kind === 'gauges') {
-      gauge(w * 0.2, h * 0.55, h * 0.22, '#FFB347', 0.7);
-      gauge(w * 0.5, h * 0.55, h * 0.22, '#7CE0B0', 0.45);
-      gauge(w * 0.8, h * 0.55, h * 0.22, '#FF6A4D', 0.85);
-      label('FUEL', w * 0.2, h * 0.9);
-      label('HULL', w * 0.5, h * 0.9);
-      label('DARK MATTER', w * 0.8, h * 0.9, '#FF9C84');
-    } else if (kind === 'bars') {
-      const levels = [0.8, 0.55, 0.9, 0.35, 0.65, 0.75, 0.5];
-      levels.forEach((level, i) => {
-        pen.fillStyle = '#16251F';
-        pen.fillRect(w * (0.1 + i * 0.115), h * 0.15, w * 0.07, h * 0.6);
-        pen.fillStyle = i === 3 ? '#FF6A4D' : '#7CE0B0';
-        pen.fillRect(w * (0.1 + i * 0.115), h * (0.75 - 0.6 * level), w * 0.07, h * 0.6 * level);
-      });
-      label('THRUST', w * 0.5, h * 0.92);
-    } else if (kind === 'scope') {
-      pen.strokeStyle = '#2F7A58';
-      pen.lineWidth = h * 0.02;
-      for (const r of [0.14, 0.26, 0.38]) {
-        pen.beginPath();
-        pen.arc(w * 0.5, h * 0.5, h * r, 0, Math.PI * 2);
-        pen.stroke();
-      }
-      pen.strokeStyle = '#8CFFC4';
-      pen.lineWidth = h * 0.03;
-      pen.beginPath();
-      pen.moveTo(w * 0.5, h * 0.5);
-      pen.lineTo(w * 0.5 + h * 0.36, h * 0.3);
-      pen.stroke();
-      pen.fillStyle = '#FFD166';
-      for (const [x, y] of [[0.36, 0.32], [0.62, 0.66], [0.44, 0.7]]) pen.fillRect(w * x, h * y, h * 0.05, h * 0.05);
-    } else if (kind === 'nav') {
-      pen.fillStyle = '#0B2620';
-      pen.fillRect(w * 0.08, h * 0.24, w * 0.84, h * 0.6);
-      pen.strokeStyle = '#7CE0B0';
-      pen.lineWidth = h * 0.025;
-      pen.beginPath();
-      for (let i = 0; i <= 20; i += 1) pen.lineTo(w * (0.12 + i * 0.038), h * (0.62 - Math.sin(i * 0.32) * 0.2));
-      pen.stroke();
-      pen.fillStyle = '#FF6A4D';
-      pen.beginPath();
-      pen.arc(w * 0.88, h * 0.5, h * 0.05, 0, Math.PI * 2);
-      pen.fill();
-      label('PLANET EXPRESS  NAV', w * 0.5, h * 0.17, '#FFC9A8');
-    } else if (kind === 'keys') {
-      const tones = ['#2A4038', '#2A4038', '#7CE0B0', '#2A4038', '#FFB347', '#2A4038'];
-      for (let r = 0; r < 3; r += 1) {
-        for (let c = 0; c < 6; c += 1) {
-          pen.fillStyle = tones[(r * 2 + c) % tones.length];
-          pen.fillRect(w * (0.1 + c * 0.14), h * (0.2 + r * 0.22), w * 0.1, h * 0.14);
-        }
-      }
-    } else {
-      // Quiet: a dim keypad and a dim dial, nothing lit, under the list of sessions.
-      for (let r = 0; r < 3; r += 1) {
-        for (let c = 0; c < 5; c += 1) {
-          pen.fillStyle = (r + c) % 4 ? '#1C2E3A' : '#243F52';
-          pen.fillRect(w * (0.08 + c * 0.11), h * (0.22 + r * 0.22), w * 0.08, h * 0.15);
-        }
-      }
-      pen.strokeStyle = '#2A4452';
-      pen.lineWidth = h * 0.04;
-      pen.beginPath();
-      pen.arc(w * 0.8, h * 0.5, h * 0.24, 0, Math.PI * 2);
-      pen.stroke();
-    }
-  };
-}
-
-// The upright face of a console section: toggle switches, knobs and a strip of lamps, or, for a
-// quiet one, a plain plate with a few dim switches; 'stripes' is the helm's own, the purple panel
-// banded in yellow that the show draws under Leela's screens.
-export function dashFace(quiet) {
-  if (quiet === 'stripes') return (pen, w, h) => {
-    pen.fillStyle = '#16241F';
-    pen.fillRect(0, 0, w, h);
-    pen.fillStyle = '#6A3D8C';
-    pen.fillRect(w * 0.06, h * 0.12, w * 0.88, h * 0.5);
-    pen.fillStyle = '#F2C230';
-    for (let k = 0; k < 9; k += 1) pen.fillRect(w * (0.1 + k * 0.095), h * 0.12, w * 0.03, h * 0.5);
-    pen.strokeStyle = '#0B1310';
-    pen.lineWidth = h * 0.03;
-    pen.strokeRect(w * 0.06, h * 0.12, w * 0.88, h * 0.5);
-    for (const [x, color] of [[0.25, '#FFB347'], [0.5, '#7CE0B0'], [0.75, '#FF6A4D']]) {
-      pen.fillStyle = color;
-      pen.beginPath();
-      pen.arc(w * x, h * 0.8, h * 0.07, 0, Math.PI * 2);
-      pen.fill();
-    }
-  };
-  return (pen, w, h) => {
-    pen.fillStyle = quiet ? '#1A2621' : '#16241F';
-    pen.fillRect(0, 0, w, h);
-    pen.strokeStyle = '#3A5248';
-    pen.lineWidth = h * 0.03;
-    pen.strokeRect(h * 0.04, h * 0.04, w - h * 0.08, h - h * 0.08);
-    const count = quiet ? 3 : 7;
-    for (let k = 0; k < count; k += 1) {
-      const x = w * (0.5 + (k - (count - 1) / 2) * (quiet ? 0.22 : 0.12));
-      pen.fillStyle = '#0B1310';
-      pen.fillRect(x - w * 0.03, h * 0.22, w * 0.06, h * 0.26);
-      pen.fillStyle = quiet ? '#5D6E66' : '#D9DED6';
-      pen.fillRect(x - w * 0.012, h * (k % 2 ? 0.2 : 0.3), w * 0.024, h * 0.14);
-    }
-    if (quiet) return;
-    for (const [x, color] of [[0.2, '#FFB347'], [0.5, '#7CE0B0'], [0.8, '#FF6A4D']]) {
-      pen.fillStyle = '#2C3B35';
-      pen.beginPath();
-      pen.arc(w * x, h * 0.7, h * 0.11, 0, Math.PI * 2);
-      pen.fill();
-      pen.strokeStyle = color;
-      pen.lineWidth = h * 0.03;
-      pen.beginPath();
-      pen.moveTo(w * x, h * 0.7);
-      pen.lineTo(w * x + h * 0.08, h * 0.63);
-      pen.stroke();
-    }
-  };
-}
-
-// A package's side: brown card, a band of tape across it, the company's stamp, and FRAGILE and
-// THIS SIDE UP stencilled in red.
-export function boxStamp(pen, w, h) {
-  pen.fillStyle = PAL.cardboard;
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#C9A271';
-  pen.fillRect(0, h * 0.44, w, h * 0.12);
-  const r = Math.min(w, h) * 0.16;
-  pen.strokeStyle = '#3A2A1A';
-  pen.lineWidth = r * 0.14;
-  pen.beginPath();
-  pen.arc(w * 0.26, h * 0.26, r, 0, Math.PI * 2);
-  pen.stroke();
-  text(pen, 'PE', w * 0.26, h * 0.3, { font: `800 ${Math.round(r)}px ${FACE}`, color: '#3A2A1A', align: 'center' });
-  text(pen, 'FRAGILE', w * 0.66, h * 0.3, { font: `800 ${Math.round(h * 0.12)}px ${FACE}`, color: '#B8322A', align: 'center', track: '2px' });
-  text(pen, 'THIS SIDE UP', w * 0.5, h * 0.82, { font: `700 ${Math.round(h * 0.09)}px ${FACE}`, color: '#B8322A', align: 'center', track: '2px' });
-}
-
-// Diamond floor plate: a grey field of raised diagonal lozenges.
-export function diamond(pen, w, h) {
-  pen.fillStyle = '#6E7377';
-  pen.fillRect(0, 0, w, h);
-  const step = Math.max(8, Math.round(w / 16));
-  for (let y = 0; y < h + step; y += step) {
-    for (let x = 0; x < w + step; x += step) {
-      const turn = ((x + y) / step) % 2 ? 1 : -1;
-      pen.save();
-      pen.translate(x, y);
-      pen.rotate((turn * Math.PI) / 4);
-      pen.fillStyle = '#8A9094';
-      pen.fillRect(-step * 0.3, -step * 0.06, step * 0.6, step * 0.12);
-      pen.restore();
-    }
-  }
-}
 
 // Hazard stripes: yellow and black at forty-five degrees.
 export function hazard(pen, w, h) {
@@ -823,26 +467,6 @@ export function finish(material, grain = 'enamel', options = {}) {
   return wear(material, { ...WORN, ...detail, ...options });
 }
 
-// The helm has its own tints and labels. Keep the animation, maps and lamp levels on
-// those pieces while their touched surfaces use the same grain as the room around them.
-export function finishCabin(scene) {
-  const done = new Set();
-  function coat(material) {
-    if (!material?.isMeshStandardMaterial || done.has(material)) return;
-    done.add(material);
-    const own = material.userData.wearWith;
-    if (own?.set || material.transparent || material.emissive.getHex() !== 0) return;
-    const colour = '#' + material.color.getHexString().toUpperCase();
-    const grain = GRAIN_OF.get(colour) ?? (material.metalness > 0.2 ? 'metal' : 'enamel');
-    finish(material, grain, { tint: own?.tint ?? steeped(colour), fill: own?.fill ?? 0.7 });
-  }
-  scene.traverse((mesh) => {
-    if (!mesh.isMesh || mesh.userData.outside) return;
-    if (Array.isArray(mesh.material)) mesh.material.forEach(coat);
-    else coat(mesh.material);
-  });
-}
-
 // A material in one of the show's colours. Outside, it is cel-shaded: `color` in `steps` bands of
 // light, with an emissive floor of `floor` of its own colour so no face goes black. Aboard, it wears
 // its grain and gives no light: `floor` is how much of the room's fill it takes; one of floor 0 is a
@@ -880,69 +504,6 @@ export function ink(mesh, width = 0.03) {
   return shell;
 }
 
-const rivetTextures = new Map();
-// A riveted plate: `color` with a seam round its edge and rivets along it, every `pitch` pixels
-// of a 256 pixel tile. Repeat it over a surface with texture.repeat.
-export function rivets(color, pitch = 32) {
-  const key = `${color}:${pitch}`;
-  if (rivetTextures.has(key)) return rivetTextures.get(key);
-  const texture = canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = color;
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(0,0,0,0.28)';
-    g.lineWidth = 3;
-    g.strokeRect(2, 2, w - 4, h - 4);
-    for (let k = pitch / 2; k < w; k += pitch) {
-      for (const [x, y] of [[k, 10], [k, h - 10], [10, k], [w - 10, k]]) {
-        g.fillStyle = 'rgba(0,0,0,0.3)';
-        g.beginPath();
-        g.arc(x + 1, y + 1, 3, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.35)';
-        g.beginPath();
-        g.arc(x, y, 2.5, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-  });
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  rivetTextures.set(key, texture);
-  return texture;
-}
-
-// A round porthole seen from inside, facing +z: a rim ring and its glass. `kit` is a batch; the
-// glass is returned apart so a part can mark it a window (userData.outside).
-export function roundPort(kit, at, turn, r, rim, glass) {
-  const ring = new THREE.TorusGeometry(r, r * 0.16, 6, 20);
-  const pane = new THREE.CircleGeometry(r * 0.92, 20);
-  const where = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, turn, 0)), new THREE.Vector3(1, 1, 1));
-  kit.put(ring, rim, where);
-  const mesh = new THREE.Mesh(pane, glass);
-  mesh.position.set(...at);
-  mesh.rotation.y = turn;
-  return mesh;
-}
-
-// A door leaf with rounded corners and eased edges, `w` by `h`, `d` thick, its foot at y = 0 and its
-// face toward +z: the single leaves of the main deck (16, 18, 19, 30).
-export function roundLeaf(w, h, d = 0.06, r = 0.18) {
-  const shape = new THREE.Shape();
-  shape.moveTo(-w / 2 + r, 0);
-  shape.lineTo(w / 2 - r, 0);
-  shape.quadraticCurveTo(w / 2, 0, w / 2, r);
-  shape.lineTo(w / 2, h - r);
-  shape.quadraticCurveTo(w / 2, h, w / 2 - r, h);
-  shape.lineTo(-w / 2 + r, h);
-  shape.quadraticCurveTo(-w / 2, h, -w / 2, h - r);
-  shape.lineTo(-w / 2, r);
-  shape.quadraticCurveTo(-w / 2, 0, -w / 2 + r, 0);
-  const ease = Math.min(0.014, d * 0.3);
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: d - 2 * ease, bevelEnabled: true, bevelThickness: ease, bevelSize: ease, bevelOffset: -ease, bevelSegments: 2, curveSegments: 5 });
-  geometry.translate(0, 0, ease - d / 2);
-  return smoothNormals(geometry);
-}
-
 // A fluorescent tube light along x, `long` metres: its glowing tube and the two end caps.
 export function tube(kit, at, long, color = SOURCE.tube, cap = null) {
   const where = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)), new THREE.Vector3(1, 1, 1));
@@ -958,13 +519,4 @@ export function crate(kit, at, size, wood, batten) {
   for (const y of [0.06, h - 0.06]) {
     kit.add(new THREE.BoxGeometry(w + 0.02, 0.07, d + 0.02), batten, at[0], at[1] + y, at[2]);
   }
-}
-
-// A dome lamp hung from a ceiling at `at`: its shade and the lit bowl under it (36).
-export function domeLamp(kit, at, r, shade, color = '#FFF0C8') {
-  const dome = new THREE.SphereGeometry(r, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-  kit.add(dome, shade, at[0], at[1] - r * 0.2, at[2]);
-  const bowl = new THREE.CircleGeometry(r * 0.8, 24);
-  bowl.rotateX(Math.PI / 2);
-  kit.add(bowl, lit(color), at[0], at[1] - r * 0.21, at[2]);
 }

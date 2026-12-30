@@ -9,8 +9,7 @@
 // sight. Frames of the ship in flight are taken again in orbit, from outside (V), so the gear is up
 // and the engine burns; the docked shot stands when the outside view cannot be had. Inside: the
 // owner boards and stands in the area the frame was taken in, and the camera is held
-// where the frame's camera stands, in the room's coordinates (plan.js: true size, the main deck
-// y = 0, the hold's floor HOLD_Y). The burn through the window is taken from the captain's chair.
+// where the frame's own camera stood, as each room's model was fitted to it. The burn through the window is taken from the captain's chair.
 //
 //   PORT=<port> UNCAP=1 node run.mjs "" p-planetexpress.mjs <ours dir>
 //
@@ -29,7 +28,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REFS = process.env.REFS || path.join(HERE, '..', '..', 'refs', SHIP);
 const PAIRS = process.env.PAIRS || path.join(HERE, '..', 'pairs');
 const partsPath = path.join(process.env.LANE, 'world', 'ships', SHIP);
-const { HOLD_Y: HY, HELM, LAYOUT } = await import(path.join(partsPath, 'plan.js'));
+const { HELM, inRoom } = await import(path.join(partsPath, 'plan.js'));
 const { controls } = await import(path.join(partsPath, 'bridge.js'));
 const { SECONDS, STAGE } = await import(path.join(partsPath, 'darkmatter.js'));
 const SPACE = '#020306';                                            // the sky of a frame taken in space
@@ -68,39 +67,62 @@ const OUTSIDE = [
 // floor under the deflector with enough height for release.
 const LAUNCH = { n: '42', eye: [28, 2.1, -12.1], look: [0, 7.55, -2.65], fov: 50 };
 
-// Inside, in the room's coordinates. `stand` is where the feet are put (so the zone the frame was
-// taken in is drawn). `part` with `off` looks at a named part from that offset, in place of `eye`
-// and `look`.
-const INSIDE = [
-  { n: '16', stand: [-0.65, 0, 3.65], eye: [-0.45, 1.66, 3.95], look: [-1.48, 1.3, 0.85], fov: 66, note: 'hall toward the windowed hatch-room door' },
-  { n: '17', stand: [-1.5, 0, LAYOUT.hatch.airlock[2]], eye: [0.4, 1.6, LAYOUT.hatch.airlock[2]], look: [-2.45, 1.2, LAYOUT.hatch.airlock[2]], fov: 62, note: 'the airlock door in the hatch room' },
-  { n: '18', stand: [0, 0, -2.63], facing: 0, eye: [-1.44, 1.93, 0.31], look: [0.12, 1.0, -2.35], fov: 70, note: 'hatch room, open portal and service well' },
-  { n: '19', stand: [0, 0, -3.45], facing: 0, eye: [0, 1.5, -3.38], look: [0, 1.44, -6.0], fov: 71, note: 'lit passage from inside its threshold' },
-  { n: '20', stand: [0, 0, 7.85], eye: [0, 1.79, 7.70], look: [0, 1.17, 10.72], fov: 78 },
-  { n: '21', stand: [0.8, 0, 7.9], eye: [0.9, 1.55, 9.75], look: [-1.3, 1.3, 6.6], fov: 62 },
-  { n: '22', stand: [-0.7, 0, 7.9], eye: [-0.7, 1.45, 7.95], look: [0.1, 1.2, 11.5], fov: 62, note: 'the captain\'s chair and the window' },
-  { n: '23', stand: [0, 0, 7.85], eye: [-0.49, 1.53, 7.71], look: [0.38, 1.02, 10.8], fov: 73 },
-  { n: '24', stand: [-0.2, 0, 9.4], eye: [0.2, 1.6, 9.9], look: [0.65, 1.27, 7.3], fov: 61 },
-  { n: '25', stand: [0, 0, 8.0], eye: [-0.67, 1.42, 8.08], look: [1.7, 1.08, 9.82], fov: 73 },
-  { n: '27', stand: [0.45, 0, 8.95], eye: [0.45, 1.4, 8.95], look: [0, 0.85, 9.5], fov: 50 },
-  { n: '29', stand: [0.6, 0, 8.9], part: 'pe-throttle', off: [-0.05, 0.42, -0.12], fov: 40 },
-  { n: '30', stand: [-1.0, 0, 5.6], eye: [-0.5, 1.65, 6.2], look: [-1.6, 1.3, 1.0], fov: 62, note: 'the hall looking aft' },
-  { n: '31', stand: [-0.8, 0, 3.95], eye: [-1.2, 1.5, 3.0], look: [0.75, 1.28, 3.76], fov: 70, note: 'hall door and console bank' },
-  { n: '32', stand: [-1.5, 0, -3.5], eye: [-1.38, 1.44, -3.3], look: [-1.92, 1.35, -4.96], fov: 78, note: 'the hammocks and ladder into the ceiling hatch' },
-  { n: '32', as: '32desk', stand: [-1.6, 0, -4.0], eye: [-1.95, 1.51, -4.7], look: [-1.38, 0.95, -3.35], fov: 68, note: 'the writing desk by the quarters door' },
-  { n: '33', stand: [1.55, 0, -4.1], eye: [1.035, 1.38, -4.0], look: [2.3, 1.1, -4.19], fov: 70, press: 'closet-door', note: 'the supply closet from its doorway' },
-  { n: '34', stand: [0, 0, -5.9], eye: [0, 1.7, -5.45], look: [0.3, 1.0, -7.6], fov: 85, note: 'the engine room' },
-  { n: '36', stand: [0, HY, 3.0], eye: [0.65, HY + 1.57, 3.48], look: [1.95, HY + 1.33, 3.53], fov: 60, note: 'hold ribs, dome lamp and stacked crates' },
-  { n: '37', stand: [0, HY, 3.0], eye: [0, HY + 1.2, 2.6], look: [-1.25, HY + 0.2, 3.2], fov: 55 },
-  { n: '38', stand: [1.25, 0, 2.5], eye: [0.93, 1.75, 2.5], look: [3.0, 0.7, 2.5], fov: 74, note: 'the game room' },
-  { n: '39', stand: [1.25, 0, 5.25], eye: [0.91, 1.42, 5.53], look: [2.78, 1.1, 4.91], fov: 73, note: 'galley table and bench under the hull\'s two portholes' },
-  { n: '40', stand: [1.25, 0, 2.5], eye: [0.86, 1.36, 2.22], look: [3.1, 1.02, 2.22], fov: 82, note: 'blue panel banks, table and central passage' },
-  // Round 3's frames.
-  { n: '52', stand: [-0.3, 0, -3.45], facing: 0, eye: [-0.4, 1.45, -3.25], look: [0.2, 1.35, -5.2], fov: 72, note: 'the lit passage, the closet door to the right' },
-  { n: '53', stand: [-1.2, 0, -1.1], eye: [-0.9, 1.35, -1.1], look: [2.45, 1.2, -1.1], fov: 58, note: 'the nearest flat wall: the hatch room, port side' },
-  { n: '54', stand: [1.16, 0, 1.82], eye: [1.16, 1.55, 1.82], look: [2.04, 1.37, 3.37], fov: 64, note: 'the blue monitor, twin grips and game controls' },
-  { n: '55', stand: [0, 0, -5.5], eye: [0, 1.45, -5.38], look: [0, 1.25, -7.4], fov: 103, note: 'the two furnaces and the hatch ladder between them' },
+// Inside, each still's own camera as the room's model was fitted to it (blender/<room>.py), in that
+// room's model: `eye`; `look`, or `turn` [yaw, pitch] with yaw 0 toward -z; `roll`; `f`, the focal
+// length in pixels of a 1600 x 900 picture; `c`, where the lens's axis meets that picture, off its
+// middle where a still was cropped or panned; `near`, to look through the wall behind the camera.
+// `stand` is where the feet are put, in the same model, so the room the frame was taken in is drawn.
+// `by` moves a room's own coordinates.
+const solved = (n, room, stand, eye, aim, f, more = {}) => ({ n, room, stand, eye, ...(aim.length === 3 ? { look: aim } : { turn: aim }), f, ...more });
+const VIEWS = [
+  solved('16', 'hall', [-0.6, 5], [2.9336, 1.7105, 9.3868], [-0.7672, -0.1544], 1623.37, { roll: 0.0263, near: 3.8, note: 'the hall, toward its after door' }),
+  solved('30', 'hall', [-0.6, 5], [-1.8602, 1.4653, 11.818], [-1.5924, 1.3602, 10.8603], 1445.3, { c: [773, 614.6], roll: -0.01958, note: 'the hall looking aft' }),
+  solved('17', 'hatch', [0, 2.4], [0.88, 1.256, 0.29], [-3.4857, 1.256, 2.7274], 1636, { c: [829, 344], near: 0.82, note: 'the airlock door in the hatch room' }),
+  solved('18', 'hatch', [0, 1.3], [-5.754, 3.958, 6.128], [-2.2404, 3.673, 2.5821], 2371.66, { c: [800, -314.52], roll: 0.0232, near: 6.35, note: 'the hatch room, its door and its well' }),
+  solved('18', 'hatch', [0, 1.3], [0, 1.65, 2.2], [0, 1.4, -5], 700, { as: '18door', note: 'through the open door into the hall' }),
+  solved('53', 'hatch', [0, 2.4], [0.04, 1.295, -2.69], [0.04, 1.295, 2.31], 1761, { c: [810, 428], near: 3.12, note: 'the hatch room\'s service wall' }),
+  solved('19', 'passage', [0, 1.5], [0, 1.22, 0.85], [0, 1.22, 9], 908, { c: [800, 555], note: 'the lit passage' }),
+  solved('31', 'passage', [-7.2, 11.6], [-8.8, 1.076, 10.4], [0, 1.076, 10.4], 1070, { c: [-379, 493], note: 'the cross passage, its door and consoles' }),
+  solved('52', 'passage', [-7.2, 11.6], [-8.8, 1.076, 10.4], [0, 1.076, 10.4], 1070, { c: [425, 493], note: 'the cross passage' }),
+  solved('36', 'hold', [0, 5], [1.605, 1.245, 5.178], [2.04338, 1.46434, 4.30638], 2700, { note: 'hold ribs, dome lamp and crate' }),
+  solved('37', 'hold', [0, 5], [-0.3533, 0.88439, 7.10271], [0.61548, 0.69171, 6.94668], 3259.84, { note: 'the litter tray' }),
+  solved('55', 'engine', [0, 1.6], [-0.114, 1.535, -11.3], [-0.114, 1.53035, -10.3], 3720, { near: 11.36, note: 'the two furnaces' }),
+  solved('34', 'engine', [0, 1.6], [-3.05, 1.37, -3.45], [-2.45216, 1.41598, -2.6497], 1740, { c: [869, 496], near: 7.37, note: 'the engine room' }),
+  solved('32', 'quarters', [0.2, 1.7], [3.1, 1.04, 1.812], [-0.9, 1.04, 1.812], 1000, { note: 'the hammocks and the desk' }),
+  solved('33', 'closet', [6, 0.7], [6, 1.4, -1.625], [6, 1.4, 1.91], 1480, { c: [742, 540], near: 1.7, note: 'the supply closet' }),
+  solved('39', 'galley', [-1.7, 1], [0, 1.08, 1.08], [0, 1.08, 6.6], 2700, { note: 'the galley table and window' }),
+  solved('40', 'blueroom', [0, 2.6], [0.03378, 1.17318, 10.16939], [-0.00643, -0.01662], 2154.42, { c: [799.9, 458.8], roll: 0.002, near: 2.9, note: 'the blue room and the hall through its doorway' }),
+  solved('38', 'blueroom', [0, 6.7], [2.27713, 1.48987, 10.78249], [-0.49838, 1.24883, 6.63057], 1966.4, { c: [321.3, 408.8], roll: -0.002, near: 3.9, note: 'the game table' }),
+  solved('54', 'blueroom', [0, 6.7], [3.65775, 1.50621, 0.10684], [4.30734, -0.0005], 1856.57, { c: [2421.8, 491.8], roll: 0.0021, near: 5.375, note: 'the monitor and its console' }),
+  ...[
+    ['20', [-0.16, 1.93, -0.152], [-0.136, 1.865, 0.846], 57.81, 0, 0.46, ''],
+    ['21', [-0.574, 1.519, 6.273], [-0.065, 1.356, 5.429], 44.371, 0.107, 0.18, ''],
+    ['22', [-0.6, 1.94, 2.32], [-0.346, 1.843, 3.282], 50.368, 1.146, 1.51, 'the captain\'s chair and the window'],
+    ['23', [-1.105, 0.816, -0.147], [-0.932, 0.878, 0.836], 43.708, 0, 0.817, ''],
+    ['24', [0.449, 1.65, 3.93], [0.367, 1.591, 2.935], 36.794, 0.516, 3.135, 'the arched door'],
+    ['25', [-0.317, 1.266, 6.71], [0.123, 1.205, 5.814], 38.461, -0.401, 1.04, 'the crew\'s seats'],
+    ['27', [0.224, 1.36, 1.28], [0.142, 1.291, 2.274], 33.867, -3.438, 2.19, 'the yoke'],
+    ['29', [-1.941, 1.34, 4.011], [-2.264, 0.666, 4.675], 25.621, 16.501, 0.48, 'the throttle'],
+  ].map(([n, eye, look, fov, lean, near, note]) => solved(n, 'bridge', [-1.9, 2.6], eye, look, 450 / Math.tan((fov * Math.PI) / 360), { roll: (lean * Math.PI) / 180, near, note })),
 ];
+// That camera in the ship: the eye, what it looks at, its up, and its lens as the pin takes them.
+function inShip({ room, eye, look, turn = null, roll = 0, f, c = [800, 450], near = null, stand, ...view }) {
+  const at = (point) => inRoom(room, point);
+  const [yaw, pitch] = turn ?? [Math.atan2(look[0] - eye[0], eye[2] - look[2]), Math.atan2(look[1] - eye[1], Math.hypot(look[0] - eye[0], look[2] - eye[2]))];
+  const ahead = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+  const right = [Math.cos(yaw), 0, Math.sin(yaw)];
+  const top = [right[1] * ahead[2] - right[2] * ahead[1], right[2] * ahead[0] - right[0] * ahead[2], right[0] * ahead[1] - right[1] * ahead[0]];
+  const up = top.map((v, k) => v * Math.cos(roll) - right[k] * Math.sin(roll));
+  const plus = (point, by) => point.map((v, k) => v + by[k]);
+  const from = at(eye);
+  return {
+    ...view, stand: at([stand[0], 0, stand[1]]), eye: from, look: at(plus(eye, ahead)), up: at(plus(eye, up)).map((v, k) => v - from[k]),
+    fov: (360 / Math.PI) * Math.atan(450 / f), lens: [(800 - c[0]) / 800, (c[1] - 450) / 450], near, wide: true,
+  };
+}
+const INSIDE = VIEWS.map(inShip);
+// The closet's still is taken with its door open.
+Object.assign(INSIDE.find((view) => view.n === '33'), { press: 'closet-door' });
 
 for (const side of ['port', 'stbd']) {
   const { seat } = controls.find((c) => c.id === `bridge-seat-${side}`);
@@ -139,7 +161,15 @@ const pin = (page, view) => page.evaluate(([v, id]) => {
   };
   const place = (scene) => {
     const p = w.pinned;
-    if (!p) return false;
+    if (!p) {
+      if (w.camHeld) {
+        w.camHeld = false;
+        camera.near = w.camNear;
+        camera.fov = w.camFov;
+        camera.updateProjectionMatrix();
+      }
+      return false;
+    }
     const V = camera.position.constructor;
     let eye = new V(...(p.eye ?? [0, 0, 0]));
     let look = new V(...(p.look ?? [0, 0, -1]));
@@ -157,10 +187,15 @@ const pin = (page, view) => page.evaluate(([v, id]) => {
     camera.up.copy(up).normalize();
     camera.lookAt(look);
     camera.up.set(0, 1, 0);
-    if (camera.fov !== p.fov) {
-      camera.fov = p.fov;
-      camera.updateProjectionMatrix();
-    }
+    // The lens: how much of the height it takes in, how near it cuts, and its axis off the middle.
+    const [sx, sy] = p.lens ?? [0, 0];
+    if (!w.camHeld) Object.assign(w, { camHeld: true, camNear: camera.near, camFov: camera.fov });
+    camera.fov = p.fov;
+    camera.near = p.near ?? w.camNear;
+    camera.updateProjectionMatrix();
+    camera.projectionMatrix.elements[8] = sx;
+    camera.projectionMatrix.elements[9] = sy;
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     camera.updateMatrixWorld(true);
     return true;
   };
@@ -293,7 +328,7 @@ const restore = (page) => page.evaluate(() => {
 });
 
 // The viewport for frame `n`: as tall as every shot, as wide as the frame's picture.
-const fit = (page, n) => page.setViewportSize({ width: Math.round((WIDE.has(n) ? 16 / 9 : 4 / 3) * TALL), height: TALL });
+const fit = (page, n, whole = false) => page.setViewportSize({ width: Math.round((whole || WIDE.has(n) ? 16 / 9 : 4 / 3) * TALL), height: TALL });
 
 // The font for the pairs' labels: FONT, or the first of a few common ones found on this machine.
 function font() {
@@ -412,7 +447,7 @@ export default async ({ page, wait, press, point, evalIn }) => {
       await until(page, (state) => state.sitting === view.sit, 5000);
       await closePanel(page);
     }
-    await fit(page, view.n);
+    await fit(page, view.n, view.wide);
     let { eye, look } = view;
     if (view.part) {
       look = await evalIn((n) => {
@@ -423,11 +458,11 @@ export default async ({ page, wait, press, point, evalIn }) => {
       eye = look.map((v, i) => v + view.off[i]);
     }
     // A view from a seat is the seat's own camera, as the owner has it sitting there.
-    await pin(page, view.sit ? null : { eye, look, fov: view.fov });
+    await pin(page, view.sit ? null : { eye, look, up: view.up, fov: view.fov, lens: view.lens, near: view.near });
     await closePanel(page);
     await bare(page);
     await wait(1300);
-    console.log(view.n, 'stood', went, JSON.stringify((await rep(page)).zone));
+    console.log(view.as ?? view.n, 'stood', went, JSON.stringify((({ zone, drawn }) => ({ zone, drawn }))(await rep(page))));
     keep(view, await snap(page, dir, view.as ?? view.n), { as: view.as });
     if (view.sit) {
       await pin(page, null);

@@ -1,0 +1,1151 @@
+"""Planet Express hatch room, metres in game axes. Build beside the hall with Blender.
+Stills 18 (hall bulkhead and well), 17 (starboard lock) and 53 (aft wall)."""
+
+import math
+from math import cos, sin, tau
+import os
+import sys
+
+import bmesh
+from mathutils import Matrix, Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, *[os.pardir] * 3, "droids"))
+sys.dont_write_bytecode = True
+import kit  # noqa: E402  (world/droids/kit.py)
+
+DEEP = 0.035
+
+
+def linear(text: str) -> tuple[float, ...]:
+    """A drawn colour as Blender takes it."""
+    parts = [int(text[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    return tuple(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts)
+
+
+def wound(loop: list) -> list:
+    """A loop of (x, y) points, anticlockwise."""
+    area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(loop, loop[1:] + loop[:1]))
+    return list(loop) if area > 0 else list(reversed(loop))
+
+
+def inset(loop: list, d: float) -> list:
+    """An anticlockwise loop drawn in by d (out, if d is negative), its corners mitred."""
+    out = []
+    for i, p in enumerate(loop):
+        a, b, c = Vector(loop[i - 1]), Vector(p), Vector(loop[(i + 1) % len(loop)])
+        e, f = (b - a).normalized(), (c - b).normalized()
+        n, m = Vector((-e.y, e.x)), Vector((-f.y, f.x))
+        q = b + (n + m) * (d / max(0.35, 1 + n.dot(m)))
+        out.append((q.x, q.y))
+    return out
+
+
+def rect(x0: float, y0: float, x1: float, y1: float, r: float = 0.0) -> list:
+    """A rectangle, its corners rounded to r."""
+    if r <= 0:
+        return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    corners = [((x1 - r, y1 - r), 0), ((x0 + r, y1 - r), 1), ((x0 + r, y0 + r), 2), ((x1 - r, y0 + r), 3)]
+    return wound(
+        [
+            (x + r * math.cos((q + t) * math.pi / 2), y + r * math.sin((q + t) * math.pi / 2))
+            for (x, y), q in corners
+            for t in (0, 0.5, 1)
+        ]
+    )
+
+
+def flat(bm: bmesh.types.BMesh, loops: list, z: float) -> list:
+    """The face between the loops (the first round the rest) at height z, looking along +z; gives each loop's corners."""
+    rings = [[bm.verts.new((*p, z)) for p in loop] for loop in loops]
+    edges = [bm.edges.new((a, b)) for ring in rings for a, b in zip(ring, ring[1:] + ring[:1])]
+    if len(rings) == 1:
+        bm.faces.new(rings[0])
+    else:
+        for g in bmesh.ops.triangle_fill(
+            bm, edges=edges, use_beauty=True, use_dissolve=False, normal=(0, 0, 1)
+        )["geom"]:
+            if isinstance(g, bmesh.types.BMFace):
+                g.normal_update()
+                if g.normal.z < 0:
+                    g.normal_flip()
+    return rings
+
+
+def bridge(bm: bmesh.types.BMesh, low: list, high: list) -> None:
+    """The band between two loops of as many corners, low's left side out."""
+    for i in range(len(low)):
+        k = (i + 1) % len(low)
+        bm.faces.new((low[i], low[k], high[k], high[i]))
+
+
+def framed(
+    outline: list, windows: list, depth: float = DEEP, bevel: float = 0.006, foot: float = 0.0
+) -> bmesh.types.BMesh:
+    """A slab on z = foot, its top at depth, with windows cut through it, every top edge chamfered; no back."""
+    bm = bmesh.new()
+    loops = [wound(outline)] + [wound(w) for w in windows]
+    signs = [1] + [-1] * len(windows)
+    tops = flat(bm, [inset(loop, s * bevel) for loop, s in zip(loops, signs)], depth)
+    for loop, s, top in zip(loops, signs, tops):
+        mid = [bm.verts.new((*p, depth - bevel)) for p in loop]
+        low = [bm.verts.new((*p, foot)) for p in loop]
+        pairs = [(low, mid), (mid, top)] if s > 0 else [(mid, low), (top, mid)]
+        for a, b in pairs:
+            bridge(bm, a, b)
+    bm.normal_update()
+    return bm
+
+
+def stood(bm: bmesh.types.BMesh, at: tuple, u: tuple, v: tuple) -> bmesh.types.BMesh:
+    """Something drawn flat (x, y, z out) put with its origin at `at`, its x along u and its y along v."""
+    u, v = Vector(u).normalized(), Vector(v).normalized()
+    n = u.cross(v)
+    m = Matrix(((u.x, v.x, n.x, at[0]), (u.y, v.y, n.y, at[1]), (u.z, v.z, n.z, at[2]), (0, 0, 0, 1)))
+    bmesh.ops.transform(bm, matrix=m, verts=bm.verts)
+    bm.normal_update()
+    return bm
+
+
+def sheet(loop: list, z: float = 0.008, soft: float = 0.06) -> bmesh.types.BMesh:
+    """A panel in a window: its face, with a ring inside for the shade to fall off over."""
+    bm = bmesh.new()
+    loop = wound(loop)
+    out = [bm.verts.new((*p, z)) for p in inset(loop, -0.002)]
+    near = [bm.verts.new((*p, z)) for p in inset(loop, soft)]
+    bridge(bm, out, near)
+    bm.faces.new(near)
+    bm.normal_update()
+    return bm
+
+
+def eased(loop: list, r: float) -> list:
+    """A loop with its square corners rounded to r."""
+    out = []
+    loop = wound(loop)
+    for i, p in enumerate(loop):
+        a, b, c = Vector(loop[i - 1]), Vector(p), Vector(loop[(i + 1) % len(loop)])
+        e, f = (a - b).normalized(), (c - b).normalized()
+        if r <= 0 or e.dot(f) < -0.8:
+            out.append(tuple(b))
+            continue
+        q, s = b + e * r, b + f * r
+        out += [tuple(q), tuple(0.25 * q + 0.5 * b + 0.25 * s), tuple(s)]
+    return out
+
+
+OUT = os.path.abspath(os.path.join(HERE, os.pardir, "hatch.glb"))
+
+# Local axes on each bulkhead: across, up, proud into the room.
+LEFT, RIGHT, LENGTH, HIGH = -3.38, 4.05, 4.80, 2.56
+WELL = (3.24, 0.86)
+LOCK = 2.48
+PASSAGE = 3.55
+HEX = dict(
+    lampCyan="064f58",
+    pipeLight="3c4754",
+    lockDeck="24393e",
+    ink="15191b",
+    gap="122e2a",
+    seam="1c4138",
+    glint="477461",
+    deck="3d715b",
+    frame="6e876a",
+    bottom="646f58",
+    inset="2c585b",
+    edge="859c7c",
+    trim="798e89",
+    jamb="373d35",
+    leaf="0a3136",
+    lampGlass="4c9792",
+    lampGreen="5bf190",
+    green="449364",
+    red="a6453c",
+    amber="ac782f",
+    lampDisplay="edc03b",
+    lampGold="f4bd4d",
+    steel="505957",
+    purple="796b87",
+    slot="302d38",
+    hose="491e27",
+    violet="534564",
+    tie="b19572",
+    brass="806730",
+    rustRed="773e36",
+    rim="53929a",
+    lining="295458",
+    deep="193b3d",
+    wall="3a4443",
+    slope="434d4e",
+    crown="2f3535",
+    band="273933",
+    ceiling="162623",
+    blue="0a3446",
+    joint="252e2f",
+    panel="515568",
+    pipe="22262f",
+    vent="28323b",
+    lampRuby="3c1b26",
+    keys="283256",
+    lock="343c49",
+    gasket="202330",
+    ring="434859",
+    glass="275052",
+    tunnel="152b2f",
+    stripe="a78343",
+)
+kit.reset()
+model = kit.Model(
+    "hatch", {k: (linear("#" + h), 0.8, 0.0) for k, h in HEX.items()}, {"rays": 24, "reach": 0.35, "floor": 0.0}
+)
+for part in ("hatch", "door_hall", "door_passage", "door_airlock", "screen_console", "screen_status"):
+    model.node(part)
+
+
+def circle(x, y, r, n=64):
+    return [(x + r * cos(i * tau / n), y + r * sin(i * tau / n)) for i in range(n)]
+
+
+class Face:
+    def __init__(self, origin, across, up=(0, 1, 0)):
+        self.axes = origin, across, up
+
+    def put(self, m, mesh, node="hatch", smooth=35):
+        model.add(node, m, stood(mesh, *self.axes), smooth)
+
+    def plate(self, m, loop, d=0.003, holes=(), node="hatch"):
+        bm = bmesh.new()
+        flat(bm, [wound(l) for l in [loop, *holes]], d)
+        bm.normal_update()
+        self.put(m, bm, node)
+
+    def bar(self, m, x, y, w, h, d=0.004, node="hatch"):
+        self.plate(m, rect(x - w / 2, y - h / 2, x + w / 2, y + h / 2), d, node=node)
+
+    def slab(self, m, loop, d, foot=0, b=0.005, holes=(), node="hatch"):
+        self.put(m, framed(loop, list(holes), d, b, foot), node)
+
+    def box(self, m, x, y, w, h, d, foot=0, b=0.003, node="hatch"):
+        self.put(m, kit.box(w, h, d - foot, at=(x, y, (foot + d) / 2), bevel=b), node)
+
+    def disk(self, m, x, y, r, d, n=24, node="hatch"):
+        self.plate(m, circle(x, y, r, n), d, node=node)
+
+    def ring(self, m, x, y, profile, n=64, node="hatch"):
+        bm = kit.turn(kit.lathe(profile, n), "x", 90)
+        self.put(m, kit.move(bm, x, y, 0), node)
+
+    def line(self, m, path, r, segments=10, steps=4, node="hatch"):
+        self.put(m, kit.tube(path, r, segments, steps), node, 55)
+
+
+front = Face((0, 0, 0), (1, 0, 0))
+side = Face((RIGHT, 0, 0), (0, 0, 1))
+lock = Face((LEFT, 0, LOCK), (0, 0, -1))
+aft = Face((0, 0, LENGTH), (-1, 0, 0))
+floor = Face((0, 0, 0), (0, 0, 1), (1, 0, 0))
+sky = Face((0, HIGH, 0), (1, 0, 0), (0, 0, 1))
+
+# 18. Cut the opening through the deck. Stop the plate seams at the circular lip.
+wx, wz = WELL
+floor.plate("deck", rect(0, LEFT, LENGTH, RIGHT), 0, [circle(wz, wx, 0.69, 80)])
+for x in [-2.01, -1.182, -0.372, 0.525, 1.38, 2.25, 3.12, 3.99]:
+    for z0, z1 in [(1.57, 2.37)] if abs(x - wx) < 0.72 else [(0, 2.37)]:
+        floor.bar("seam", (z0 + z1) / 2, x, z1 - z0, 0.012, 0.001)
+        floor.bar("glint", (z0 + z1) / 2, x + 0.012, z1 - z0, 0.008, 0.002)
+for z in [0.882, 1.801, 2.365]:
+    x1 = 2.55 if z < 1.48 else RIGHT
+    floor.bar("seam", z, (LEFT + x1) / 2, 0.012, x1 - LEFT, 0.001)
+    floor.bar("glint", z + 0.012, (LEFT + x1) / 2, 0.008, x1 - LEFT, 0.002)
+floor.ring("lining", wz, wx, [(0.69, 0.06), (0.67, 0.07), (0.574, 0.07), (0.55, 0.068), (0.55, -0.72)], 80)
+floor.ring("rim", wz, wx, [(0.70, -0.01), (0.70, 0.073), (0.68, 0.112), (0.58, 0.112), (0.568, 0.07)], 80)
+for j in range(10):
+    a = tau * j / 10
+    strip = [
+        (wz + r * cos(a + t), wx + r * sin(a + t))
+        for r, t in [(0.579, -0.008), (0.681, -0.008), (0.681, 0.008), (0.579, 0.008)]
+    ]
+    floor.plate("lining", strip, 0.114)
+for y in (-0.085, -0.36, -0.69):
+    floor.ring("deep", wz, wx, [(0.55, y), (0.54, y), (0.54, y - 0.017), (0.55, y - 0.017)], 72)
+for a in (0.1, 1.69, 3.37, 4.94):
+    floor.line("deep", [(wz + 0.548 * cos(a), wx + 0.548 * sin(a), y) for y in (-0.71, 0.04)], 0.009, 6, 1)
+# The handhold comes up inside the well before returning to a deck socket.
+floor.line(
+    "rustRed",
+    [
+        (wz + 0.029, wx - 0.519, -0.61),
+        (wz + 0.029, wx - 0.519, 0.289),
+        (wz + 0.032, wx - 0.554, 0.466),
+        (wz + 0.029, wx - 0.601, 0.517),
+        (wz + 0.018, wx - 0.621, 0.541),
+        (wz + 0.022, wx - 0.643, 0.488),
+        (wz + 0.02, wx - 0.642, 0.112),
+    ],
+    0.027,
+    20,
+)
+floor.disk("deep", wz + 0.02, wx - 0.642, 0.04, 0.119, 24)
+floor.disk("brass", wz + 0.02, wx - 0.642, 0.03, 0.123, 24)
+for z, x in [(0.41, -0.085), (0.81, -1.605), (1.28, -0.85), (1.29, 0.17), (1.95, 0.0)]:
+    floor.disk("seam", z, x, 0.012, 0.004, 7)
+    floor.disk("seam", z + 0.041, x + 0.035, 0.006, 0.004, 6)
+floor.plate(
+    "bottom",
+    [(0.492, 1.55), (0.498, 1.78), (0.521, 1.83), (0.539, 1.77), (0.527, 1.65), (0.554, 1.58), (0.537, 1.53)],
+    0.004,
+)
+
+
+# Hall opening and the recessed sliding leaf.
+def doorway(w, a, b, centre, half, h):
+    w.plate(
+        "frame",
+        [
+            (a, 0),
+            (centre - half, 0),
+            (centre - half, h),
+            (centre + half, h),
+            (centre + half, 0),
+            (b, 0),
+            (b, HIGH),
+            (a, HIGH),
+        ],
+        0,
+    )
+    for l, r in [(a, centre - half), (centre + half, b)]:
+        w.box("trim", (l + r) / 2, 0.067, r - l, 0.134, 0.028, 0)
+        w.bar("bottom", (l + r) / 2, 0.489, r - l, 0.658, 0.003)
+
+
+doorway(front, LEFT, RIGHT, 0, 0.81, 2.04)
+doorway(side, 0, LENGTH, PASSAGE, 0.63, 2.32)
+front.slab(
+    "trim",
+    [
+        (-1.019, 0),
+        (-0.81, 0),
+        (-0.81, 1.971),
+        (-0.77, 2.018),
+        (0.766, 2.058),
+        (0.81, 2.022),
+        (0.81, 0),
+        (1.012, 0),
+        (1.004, 2.211),
+        (0.491, 2.202),
+        (0.373, 2.307),
+        (-0.4, 2.258),
+        (-0.55, 2.091),
+        (-1.01, 2.044),
+    ],
+    0.016,
+)
+front.plate("lampGreen", [(-0.509, 2.082), (-0.39, 2.223), (0.28, 2.265), (0.357, 2.125)], 0.051)
+for i in range(4):
+    front.bar("ink", -0.275 + 0.18 * i, 2.167 + 0.010 * i, 0.017, 0.121, 0.055)
+for x in (-0.851, 0.804):
+    front.box("jamb", x, 1.02, 0.047, 2.04, 0.013, -0.70)
+front.box("leaf", -0.831, 1.02, 1.68, 2.04, -0.33, -0.39, node="door_hall")
+front.ring("steel", -0.557, 1.61, [(0.203, -0.33), (0.203, -0.30), (0.169, -0.30)], 40, "door_hall")
+front.disk("glass", -0.557, 1.61, 0.172, -0.32, 40, "door_hall")
+side.box("leaf", PASSAGE, 1.16, 1.29, 2.32, -0.05, -0.1, node="door_passage")
+for x1, x2 in [
+    (-2.43, -2.12),
+    (-1.974, -1.515),
+    (1.553, 2.292),
+    (2.351, 2.958),
+    (3.069, 3.486),
+    (3.543, 3.896),
+]:
+    for lo, hi in [(0.206, 0.856), (1.016, 1.774), (1.848, 2.53)]:
+        if x1 > 0 or lo < 1.8:
+            front.slab("inset", rect(x1, lo, x2, hi, 0.03), 0.009, 0.001, 0.003)
+for x in [-2.25, -1.760]:
+    front.box("trim", x, 2.324, 0.494, 0.212, 0.02)
+    front.bar("lampGlass", x, 2.324, 0.426, 0.176, 0.025)
+for y in [1.905, 1.388]:
+    front.ring("purple", 1.295, y, [(0.15, 0), (0.15, 0.03), (0.125, 0.03)], 40)
+    front.disk("slot", 1.295, y, 0.126, 0.021)
+    for i in range(-2, 3):
+        front.bar("purple", 1.295, y + i * 0.038, 0.185, 0.017, 0.035)
+for j in range(10):
+    front.bar("red", -1.195, 1.122 + j * 0.069, 0.106, 0.061, 0.044)
+    front.bar("purple", -1.195, 1.14 + j * 0.069, 0.103, 0.006, 0.046)
+front.box("trim", -1.195, 1.434, 0.147, 0.756, 0.036)
+
+for i in range(2):
+    for j in range(2):
+        front.box("amber", -1.30 + i * 0.093, 1.875 + j * 0.083, 0.07, 0.065, 0.034, 0.012)
+# Diagnostic strip, service bay and reveal.
+front.box("trim", -1.187, 2.349, 0.348, 0.235, 0.027)
+front.bar("slot", -1.187, 2.349, 0.309, 0.193, 0.03)
+for i in range(9):
+    front.bar("steel", -1.33 + 0.036 * i, 2.349, 0.022, 0.186, 0.034)
+front.box("trim", -1.236, 1.915, 0.23, 0.178, 0.022)
+front.bar("green", -1.236, 1.915, 0.207, 0.152, 0.026)
+front.box("ink", -1.195, 1.434, 0.127, 0.73, 0.039, 0.036, 0)
+front.slab("gap", [(-1.159, 0.928), (-1.013, 0.959), (-1.013, 0.568), (-1.159, 0.65)], 0.055, 0.019)
+for y in (0.756, 0.881):
+    front.disk("amber", -1.091, y, 0.034, 0.059)
+    front.disk("lampGold", -1.091, y, 0.011, 0.062)
+front.plate("gap", [(-1.276, 0.156), (-1.276, 0.63), (-1.094, 0.55), (-1.094, 0.156)], 0.019)
+for i, m in enumerate(("inset", "leaf", "trim", "steel")):
+    x = -1.253 + i * 0.043
+    front.line(
+        m,
+        [(x, 0.19, 0.03), (x, 0.29, 0.03), (x - 0.015, 0.32, 0.03), (x - 0.015, 0.606 - i * 0.023, 0.03)],
+        0.011,
+        8,
+        2,
+    )
+    front.bar("ink", x, 0.26 + i * 0.04, 0.038, 0.021, 0.046)
+for y in (0.29, 0.36, 0.43, 0.50):
+    front.disk("bottom", -1.158, y, 0.012, 0.054, 8)
+front.box("amber", -1.85, 0.068, 0.066, 0.036, 0.036, 0.027)
+for x in (-1.760, -2.25):
+    front.plate("edge", [(x, 2.355), (x + 0.042, 2.292), (x + 0.048, 2.292), (x + 0.008, 2.355)], 0.03)
+front.box("frame", 0.143, 1.02, 1.334, 2.04, -0.654, -0.692, node="door_hall")
+front.box("trim", -0.024, 1.02, 0.026, 2.04, -0.298, -0.336, node="door_hall")
+front.plate(
+    "lampGlass", [(-0.55, 1.57), (-0.45, 1.72), (-0.436, 1.72), (-0.536, 1.57)], -0.31, node="door_hall"
+)
+front.box("jamb", 0, 0.009, 1.65, 0.018, 0, -0.71, 0)
+for x in (-0.807, 0.807):
+    for y in range(33):
+        front.box("steel", x, 0.03 + 0.061 * y, 0.039, 0.042, -0.006, -0.113, 0)
+# Console on the right return.
+inside = Face((0.77, 0, 0), (0, 0, 1))
+inside.bar("frame", -0.353, 1, 0.69, 2, 0.005)
+for y in (0.56, 1.51):
+    for x in (-0.167, -0.517):
+        inside.slab("inset", rect(x - 0.149, y - 0.445, x + 0.149, y + 0.445, 0.018), 0.017, 0.006, 0.002)
+inside.box("brass", -0.321, 1.216, 0.21, 0.159, 0.146, 0.016, 0.012)
+inside.box("lampDisplay", -0.321, 1.216, 0.17, 0.122, 0.16, 0.146, node="screen_console")
+# The keyboard tilts towards the operator. Its feet and sockets share its axes.
+inside.slab(
+    "slot",
+    [(-0.456, 0.963), (-0.435, 0.917), (-0.158, 0.918), (-0.158, 0.987), (-0.227, 1.039), (-0.422, 1.039)],
+    0.31,
+    0.014,
+)
+# Cross-section through the keyboard. Increasing depth is towards the door opening.
+inside.slab(
+    "panel",
+    [(-0.45, 0.97), (-0.454, 1.019), (-0.404, 1.043), (-0.218, 1.043), (-0.169, 1.025), (-0.169, 0.97)],
+    0.312,
+    0.02,
+)
+bed = Face((0.487, 0.992, -0.365), (0, 0, 1), (0.97, 0.245, 0))
+bed.slab("slot", rect(-0.124, 0, 0.124, 0.307, 0.014), 0.02, -0.064, 0.007)
+bed.slab("ink", rect(-0.118, 0.011, 0.118, 0.296, 0.011), 0.025, 0.018, 0.002)
+for i in range(8):
+    for j in range(5):
+        bed.box("green", -0.102 + 0.029 * i, 0.044 + j * 0.055, 0.024, 0.041, 0.038, 0.024, 0.001)
+
+for x, m in [(-0.32, "hose"), (-0.372, "glass")]:
+    inside.line(
+        m,
+        [(x, 0.965, 0.20), (x, 0.824, 0.20), (x, 0.803, 0.166), (x, 0.821, 0.048), (x, 0.867, 0.014)],
+        0.016,
+        12,
+    )
+    inside.disk("steel", x, 0.867, 0.03, 0.023)
+    inside.line("ink", [(x, 0.971, 0.20), (x, 0.921, 0.20)], 0.022, 12, 1)
+
+front.line(
+    "hose", [(0.505, 2.06, -0.427), (0.50, 1.905, -0.482), (0.493, 1.827, -0.551), (0.48, 1.775, -0.64)], 0.028
+)
+front.disk("steel", 0.48, 1.775, 0.054, -0.635)
+# Panel in the far side of the return, exposed between the leaf and the console.
+back = Face((0, 0, -0.648), (1, 0, 0))
+for lo, hi in ((0.181, 1.012), (1.076, 1.872)):
+    back.slab("inset", rect(-0.35, lo, 0.807, hi, 0.032), 0.012, 0.005)
+back.bar("edge", 0.33, 1.0, 0.028, 1.94, 0.015)
+back.bar("bottom", 0.35, 0.073, 0.88, 0.14, 0.019)
+back.bar("joint", 0.35, 0.147, 0.88, 0.01, 0.021)
+front.ring("steel", 0.48, 1.775, [(0.058, -0.647), (0.058, -0.627), (0.033, -0.627)], 28)
+for x, y in [(1.913, 0.453), (3.384, 0.448)]:
+    front.box("brass", x, y, 0.428, 0.136, 0.094, 0.007, 0.007)
+    front.disk("ink", x - 0.081, y, 0.048, 0.098)
+    front.disk("lampGreen", x - 0.081, y, 0.024, 0.101)
+    for a in (-0.18, 0.18):
+        for b in (-0.037, 0.037):
+            front.disk("ink", x + a, y + b, 0.009, 0.101, 8)
+    front.line(
+        "gap",
+        [
+            (x - 0.15, y - 0.06, 0.063),
+            (x - 0.15, y - 0.112, 0.067),
+            (x - 0.23, y - 0.114, 0.048),
+            (x - 0.23, y - 0.04, 0.01),
+        ],
+        0.016,
+    )
+    front.line(
+        "ink",
+        [(x, y + 0.06, 0.08), (x, y + 0.13, 0.10), (x + 0.073, y + 0.204, 0.082), (x + 0.055, y + 0.26, 0.01)],
+        0.023,
+    )
+    for t in (0.12, 0.20):
+        front.bar("amber", x + (t - 0.12) * 0.75, y + t, 0.026, 0.024, 0.123)
+front.box("slot", 1.935, 0.357, 0.49, 0.26, 0.072)
+for i in range(6):
+    front.bar("lampGreen", 1.77 + i * 0.069, 0.288, 0.038, 0.028, 0.079)
+    front.bar("steel", 1.77 + i * 0.069, 0.378, 0.039, 0.068, 0.077)
+
+
+# Corrugations track the hose tangent.
+def flex(mat, path, r):
+    # Use the centre of each tube cross section. A straight chord through a
+    # long bend would put some of the collars in the air outside the hose.
+    mesh = kit.tube(path, r, 12, 6)
+    vs = list(mesh.verts)
+    pts = [sum((v.co for v in vs[i : i + 12]), Vector()) / 12 for i in range(0, len(vs), 12)]
+    front.put(mat, mesh, smooth=55)
+    step = 0.019
+    for p, q in zip(pts, pts[1:]):
+        delta = q - p
+        axis = delta.normalized()
+        while step < delta.length:
+            mid = p + axis * step
+            bm = kit.lathe([(r * 1.025, -0.005), (r * 1.025, 0.005)], 12)
+            bmesh.ops.transform(
+                bm, matrix=Vector((0, 1, 0)).rotation_difference(axis).to_matrix(), verts=bm.verts
+            )
+            front.put("ink", kit.move(bm, *mid))
+            step += 0.048
+        step -= delta.length
+
+
+flex(
+    "violet",
+    [
+        (2.23, 2.56, 0.09),
+        (2.128, 1.97, 0.09),
+        (2.138, 1.38, 0.09),
+        (2.087, 0.75, 0.09),
+        (2.122, 0.447, 0.108),
+        (2.046, 0.396, 0.12),
+        (2.017, 0.449, 0.015),
+    ],
+    0.066,
+)
+flex(
+    "hose",
+    [
+        (1.581, 2.56, 0.155),
+        (1.809, 1.96, 0.155),
+        (2.005, 1.35, 0.155),
+        (1.864, 0.965, 0.165),
+        (1.829, 0.61, 0.156),
+        (1.742, 0.423, 0.146),
+        (1.682, 0.471, 0.131),
+        (1.671, 0.6, 0.109),
+        (1.637, 0.631, 0.034),
+    ],
+    0.073,
+)
+front.line(
+    "tie",
+    [(1.947, 1.368, 0.221), (2.012, 1.356, 0.238), (2.098, 1.349, 0.19), (2.126, 1.36, 0.14)],
+    0.013,
+    8,
+    3,
+)
+front.line("ink", [(1.988, 1.35, 0.224), (1.77, 1.19, 0.13), (1.536, 1.039, 0.014)], 0.006, 6, 3)
+front.plate("bottom", [(2.443, 1.15), (2.471, 1.36), (2.547, 1.487), (2.513, 1.313), (2.48, 1.219)], 0.021)
+front.line("gap", [(2.51, 1.42, 0.023), (2.5, 1.52, 0.024), (2.54, 1.565, 0.021)], 0.005, 6, 1)
+front.bar("slot", 2.443, 1.755, 0.125, 0.065, 0.014)
+for i in (-1, 0, 1):
+    front.bar("inset", 2.443 + i * 0.037, 1.755, 0.024, 0.058, 0.016)
+front.box("violet", 3.309, 1.862, 0.43, 0.46, 0.038)
+front.bar("gap", 3.309, 1.862, 0.25, 0.43, 0.041, node="screen_status")
+for i in range(5):
+    front.bar("lampGreen", 3.197 + i * 0.049, 1.833, 0.014, 0.08 + 0.04 * (i % 3), 0.044, node="screen_status")
+    front.disk("amber", 3.129, 1.714 + 0.08 * i, 0.011, 0.042, 8)
+
+
+for x in (0.57, 1.64, 2.50):
+    side.slab("inset", rect(x - 0.48, 0.22, min(x + 0.48, 2.87), 0.86, 0.03), 0.012, 0.005, 0.003)
+side.slab("trim", rect(0.062, 0.946, 1.55, 2.53, 0.085), 0.034, 0.005, 0.008)
+side.slab("ink", rect(0.12, 1.008, 1.48, 2.475, 0.046), 0.039, 0.033, 0.002)
+for j in range(4):
+    y = 1.027 + j * 0.262
+    side.plate("stripe", [(0.08, y), (0.08, y + 0.126), (1.46, y + 0.824), (1.46, y + 0.698)], 0.04)
+for a in (2.89, 4.21):
+    side.box("trim", a, 1.16, 0.06, 2.32, 0.041, -0.09)
+side.box("trim", PASSAGE, 2.36, 1.38, 0.086, 0.05, -0.09)
+side.box("steel", PASSAGE - 0.50, 1.14, 0.066, 0.26, 0.019, -0.05, node="door_passage")
+
+# 17. Inside of the lock. Across points aft to forward, along -z.
+cy = 1.29
+lock.plate("wall", rect(LOCK - LENGTH, 0, LOCK, HIGH), 0, [circle(0, cy, 1.08, 96)])
+lock.ring("lock", 0, cy, [(1.295, -0.02), (1.295, 0.03), (1.28, 0.053), (1.10, 0.053), (1.08, -0.035)], 96)
+lock.ring("tunnel", 0, cy, [(1.08, -0.035), (1.08, -0.29)], 96)
+lock.ring("tunnel", 0, cy, [(1.08, -0.436), (1.08, -1.65)], 96)
+lock.ring("lock", 0, cy, [(1.08, -1.65), (1.09, -1.66), (1.16, -1.66), (1.16, -1.60)], 88)
+leaf = "door_airlock"
+# Recess the part-open disc in the slide pocket.
+dx, dz = -0.521, -0.32
+lock.ring("gasket", dx, cy, [(1.12, dz - 0.10), (1.12, dz), (0.94, dz)], 96, leaf)
+lock.ring(
+    "lock",
+    dx,
+    cy,
+    [(1.088, dz - 0.04), (1.088, dz + 0.01), (1.076, dz + 0.022), (0.989, dz + 0.022), (0.98, dz + 0.01)],
+    96,
+    leaf,
+)
+lock.ring("gasket", dx, cy, [(0.98, dz + 0.01), (0.939, dz - 0.016), (0.933, dz - 0.033)], 96, leaf)
+lock.disk("lock", dx, cy, 0.941, dz - 0.032, 96, leaf)
+py = cy + 0.461
+lock.ring(
+    "ring",
+    dx + 0.141,
+    py,
+    [(0.349, dz - 0.035), (0.348, dz + 0.007), (0.339, dz + 0.017), (0.21, dz + 0.017), (0.196, dz - 0.024)],
+    64,
+    leaf,
+)
+lock.disk("glass", dx + 0.141, py, 0.20, dz - 0.028, 56, leaf)
+for i in range(12):
+    u, v = dx + 0.141 + 0.274 * cos(i * tau / 12 + 0.099), py + 0.274 * sin(i * tau / 12 + 0.099)
+    lock.disk("ink", u, v, 0.016, dz + 0.019, 12, leaf)
+    lock.disk("ring", u, v, 0.010, dz + 0.022, 10, leaf)
+for y in (0.921, 1.43):
+    lock.ring("ring", dx + 0.812, y, [(0.046, dz - 0.035), (0.046, dz - 0.011), (0, dz - 0.011)], 20, leaf)
+lock.line(
+    "ring",
+    [
+        (dx + 0.81, 1.43, dz - 0.02),
+        (dx + 0.953, 1.358, dz + 0.132),
+        (dx + 0.953, 0.99, dz + 0.132),
+        (dx + 0.812, 0.921, dz - 0.02),
+    ],
+    0.024,
+    20,
+    8,
+    leaf,
+)
+
+lock.ring("joint", 0, cy, [(1.08, -0.81), (1.069, -0.805), (1.069, -0.794), (1.08, -0.79)], 80)
+
+# A narrow pale highlight across the cylindrical throat, with riveted side ribs.
+lock.ring("steel", 0, cy, [(1.079, -1.65), (1.079, -1.608)], 104)
+for a in (0.35, 0.45, 0.535, 0.62, 0.705, 0.79, 0.875, 0.96, 1.045, 1.13, -0.15, -0.67, -1.046):
+    thickness = 0.036 if a in (0.35, -0.15, -0.67, -1.046) else 0.007
+    lock.line("joint", [(1.079 * cos(a), cy + 1.079 * sin(a), d) for d in (-1.644, -0.442)], thickness, 12, 1)
+# Four screws through the face, a raised ruby lens, punched speaker and 3 by 6 pad.
+kx, ky = 1.543, 1.354
+lock.box("joint", kx, ky, 0.264, 0.854, 0.016, 0.002, 0)
+lock.box("panel", kx, ky, 0.254, 0.842, 0.036, 0.014)
+lock.disk("pipe", kx + 0.004, ky + 0.33, 0.078, 0.042)
+lock.ring("vent", kx + 0.004, ky + 0.33, [(0.073, 0.036), (0.073, 0.054), (0.049, 0.054)], 28)
+lock.ring("lampRuby", kx + 0.004, ky + 0.33, [(0.047, 0.038), (0.047, 0.069), (0.044, 0.074), (0, 0.074)], 32)
+for i in range(2):
+    lock.bar("joint", kx, ky + 0.171 - i * 0.17, 0.26, 0.006, 0.04)
+    for j in range(2):
+        lock.disk("ink", kx - 0.085 + i * 0.17, ky + 0.219 + j * 0.17, 0.011, 0.04, 12)
+        lock.disk("steel", kx - 0.085 + i * 0.17, ky + 0.219 + j * 0.17, 0.007, 0.042, 10)
+for i in range(9):
+    for j in range(6):
+        lock.bar("ink", kx - 0.072 + 0.018 * i, ky + 0.047 + j * 0.018, 0.014, 0.014, 0.042)
+lock.box("ink", kx, ky - 0.21, 0.178, 0.316, 0.051, 0.036)
+for i in range(3):
+    for j in range(6):
+        lock.box("keys", kx - 0.059 + 0.052 * i, ky - 0.347 + j * 0.051, 0.048, 0.047, 0.062, 0.051, 0.002)
+for x in (-0.082, 0.082):
+    lock.disk("ink", kx + x, ky - 0.394, 0.008, 0.04, 10)
+# Cut the paired seams off at the bore. Their edges must not cross the opening.
+for u in (-1.927, -1.857, 0.925, 0.993, 1.876):
+    span = math.sqrt(max(0, 1.08**2 - u**2))
+    for lo, hi in ((0, cy - span), (cy + span, HIGH)):
+        lock.bar("joint", u, (hi + lo) / 2, 0.007, hi - lo)
+        lock.bar("steel", u + 0.009, (hi + lo) / 2, 0.005, hi - lo, 0.004)
+
+for u in (-1.759, 1.772):
+    for y in (0.08, 0.792, 1.505) if u < 0 else (0.947, 1.666):
+        lock.disk("ink", u, y, 0.022, 0.008, 16)
+        lock.disk("wall", u, y, 0.017, 0.01, 16)
+
+
+# 53. Aft switch and duct wall.
+def cove(w, a, b):
+    low, high = 0.45, 2.082
+    # The raised dado wraps the equipment bays and the service stripe.
+    w.plate("wall", rect(a, low, b, high), 0)
+    w.plate(
+        "band",
+        [
+            (a, 0.843),
+            (2.175, 0.854),
+            (2.175, 1.063),
+            (-0.45, 1.047),
+            (-0.62, 1.544),
+            (-1.288, 1.544),
+            (-1.46, 1.047),
+            (-3.015, 1.054),
+            (-3.15, 1.555),
+            (a, 1.555),
+        ],
+        0.004,
+    )
+    w.plate(
+        "band",
+        [
+            (2.175, 0.854),
+            (b, 1.025),
+            (b, 1.153),
+            (3.165, 1.143),
+            (3.011, 1.527),
+            (2.773, 1.527),
+            (2.61, 1.063),
+            (2.175, 1.063),
+        ],
+        0.004,
+    )
+    for y in (1.908, low + 0.004, high - 0.004):
+        w.bar("joint", (a + b) / 2, y, b - a, 0.009, 0.006)
+        w.bar("slope", (a + b) / 2, y + 0.008, b - a, 0.005, 0.0065)
+
+    def joints(face, ym, h):
+        for x in (1.139, 1.566) if ym > 0 else (1.29, 1.774, -1.164):
+            face.bar("joint", x, ym, 0.009, h, 0.006)
+            face.bar("slope", x + 0.01, ym, 0.008, h, 0.007)
+        face.bar("ink", 0.914, ym, 0.083, h, 0.009)
+        face.bar("blue", 0.914, ym, 0.058, h, 0.011)
+        face.bar("joint", 0.898, ym, 0.012, h, 0.012)
+
+    joints(w, (low + high) / 2, high - low)
+    w.bar("ink", -1.054, 1.406, 0.17, 0.41, 0.01)
+    w.box("panel", -1.054, 1.406, 0.165, 0.4, 0.04, 0.002)
+    w.bar("ink", -1.054, 1.406, 0.102, 0.307, 0.043)
+    for i in range(3):
+        w.box("lampCyan", -1.054, 1.303 + i * 0.103, 0.09, 0.096, 0.052, 0.044, 0.002)
+        w.bar("lampGlass", -1.089, 1.30 + i * 0.103, 0.008, 0.085, 0.055)
+    for m, y, h in [("slope", low, -low), ("crown", high, HIGH - high)]:
+        # In the bottom ramp's local frame negative v runs down towards the eye.
+        d = math.hypot(h, 0.31)
+        lo, hi = sorted([0, math.copysign(d, h)])
+        ramp = Face((0, y, LENGTH), (-1, 0, 0), (0, abs(h), -0.31 if h > 0 else 0.31))
+        ramp.plate(m, rect(a, lo, b - 0.54, hi), 0)
+        joints(ramp, (lo + hi) / 2, d)
+        if h < 0:
+            ramp.slab("vent", rect(1.19, lo, 1.812, lo + 0.356), 0.022, -0.005, 0.006)
+            ramp.bar("joint", 1.501, lo + 0.15, 0.45, 0.28, 0.023)
+            for i in range(5):
+                ramp.bar("pipeLight", 1.501, lo + 0.025 + i * 0.055, 0.438, 0.05, 0.027)
+                ramp.bar("panel", 1.501, lo + 0.041 + i * 0.055, 0.435, 0.009, 0.029)
+            for x in (1.343, 1.715):
+                ramp.disk("joint", x, -0.094, 0.013, 0.009, 12)
+                ramp.disk("slope", x, -0.094, 0.008, 0.013, 10)
+        else:
+            ramp.ring("pipe", -1.387, 0.382, [(0.09, -0.01), (0.09, 0.014), (0.08, 0.019), (0, 0.019)], 40)
+            ramp.ring("ink", -1.387, 0.382, [(0.091, 0.016), (0.085, 0.016)], 40)
+    # High pipe with a flanged entry, three unions, a reducer and two ceiling clamps.
+    y, d = 2.381, 0.292
+    w.line(
+        "pipe",
+        [
+            (-1.366, y, 0.197),
+            (-1.362, y, 0.243),
+            (-1.333, y, 0.28),
+            (-1.264, y, d),
+            (-1.143, y, d),
+            (2.97, y, d),
+            (3.04, y, d),
+            (3.11, 2.393, d),
+            (3.17, 2.408, d),
+            (3.25, 2.433, d),
+            (3.317, 2.45, d),
+            (3.367, 2.461, d),
+        ],
+        0.055,
+        24,
+        5,
+    )
+    for x, r, length in [
+        (-1.19, 0.059, 0.021),
+        (-1.011, 0.059, 0.02),
+        (0.209, 0.059, 0.021),
+        (1.27, 0.067, 0.204),
+        (2.955, 0.060, 0.025),
+    ]:
+        w.line("pipe", [(x - length / 2, y, d), (x + length / 2, y, d)], r, 24, 1)
+        for end in (x - length / 2, x + length / 2):
+            w.line("ink", [(end - 0.0035, y, d), (end + 0.0035, y, d)], r + 0.001, 20, 1)
+    for x in (-0.067, 0.108):
+        w.line("pipe", [(x, y, d), (x, HIGH, d)], 0.034, 16, 1)
+        w.line("joint", [(x, 2.506, d), (x, 2.524, d)], 0.045, 16, 1)
+    # Offset joints on the two horizontal skins. Stop at the cove returns.
+    for x0, x1 in [(2.994, 2.985), (0.966, 1.049), (-0.835, -0.45), (-1.115, -0.696)]:
+        end = 2.042
+        for mat, offset, height in [("joint", 0, 0.0034), ("slope", 0.011, 0.0036)]:
+            floor.plate(
+                mat,
+                [
+                    (4.49, x0 + offset),
+                    (4.49, x0 + 0.009 + offset),
+                    (end, x1 + 0.009 + offset),
+                    (end, x1 + offset),
+                ],
+                height,
+            )
+
+    for x0, x1 in [(1.941, 0.69), (0.381, -0.18), (-0.89, -1.08), (-2.152, -2.552)]:
+        delta = (x1 - x0) / 2.0
+        sky.plate(
+            "ink",
+            [(x0, 4.49), (x0 + 0.009, 4.49), (x0 + 0.009 + 4.49 * delta, 0), (x0 + 4.49 * delta, 0)],
+            0.003,
+        )
+
+
+cove(aft, -RIGHT, -LEFT)
+sky.plate("ceiling", rect(LEFT, 0, RIGHT, LENGTH), 0)
+
+# Drawing weight on the airlock. The tunnel has a gap for the moving leaf.
+for radius, d in [(1.28, 0.054), (1.102, 0.054)]:
+    lock.ring("ink", 0, cy, [(radius + 0.004, d), (radius - 0.005, d)], 96)
+lock.put(
+    "gasket",
+    kit.move(
+        kit.turn(
+            kit.lathe(
+                [(1.08, -0.436), (1.71, -0.436), (1.71, -0.29), (1.08, -0.29)], 48, start=math.pi, sweep=math.pi
+            ),
+            "x",
+            90,
+        ),
+        0,
+        cy,
+        0,
+    ),
+)
+lock.put(
+    "tunnel",
+    kit.move(
+        kit.turn(kit.lathe([(1.08, -0.436), (1.08, -0.29)], 48, start=0, sweep=math.pi), "x", 90), 0, cy, 0
+    ),
+)
+lock.ring("gasket", dx, cy, [(1.088, dz + 0.014), (1.079, dz + 0.025)], 96, leaf)
+lock.ring("ink", dx + 0.141, py, [(0.201, dz - 0.009), (0.192, dz - 0.009)], 56, leaf)
+lock.plate(
+    "edge",
+    [(dx + 0.071, py - 0.125), (dx + 0.19, py + 0.174), (dx + 0.227, py + 0.158), (dx + 0.111, py - 0.146)],
+    dz - 0.021,
+    node=leaf,
+)
+ramp = Face((LEFT, 0, 0.61), (0, 0, -1), (0.415, 0.627, 0))
+ramp.plate("slope", rect(0, 0, 0.61, 0.752), 0.002)
+ramp.bar("blue", 0.072, 0.376, 0.045, 0.752, 0.006)
+Face((LEFT, 0, 0), (1, 0, 0)).plate("slope", [(0, 0), (0.415, 0.627), (0.415, 0)], 0.61)
+# Narrow pale returns, shadows and fastener lines.
+for y in (0.07, 0.517, 1.01):
+    front.bar("bottom", (RIGHT + 1.035) / 2, y, RIGHT - 1.035, 0.011, 0.011)
+for x in (-1.004, 0.997):
+    front.bar("edge", x, 1.044, 0.009, 2.045, 0.027)
+front.slab(
+    "trim",
+    rect(-1.291, 0.14, -1.077, 0.635, 0.017),
+    0.022,
+    0.012,
+    0.003,
+    [rect(-1.275, 0.15, -1.084, 0.62, 0.014)],
+)
+front.bar("lampGlass", -1.246, 0.35, 0.017, 0.26, 0.05)
+for a in (0.8, 1.32, 1.95, 2.40, 3.09, 3.85, 4.63, 5.31, 5.95):
+    front.disk("ink", -0.557 + 0.188 * cos(a), 1.61 + 0.188 * sin(a), 0.008, -0.298, 8, "door_hall")
+for x in (2.296, 3.542):
+    front.bar("edge", x, 1.09, 0.012, 1.87, 0.011)
+front.bar("edge", 2.54, 0.997, 2.93, 0.012, 0.011)
+front.bar("edge", 2.54, 1.785, 2.93, 0.012, 0.011)
+for x in (1.913, 3.384):
+    front.bar("ink", x + 0.086, 0.428, 0.011, 0.059, 0.098)
+    front.disk("ink", x + 0.14, 0.451, 0.012, 0.126, 8)
+for y in (-0.18, -0.44):
+    floor.ring("seam", wz, wx, [(0.55, y), (0.549, y - 0.010)], 72)
+
+# Continuous plinth at the foot of the cove.
+floor.plate("lockDeck", rect(4.48, LEFT, LENGTH, RIGHT), 0.0021)
+# Fold the cove back to a near-vertical arris at the lock. The expansion
+# joint fans out on the floor and crown as it turns that corner (17, 53).
+for y, rise in ((0.45, -0.45), (2.082, HIGH - 2.082)):
+    paint = "slope" if rise < 0 else "crown"
+
+    def edge_point(u, t):
+        depth = 0.31 - 0.257 * max(0, min(1, (u - 2.84) / 0.54))
+        return (-u, y + rise * t, LENGTH - t * depth)
+
+    def ribbon(mat, u, v, offset):
+        mesh = bmesh.new()
+        # The narrower corner strip is ruled between the shoulder and its toe.
+        points = [edge_point(u, 0), edge_point(v, 0), edge_point(v, 1), edge_point(u, 1)]
+        if rise < 0:
+            points.reverse()
+        mesh.faces.new([mesh.verts.new((x, h, z - offset)) for x, h, z in points])
+        mesh.normal_update()
+        model.add("hatch", mat, mesh)
+
+    ribbon(paint, 2.84, -LEFT, 0)
+    ribbon("ink", 3.333, 3.378, 0.006)
+    ribbon("blue", 3.341, 3.37, 0.009)
+    ribbon("slope", 3.299, 3.31, 0.006)
+for paint, x, width, d in [
+    ("ink", 3.355, 0.043, 0.01),
+    ("blue", 3.355, 0.026, 0.013),
+    ("slope", 3.306, 0.009, 0.007),
+]:
+    aft.bar(paint, x, 1.266, width, 1.632, d)
+
+# The recessed returns of the two adjoining bulkheads.
+lock.plate("band", [(2.067, 0.48), (LOCK, 0.48), (LOCK, 1.94), (2.31, 1.94)], 0.002)
+
+for a in (0.19, 0.48, 0.92, 1.25, 4.38, 5.13, 5.73):
+    lock.line("joint", [(1.08 * cos(a), cy + 1.08 * sin(a), d) for d in (-0.02, -0.29)], 0.007, 8, 1)
+
+for z in (-0.115, -0.242, -1.53):
+    lock.ring("gasket", 0, cy, [(1.08, z - 0.007), (1.068, z), (1.068, z + 0.007), (1.08, z + 0.014)], 64)
+# Panel shading at the floor behind the lock.
+floor.plate(
+    "lockDeck",
+    [
+        (0.32, LEFT),
+        (4.49, LEFT),
+        (4.49, RIGHT),
+        (2.13, RIGHT),
+        (2.13, 0.466),
+        (2.13, -1.415),
+    ],
+    0.0022,
+)
+floor.bar("joint", 3.276, -2.438, 2.428, 0.008, 0.0034)
+floor.bar("slope", 3.276, -2.428, 2.428, 0.005, 0.0036)
+floor.plate("joint", [(2.46, -1.41), (2.46, -1.392), (4.51, -2.779), (4.51, -2.797)], 0.0037)
+
+# Window latch and gaskets, hazard stripes, lamp housing.
+front.ring("ink", -0.557, 1.61, [(0.185, -0.295), (0.175, -0.295)], 48, "door_hall")
+front.bar("frame", -1.291, 1.368, 0.013, 0.69, 0.014)
+front.slab(
+    "steel",
+    rect(-1.299, 0.143, -1.081, 0.622, 0.021),
+    0.016,
+    0.005,
+    0.002,
+    [rect(-1.281, 0.17, -1.098, 0.598, 0.011)],
+)
+front.bar("gap", -1.195, 1.011, 0.146, 0.009, 0.018)
+front.box("rim", -2.625, 1.4, 0.26, 2.2, 0.045)
+for y in (0.22, 0.92, 1.01, 1.81):
+    front.bar("frame", -2.625, y, 0.28, 0.035, 0.05)
+for x in (1.295,):
+    for y in (1.905, 1.388):
+        front.ring("ink", x, y, [(0.154, 0.011), (0.154, 0.019), (0.148, 0.021)], 40)
+front.line(
+    "steel", [(1.91, 0.42, 0.021), (1.91, 0.53, 0.061), (1.83, 0.61, 0.087), (1.74, 0.63, 0.012)], 0.013, 8
+)
+
+for x, y in [(1.74, 0.27), (3.19, 0.273)]:
+    front.disk("steel", x, y, 0.025, 0.067, 12)
+    front.disk("ink", x, y, 0.012, 0.07, 10)
+for i in range(3):
+    inside.bar("brass", -0.372 + 0.032 * i, 0.988, 0.021, 0.008, 0.314)
+for a in (0, 1):
+    for b in (0, 1):
+        inside.disk("steel", -0.44 + 0.22 * a, 0.985 + 0.075 * b, 0.009, 0.314, 10)
+front.plate("trim", [(-1.182, 0.95), (-1.009, 0.981), (-1.009, 0.542), (-1.182, 0.637)], 0.023)
+
+
+side.bar("bottom", 2.80, 1.25, 0.076, 2.26, 0.006)
+
+# Edge of the lock glass.
+lock.ring("ink", dx + 0.141, py, [(0.347, dz + 0.018), (0.338, dz + 0.018)], 64, leaf)
+lock.ring("ink", dx + 0.141, py, [(0.215, dz - 0.001), (0.207, dz - 0.001)], 48, leaf)
+for x in (-1.255, -1.143):
+    front.bar("bottom", x, 0.382, 0.015, 0.299, 0.054)
+for x in (-1.275, -1.097):
+    for y in (0.22, 0.53):
+        front.disk("ink", x, y, 0.009, 0.031, 10)
+front.slab(
+    "trim",
+    rect(-1.405, 1.834, -1.108, 2.009, 0.024),
+    0.037,
+    0.011,
+    0.004,
+    [rect(-1.38, 1.841, -1.133, 2.003, 0.01)],
+)
+front.bar("green", -1.255, 1.92, 0.235, 0.155, 0.038)
+for a in range(2):
+    for b in range(2):
+        front.bar("amber", -1.30 + a * 0.096, 1.882 + b * 0.077, 0.072, 0.060, 0.047)
+front.line(
+    "gap", [(3.384, 0.484, 0.09), (3.388, 0.582, 0.12), (3.39, 0.642, 0.11), (3.34, 0.708, 0.01)], 0.015, 8, 4
+)
+front.bar("frame", 3.61, 1.76, 0.04, 0.27, 0.015)
+front.disk("amber", 3.37, 0.052, 0.025, 0.03, 10)
+for y in (1.91, 1.39):
+    front.line(
+        "purple", [(1.20, y - 0.085, 0.034), (1.31, y - 0.091, 0.034), (1.39, y - 0.055, 0.034)], 0.005, 6, 3
+    )
+for x in (0.83, -0.83):
+    front.box("steel", x, 2.015, 0.049, 0.048, -0.005, -0.731, 0)
+front.box("steel", 0, 2.063, 1.61, 0.046, -0.004, -0.725, 0)
+front.bar("trim", 0.005, 1.02, 0.007, 2.04, -0.294, node="door_hall")
+for x in (1.31, 1.68):
+    floor.disk("joint", 0.07, x, 0.014, 0.003, 8)
+for j in range(7):
+    inside.bar("lampGreen", -0.404 + j * 0.032, 0.988, 0.023, 0.012, 0.314)
+
+for i in range(7):
+    floor.bar("seam", 2.373, -2.17 + i * 0.7, 0.045, 0.005, 0.003)
+
+# The service fault symbol at the aft dado.
+aft.disk("joint", 0.416, 1.356, 0.099, 0.013, 22)
+aft.disk("ink", 0.416, 1.356, 0.084, 0.015, 22)
+aft.plate(
+    "tie",
+    [
+        (0.432, 1.41),
+        (0.407, 1.359),
+        (0.427, 1.362),
+        (0.399, 1.309),
+        (0.406, 1.346),
+        (0.39, 1.34),
+        (0.408, 1.41),
+    ],
+    0.016,
+)
+
+# Grille rims, drawn reveal lines and paired diagonal glints.
+for x in [-1.767, -2.25]:
+    front.slab(
+        "joint",
+        rect(x - 0.235, 2.222, x + 0.235, 2.426, 0.01),
+        0.028,
+        0.023,
+        0.001,
+        [rect(x - 0.213, 2.236, x + 0.213, 2.412, 0.006)],
+    )
+    for delta in (0, 0.029):
+        front.plate(
+            "rim",
+            [
+                (x - 0.09 + delta, 2.342),
+                (x - 0.04 + delta, 2.281),
+                (x - 0.035 + delta, 2.281),
+                (x - 0.085 + delta, 2.342),
+            ],
+            0.031,
+        )
+for y in [1.905, 1.388]:
+    for radius, paint, d in [(0.152, "ink", 0.032), (0.127, "steel", 0.034)]:
+        front.ring(paint, 1.295, y, [(radius, d), (radius - 0.008, d)], 56)
+    for i in range(-2, 3):
+        w = 2 * math.sqrt(0.112**2 - (0.038 * i) ** 2)
+        front.box("purple", 1.295, y + 0.038 * i, w, 0.023, 0.042, 0.028, 0.003)
+        front.bar("panel", 1.295, y + 0.038 * i + 0.007, w - 0.008, 0.005, 0.043)
+for u in (1.257, 1.28):
+    front.bar("joint", u, 0.06, 0.009, 0.065, 0.031)
+for u in (1.141, 1.341):
+    for j in range(2):
+        front.disk("ink", u, 0.028 + 0.07 * j, 0.006, 0.033, 10)
+front.line(
+    "slot",
+    [
+        (3.313, 0.495, 0.073),
+        (3.298, 0.582, 0.083),
+        (3.305, 0.656, 0.096),
+        (3.345, 0.692, 0.08),
+        (3.32, 0.723, 0.018),
+    ],
+    0.023,
+    14,
+)
+for x, y in [(1.913, 0.453), (3.384, 0.448)]:
+    front.ring("steel", x - 0.081, y, [(0.044, 0.098), (0.044, 0.105), (0.025, 0.105)], 36)
+    front.box("steel", x - 0.235, y, 0.04, 0.115, 0.08, 0.029)
+    for yy in (y - 0.033, y + 0.035):
+        front.disk("ink", x - 0.235, yy, 0.01, 0.082, 12)
+    for xx in (x - 0.135, x + 0.135):
+        front.bar("ink", xx, y, 0.005, 0.115, 0.1)
+floor.ring("deep", wz + 0.02, wx - 0.642, [(0.051, 0.103), (0.051, 0.119), (0.033, 0.124)], 32)
+
+# Return fasteners, throat seals, panel keys and the four edges of the switch.
+for u in (-1.759, 1.772):
+    for v in (0.08, 0.792, 1.505) if u < 0 else (0.947, 1.666):
+        lock.ring("slope", u, v, [(0.014, 0.011), (0.010, 0.011)], 16)
+for rr, dd in [(1.294, 0.031), (1.275, 0.054), (1.103, 0.054)]:
+    lock.ring("ink", 0, cy, [(rr + 0.003, dd), (rr - 0.003, dd)], 144)
+lock.ring("steel", 0, cy, [(1.294, 0.032), (1.289, 0.039)], 144)
+lock.ring("joint", 0, cy, [(1.075, -0.434), (1.076, -0.301)], 112)
+for j in range(3):
+    for i in range(6):
+        lock.bar("panel", kx - 0.053 + j * 0.052, ky - 0.329 + i * 0.051, 0.041, 0.003, 0.063)
+for j in (-1, 1):
+    lock.bar("steel", kx + j * 0.122, ky, 0.004, 0.837, 0.037)
+
+# 53. Recess for the clear cover plate and vent channels.
+aft.bar("joint", -1.046, 1.392, 0.176, 0.414, 0.006)
+for x in (-1.122, -0.987):
+    aft.bar("steel", x, 1.403, 0.004, 0.39, 0.044)
+for i in range(3):
+    aft.bar("lampGlass", -1.054, 1.302 + i * 0.103 + 0.038, 0.084, 0.006, 0.056)
+# 18. Punched beads on the stepped indicator and door track.
+for x, y in ((-1.285, 2.009), (-1.285, 1.821), (-1.215, 1.779), (-1.215, 1.089)):
+    front.disk("joint", x, y, 0.006, 0.049, 8)
+for y in (0.756, 0.881):
+    front.ring("ink", -1.091, y, [(0.041, 0.058), (0.035, 0.058)], 24)
+for i in range(4):
+    x = -1.254 + 0.043 * i
+    front.disk("steel", x, 0.213, 0.015, 0.046, 10)
+    front.disk("ink", x, 0.213, 0.008, 0.048, 10)
+for y in (0.107, 0.19):
+    front.bar("slope", 0.06, y, 0.61, 0.009, -0.615)
+for z in (-0.17, -0.43):
+    inside.line(
+        "hose", [(z, 0.998, 0.198), (z, 0.946, 0.21), (z, 0.875, 0.154), (z, 0.839, 0.029)], 0.009, 10, 2
+    )
+front.plate("edge", [(2.437, 1.136), (2.462, 1.359), (2.541, 1.46), (2.49, 1.287)], 0.0215)
+front.plate("ink", [(2.455, 1.134), (2.478, 1.353), (2.547, 1.482), (2.511, 1.296)], 0.022)
+front.line("steel", [(2.472, 1.185, 0.023), (2.484, 1.324, 0.024), (2.514, 1.375, 0.026)], 0.005, 6, 2)
+for x in (1.913, 3.384):
+    front.disk("joint", x - 0.146, 0.715, 0.045, 0.021, 18)
+    front.disk("ink", x - 0.146, 0.715, 0.032, 0.023, 18)
+    front.bar("amber", x - 0.149, 0.714, 0.041, 0.008, 0.026)
+
+
+# 17. Ribbed extrusions and their dark cell boundaries along the bore.
+def rib(a, b, material, rad):
+    pts = [(a, -1.645), (b, -1.645), (b, -0.44), (a, -0.44)]
+    bm = bmesh.new()
+    bm.faces.new([bm.verts.new((rad * cos(t), cy + rad * sin(t), depth)) for t, depth in reversed(pts)])
+    bm.normal_update()
+    lock.put(material, bm)
+
+
+for a, b in ((0.3, 0.398), (-0.216, -0.111), (-0.768, -0.69), (-1.234, -1.144)):
+    steps = 6
+    for i in range(steps):
+        rib(a + (b - a) * i / steps, a + (b - a) * (i + 1) / steps, "gasket", 1.071)
+for a in (0.41, 0.49, 0.57, 0.65, 0.73, 0.81, 0.89, 0.97, 1.05, 1.13):
+    rib(a - 0.005, a + 0.005, "ink", 1.075)
+for u in (-1.759, 1.772):
+    for y in (0.08, 0.792, 1.505) if u < 0 else (0.947, 1.666):
+        lock.disk("wall", u, y, 0.012, 0.012, 14)
+# 53. Short doublers and folded channel around the switch.
+for i in range(4):
+    aft.bar("joint", -1.055, 1.25 + 0.104 * i, 0.101, 0.006, 0.058)
+for x in (-1.116, -0.988):
+    for y in (1.232, 1.576):
+        aft.disk("joint", x, y, 0.006, 0.048, 10)
+# Same soft corner shade and packed output as the hall.
+counts = model.finish()
+if sum(counts.values()) > 45000:
+    raise ValueError(f"Hatch exceeds its triangle budget: {counts}")
+print("HATCH", counts, sum(counts.values()), "of 45000", flush=True)
+for ob in model.made.values():
+    for each in ob.data.color_attributes["shade"].data:
+        s = min(1.0, 0.62 + 0.38 * (each.color[0] - 0.3) / 0.7)
+        each.color = (s, s, s, 1.0)
+if __name__ != "preview":
+    model.write(OUT)
