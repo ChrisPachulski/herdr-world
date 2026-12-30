@@ -651,7 +651,7 @@ export const MONITOR = OPS.plot;
 // zones through its hatchways may hold.
 export const BUDGET = {
   spine: 100,      // no more than the fill
-  airlock: 58500,  // the airlock and the suit store: its Blender model is 44,349 of them
+  airlock: 58500,  // the airlock and the suit store: its Blender model is 44,825 of them
   galley: 50000,   // the galley: its Blender model is 44,748 of them
   cabins: 52000,   // the crew deck: its Blender model is 44,582 of them
   medbay: 50000,   // the medical bay: its Blender model is 44,802 of them
