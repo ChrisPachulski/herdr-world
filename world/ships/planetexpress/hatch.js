@@ -30,7 +30,7 @@ export function build({ zones }) {
   const model = roomModel(zone, BYTES, { place: PLACES.hatch, name: 'hatch', apart: ['lampRuby'], loose: { hall_panel: PANEL } });
   const { nodes, root } = model;
   nodes.door_hall.position.x = SHUT;
-  // The sleeve's far end, shut: the dark teal still 17 has down it.
+  // The sleeve's far end, shut, behind the ribbed backing the round door carries with it.
   const end = new THREE.Mesh(new THREE.CircleGeometry(1.14, 40).rotateY(Math.PI / 2), basic('#11242A', { fog: false, side: THREE.DoubleSide }));
   end.name = 'pe-airlock-end';
   end.position.set(-5.036, 1.29, 2.48);
