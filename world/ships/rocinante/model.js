@@ -8,8 +8,9 @@
 //              to a metre
 //              (a plate underfoot shines as the file says)
 //   the rest   the material's own colour, in one of the finishes below
-// All but the lamps and screens carry the shade Blender baked onto their corners. The lamps that
-// light the room are the deck's own (roomLamps), placed where the model has its fittings.
+// All but the lamps and screens carry the shade Blender baked onto their corners, and so do the lamps a
+// deck names (`falloff`), whose light dies away across them. The lamps that light the room are the
+// deck's own (roomLamps), placed where the model has its fittings.
 import { THREE, basic, canvasTex } from '../../../storyboard/rig.js';
 import { parse } from '../glb.js';
 
@@ -69,7 +70,7 @@ function carried(bytes) {
 
 // The three material for a glTF one. `maps` says which pictures a mapped material is laid with, by
 // the start of its name: { panel_map: ['ops-panel', 1.0], ... }, the file's name and metres a tile.
-function painted(gltf, maps, gain, tints, inside) {
+function painted(gltf, { maps, gain, tints, falloff }, inside) {
   const { name = '', pbrMetallicRoughness: pbr = {}, normalTexture, emissiveTexture, emissiveFactor = [1, 1, 1], extensions, alphaMode } = gltf;
   const [r, g, b, opacity] = pbr.baseColorFactor ?? [1, 1, 1, 1];
   const color = pbr.baseColorFactor ? new THREE.Color(r, g, b) : new THREE.Color(tints[name] ?? '#FFFFFF');
@@ -82,6 +83,7 @@ function painted(gltf, maps, gain, tints, inside) {
       color.setRGB(...emissiveFactor).multiplyScalar(extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1);
     }
     made.color.copy(color).multiplyScalar(gain[name] ?? 1);
+    made.vertexColors = !!falloff?.test(name);
   } else {
     const [roughness, metalness] = pbr.baseColorTexture && name.startsWith('plate') ? [pbr.roughnessFactor ?? 1, pbr.metallicFactor ?? 1] : FINISH[finishOf(name)];
     made = new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true, side: THREE.DoubleSide, transparent: clear, opacity: clear ? opacity : 1, depthWrite: !clear });
@@ -152,15 +154,16 @@ function join(node) {
 // The model `bytes` in `parent`, its origin at `at` in the room and turned by `turn`. Gives
 // { root, nodes, materials }: the nodes by their names and the lamps' and screens' materials by
 // theirs. `gain` makes a lamp brighter or dimmer than its own colour, by name; `tints` colours a
-// pictured surface the file gives no colour of its own.
-export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {} }) {
+// pictured surface the file gives no colour of its own. The lamps whose names `falloff` matches take
+// their light at each corner from the file.
+export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {}, falloff = null }) {
   const root = new THREE.Group();
   root.position.set(...at);
   root.rotation.y = turn;
   const inside = carried(bytes);
   const materials = {};
   root.add(...parse(bytes, (gltf) => {
-    const made = painted(gltf, maps, gain, tints, inside);
+    const made = painted(gltf, { maps, gain, tints, falloff }, inside);
     materials[made.name] = made;
     return made;
   }));

@@ -159,9 +159,10 @@ export const ENGINEERING = {
 ///////////////
 
 // The galley as blender/galley.py models it, its origin on the floor in the entry at its keel end
-// and its length along +z. The dorsal cargo access is a room of its own past the end of the crew
-// passage, built by service.js `shift` away from where its own metres have it; it is gone through by
-// the bay at the passage's end, and back.
+// and its length along +z. Before the entry, toward the keel, is the landing with the ladder in its
+// well and the lift's door. The dorsal cargo access is a room of its own through the door in the bay
+// at the end of the crew passage, built by service.js `shift` away from where its own metres have it,
+// its doorway a stride past that door.
 const GALLEY_AT = [-0.1, DECKS.galley, -0.4];
 export const inGalley = placedAt(GALLEY_AT);
 const CARGO_SHIFT = [1.83, 0, 4.7];
@@ -519,7 +520,7 @@ export const AREAS = {
       id: 'ops',
       name: 'Ops',
       zone: 'ops',
-      budget: 57000,
+      budget: 52000,
       lights: 10,
       spawn: { at: inOps([0, 0, 3.75]), facing: PI },
       shapes: OPS_FLOORS,
@@ -653,7 +654,7 @@ export const BUDGET = {
   galley: 50000,   // the galley: its Blender model is 38,494 of them
   cabins: 52000,   // the crew deck: its Blender model is 44,120 of them
   medbay: 50000,   // the medical bay: its Blender model is 44,812 of them
-  ops: 62000,      // ops: its Blender model is 50,991 of them
+  ops: 52000,      // ops: its Blender model is 44,651 of them
   cockpit: 50000,  // the cockpit: its Blender model is 44,140 of them
   service: 12000,  // the crate store and the cargo access
   shop: 49000,     // the machine shop: its Blender model is 44,559 of them
