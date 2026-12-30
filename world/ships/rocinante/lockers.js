@@ -256,7 +256,7 @@ export function build({ zones, parts }) {
     glows: glowing(materials, BATTLE),
     telltale: materials.screen_ink,
     bays: hangBays(root, nodes),
-    guns: gunLocker(root, LOCKERS.guns, Math.PI),
+    guns: gunLocker(root, LOCKERS.guns, Math.PI), gunsOpen: 0, gunSwing: null, lift: null,
     hatch: hangHatch(root, nodes.floor_hatch),
   };
   blank(nodes.screen_suits);
@@ -308,6 +308,13 @@ export function cockpit(g) {
 ///////////////
 
 const swung = (p, state) => (state?.on ? smooth(p) : 1 - smooth(p));
+// The gun locker's leaves, `open` of their way. One of them, open, stands over the deck's hatch, so the
+// hatch shuts them before its lid lifts, and the next press opens them again whatever it last did.
+function swingGuns(own, open) {
+  own.gunsOpen = open;
+  for (const leaf of own.guns) leaf.rotation.y = leaf.userData.turn * open;
+}
+const CLEARING = 0.25;                              // the part of the way down in which they shut
 // Ask something of the lock once for each press.
 const pressed = (own, key, count, ask) => {
   if (!own?.lock || own.lock.counts[key] === count) return;
@@ -332,7 +339,10 @@ export const controls = [
   {
     id: 'airlock-guns', part: 'roci-gun-locker', kind: 'door', label: 'Gun locker: open or shut it', seconds: 1.0,
     move: (p, own, state) => {
-      for (const leaf of own?.guns ?? []) leaf.rotation.y = leaf.userData.turn * swung(p, state);
+      if (!own?.guns) return;
+      if (own.gunSwing?.count !== state?.count) own.gunSwing = { count: state?.count, from: own.gunsOpen, to: own.gunsOpen > 0.5 ? 0 : 1 };
+      const { from, to, stopped } = own.gunSwing;
+      if (!stopped) swingGuns(own, from + (to - from) * smooth(p));
     },
   },
   {
@@ -349,8 +359,16 @@ export const controls = [
   {
     id: 'shop-down', part: 'roci-shop-down', kind: 'ladder', act: 'go', label: 'Deck hatch: climb down to the machine shop', seconds: 1.4,
     to: SHOP.foot,
-    move: (p, own) => {
-      if (own?.hatch) own.hatch.rotation.z = LID * lifted(p);
+    move: (p, own, state) => {
+      if (!own?.hatch) return;
+      if (own.lift?.count !== state?.count) own.lift = { count: state?.count, guns: own.gunsOpen };
+      const { guns } = own.lift;
+      const wait = guns > 0 ? CLEARING : 0;
+      if (wait) {
+        if (own.gunSwing) own.gunSwing.stopped = true;
+        swingGuns(own, guns * (1 - smooth(Math.min(1, p / wait))));
+      }
+      own.hatch.rotation.z = p > wait ? LID * lifted((p - wait) / (1 - wait)) : 0;
     },
   },
 ];

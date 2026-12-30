@@ -563,6 +563,38 @@ test("Rocinante's suit lockers and gun locker swing open on one click and shut o
   assert.ok(own.guns.every((leaf) => leaf.rotation.y === 0));
 });
 
+test("Rocinante's gun locker is shut before the deck hatch's lid lifts, and opens again on its next click", () => {
+  const scene = new THREE.Scene();
+  const room = rocinante.interior.build(scene, {});
+  const own = room.airlock;
+  const move = (id, p, on, count) => controls.find((control) => control.id === id).move(p, room, { on, count });
+  const lid = scene.getObjectByName('floor_hatch');
+  const boxOf = (object) => new THREE.Box3().setFromObject(object);
+  move('airlock-guns', 1, true, 1);
+  assert.equal(own.gunsOpen, 1);
+  let highest = 0;
+  for (let p = 0; p <= 1.0001; p += 0.02) {
+    move('shop-down', Math.min(1, p), true, 1);
+    scene.updateMatrixWorld(true);
+    highest = Math.max(highest, boxOf(lid).max.y);
+    if (own.hatch.rotation.z > 0) for (const leaf of own.guns) assert.ok(!boxOf(leaf).intersectsBox(boxOf(lid)), `the lid meets a leaf at ${p.toFixed(2)}`);
+  }
+  assert.ok(highest > 0.9, 'and the lid stands right up');
+  assert.equal(own.gunsOpen, 0);
+  assert.equal(own.hatch.rotation.z, 0);
+  move('airlock-guns', 1, false, 2);
+  assert.equal(own.gunsOpen, 1, 'one click opens it again');
+  // Shut while it is still swinging open.
+  move('airlock-guns', 0.9, true, 3);
+  move('airlock-guns', 1, true, 3);
+  move('airlock-guns', 0.5, false, 4);
+  for (const p of [0, 0.1, 0.25, 0.5]) {
+    move('shop-down', p, false, 2);
+    move('airlock-guns', 0.5 + p, false, 4);
+  }
+  assert.equal(own.gunsOpen, 0);
+});
+
 test("Rocinante's suit board shows each bay open or sealed, drawn again only when that changes", () => {
   const room = rocinante.interior.build(new THREE.Scene(), {});
   const own = room.airlock;
