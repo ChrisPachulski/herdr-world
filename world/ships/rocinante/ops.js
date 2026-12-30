@@ -37,11 +37,11 @@ const clamp = (v) => Math.min(1, Math.max(0, v));
 // most the engine draws at once.
 const both = (x, y, z, rest) => [{ at: [x, y, z], ...rest }, { at: [-x, y, z], ...rest }];
 const ROOM_LAMPS = [
-  ...both(1.10, 1.55, 1.9, { color: '#C6E6F0', power: 3.8, reach: 5 }),
+  ...both(1.10, 1.55, 1.9, { color: '#C6E6F0', power: 4.8, reach: 5 }),
   ...both(1.20, 1.50, 9.6, { color: '#C6E6F0', power: 4.2, reach: 5 }),
-  ...both(2.75, 1.95, 6.1, { color: '#CDEAF0', power: 4.4, reach: 4.2 }),
-  ...both(1.25, 0.40, 5.0, { color: '#30A6D2', power: 4.2, reach: 6.5 }),
-  { at: [0, 1.9, 3.2], color: '#34A2CE', power: 3.2, reach: 6 },
+  ...both(2.75, 1.95, 6.1, { color: '#CDEAF0', power: 7.0, reach: 4.4 }),
+  ...both(1.25, 0.40, 5.0, { color: '#30A6D2', power: 5.4, reach: 6.5 }),
+  { at: [0, 1.9, 3.2], color: '#34A2CE', power: 4.4, reach: 6 },
   { at: [0, 4.0, 5.7], color: '#2E9ED0', power: 9.5, reach: 11 },
 ];
 const FROSTED = 4;                                  // the first of them, the frosted panels', which stay white at battle stations
@@ -50,8 +50,8 @@ const BATTLE = /^lamp(Strip|Lens|Edge|Rim|Arch|Well)/;
 // The frosted glass is a cold white, which the file has nearer grey; the walls' frames are darker than
 // the file has them and the grating underfoot paler.
 const PAINT = {
-  panel_map: { color: '#282F35' }, panel_map_light: { color: '#525E64' }, grate: { color: '#98A09A' }, plate_map: { color: '#3A4448' },
-  lampFrost: { color: '#D2F6FB' }, lampFrostMid: { color: '#C6F0F8' }, lampFrostDim: { color: '#BCEBF6' },
+  panel_map: { color: '#282F35' }, panel_map_light: { color: '#525E64' }, grate: { color: '#B0B8B0' }, plate_map: { color: '#3A4448' },
+  doorEntry: { color: '#B4D8E6' }, lampFrost: { color: '#D2F6FB' }, lampFrostMid: { color: '#C6F0F8' }, lampFrostDim: { color: '#BCEBF6' },
 };
 // The panels whose light dies away toward their edges, as the model has it on their corners.
 const FALLOFF = /^lamp(Frost|Lens)/;
