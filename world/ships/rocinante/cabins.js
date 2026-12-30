@@ -31,10 +31,10 @@ const ease = (p) => p * p * (3 - 2 * p);
 // ceiling, the cyan strips up its arches, and in the cabin the lit lockers, the pin lamps over them
 // and the light over the door.
 const ROOM_LAMPS = [
-  { at: [0, 1.9, 1.7], color: '#78BADC', power: 3.5, reach: 5 },
-  { at: [0, 1.9, 4.9], color: '#90C8E4', power: 4.1, reach: 5.5 },
+  { at: [0, 1.9, 1.7], color: '#78BADC', power: 4.0, reach: 5 },
+  { at: [0, 1.9, 4.9], color: '#90C8E4', power: 4.6, reach: 5.5 },
   { at: [0.35, 1.7, 7.0], color: '#6FB6E2', power: 2.4, reach: 4.5 },
-  { at: [0, 1.9, 10.1], color: '#8CC6EC', power: 3.4, reach: 5 },
+  { at: [0, 1.9, 10.1], color: '#8CC6EC', power: 4.0, reach: 5 },
   { at: [0.8, 1.15, 0.55], color: '#1FA8DC', power: 2.4, reach: 3 },
   { at: [-0.75, 1.15, 3.2], color: '#1FA8DC', power: 2.4, reach: 3.2 },
   { at: [0, 1.15, 12.0], color: '#2A98E0', power: 2.4, reach: 3.2 },
@@ -72,7 +72,7 @@ function setDoor(door, open) {
 
 export function build({ zones, parts }) {
   const zone = zones.cabins;
-  const model = deckModel(zone, BYTES, { at: CABINS.at, gain: { lampWhite: 1.2, lampLocker: 0.85 } });
+  const model = deckModel(zone, BYTES, { at: CABINS.at, gain: { lampWhite: 1.2, lampLocker: 0.85, lampDeck: 1.6 } });
   const { root, nodes, materials } = model;
   const own = {
     model, now: 0, burnAt: null, doors: {},
