@@ -96,7 +96,7 @@ const VIEWS = [
   solved('34', 'engine', [0, 1.6], [-6.331, 1.907, -7.93], [2.38162, -0.05204], 2776.05, { c: [545.03, 646.7], roll: 0.03119, cut: PORT_CORNER, without: RACK, bars: 184, note: 'the engine room and its two furnaces' }),
   solved('32', 'quarters', [0.2, 1.7], [3.1, 1.04, 1.812], [-0.9, 1.04, 1.812], 1000, { note: 'the hammocks and the desk' }),
   solved('33', 'closet', [6, 0.7], [6, 1.4, -1.625], [6, 1.4, 1.91], 1480, { c: [742, 540], near: 1.7, note: 'the supply closet' }),
-  solved('39', 'galley', [-1.7, 1], [0, 1.08, 1.08], [0, 1.08, 6.6], 2700, { note: 'the galley table and window' }),
+  solved('39', 'galley', [-1.7, 1], [0, 0.99153846, 1.08], [0, 0.99153846, 6.6], 2700, { c: [800, 493.27], note: 'the galley table and window' }),
   solved('40', 'blueroom', [0, 2.62], [0.0031, 1.2387, 15.237], [0.0091, 1.1735, 10.2374], 3362.94, { c: [812.06, 451.41], roll: -0.0006, near: 8.22, note: 'the blue room and the hall through its doorway' }),
   solved('40', 'blueroom', [0, 2.62], [0, 1.7, 2.62], [0, 1.45, -3], 700, { as: '40door', note: 'through the open door, from the owner\'s eye' }),
   solved('38', 'blueroom', [0, 7.12], [2.8376, 1.5208, 16.7022], [0.2744, 1.5051, 12.4093], 3156.21, { c: [-91.27, 317.45], roll: 0.00619, cut: [[[0, 0, 7.6], [0, 0, -1]]], floor: 0.003, note: 'the game table' }),

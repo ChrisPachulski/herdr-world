@@ -114,8 +114,8 @@ function sidePassage(kit) {
   kit.box([x1 - 0.012, 0.72, S0 + 0.12], [x1, high - 0.16, S1 - 0.12], TONE.panel);
   // the galley's door surround
   for (const [a, b] of [[door0 - 0.1, door0 + 0.012], [door1 - 0.012, door1 + 0.1]]) kit.box([a, 0, S1 - 0.03], [b, high, S1 + 0.075], TONE.rib);
-  kit.box([door0, high - 0.04, S1 - 0.03], [door1, high, S1 + 0.075], TONE.rib);
-  kit.box([door0, -0.03, S1 - 0.01], [door1, -0.003, S1 + 0.17], TONE.seam);
+  kit.box([door0 + 0.004, high - 0.04, S1 - 0.03], [door1 - 0.004, high, S1 + 0.075], TONE.rib);
+  kit.box([door0 + 0.004, -0.03, S1 - 0.01], [door1 - 0.004, -0.003, S1 + 0.17], TONE.seam);
 }
 
 ///////////////
