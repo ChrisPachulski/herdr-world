@@ -139,7 +139,7 @@ export function build({ zones, parts }) {
   own.scan = { face, key: '', doneAt: null };
   hitBox(zone, 'roci-autodoc-display', 0.12, 0.5, 0.8, ...inMedbay(glass.point(0.5, 0.5)));
   const [x, y, z] = MEDBAY.chair.eye;
-  own.chair = hitBox(zone, 'roci-autodoc-bed', 1.7, 1.0, 0.74, x - 0.42, y - 0.75, z);
+  own.chair = hitBox(zone, 'roci-autodoc-bed', 1.7, 1.0, 0.74, x - 0.46, y - 0.77, z);
 
   // The hatch: its leaves shut while the lift takes the owner, and the ladder behind it, up and down.
   parts.spine.lifts.medbay = [[nodes.door_left, 1], [nodes.door_right, -1]].map(([leaf, side]) => {

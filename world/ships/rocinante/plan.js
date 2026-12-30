@@ -199,7 +199,7 @@ export const inMedbay = placedAt(MEDBAY_AT);
 export const MEDBAY = {
   at: MEDBAY_AT,
   overhead: { at: [0.12, -0.56], half: [0.36, 0.48] },        // the way on up the ladder
-  chair: { node: 'chair_2', eye: inMedbay([1.57, 1.36, 3.63]), look: inMedbay([-2.2, 1.6, 2.4]), stand: inMedbay([-0.4, 0, 3.6]) },
+  chair: { node: 'chair_2', eye: inMedbay([1.61, 1.38, 3.66]), look: inMedbay([-2.2, 1.6, 2.4]), stand: inMedbay([-0.4, 0, 3.63]) },
   stand: { at: inMedbay([0, 0, 0.8]), facing: PI },
 };
 
@@ -357,8 +357,8 @@ const CABINS_FLOORS = [
 // The medical bay's floor: the hatch, the length of the room before the chairs, and the bays between them.
 const MEDBAY_FLOORS = [
   { ...rectIn(MEDBAY_AT)(-0.2, 0.2, -0.3, 0.45), y: DECKS.medbay },
-  { ...polyIn(MEDBAY_AT)([[-1.7, 0.42], [1.8, 0.42], [1.8, 0.85], [0.8, 0.92], [0, 1.15], [-0.1, 1.9], [0.35, 2.15], [0.9, 2.34], [1.75, 2.36], [1.75, 2.93], [0.85, 2.97], [0, 3.17], [-0.14, 3.4],
-    [-0.14, 3.95], [0.1, 4.15], [0.8, 4.36], [1.9, 4.42], [1.9, 5.1], [1.7, 5.2], [1.7, 5.65], [0.8, 5.7], [0.1, 5.88], [-0.1, 6.1], [-0.1, 6.65], [-1.7, 6.65]]), y: DECKS.medbay },
+  { ...polyIn(MEDBAY_AT)([[-1.7, 0.42], [1.8, 0.42], [1.8, 0.66], [0.9, 0.66], [0, 1.06], [-0.1, 1.85], [0.35, 2.07], [0.9, 2.3], [1.75, 2.36], [1.75, 2.98], [0.85, 3.02], [0, 3.2], [-0.12, 3.43],
+    [-0.12, 3.98], [0.1, 4.18], [0.8, 4.42], [1.9, 4.46], [1.9, 5.1], [1.7, 5.2], [1.7, 5.65], [0.8, 5.7], [0.1, 5.88], [-0.1, 6.1], [-0.1, 6.65], [-1.7, 6.65]]), y: DECKS.medbay },
   under(MEDBAY.chair.eye, DECKS.medbay),
 ];
 
@@ -646,7 +646,7 @@ export const BUDGET = {
   airlock: 52000,  // the airlock and the suit store: its Blender model is 36,139 of them
   galley: 50000,   // the galley: its Blender model is 37,762 of them
   cabins: 52000,   // the crew deck: its Blender model is 44,662 of them
-  medbay: 50000,   // the medical bay: its Blender model is 44,716 of them
+  medbay: 50000,   // the medical bay: its Blender model is 44,812 of them
   ops: 62000,      // ops: its Blender model is 50,991 of them
   cockpit: 50000,  // the cockpit: its Blender model is 44,140 of them
   service: 12000,  // the crate store and the cargo access

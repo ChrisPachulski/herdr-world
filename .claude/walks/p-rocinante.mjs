@@ -323,7 +323,7 @@ export default async ({ page, wait, press, stand, evalIn }) => {
   if (want('40')) await press('cabins-holden');
   await deckShot('41', 'cabins', inCabins, [1.564, 1.486, 4.829], [3.239, 1.105, 8.441], 30.409, -1.92, 1.69);
   await deckShot('42', 'cabins', inCabins, [-0.707, 0.541, 0.224], [-0.367, 1.247, 4.147], 40.179, 1.342, 0.045);
-  await deckShot('39', 'medbay', inMedbay, [0.793654, 1.258262, 8.140397], [0.682081, 1.26353, 7.146655], 28.92665, -0.16862, 1.38);
+  await deckShot('39', 'medbay', inMedbay, [0.784163, 1.25087, 8.154874], [0.674416, 1.257352, 7.160936], 29.05944, -0.16782, 1.38);
   await deckShot('43', 'medbay', inMedbay, [-2.133452, 1.23672, 0.432902], [-1.28524, 1.31361, 0.95695], 25.23118, 1.15153, 0.05);
   // The panes of glass before the pilot are up in 34.
   if (want('31')) {                                        // the projection before the pilot is up while he is in his couch
