@@ -298,7 +298,7 @@ export const HATCH = {
   id: 'hatch', name: 'Hatch room', zone: 'hatch', budget: 49500, lights: 0,
   spawn: nav('hatch', [0.4, 2.4], 0),
   shapes: [area('hatch', [
-    [-2.95, 0.95], [-2.75, 0.95], [-2.6, 0.4], [1.35, 0.4], [1.5, 0.6], [2.3, 0.6], [2.2, 1.3], [2.55, 1.88], [3.75, 1.88], [3.75, 4.25], [-3.0, 4.25],
+    [-2.95, 0.95], [-2.5, 0.95], [-2.44, 0.4], [1.35, 0.4], [1.5, 0.6], [2.3, 0.6], [2.2, 1.3], [2.55, 1.88], [3.75, 1.88], [3.75, 4.25], [-3.0, 4.25],
   ]), SILLS.hatch, SILLS.passage],
   blocks: [D.hatch, D.passage],
   anchors: { well: { at: head, facing: forward }, airlock: nav('hatch', [-2.6, 1.0], port) },

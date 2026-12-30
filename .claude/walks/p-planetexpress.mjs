@@ -81,7 +81,7 @@ const VIEWS = [
   solved('17', 'hatch', [0, 2.4], [0.88, 1.256, 0.29], [-3.4857, 1.256, 2.7274], 1642, { c: [830, 344], roll: 0.003, near: 0.82, note: 'the airlock door in the hatch room' }),
   solved('18', 'hatch', [0, 1.3], [-5.754, 3.958, 6.128], [-2.2404, 3.673, 2.5821], 2371.66, { c: [800, -314.52], roll: 0.0232, near: 6.35, note: 'the hatch room, its door and its well' }),
   solved('18', 'hatch', [0, 1.3], [0, 1.65, 2.2], [0, 1.4, -5], 700, { as: '18door', note: 'through the open door into the hall' }),
-  solved('53', 'hatch', [0, 2.4], [0.04, 2.2825, -2.69], [0.04, 2.2825, 2.31], 1761, { c: [810, 196], roll: -0.001, near: 3.12, note: 'the hatch room\'s service wall' }),
+  solved('53', 'hatch', [0, 2.4], [0.04, 2.2825, -2.69], [0.04, 2.2825, 2.31], 1776, { c: [810, 190], roll: -0.001, near: 3.12, note: 'the hatch room\'s service wall' }),
   solved('19', 'passage', [0, 1.5], [0, 1.22, 0.85], [0, 1.22, 9], 908, { c: [800, 555], note: 'the lit passage' }),
   solved('31', 'passage', [-7.2, 11.6], [-8.8, 1.076, 10.4], [0, 1.076, 10.4], 1070, { c: [-379, 493], note: 'the cross passage, its door and consoles' }),
   solved('52', 'passage', [-7.2, 11.6], [-8.8, 1.076, 10.4], [0, 1.076, 10.4], 1070, { c: [425, 493], note: 'the cross passage' }),
