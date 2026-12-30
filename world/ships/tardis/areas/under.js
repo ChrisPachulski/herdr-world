@@ -361,58 +361,6 @@ function drawPaint(part) {
   };
 }
 
-// Bone: pale sand, smooth, finely ridged along the limb, with a few small pits in it, longer than
-// they are wide the way the limb runs.
-function drawBone(part) {
-  return (pen, w, h) => {
-    const map = part === 'map';
-    pen.fillStyle = { map: '#CBB48E', high: '#B0B0B0', rough: '#A8A8A8' }[part];
-    pen.fillRect(0, 0, w, h);
-    if (part === 'rough') {
-      stains(pen, w, h, 24, 111, 30, 100, () => '120,120,120,0.5');
-      return;
-    }
-    stains(pen, w, h, 60, 113, 20, 130, (k) => (map ? ['168,134,92,0.24', '224,200,158,0.3', '150,118,78,0.16'][k % 3] : k % 2 ? '130,130,130,0.4' : '196,196,196,0.4'));
-    pen.lineCap = 'round';
-    for (let k = 0; k < 1500; k += 1) {              // the ridges
-      const [x, y] = [jit(k, 121) * w, jit(k, 122) * h];
-      const long = 40 + 90 * jit(k, 123);
-      const lean = Math.sin(y * 0.0123 + x * 0.0061) * 0.35 + (jit(k, 124) - 0.5) * 0.3;
-      const lift = k % 2;
-      pen.strokeStyle = map ? (lift ? 'rgba(214,174,116,0.09)' : 'rgba(76,46,20,0.1)') : (lift ? 'rgba(206,206,206,0.13)' : 'rgba(126,126,126,0.15)');
-      pen.lineWidth = 1.5 + 4 * jit(k, 125);
-      for (const [dx, dy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) {
-        if (x + dx < -60 || x + dx > w + 60 || y + dy < -140 || y + dy > h + 10) continue;
-        pen.beginPath();
-        pen.moveTo(x + dx, y + dy);
-        pen.quadraticCurveTo(x + dx + lean * long * 0.2, y + dy + long / 2, x + dx + lean * long, y + dy + long);
-        pen.stroke();
-      }
-    }
-    for (let k = 0; k < 130; k += 1) {               // the pits
-      const [x, y] = [jit(k, 131) * w, jit(k, 132) * h];
-      const drift = 0.5 + 0.5 * Math.sin((x / w) * TAU + 1.3) * Math.cos((y / h) * TAU * 2 + 0.6);
-      if (jit(k, 136) > 0.35 + 0.65 * drift) continue;
-      const r = 1.2 + 2.1 * jit(k, 133) ** 1.7 + (k % 23 ? 0 : 1.4);
-      const lean = Math.sin(y * 0.0123 + x * 0.0061) * -0.35 + (jit(k, 134) - 0.5) * 0.5;
-      for (const [dx, dy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) {
-        if (x + dx < -24 || x + dx > w + 24 || y + dy < -24 || y + dy > h + 24) continue;
-        pen.save();
-        pen.translate(x + dx, y + dy);
-        pen.rotate(lean);
-        pen.scale(1, 1.5 + 1.5 * jit(k, 135));
-        const pit = pen.createRadialGradient(0, 0, 0, 0, 0, r * 1.35);
-        for (const [at, tint] of map
-          ? [[0, 'rgba(96,66,38,0.6)'], [0.55, 'rgba(112,80,48,0.5)'], [0.8, 'rgba(140,106,68,0.25)'], [1, 'rgba(150,116,78,0)']]
-          : [[0, 'rgba(8,8,8,1)'], [0.55, 'rgba(40,40,40,0.9)'], [1, 'rgba(150,150,150,0)']]) pit.addColorStop(at, tint);
-        pen.fillStyle = pit;
-        disc(pen, 0, 0, r * 1.35);
-        pen.restore();
-      }
-    }
-  };
-}
-
 // The light the room's lamps throw on its floor ('floor') or its ceiling ('ceiling'), the whole
 // round of it seen from above, x to the right and z down: the long panels overhead, the heart in
 // the middle of the floor, and the wall lamps round its rim.

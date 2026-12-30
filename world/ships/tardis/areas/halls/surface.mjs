@@ -1,7 +1,6 @@
-// The corridors' two surfaces, worked out here and kept as pictures beside this file: the cast metal
-// of the walls, frames and deck, and the coral. Each is a square that repeats, in two pictures:
-// '-wear', the marks on it (metal: red verdigris, green grime, blue scratches and rubbed places; coral:
-// red its light and dark, green how open to the light a point is, blue brown stains), and '-slope',
+// The corridors' cast metal, of the walls, frames and deck, worked out here and kept as pictures beside this
+// file (the coral's skin is made as the page loads: coral-skin.js). A square that repeats, in two pictures:
+// '-wear', the marks on it (red verdigris, green grime, blue scratches and rubbed places), and '-slope',
 // the way its surface leans. Run after a change, with any Python that has Pillow:
 //   node world/ships/tardis/areas/halls/surface.mjs python3
 import { writeFileSync, rmSync } from 'node:fs';
@@ -100,31 +99,4 @@ const over = (fn) => { const out = new Float32Array(N * N); for (let y = 0; y < 
   const high = over((u, v, i) => 1.5 * beaten[i] + 1.1 * cloud(u, v, 60, 3, 81) + 0.35 * cloud(u, v, 200, 2, 83) - 1.7 * pits[i] - 0.75 * cuts[i] - 0.25 * fine[i] + 0.5 * verdigris[i] * cloud(u, v, 90, 2, 91));
   picture('metal-wear', (i) => [verdigris[i], dirt[i], rub[i]]);
   picture('metal-slope', slope(high, 1.5));
-}
-
-///////////////
-// Coral, a square 0.9 m across, its length up the picture
-///////////////
-{
-  // Pores of three sizes, thick in some places and sparse in others, each with a low lip.
-  const holes = [[13, 0.42, 0.3, 101], [30, 0.36, 0.34, 111], [64, 0.3, 0.36, 121]];
-  const crowd = over((u, v) => step(0.32, 0.7, cloud(u, v, 5, 3, 131)));
-  const pore = over(() => 0);
-  const lip = over(() => 0);
-  for (const [f, few, wide, s] of holes) over((u, v, i) => {
-    const w = 0.012 * (noise(u, v, 40, 40, s + 7) - 0.5);
-    const [d, own] = cells(u + w, v - w, f, s);
-    if (own < few + 0.14 + 0.42 * (1 - crowd[i])) return 0;
-    const r = wide * (0.45 + 0.75 * own * own);
-    pore[i] = Math.max(pore[i], 1 - step(r * 0.45, r, d));
-    lip[i] = Math.max(lip[i], step(r * 0.85, r * 1.1, d) * (1 - step(r * 1.1, r * 1.7, d)));
-    return 0;
-  });
-  const grain = over((u, v) => cloud(u, v, 24, 4, 141, 0.35));
-  const swell = over((u, v) => cloud(u, v, 5, 3, 151, 0.5));
-  const crust = over((u, v) => cloud(u, v, 110, 2, 161));
-  const high = over((u, v, i) => 5 * swell[i] + 2.4 * grain[i] + 0.9 * crust[i] - 5.2 * pore[i] + 0.9 * lip[i]);
-  const stain = over((u, v) => step(0.5, 0.78, cloud(u, v, 4, 5, 171)));
-  picture('coral-wear', (i) => [0.5 + 0.55 * (grain[i] - 0.5) + 0.3 * (crust[i] - 0.5) + 0.12 * lip[i] - 0.1 * pore[i], 1 - 0.88 * pore[i], stain[i]]);
-  picture('coral-slope', slope(high, 1.5));
 }
