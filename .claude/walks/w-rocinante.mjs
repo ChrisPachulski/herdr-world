@@ -451,12 +451,24 @@ export default async ({ page, wait, shot: picture, press, point }) => {
   const crew = (x, z) => { const at = inCabins([x, 0, z]); return [at[0], at[2]]; };   // the crew deck's own metres
   await to('along the corridor to Kamal\'s and Burton\'s doors', crew(0, 5.0), 'cabins');
   await work('cabins-kamal', 'roci-door-kamal');
+  await to('into Kamal\'s cabin', crew(2.5, 4.7), 'cabins');
+  await shot('rocinante-8c-kamal');
+  await work('cabins-kamal', 'roci-door-kamal');
+  await work('cabins-kamal', 'roci-door-kamal');
+  await to('back out to the corridor', crew(0, 4.9), 'cabins');
   await work('cabins-burton', 'roci-door-burton');
+  await to('into Burton\'s cabin', crew(-2.5, 4.9), 'cabins');
+  await shot('rocinante-8d-burton');
+  await to('and out again', crew(0, 4.9), 'cabins');
   await to('to the corridor\'s near end', crew(0, 1.0), 'cabins');
   await shot('rocinante-8b-near-end');
   await to('back to the ladder', crew(-0.7, 7.2), 'cabins');
   await to('past it to the head', crew(-0.5, 9.9), 'cabins');
   await work('cabins-head', 'roci-door-head');
+  await to('into the head', crew(-2.05, 10.06), 'cabins');
+  await to('and its shower', crew(-3.06, 10.13), 'cabins', DECKS.cabins);
+  await shot('rocinante-8e-head');
+  await to('out of the head', crew(-0.5, 10.1), 'cabins');
   await to('to the lift at the far end', crew(0, 11.6), 'cabins');
   await to('back past the ladder', crew(0.72, 9.2), 'cabins');
   await to('into Holden and Naomi\'s cabin', crew(2.6, 8.0), 'cabins');

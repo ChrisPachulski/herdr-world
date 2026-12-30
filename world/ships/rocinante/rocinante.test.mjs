@@ -137,12 +137,10 @@ test("Every one of Rocinante's ladders and lifts sets the owner down on a floor 
 });
 
 // What lies behind each door that is opened and not gone through: a floor to walk onto, a cupboard with
-// its things in it, or the open hull. PENDING are the crew deck's doors on a bare recess, whose rooms
-// are being modelled: each comes out of here with its room.
-const BEHIND = { 'cabins-holden': { area: 'cabins', at: inCabins([2.4, 0, 7.5]) } };
+// its things in it, or the open hull.
+const BEHIND = Object.fromEntries(Object.entries(CABINS.rooms).map(([name, { stand }]) => [`cabins-${name}`, { area: 'cabins', at: stand }]));
 const CUPBOARDS = ['airlock-suit', 'airlock-suit-nagata', 'airlock-suit-kamal', 'airlock-suit-burton', 'airlock-guns'];
 const OUTSIDE = ['cargo-hatch'];
-const PENDING = ['cabins-kamal', 'cabins-burton', 'cabins-head'];
 
 test("Every door, hatch and ladder worked aboard Rocinante leads to an area with a floor, no two on a deck to the same place, and the doors shut for good are worked by nothing", () => {
   const scene = new THREE.Scene();
@@ -168,14 +166,14 @@ test("Every door, hatch and ladder worked aboard Rocinante leads to an area with
       const landing = `${deckOf(part)} to ${to.at.join()}`;
       assert.ok(!landings.has(landing), `${id} and ${landings.get(landing)} go to the same place`);
       landings.set(landing, id);
-    } else if (kind === 'door' && !CUPBOARDS.includes(id) && !OUTSIDE.includes(id) && !PENDING.includes(id)) {
+    } else if (kind === 'door' && !CUPBOARDS.includes(id) && !OUTSIDE.includes(id)) {
       const behind = BEHIND[id];
       assert.ok(behind, `${id} opens on something named here`);
       assert.equal(standAt(plan, behind.at[0], behind.at[2], behind.at[1])?.area, behind.area, `${id} opens on a floor`);
     }
   }
   assert.ok(ways > 20 && landings.size > 12);
-  for (const id of [...CUPBOARDS, ...OUTSIDE, ...PENDING, ...Object.keys(BEHIND)]) assert.ok(controls.some((c) => c.id === id), `${id} is still a door`);
+  for (const id of [...CUPBOARDS, ...OUTSIDE, ...Object.keys(BEHIND)]) assert.ok(controls.some((c) => c.id === id), `${id} is still a door`);
   const shut = ['door_far', 'door_entry', 'entry'];
   for (const door of shut) for (const { id, part } of controls) assert.ok(!boxOf(part).intersectsBox(boxOf(door)), `${id} is on ${door}, which is shut for good`);
 });
@@ -726,8 +724,9 @@ test("Rocinante's galley, crew deck and medical bay join their spawns to every f
     row('galley to where the table stands the owner up', 'galley', stand('galley-table')),
     ...legs("crew deck through Holden's door into the cabin", DECKS.cabins, [CABINS.stand.at, inCabins([0.9, 0, 7.5]), inCabins([2.0, 0, 7.5]), anchor('cabins', 'holden'), stand('cabins-bunk')]),
     ...legs('crew deck past the ladder to the head and the lift', DECKS.cabins, [CABINS.stand.at, inCabins([-0.75, 0, 7.3]), inCabins([-0.75, 0, 9.0]), anchor('cabins', 'head'), CABINS.lift.at]),
-    row("crew deck to Kamal's door", 'cabins', anchor('cabins', 'kamal')),
-    row("crew deck to Burton's door", 'cabins', anchor('cabins', 'burton')),
+    ...legs("crew deck through Kamal's door into his cabin", DECKS.cabins, [CABINS.stand.at, anchor('cabins', 'kamal'), CABINS.rooms.kamal.stand]),
+    ...legs("crew deck through Burton's door into his cabin", DECKS.cabins, [CABINS.stand.at, anchor('cabins', 'burton'), CABINS.rooms.burton.stand]),
+    ...legs('corridor into the head and its shower', DECKS.cabins, [anchor('cabins', 'head'), CABINS.rooms.head.stand, inCabins([-2.7, 0, 10.13]), inCabins([-3.06, 0, 10.13])]),
     row('medical bay to the autodoc', 'medbay', anchor('medbay', 'autodoc')),
     row('medical bay to where the bed stands the owner up', 'medbay', stand('medbay-bed')),
   ]), []);
@@ -752,11 +751,17 @@ test("Rocinante's cabin doors slide open on one click and back shut on the next"
   const slid = (name) => Math.abs(room.cabins.doors[name].leaf.position.z);
   const press = (name, on) => controls.find((c) => c.id === `cabins-${name}`).move(1, room, { on, count: 1 });
   for (const name of ['kamal', 'burton', 'head']) {
+    const [x, y, z] = CABINS.rooms[name].door;
+    const sill = inCabins([x + Math.sign(x) * 0.04, y, z]);
+    const { room: behind } = room.cabins.doors[name];
     assert.equal(slid(name), 0);
+    assert.ok(!allows(room, ...sill) && !behind.visible, `${name} is shut`);
     press(name, true);
     assert.ok(slid(name) > 0.9, `${name} opens the whole width of its doorway`);
+    assert.ok(allows(room, ...sill) && behind.visible, `${name} is walked through and shows its room`);
     press(name, false);
     assert.equal(slid(name), 0, `${name} shuts`);
+    assert.ok(!allows(room, ...sill));
   }
   // Holden's stands open until it is shut, and is not walked through while it is.
   const sill = inCabins([1.45, 0, 7.5]);
@@ -1007,6 +1012,7 @@ function cabinWalk() {
   const room = rocinante.interior.build(scene, {});
   rocinante.interior.doors(1, rocinante.build(new THREE.Group(), kit(rocinante.accent, rocinante.paint)), room);
   roomDoors(1, room.airlock, 'inner');
+  for (const name of ['kamal', 'burton', 'head']) controls.find((c) => c.id === `cabins-${name}`).move(1, room, { on: true, count: 1 });
   const faces = drawn(scene);
   const { threshold } = plan;
   // The eye over the feet, grown by the room's scale just inside the doorway as the cabin grows it.

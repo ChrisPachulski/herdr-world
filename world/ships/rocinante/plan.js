@@ -191,6 +191,15 @@ const CABINS_AT = [-0.1, DECKS.cabins, -9.75];
 export const inCabins = placedAt(CABINS_AT);
 export const CABINS = {
   at: CABINS_AT,
+  // The rooms behind the doors that open: each one's door by the middle of its doorway on the
+  // corridor's wall, its walls [x0, x1, z0, z1], and a place inside to stand. Holden and Naomi's is part of the
+  // deck's own model, the others of blender/crewrooms.py's (`node`), in the same metres.
+  rooms: {
+    kamal: { door: [1.41, 0, 4.9], leaf: 'door_cabin_2', walls: [1.5, 4.2, 3.45, 5.85], node: 'cabin_kamal', stand: inCabins([2.5, 0, 4.65]) },
+    burton: { door: [-1.41, 0, 4.9], leaf: 'door_cabin_6', walls: [-4.2, -1.5, 3.7, 6.1], node: 'cabin_burton', stand: inCabins([-2.5, 0, 4.9]) },
+    head: { door: [-1.41, 0, 10.13], leaf: 'door_cabin_8', walls: [-3.6, -1.5, 9.32, 10.94], node: 'head', stand: inCabins([-2.3, 0, 10.06]) },
+    holden: { door: [1.41, 0, 7.505], leaf: 'door_cabin_3', walls: [1.5, 5.0, 5.9, 10.11], stand: inCabins([2.4, 0, 8.2]) },
+  },
   berth: { eye: inCabins([4.3, 1.0, 8.2]), look: inCabins([2.7, 1.05, 6.6]), stand: inCabins([3.3, 0, 7.8]) },
   stand: { at: inCabins([0, 0, 6.6]), facing: PI },          // before the ladder, looking down the corridor past it
   lift: { at: inCabins([0, 0, 11.7]), facing: 0 },
@@ -376,12 +385,17 @@ const GALLEY_FLOORS = [
   under(GALLEY.seat.eye, DECKS.galley),
 ];
 
-// The crew deck's floor: the corridor round the ladder, and Holden and Naomi's cabin through its
-// door between the seats, the berths and the desk.
+// The crew deck's floor: the corridor round the ladder, Holden and Naomi's cabin through its door
+// between the seats, the berths and the desk; and through theirs Kamal's cabin, Burton's, and the head
+// with its shower, whose grate is a step up.
 const CABINS_FLOORS = [
   { ...polyIn(CABINS_AT)([[-0.8, 0.32], [0.8, 0.32], [0.8, 5.98], [0.69, 6.05], [0.69, 6.31], [0.8, 6.38], [0.8, 6.5], [1.0, 6.6], [1.0, 7.26], [2.6, 7.26], [2.9, 7.0], [3.2, 6.7], [3.2, 6.25], [3.6, 6.25], [3.6, 8.6], [3.57, 8.65], [3.57, 9.0], [1.78, 9.0], [1.78, 7.75], [1.0, 7.75],
     [1.0, 8.35], [0.8, 8.42], [0.62, 8.5], [0.55, 8.56], [0.55, 8.94], [0.8, 9.1], [0.8, 12.1], [-0.8, 12.1], [-0.8, 8.6], [-1.0, 8.5], [-1.0, 6.6], [-0.8, 6.5]]), y: DECKS.cabins,
   holes: [rectIn(CABINS_AT)(-0.56, 0.56, 7.5, 8.45), rectIn(CABINS_AT)(-0.4, 0.4, 8.45, 8.7), rectIn(CABINS_AT)(-0.62, 0.62, 7.88, 8.32)] },
+  { ...polyIn(CABINS_AT)([[0.7, 4.72], [1.95, 4.72], [1.95, 4.2], [3.02, 4.2], [3.02, 5.05], [1.92, 5.05], [1.92, 5.08], [0.7, 5.08]]), y: DECKS.cabins },
+  { ...polyIn(CABINS_AT)([[-0.7, 4.72], [-1.95, 4.72], [-1.95, 4.5], [-3.02, 4.5], [-3.02, 5.3], [-1.95, 5.3], [-1.95, 5.08], [-0.7, 5.08]]), y: DECKS.cabins },
+  { ...polyIn(CABINS_AT)([[-0.7, 9.93], [-1.9, 9.93], [-2.0, 9.97], [-2.62, 9.97], [-2.7, 10.05], [-2.78, 10.05], [-2.78, 10.22], [-2.62, 10.22], [-2.42, 10.13], [-2.03, 10.13], [-1.92, 10.25], [-1.8, 10.33], [-0.7, 10.33]]), y: DECKS.cabins },
+  { ...polyIn(CABINS_AT)([[-2.74, 10.05], [-3.0, 10.05], [-3.02, 9.92], [-3.12, 9.92], [-3.12, 10.33], [-3.02, 10.33], [-3.0, 10.22], [-2.74, 10.22]]), y: round(DECKS.cabins + 0.05) },
   under(CABINS.berth.eye, DECKS.cabins),
 ];
 
@@ -513,7 +527,7 @@ export const AREAS = {
       id: 'cabins',
       name: 'The crew deck',
       zone: 'cabins',
-      budget: 52000,
+      budget: 80000,
       lights: 10,
       spawn: CABINS.stand,
       shapes: CABINS_FLOORS,
@@ -679,7 +693,7 @@ export const BUDGET = {
   spine: 900,      // the lift's car, and its signs and buttons on five decks
   airlock: 58500,  // the airlock and the suit store: its Blender model is 44,632 of them
   galley: 50000,   // the galley: its Blender model is 44,555 of them
-  cabins: 52000,   // the crew deck: its Blender model is 44,998 of them
+  cabins: 80000,   // the crew deck: its Blender models are 44,998 of them and, behind three doors, 29,738
   medbay: 50000,   // the medical bay: its Blender model is 44,915 of them
   ops: 52000,      // ops: its Blender model is 44,797 of them
   cockpit: 50000,  // the cockpit: its Blender model is 44,644 of them
