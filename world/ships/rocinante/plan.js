@@ -169,11 +169,12 @@ export const GALLEY = {
   seat: { eye: inGalley([0.2, 1.3, 3.9]), look: inGalley([-0.7, 1.25, 8.5]), stand: inGalley([-0.1, 0, 3.25]) },  // the middle stool on the near side of the table
   well: { at: [-0.1, -1.65], half: [0.5, 0.75] },              // the ladder's, through the deck and the ceiling, in the model
   liftDoor: { at: [1.15, -1.3], half: 0.555 },
-  cargoDoor: { at: [3.508, 1.7], half: 0.53 },                  // in the side wall, facing -x
+  cargoDoor: { at: [3.508, 1.7], half: 0.53, ajar: 0 },         // in the side wall, facing -x; `ajar` is how far it is open now (galley.js), and each room shows through it while it is
   stand: { at: inGalley([-0.1, 0, -0.45]), facing: PI },       // on the landing with the well behind, looking in through the entry
   lift: { at: inGalley([1.15, 0, -0.75]), facing: PI * 0.75 }, // out of the lift, turned toward the entry
-  toCargo: { at: inCargo([1.15, DECKS.galley, 1.85]), facing: -PI / 2, seconds: 1.4, how: 'dip' },
-  fromCargo: { at: inGalley([2.85, 0, 1.7]), facing: PI / 2, seconds: 1.4, how: 'dip' },
+  // Through the door and back, each from square on to it.
+  toCargo: { at: inCargo([1.15, DECKS.galley, 1.85]), from: inGalley([2.95, 0, 1.7]), facing: -PI / 2, turn: true, pitch: 0, seconds: 2.2, how: 'climb' },
+  fromCargo: { at: inGalley([2.85, 0, 1.7]), from: inCargo([0.95, DECKS.galley, 1.75]), facing: PI / 2, turn: true, pitch: 0, seconds: 2.2, how: 'climb' },
 };
 
 ///////////////
@@ -576,7 +577,10 @@ export const DOORWAYS = {
   service: [],
   shop: [],
   engineering: [],
-  galley: [],
+  galley: [{
+    id: 'cargo-door', between: ['galley', 'cargo'], at: inGalley([3.66, 0, GALLEY.cargoDoor.at[1]]), span: [1.06, 2.2], facing: PI / 2,
+    seen: () => GALLEY.cargoDoor.ajar > 0,
+  }],
   cabins: [],
   medbay: [],
   ops: [],

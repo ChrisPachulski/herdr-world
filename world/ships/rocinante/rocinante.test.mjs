@@ -21,7 +21,7 @@ globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContex
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { THREE } = await import('../../../storyboard/rig.js');
 const { kit } = await import('../../../storyboard/shipkit.js');
-const { standAt, walkStep, within, doorwayOf, hullMap } = await import('../../floorplan.js');
+const { standAt, walkStep, within, doorwayOf, hullMap, seenFrom } = await import('../../floorplan.js');
 const { missedJoins } = await import('../testkit.mjs');
 const { default: rocinante } = await import('../rocinante.js');
 const { DECKS, ORDER, LOCKERS, GALLEY, CABINS, OPS, LIFTS, STOPS, DOORS_OPEN, inGalley, inCabins, inOps, inLockers, inShop, inEngineering, SHOP, SCREEN } = await import('./plan.js');
@@ -599,6 +599,39 @@ test("Rocinante's ways between rooms stand on the model's own doors and lids, wh
     }
     move(1, room, { on: true, count: 1 });
     assert.ok(boxOf(zone, node).min.distanceTo(shut.min) < 1e-6, `${node} is shut again`);
+  }
+});
+
+test("Rocinante's cargo door opens on the cargo access itself from either side, nothing standing in the way, and each room is seen through it only while it is open", () => {
+  const scene = new THREE.Scene();
+  const room = rocinante.interior.build(scene, {});
+  const ray = new THREE.Raycaster();
+  const seen = (zone) => seenFrom(plan, zone, () => true, 1).size;
+  // Straight through the doorway at three heights and three places across it.
+  const struck = () => {
+    scene.updateMatrixWorld(true);
+    const zones = ['galley', 'cargo'].map((id) => scene.getObjectByName(`zone:${id}`));
+    const drawn = [];
+    for (const zone of zones) zone.traverse((o) => { if (o.isMesh && [o.material].flat()[0].visible !== false && !(o.material.transparent && o.material.opacity === 0)) drawn.push(o); });
+    return [0.3, 1.2, 1.9].flatMap((y) => [-0.38, 0, 0.38].map((z) => {
+      const [from, to] = [inGalley([3.0, y, 1.7 + z]), GALLEY.toCargo.at];
+      ray.set(new THREE.Vector3(...from), new THREE.Vector3(1, 0, 0));
+      ray.far = to[0] - from[0];
+      return ray.intersectObjects(drawn, false).length;
+    }));
+  };
+  for (const id of ['galley-cargo', 'cargo-out']) {
+    const { move, to } = controls.find((c) => c.id === id);
+    assert.ok(struck().every((hits) => hits > 0), 'shut across the whole doorway');
+    assert.deepEqual([seen('galley'), seen('cargo')], [1, 1]);
+    // While the owner is carried past the door's plane it is wide open.
+    for (const p of [0.3, 0.5, 0.7, 0.85]) {
+      move(p, room, { on: true, count: 1 });
+      assert.deepEqual(struck().filter(Boolean), [], `${id} at ${p}`);
+      assert.deepEqual([seen('galley'), seen('cargo')], [2, 2]);
+    }
+    move(1, room, { on: true, count: 1 });
+    assert.ok(standAt(plan, to.from[0], to.from[2], to.from[1]), `${id} starts through from a floor`);
   }
 });
 

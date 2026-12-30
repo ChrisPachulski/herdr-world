@@ -15,9 +15,8 @@
 //   idle(t, own, drive)      the display's feed, and the lamps in battle
 import { THREE, basic, canvasTex, fitFont, std, text } from '../../../storyboard/rig.js';
 import { AREAS as ALL, DOORWAYS as WAYS, GALLEY, inGalley } from './plan.js';
-import { hitBox, hash, lifted, screenFrame, FACE, SCREEN as INK, LAMPS } from './kit.js';
+import { bin, hitBox, hash, mesh, quad, screenFrame, FACE, SCREEN as INK, LAMPS } from './kit.js';
 import { read, deckModel, roomLamps, glassOf, livePane, shaft } from './model.js';
-import { alcove } from './trunk.js';
 import { redraw } from './faces.js';
 import { glowing, castOf, lit } from './cast.js';
 
@@ -249,6 +248,18 @@ function buildCup(root) {
   return { cup, surface, stream, steam, steamMat };
 }
 
+// The thickness of the wall at the cargo door, from the galley's side of it to the cargo access's frame.
+function sill(root) {
+  const { at: [, z], half } = GALLEY.cargoDoor;
+  const [x0, x1, x2, high] = [3.58, 3.77, 3.9, 2.2];   // the walls and head end at the frame, the floor at the plate past it
+  const [a, b] = [z - half - 0.02, z + half + 0.02];
+  const lining = bin();
+  quad(lining, [[x0, 0, a], [x2, 0, a], [x2, 0, b], [x0, 0, b]], [0, 1, 0]);
+  quad(lining, [[x0, high, a], [x1, high, a], [x1, high, b], [x0, high, b]], [0, -1, 0]);
+  for (const [side, way] of [[a, 1], [b, -1]]) quad(lining, [[x0, 0, side], [x1, 0, side], [x1, high, side], [x0, high, side]], [0, 0, way]);
+  mesh(root, lining, std('#27313A', { rough: 0.72, metal: 0.05 }), 'roci-cargo-sill');
+}
+
 export function build({ zones, parts }) {
   const zone = zones.galley;
   const model = deckModel(zone, BYTES, { at: GALLEY.at, gain: { lampStrip: 1.25, lampTable: 0.8, lampApron: 1.25, lampBelt: 1.3, lampRack: 0.45, lampNiche: 0.8, lampShelf: 0.85, lampHerb: 0.78, lampWash: 0.9 }, falloff: /^lamp(Table|Wash|Apron)$/, emits: /^lamp(Table|Rim|Apron|Frost)$/ });
@@ -285,7 +296,8 @@ export function build({ zones, parts }) {
   parts.spine.lifts.galley = [Object.assign(nodes.lift_door, { userData: { rest: 0, side: 1, travel: liftDoor.half * 2 } })];
   hitBox(root, 'roci-galley-cargo', 0.16, 2.1, cargoDoor.half * 2, cargoDoor.at[0], 1.08, cargoDoor.at[1]);
   own.cargo = nodes.cargo_door;
-  alcove(root, { at: [3.6, 0, cargoDoor.at[1]], turn: -PI / 2, half: cargoDoor.half, high: 2.2, deep: 0.3 });
+  sill(root);
+  slideCargo(own, 0);
   return own;
 }
 
@@ -322,10 +334,17 @@ function pour(p, own) {
   c.doneAt = p >= 1 ? own.now : null;
 }
 
-// The cargo door at `open` of its way: back out of its frame, then along behind the wall's panels.
-function slideCargo(door, open) {
-  door.position.set(0.06 * ease(0, 0.2, open), 0, GALLEY.cargoDoor.half * 2 * open);
+// The cargo door at `open` of its way: back out of its frame, then along behind the wall's panels, and
+// with it the face it has in the cargo access (`cargoBack`, service.js), drawn into that room's wall.
+function slideCargo({ cargo, cargoBack }, open) {
+  const { cargoDoor } = GALLEY;
+  const [back, along] = [ease(0, 0.2, open), cargoDoor.half * 2 * open];
+  cargo.position.set(0.06 * back, 0, along);
+  cargoBack?.position.set(-along, 0, -0.07 * back);
+  cargoDoor.ajar = open;
 }
+// The way through it, at p, from either room: open before the owner comes to it, and shut behind them.
+export const throughCargo = (p, own) => own?.cargo && slideCargo(own, Math.min(1, p / 0.3, (1 - p) / 0.15));
 
 export const controls = [
   {
@@ -361,9 +380,9 @@ export const controls = [
     kind: 'door',
     act: 'go',
     label: 'Dorsal cargo access: go through',
-    seconds: 1.4,
+    seconds: GALLEY.toCargo.seconds,
     to: GALLEY.toCargo,
-    move: (p, own) => own?.cargo && slideCargo(own.cargo, lifted(p)),
+    move: throughCargo,
   },
 ];
 
