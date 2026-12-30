@@ -19,17 +19,18 @@ export const { areas: AREAS, doorways: DOORWAYS } = OWN.lounge;
 const BYTES = await read(new URL('./blueroom.glb', import.meta.url));
 const REDRAW = 0.1;                                 // seconds between two pictures of the board in play
 const CHANNELS = ['off', 'THE RACE IS ON', 'THE LAST LAP'];
-const BOARD = { at: [0.0675, 0.765, 2.993], wide: 1.037, deep: 2.114 };   // the board on the table, in the model
+const BOARD = { at: [0.067, 0.7705, 4.575], wide: 1.058, deep: 2.71 };   // the board on the table, in the model
+const LIFT = 0.0135;                                // the lit board over the model's own, and what stands on it with it
 const SCREEN = { at: [0.076, 2.33, 8.722], wide: 1.42, high: 1.15 };  // the monitor's glass
 // The model's pieces: the box each lies in and its paint there, the middle of its foot, and the square
 // it is set out on.
 const PIECES = {
-  piece_blue: { box: [[-0.19, -0.04], [0.75, 0.92], [3.7, 3.83]], of: ['pieceBlue'], foot: [-0.116, 0.76, 3.767], home: 4 },
-  piece_red: { box: [[0.1, 0.245], [0.75, 0.92], [2.22, 2.35]], of: ['pieceRed'], foot: [0.171, 0.76, 2.285], home: 34 },
-  piece_orange: { box: [[-0.37, -0.15], [0.75, 0.81], [3.55, 3.77]], of: ['pieceOrange'], foot: [-0.261, 0.76, 3.659], home: 0 },
+  piece_blue: { box: [[-0.18, -0.06], [0.75, 0.91], [5.39, 5.51]], of: ['pieceBlue'], foot: [-0.119, 0.756, 5.45], home: 4 },
+  piece_red: { box: [[0.105, 0.225], [0.75, 0.92], [3.465, 3.585]], of: ['pieceRed'], foot: [0.164, 0.756, 3.524], home: 37 },
+  piece_orange: { box: [[-0.455, -0.285], [0.75, 0.845], [5.435, 5.6]], of: ['pieceOrange'], foot: [-0.37, 0.755, 5.524], home: 0 },
 };
 // The string of beads by the board, which jumps and spins as a turn is taken.
-const BEADS = { box: [[0.36, 0.52], [0.7605, 0.79], [3.49, 3.67]], of: ['pieceRed', 'white'], at: [0.44, 0.76, 3.58] };
+const BEADS = { box: [[0.435, 0.565], [0.77, 0.795], [5.175, 5.33]], of: ['pieceRed', 'white'], at: [0.499, 0.777, 5.253] };
 
 const smooth = (p) => p * p * (3 - 2 * p);
 
@@ -59,18 +60,19 @@ function boardFace(pen, w, h, t, mode) {
     const [ax, az] = PATH[Math.max(0, k - 1)];
     const [bx, bz] = PATH[Math.min(STEPS - 1, k + 1)];
     const angle = Math.atan2((bz - az) * h, (bx - ax) * w);
-    const s = w * 0.049;
+    const along = Math.hypot((bx - ax) * w, (bz - az) * h) * (k > 0 && k < STEPS - 1 ? 0.46 : 0.92);   // from one to the next
+    const across = w * 0.104;
     pen.save();
     pen.translate(u * w, v * h);
     pen.rotate(angle);
     pen.fillStyle = mode === 2 && flash > 0.5 ? '#FFD84A' : HUES[k % HUES.length];
-    pen.fillRect(-s / 2, -s * 0.61, s, s * 1.22);
+    pen.fillRect(-along / 2, -across / 2, along, across);
     pen.strokeStyle = '#1E3A1C';
     pen.lineWidth = 1.8;
-    pen.strokeRect(-s / 2, -s * 0.61, s, s * 1.22);
+    pen.strokeRect(-along / 2, -across / 2, along, across);
     if (near > 0) {
       pen.fillStyle = `rgba(255, 255, 240, ${0.85 * near})`;
-      pen.fillRect(-s / 2, -s * 0.61, s, s * 1.22);
+      pen.fillRect(-along / 2, -across / 2, along, across);
     }
     pen.restore();
   });
@@ -114,7 +116,7 @@ const square = (k) => {
 ///////////////
 
 function boardGame({ root, nodes, lamps }) {
-  const [w, h] = [420, 632];
+  const [w, h] = [400, 1024];                       // the board's own shape
   const texture = canvasTex(w, h, (pen, cw, ch) => boardFace(pen, cw, ch, 0, 0));
   const material = basic('#FFFFFF', { fog: false });
   material.map = texture;
@@ -150,7 +152,7 @@ export function build({ scene, zones }) {
     without: ['passage_view'],                      // what the still shows through its doorway: the hall itself is there
   });
   const { root, nodes } = model;
-  hitBox(root, 'lounge-couch', [0.55, 0.85, 1.9], [-0.9, 0.43, 3.47]);
+  hitBox(root, 'lounge-couch', [0.52, 0.85, 2.2], [-0.963, 0.43, 4.71]);
   // The leaves stand apart from the room, to be drawn from the hall while the room behind them is not.
   const leaves = new THREE.Group();
   leaves.name = 'pe-lounge-door';
@@ -221,7 +223,7 @@ function play({ channel, pieces }, t) {
   pieces.forEach(({ node, foot, home }, i) => {
     if (channel === 2) {
       const [x, z] = square(STEPS - 2 + (i % 2));
-      node.position.set(x + (i - 1) * 0.12 - foot[0], 0.03 * Math.abs(Math.sin(t * 6 + i)), z - foot[2]);
+      node.position.set(x + (i - 1) * 0.12 - foot[0], LIFT + 0.03 * Math.abs(Math.sin(t * 6 + i)), z - foot[2]);
       return;
     }
     const go = t * (1.1 + 0.35 * i) + i * 0.37;
@@ -230,7 +232,7 @@ function play({ channel, pieces }, t) {
     const [ax, az] = square(home + step);
     const [bx, bz] = square(home + step + 1);
     const e = smooth(f);
-    node.position.set(ax + (bx - ax) * e - foot[0], 0.05 * Math.sin(Math.PI * f), az + (bz - az) * e - foot[2]);
+    node.position.set(ax + (bx - ax) * e - foot[0], LIFT + 0.05 * Math.sin(Math.PI * f), az + (bz - az) * e - foot[2]);
   });
 }
 

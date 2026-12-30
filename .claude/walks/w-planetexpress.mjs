@@ -10,6 +10,7 @@
 //
 //   PORT=<port> UNCAP=1 node run.mjs "" w-planetexpress.mjs <outdir>
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { rep, walkTo, route, until, key, legs, board, face, aim, fps } from './common.mjs';
 
 // The seat's card, shut with Escape while it is shown (it keeps the seat), as the rig's own closePanel
@@ -26,10 +27,72 @@ export const closePanel = async (page) => {
 
 export const SHIP = 'planetexpress';
 const plan = await import(path.join(process.env.LANE, 'world/ships/planetexpress/plan.js'));
-const { HOLD_Y: H, STAIR, DOOR, CREW, COUCH, LADDER, HELM, QUARTERS_DOOR, ENGINE_DOOR, inRoom } = plan;
+const { parse } = await import(path.join(process.env.LANE, 'world/ships/glb.js'));
+const { HOLD_Y: H, STAIR, DOOR, CREW, COUCH, LADDER, HELM, PLACES, QUARTERS_DOOR, ENGINE_DOOR, inRoom } = plan;
 // A place on a room's floor, or a route over it, in that room's own model.
 const floor = (room, x, z) => inRoom(room, [x, 0, z]);
 const over = (room, ...points) => points.map(([x, z]) => floor(room, x, z));
+
+// The blue room: in at its door, up between its right bench and the wall to the console, and down past
+// its crates and its left bench, which with the way across before the table goes round both.
+export const BLUE = {
+  enter: [[0, 1.6], [0, 2.62]],
+  right: [[1.95, 2.62], [2.05, 6.6], [1.5, 7.12], [0, 7.12]],
+  bench: [[-1.6, 7.12], [-1.7, 6.4], [-1.7, 4.7]],
+  leave: [[-1.8, 3.2], [-1.7, 2.62], [0, 2.62], [0, 1.6]],
+};
+// What of the blue room's model a body `BODY.r` round, `BODY.low` to `BODY.high` off the floor, passes
+// through on its way along `feet` (the ship's coordinates): the plan keeps feet off the furniture, and
+// this holds the feet to what is drawn. The doors' leaves are left out, as is what the game leaves out.
+export const BODY = { r: 0.25, low: 0.05, high: 1.75 };
+export function through(feet, bytes = readFileSync(path.join(process.env.LANE, 'world/ships/planetexpress/blueroom.glb'))) {
+  const { at: [ox, , oz], turn } = PLACES.blueroom;
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  const steps = new Map();
+  for (const [x, z] of feet) {
+    const p = [(x - ox) * cos - (z - oz) * sin, (x - ox) * sin + (z - oz) * cos];
+    steps.set(p.map((v) => Math.round(v * 50)).join(), p);
+  }
+  // The part of a triangle between two heights.
+  const cut = (points, y, side) => points.flatMap((a, i) => {
+    const b = points[(i + 1) % points.length];
+    const [da, db] = [(a[1] - y) * side, (b[1] - y) * side];
+    const k = da / (da - db);
+    return [...(da >= 0 ? [a] : []), ...(da * db < 0 ? [a.map((v, n) => v + (b[n] - v) * k)] : [])];
+  });
+  const off = ([x, z], points) => {
+    let inside = false;
+    let least = Infinity;
+    points.forEach(([ax, , az], i) => {
+      const [bx, , bz] = points[(i + 1) % points.length];
+      if ((az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;
+      const long = (bx - ax) ** 2 + (bz - az) ** 2;
+      const k = long ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / long)) : 0;
+      least = Math.min(least, Math.hypot(ax + (bx - ax) * k - x, az + (bz - az) * k - z));
+    });
+    return inside ? 0 : least;
+  };
+  const hits = [];
+  let near = Infinity;
+  for (const node of parse(bytes, ({ name }) => ({ name }))) {
+    if (['door_left', 'door_right', 'passage_view'].includes(node.name)) continue;
+    for (const { geometry: { attributes: { position }, index } } of node.isMesh ? [node] : node.children) {
+      for (let i = 0; i < index.count; i += 3) {
+        const points = cut(cut([0, 1, 2].map((k) => index.getX(i + k)).map((k) => [position.getX(k), position.getY(k), position.getZ(k)]), BODY.low, 1), BODY.high, -1);
+        if (!points.length) continue;
+        const [xs, zs] = [0, 2].map((k) => points.map((p) => p[k]));
+        const box = [Math.min(...xs) - 1, Math.max(...xs) + 1, Math.min(...zs) - 1, Math.max(...zs) + 1];
+        for (const p of steps.values()) {
+          if (p[0] < box[0] || p[0] > box[1] || p[1] < box[2] || p[1] > box[3]) continue;
+          const d = off(p, points);
+          near = Math.min(near, d);
+          if (d < BODY.r) hits.push(`${node.name} from ${p.map((v) => v.toFixed(2))}`);
+        }
+      }
+    }
+  }
+  return { steps: steps.size, near: +near.toFixed(3), hits: [...new Set(hits)] };
+}
 
 // Outside, in the hull: before the stair's foot, and a step up its treads toward the doors.
 export const STAIR_FOOT = [0, 0, STAIR.foot + 0.6];
@@ -311,20 +374,34 @@ export default async ({ page, wait, shot, press, point }) => {
   await picture('pe-6-hall');
   await fps(page, 'Planet Express: the hall looking forward');
   await leg('along the hall to the blue room door', await route(page, [[-0.6, 0, 7.0], [0.3, 0, 9.8]], { label: 'blue door', tol: 0.2 }), 'corridor');
-  await leg('into the blue room', await route(page, over('blueroom', [0, 1.6], [0, 2.32]), { label: 'blue room', tol: 0.1 }), 'lounge');
-  await leg('round its table', await route(page, over('blueroom', [-0.4, 2.28], [-1.75, 2.3], [-1.9, 4.8], [0, 5.6]), { label: 'blue round', tol: 0.12 }), 'lounge');
+  // Every place the feet are in the blue room, a picture at a time, from its door until they leave it.
+  await page.evaluate(() => {
+    window.__blue = [];
+    const look = () => {
+      const s = window.herdrWorld.voyage.report?.() ?? null;
+      if (s?.zone === 'lounge' && !s.sitting) window.__blue.push([s.feet[0], s.feet[2]]);
+      if (window.__blue) requestAnimationFrame(look);
+    };
+    look();
+  });
+  await leg('into the blue room', await route(page, over('blueroom', ...BLUE.enter), { label: 'blue room', tol: 0.12 }), 'lounge');
+  await leg('round its right bench to the console', await route(page, over('blueroom', ...BLUE.right), { label: 'blue right', tol: 0.12 }), 'lounge');
   await face(page, inRoom('blueroom', [0, 1.0, 1]), 0);
   await wait(600);
   await worked('board game dealt', 'lounge-tv', 'lounge-game');
   await wait(1200);
   await picture('pe-7-blue-room');
-  await leg('to the bench', await route(page, [floor('blueroom', -1.7, 5.0), COUCH.stand], { label: 'bench', tol: 0.3 }), 'lounge');
+  await leg('to the bench', await route(page, over('blueroom', ...BLUE.bench), { label: 'bench', tol: 0.15 }), 'lounge');
   await sit('sat on the bench', 'lounge-couch', 'lounge-couch', true);
   await worked('board game played on', 'lounge-tv', 'lounge-game', { stand: false });
   await wait(800);
   await worked('board game packed away', 'lounge-tv', 'lounge-game', { stand: false });
   await rise();
-  await leg('out of the blue room', await route(page, [...over('blueroom', [-1.75, 3.0], [-1.6, 2.32], [0, 2.32], [0, 1.6]), [0.2, 0, 9.8]], { label: 'blue out', tol: 0.12 }), 'corridor');
+  await leg('round its left bench and out of the blue room', await route(page, [...over('blueroom', ...BLUE.leave), [0.2, 0, 9.8]], { label: 'blue out', tol: 0.12 }), 'corridor');
+  const trod = await page.evaluate(() => { const seen = window.__blue; window.__blue = null; return seen; });
+  const met = through(trod);
+  console.log(`  blue room: ${trod.length} looks at the feet, ${met.steps} places, nearest drawn thing ${met.near} m`, met.hits.slice(0, 8).join('; '));
+  await leg('nothing in the blue room walked through', { ok: met.steps > 100 && !met.hits.length });
   await leg('along the side passage to the galley door', await route(page, [[0.2, 0, 13.47], [3.0, 0, 13.47], [6.75, 0, 13.47]], { label: 'side', tol: 0.15 }), 'corridor');
   await leg('into the galley', await route(page, over('galley', [0, 0.7], [-1.8, 1.0], [-1.8, 4.6]), { label: 'galley', tol: 0.25 }), 'galley');
   await face(page, inRoom('galley', [0.8, 1.1, 6.6]), 0);

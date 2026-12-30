@@ -329,20 +329,20 @@ export const ENGINE = {
   anchors: { pilot: nav('engine', [1.8, 4.6], 0), valve: nav('engine', [3.1, 2.54], starboard) },
 };
 
+export const COUCH = { eye: inBlue([-0.92, 1.15, 4.7]), look: inBlue([0.55, 0.5, 4.6]), stand: inBlue([-1.7, 0, 4.7]) };
 export const LOUNGE = {
   id: 'lounge', name: 'Blue room', zone: 'lounge', budget: 49500, lights: 0,
-  spawn: nav('blueroom', [0, 2.5], port),
-  shapes: [area('blueroom', [[-2.8, 2.14], [2.8, 2.14], [2.8, 7.74], [-2.8, 7.74]]), SILLS.lounge],
+  spawn: nav('blueroom', [0, 2.62], port),
+  shapes: [area('blueroom', [[-2.8, 2.14], [2.8, 2.14], [2.8, 7.68], [-2.8, 7.68]]), SILLS.lounge],
   blocks: [
     D.lounge,
-    stands('blueroom', [-0.62, 0.76], [2.56, 4.65]),                      // the table, its near end over the way round it
-    stands('blueroom', [0.7, 1.4], [2.05, 4.72]),
-    ...seated('blueroom', [-1.26, -0.6], [2.49, 4.58], inBlue([-0.88, 1.15, 3.42]), 0.06),   // its end left clear for the way round
-    stands('blueroom', [-3.0, -1.98], [5.0, 6.15]),                       // the crates
+    stands('blueroom', [-0.75, 0.85], [3.06, 6.6]),                       // the table, a metre in from the door wall's foot
+    stands('blueroom', [0.7, 1.46], [3.08, 6.2]),
+    ...seated('blueroom', [-1.36, -0.6], [3.41, 6.01], COUCH.eye, 0.06),
+    stands('blueroom', [-3.1, -2.05], [6.67, 7.5]),                       // the crates
   ],
-  anchors: { door: nav('blueroom', [0, 2.45], port), couch: nav('blueroom', [-1.6, 3.42], port), monitor: nav('blueroom', [0.1, 6.7], port) },
+  anchors: { door: nav('blueroom', [0, 2.45], port), couch: nav('blueroom', [-1.7, 4.7], port), monitor: nav('blueroom', [0.1, 7.1], port) },
 };
-export const COUCH = { eye: inBlue([-0.88, 1.15, 3.42]), look: inBlue([0.55, 0.5, 3.3]), stand: inBlue([-1.6, 0, 3.42]) };
 
 export const GALLEY = {
   id: 'galley', name: 'Galley', zone: 'galley', budget: 49500, lights: 0,
