@@ -297,7 +297,7 @@ map_files=[ROOT/f'medbay-{name}-{suffix}.jpg'
 if EXPORT or 'maps' in ARGS or not all(f.exists() for f in map_files):
     maps()
 
-colors = dict(panel_map='354148', plate_map='aaced0', grille_map='263c40', reveal='a6c8cd', arch='54666a', edge='637177',
+colors = dict(panel_map='354148', plate_map='999fa1', grille_map='263c40', reveal='a6c8cd', arch='54666a', edge='637177',
               void='090f14', dark='19242b', black='10181e', steel='95acb0', rubber='202b31',
               pearl='d5e1e6', ivory='edf6fc', seat='465b5c', cord='839398', garnet='772339',
               ink='364551', gold='bf9c58', print='bfccd1', lampStrip='bafaff', lampLens='e2edff',
@@ -695,9 +695,9 @@ def cushion(m,centre,angle,length,width,depth,flare=0,crown=0,n=16):
         edge=2*z/width
         v.co.z*=1+flare*along/2
         if head:
-            v.co.z*=1-.19*along**2
+            v.co.z*=1-.24*along**2-.09*along
             v.co.x-=.022*edge**2
-            v.co.y+=.032*edge**2-.044*math.exp(-17*edge**2-2.8*along**2)
+            v.co.y+=.025*edge**2-.041*math.exp(-11*edge**2-2.8*along**2)
         if foam:
             v.co.y+=crown*edge**4+.011*(1-along**2)*(1-edge**2)
     add(m,kit.move(kit.turn(mesh,'z',angle),*centre),65)
@@ -734,11 +734,12 @@ def chair(index,z):
     global node
     node=f'chair_{index}'
     model.node(node)
-    box('rubber',(1.53,.017,z),(.94,.034,.69),.012)
-    box('dark',(1.53,.057,z),(.73,.06,.58),.014)
-    lift=.074 if index==2 else 0
-    base_z=z-.278 if index==2 else z
-    add('pearl',kit.extrude([(1.183,.072),(1.096,.367+lift),(1.539,.262+lift),(1.551,.168),(1.443,.072)],.432,.019,'xy',(0,0,base_z)))
+    box('rubber',(1.355 if index==2 else 1.53,.017,z),(.94,.034,.69),.012)
+    box('dark',(1.355 if index==2 else 1.53,.057,z),(.73,.06,.58),.014)
+    lift=.048 if index==2 else 0
+    base_start=len(model.nodes[node]['pieces'])
+    base_z=z-.214 if index==2 else z
+    add('pearl',kit.extrude([(1.183,.138 if index==2 else .072),(1.096,.367+lift),(1.539,.262+lift),(1.551,.168),(1.443,.138 if index==2 else .072)],.432,.019,'xy',(0,0,base_z)))
     box('steel',(1.45,.344+lift,(z+base_z)/2),(.42,.134,.47+z-base_z),.011)
     # Pedestal collar under the tilting pan and the two slide runners.
     disc('rubber',(1.515,.067,z),.296,.021,'y',18)
@@ -747,40 +748,52 @@ def chair(index,z):
         add('steel',bar((1.23,.09,base_z+side*.194),(1.36,.392+lift,base_z+side*.194),.034,.046,Z))
         line('rubber',(1.347,.365,base_z+side*.184),(1.708,.305,base_z+side*.184),.012)
 
+    if index==2:
+        for piece in model.nodes[node]['pieces'][base_start:]:
+            for vertex in piece.data.vertices:
+                v=vertex.co
+                v.x-=.205
+                if v.y>.07:
+                    v.y=.095+(v.y-.07)*.83
+                    v.z=z+(v.z-z)*.61
+        box('rubber',(1.126,.112,z-.081),(.284,.158,.236),.014)
+        # Broad lift cover and kick plate on the aisle side.
+        add('steel',kit.extrude([(1.066,.118),(1.008,.384),(1.487,.267),(1.353,.124)],.324,.012,'xy',(0,0,z-.039)))
+        box('rubber',(1.203,.075,z-.035),(.242,.131,.228))
     # Each segment has an independently moulded pan, gasket, piping and a tapered pad.
     sections=[(1.33,.521,.667,-15,.62,.02,.028),(.738,.398,.553,41,.56,.06,.021),
               (.397,.169,.247,34,.51,.04,.014),(1.756,.833,.789,54,.63,.12,.046),
               (2.004 if index==1 else 2.038,1.344 if index==1 else 1.21,.293,77,.479,-.17,.018)]
     if index==2:
-        sections[:4]=[(1.233,.459,.801,-18,.685,.02,.028),(.736,.338,.534,39,.56,.06,.021),
-                      (.429,.173,.241,34,.51,.04,.014),(1.766,.771,.791,54,.62,.12,.046)]
+        sections[:4]=[(1.231,.472,.791,-16,.665,.02,.028),(.705,.419,.492,41,.56,.06,.021),
+                      (.437,.242,.224,35,.51,.04,.014),(1.724,.755,.744,54,.537,.12,.046)]
     elif index==1:
         sections[3]=(1.716,.814,.789,61,.63,.12,.046)
         sections[1]=(.881,.154,.309,23,.56,.06,.021)
         sections[2]=(.662,.095,.176,23,.51,.04,.014)
     for j,(x,y,l,a,w,flare,crown) in enumerate(sections):
         if j==4 and index==2:
-            x-=.003
-            y-=.048
-            a=85
-            l=.305
-            w=.404
+            x+=.032
+            y+=.027
+            a=87
+            l=.279
+            w=.365
         if j==4 and index==1:
-            x-=.071
-            y-=.032
+            x-=.068
+            y-=.014
             a=73
             l=.305
-            w=.384
+            w=.442
         normal=Vector((-sin(radians(a)),cos(radians(a)),0))
         c=Vector((x,y,z+.018 if j==4 else z))
-        thick=.127
+        thick=.111 if index==2 else .127
         if j==4:
             # The inset neck pad nests in a shallow moulding.
-            cushion('pearl',c,a,l+.014,w+.019,.055,flare,0,16)
+            cushion('steel',c,a,l-.019,w-.048,.049,flare,0,16)
             cushion('rubber',c+normal*.031,a,l-.011,w-.015,.017,flare,.006,10)
-            cushion('seat',c+normal*.092,a,l-.008,w-.012,.128,flare,crown,20)
+            cushion('seat',c+normal*.078,a,l-.008,w-.012,.128,flare,crown,20)
             continue
-        cushion('pearl',c,a,l+.018,w+.018,.104,flare,0,14)
+        cushion('pearl',c,a,l+.018,w+.018,.100,flare,0,14)
         cushion('rubber',c+normal*.054,a,l-.009,w-.015,.033,flare,.006,8)
         if j==3:
             # Split at the lumbar flexure with a narrow dark welt.
@@ -790,7 +803,7 @@ def chair(index,z):
             for side in [-1,1]:
                 cushion('seat',c-f*.033+normal*.136+Vector((0,0,.271*side)),a,.535,.094,.103,.11,.008,12)
         else:
-            cushion('seat',c+normal*(.065+thick/2),a,l-.012,w-.026,thick,flare,crown,16)
+            cushion('seat',c+normal*(.073+thick/2),a,l-.012,w-.026,thick,flare,crown,16)
         for side in [-1,1]:
             center=c+normal*(.065+thick*.52+crown)
             f=Vector((cos(radians(a)),sin(radians(a)),0))
@@ -799,7 +812,7 @@ def chair(index,z):
     for s in [-1,1]:
         # Cantilever arms, rotating wrist fixtures, and the inset hinge plates behind the back.
         first_piece=len(model.nodes[node]['pieces'])
-        dz=s*(.431 if index==2 else .382)
+        dz=s*(.407 if index==2 else .382)
         p=(1.7,.62,z+dz)
         disc('steel',p,.065,.079,'z',12)
         disc('rubber',(1.7,.62,z+dz+s*.044),.041,.013,'z',12)
@@ -807,23 +820,23 @@ def chair(index,z):
         disc('ink',(1.7,.62,z+dz+s*.059),.012,.005,'z',6)
         add('pearl',bar(p,(1.59,.75,z+dz),.089,.067))
         add('steel',bar((1.59,.702 if index!=2 else .755,z+dz),(1.12,.754 if index!=2 else .823,z+dz),.083,.023))
-        cushion('pearl',(1.476,.762 if index==2 else .689,z+dz),-14,.74,.179,.055,n=14)
-        cushion('seat',(1.476,.836 if index==2 else .754,z+dz),-14,.733,.171,.099,n=16)
+        cushion('pearl',(1.476,.778 if index==2 else .689,z+dz),-14,.74,.164,.058,n=14)
+        cushion('seat',(1.476,.846 if index==2 else .754,z+dz),-14,.733,.163,.093,n=16)
         for j in range(3):
             box('steel',(1.248+j*.045,.456-j*.009,z+s*.317),(.035,.04,.015),.004)
-        if (s<0 and index==2) or (s>0 and index!=2):
-            cuff(1.64 if index==2 else 1.342,1.009 if index==2 else .802,z+dz+.008,s)
-        else:
+        if (s<0 and index in (1,2)) or (s>0 and index==3):
+            cuff(1.606 if index==2 else 1.342,1.036 if index==2 else .802,z+dz+.008,s)
+        elif index!=1:
             # The touch surface and the LEDs sit in the same pitched frame as the bezel.
-            p=Vector((1.246 if index==2 else 1.225,.954 if index==2 else .826,z+dz-(.142 if index==2 else 0)))
+            p=Vector((1.278 if index==2 else 1.225,.98 if index==2 else .826,z+dz-(.185 if index==2 else 0)))
             if index==3:
                 p=Vector((1.31,.869,z+dz))
             up=Vector((.94,.15 if index==2 else .271,0)).normalized()
             out=Vector(Z).cross(up)
             box('steel',(p.x+.018,p.y-.068,p.z),(.087,.080,.112))
-            face('ivory',p,Z,up,.188,.115,.071,.013)
+            face('edge',p,Z,up,.188,.115,.071,.013)
             face('edge',p+out*.036,Z,up,.151,.082,.006)
-            face('ivory',p+out*.032-up*.05,Z,up,.132,.015,.012)
+            face('steel',p+out*.032-up*.05,Z,up,.132,.015,.012)
             face('black',p+out*.04,Z,up,.126,.065,.007)
             for t in [-1,1]:
                 face('lampRed',p+out*.038+Vector(Z)*(.077*t),Z,up,.012,.016,.005)
@@ -833,13 +846,23 @@ def chair(index,z):
             for piece in model.nodes[node]['pieces'][first_piece:]:
                 for vertex in piece.data.vertices:
                     v=vertex.co
-                    v.y+=-.018+.041*max(0,1.55-v.x)
+                    v.y+=-.014+.041*max(0,1.55-v.x)
                     v.x+=-.014 if s<0 else .048
+                    if s<0:
+                        v.z+=.052*min(1,max(0,(v.y-.81)/.09))
+                    if s>0 and v.y>.88:
+                        v.z-=.034
+                        v.y+=.013-(v.x-1.34)*.21
+        if index==1 and s<0:
+            for piece in model.nodes[node]['pieces'][first_piece:]:
+                for vertex in piece.data.vertices:
+                    vertex.co.z-=.151
+                    vertex.co.y+=.012
         if index==1 and s>0:
             for piece in model.nodes[node]['pieces'][first_piece:]:
                 for vertex in piece.data.vertices:
-                    vertex.co.y-=.025
-                    vertex.co.z-=.036
+                    vertex.co.y-=.054
+                    vertex.co.z+=.064
         if index==3:
             # The last pair of arms is folded down at the trunnions.
             pivot=Vector((1.70,.62,z+dz))
@@ -847,11 +870,11 @@ def chair(index,z):
             for piece in model.nodes[node]['pieces'][first_piece:]:
                 for vertex in piece.data.vertices:
                     vertex.co=pivot+rotation@(vertex.co-pivot)
-        brace=1.907 if index==2 else 1.995
-        add('steel',bar((1.61,.399,z+s*.226),(brace,1.198 if index==2 else 1.304,z+s*.194),.039,.045))
+        brace=2.099 if index==2 else 1.995
+        add('steel',bar((1.61,.399,z+s*.235),(brace,1.221 if index==2 else 1.304,z+s*.194),.036,.045))
         disc('rubber',(brace-.005,1.113 if index==2 else 1.182,z+s*.216),.037,.053,'z',12)
         if index!=3:
-            top=1.19 if index==2 else 1.303
+            top=1.222 if index==2 else 1.303
             add('pearl',bar((brace,top,z+s*.194),(brace+.062,top-.161,z+s*.194),.028,.025,Z))
             disc('steel',(brace,top,z+s*.215),.017,.02,'z',8)
     # Raised seam around the side of the seat pan, with steel fasteners.
@@ -862,6 +885,14 @@ def chair(index,z):
             line('edge',(.946,.449,z+side*.351),(1.54,.254,z+side*.351),.006,6)
         for t in [.015,.051,.087]:
             disc('ink',(1.633,.934-t*.45,z-.556+t),.006,.008,'x',6)
+        # Dial bezel and a recessed key row below the upholstery seam.
+        for t in (1.095,1.142,1.189):
+            box('edge',(t,.485-(t-1.09)*.34,z+.363),(.036,.043,.02))
+            box('pearl',(t,.481-(t-1.09)*.34,z+.377),(.022,.028,.01))
+        line('rubber',(.492,.238,z+.282),(.594,.321,z+.282),.011,8)
+        for side in (-1,1):
+            disc('edge',(.832,.594,z+.032+side*.307),.042,.066,'z',12)
+            disc('rubber',(.832,.594,z+.032+side*.344),.024,.012,'z',10)
     # Move the lift and its floor plate together with the recliner.
     if index in (1,2):
         for piece in model.nodes[node]['pieces']:
@@ -869,9 +900,10 @@ def chair(index,z):
                 v=vertex.co
                 if index==1:
                     v.x-=.052
-                    v.z+=.051
+                    v.z-=.043
                 else:
                     v.x-=.049
+                    v.z+=.032
     add('steel',pipe([(1.65,.12,z),(1.97,.066,z),(2.286,.07,z),(2.34,.55,z+.36)],.019,6,.042))
 
 def surgical(index,z):
@@ -947,23 +979,28 @@ for i,z in enumerate(STATIONS):
     rise=.061 if i==1 else 0
     for s in [-1,1]:
         disc('edge',(1.7,.62+rise*.4,z+s*.31),.034,.127,'z')
-        add('steel',bar((1.031,.376 if i==1 else .248,z+s*.195),(.46,.153 if i==1 else .089,z+s*.167),.041,.04))
+        if i!=1:
+            add('steel',bar((1.031,.248,z+s*.195),(.46,.089,z+s*.167),.041,.04))
         disc('steel',(1.016,.498+rise,z+s*.274),.051,.055,'z')
         add('pearl',bar((1.39,.754 if i==1 else .666,z+s*.383),(1.39,.844 if i==1 else .752,z+s*.383),.093,.059,X))
         disc('rubber',(1.69,.493,z+s*.31),.038,.027,'z')
-    for x in [1.089,1.139,1.189]:
-        box('edge',(x,.417+rise-(x-1.089)*.34,z+.361),(.025,.021,.016))
+    if i!=1:
+        for x in [1.089,1.139,1.189]:
+            box('edge',(x,.417+rise-(x-1.089)*.34,z+.361),(.025,.021,.016))
     box('steel',(1.49,.271+rise,z),(.207,.072,.448))
     if i==1:
-        for x in [1.089,1.139,1.189]:
-            box('pearl',(x,.488-(x-1.089)*.34,z+.341),(.05,.035,.014),.003)
-            box('edge',(x,.488-(x-1.089)*.34,z+.353),(.022,.026,.008))
+        # Pivot cheek closes the gap from the rear of the pan to the shoulder.
+        for s in (-1,1):
+            add('pearl',kit.extrude([(1.473,.302),(1.57,.305),(1.805,.643),(1.708,.71)],.066,.009,'xy',(0,0,z+.034+s*.29)))
         add('cord',pipe([(1.689,.232,z+.181),(1.839,.09,z+.205),
                          (2.021,.048,z+.291),(2.144,.14,z+.296)],.009,6,.037))
         for t in [-1,1]:
             disc('steel',(1.662,.257,z+t*.245),.023,.025,'z',10)
     line('rubber',(1.52,.24,z),(1.63,.367,z),.031)
-    add('ink',bar((1.864 if i==1 else 1.935,1.134,z),(1.931 if i==0 else 1.924,1.354 if i==0 else 1.18,z),.144,.04,Z))
+    if i==1:
+        add('ink',bar((1.941,1.039,z+.034),(2.04,1.182,z+.034),.143,.04,Z))
+    else:
+        add('ink',bar((1.935,1.134,z),(1.931 if i==0 else 1.924,1.354 if i==0 else 1.18,z),.144,.04,Z))
     label('ink','M-'+str(i+1),(1.35,.417+rise,z+.338),X,Y,.019)
     node='medbay'
 # Narrow louvers screen the longitudinal view along the aisle.
@@ -1192,7 +1229,7 @@ def preview():
         bpy.data.images.remove(pair)
         print(n,'vfov',math.degrees(cam.data.angle_y),flush=True)
 
-CAMERAS={39:(.793654,1.258262,8.140397,-.111807,.005268,-.002943,1744.627,1.38),
+CAMERAS={39:(.784163,1.250870,8.154874,-.109971,.006482,-.002929,1736.305,1.38),
          43:(-2.133452,1.23672,.432902,2.124218,.076967,.020098,2010.614,.05)}
 if ARGS and ARGS[0].isdigit():
     preview()
