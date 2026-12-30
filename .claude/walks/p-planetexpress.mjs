@@ -78,7 +78,7 @@ const LAUNCH = { n: '42', eye: [28, 2.1, -12.1], look: [0, 7.55, -2.65], fov: 50
 // `stand` is where the feet are put, in the same model, so the room the frame was taken in is drawn.
 // `by` moves a room's own coordinates.
 const solved = (n, room, stand, eye, aim, f, more = {}) => ({ n, room, stand, eye, ...(aim.length === 3 ? { look: aim } : { turn: aim }), f, ...more });
-const PORT_CORNER = [[[0, 0, 0.42], [0, 0, 1]], [[-4.1, 0, 0], [1, 0, 0]]];   // the engine room without its door's wall, that wall's pipes and its starboard wall
+const PORT_CORNER = [[[0, 0, 0.42], [0, 0, 1]], [[-3.24, 0, 0], [1, 0, 0]]];   // the engine room without its door's wall, that wall's pipes and its starboard wall
 const VIEWS = [
   solved('16', 'hall', [-0.6, 5], [2.50904, 1.57929, 8.93818], [-0.79774, -0.07549], 1491.5, { c: [764.34, 333.25], roll: 0.027, squeeze: 0.999036, near: 3.405, note: 'the hall, toward its after door' }),
   solved('30', 'hall', [-0.6, 5], [-1.87554, 1.68639, 9.88589], [0.37006, 0.1433], 1087.1, { c: [754.46, 254.07], roll: -0.02791, squeeze: 1.111231, note: 'the hall looking aft' }),
@@ -89,10 +89,10 @@ const VIEWS = [
   solved('19', 'passage', [0, 1.5], [0, 1.22, 0.85], [0, 1.22, 9], 908, { c: [800, 555], note: 'the lit passage' }),
   solved('31', 'passage', [-7.2, 11.6], [-8.8, 1.076, 10.4], [0, 1.076, 10.4], 1070, { c: [-379, 493], note: 'the cross passage, its door and consoles' }),
   solved('52', 'passage', [-7.2, 11.6], [-8.8, 1.076, 10.4], [0, 1.076, 10.4], 1070, { c: [425, 493], note: 'the cross passage' }),
-  solved('36', 'hold', [0, 5], [1.605, 1.245, 5.178], [2.04338, 1.46434, 4.30638], 2700, { note: 'hold ribs, dome lamp and crate' }),
-  solved('37', 'hold', [0, 5], [-0.3533, 0.88439, 7.10271], [0.61548, 0.69171, 6.94668], 3259.84, { note: 'the litter tray' }),
-  solved('55', 'engine', [0, 1.6], [-0.099, 1.535, -11.3], [-0.099, 1.53035, -10.3], 3720, { near: 11.36, note: 'the two furnaces' }),
-  solved('34', 'engine', [0, 1.6], [-4.8526, 1.8152, -6.1762], [2.2471, 0.05], 2261.41, { c: [250.6, 381.4], roll: 0.0301, cut: PORT_CORNER, bars: 184, note: 'the engine room; the second furnace is out of frame' }),
+  solved('36', 'hold', [0, 5], [1.605, 1.245, 5.178], [2.04338, 1.46434, 4.30638], 2700, { roll: 0.00475, note: 'hold ribs, dome lamp and crate' }),
+  solved('37', 'hold', [0, 5], [-0.3533, 0.88439, 7.10271], [0.61548, 0.69171, 6.94668], 3259.84, { roll: -0.0022, note: 'the litter tray' }),
+  solved('55', 'engine', [0, 1.6], [0.512, 3.59, -21.5], [0.512, 3.59, -20.5], 5730, { c: [674, -16], near: 21.56, note: 'the two furnaces' }),
+  solved('34', 'engine', [0, 1.6], [-7.0854, 1.74, -8.2533], [2.41707, -0.02916], 2929.66, { c: [710.11, 623], roll: 0.01654, cut: PORT_CORNER, bars: 184, note: 'the engine room and its two furnaces' }),
   solved('32', 'quarters', [0.2, 1.7], [3.1, 1.04, 1.812], [-0.9, 1.04, 1.812], 1000, { note: 'the hammocks and the desk' }),
   solved('33', 'closet', [6, 0.7], [6, 1.4, -1.625], [6, 1.4, 1.91], 1480, { c: [742, 540], near: 1.7, note: 'the supply closet' }),
   solved('39', 'galley', [-1.7, 1], [0, 1.08, 1.08], [0, 1.08, 6.6], 2700, { note: 'the galley table and window' }),
