@@ -374,8 +374,8 @@ const MEDBAY_FLOORS = [
 // the displays, along under them and back down the port side.
 const COCKPIT_FLOORS = [
   { ...polyIn(COCKPIT_AT)([[0.32, 1.08], [0.32, 1.28], [0.5, 1.32], [0.5, 1.75], [0.42, 1.85], [0.42, 2.08], [0.605, 2.15], [0.605, 2.9], [0.92, 3.0], [0.92, 4.0], [1.6, 4.0], [1.6, 4.14],
-    [-1.62, 4.14], [-1.62, 1.15], [-1.42, 1.15], [-1.42, 2.25], [-1.2, 2.3], [-1.0, 2.45], [-0.94, 2.8], [-0.7, 2.98], [-0.65, 3.2], [-0.65, 3.95], [-0.45, 4.0], [0.5, 4.0], [0.56, 3.0], [0.5, 2.9], [0.5, 2.25], [0.3, 2.12],
-    [-0.42, 2.08], [-0.42, 1.85], [-0.5, 1.75], [-0.5, 1.32], [-0.32, 1.28], [-0.32, 1.08]]), y: DECKS.cockpit },
+    [-1.62, 4.14], [-1.62, 1.15], [-1.42, 1.15], [-1.42, 2.22], [-1.24, 2.32], [-1.2, 2.62], [-1.12, 2.74], [-0.94, 2.84], [-0.7, 2.98], [-0.65, 3.2], [-0.65, 3.95], [-0.45, 4.0], [0.5, 4.0], [0.56, 3.0], [0.5, 2.9], [0.5, 2.25], [0.3, 2.12],
+    [-0.1, 2.02], [-0.3, 1.8], [-0.5, 1.72], [-0.5, 1.32], [-0.32, 1.28], [-0.32, 1.08]]), y: DECKS.cockpit },
   ...[COCKPIT.pilot, COCKPIT.second].map(({ eye }) => under(eye, DECKS.cockpit)),
 ];
 
@@ -656,7 +656,7 @@ export const BUDGET = {
   cabins: 52000,   // the crew deck: its Blender model is 44,120 of them
   medbay: 50000,   // the medical bay: its Blender model is 44,802 of them
   ops: 52000,      // ops: its Blender model is 44,861 of them
-  cockpit: 50000,  // the cockpit: its Blender model is 44,140 of them
+  cockpit: 50000,  // the cockpit: its Blender model is 44,808 of them
   service: 12000,  // the crate store and the cargo access
   shop: 49000,     // the machine shop: its Blender model is 44,559 of them
   engineering: 30000,  // the reactor deck: its Blender model is 25,392 of them

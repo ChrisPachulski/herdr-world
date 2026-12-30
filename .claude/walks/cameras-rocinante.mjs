@@ -83,7 +83,7 @@ const READ = {
 const COCKPIT = {                                          // eye, yaw and pitch and roll in degrees, focal, height, near
   31: [[0, 1.49, 4.7], 180, -3.56, 0, 2304, 900, 0.59],
   32: [[1.118, 1.421, 4.43], 163.36, -0.74, 5.3, 2405, 800, 0.85],
-  33: [[0.646, 1.288, 1.33], -12.65, 1.09, 0.17, 2670, 900, 0.05],
+  33: [[0.712, 1.288, 1.33], -13.84, 1.09, 0.17, 2670, 900, 0.05],
   34: [[1.21, 1.28, 2.15], -58.3, -1.67, 2.33, 1800, 800, 0.63],
 };
 const OPS = {                                              // x, y, z, yaw, pitch, roll in radians, focal, and the length the room was turned about

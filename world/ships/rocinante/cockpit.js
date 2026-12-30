@@ -37,14 +37,14 @@ const PI = Math.PI;
 // and the red banks at the sides.
 const both = (x, y, z, rest) => [{ at: [x, y, z], ...rest }, { at: [-x, y, z], ...rest }];
 const ROOM_LAMPS = [
-  { at: [0, 2.26, 3.2], color: '#D6DCF2', power: 0.8, reach: 4 },
-  { at: [0, 1.5, 4.0], color: '#8CCBEE', power: 0.7, reach: 4 },
-  { at: [0, 1.95, 0.95], color: '#48B4E0', power: 1.7, reach: 5 },
-  ...both(1.0, 1.9, 4.3, { color: '#3CA9DE', power: 1.0, reach: 4 }),
-  ...both(0.87, 1.4, 2.13, { color: '#3CA9DE', power: 1.1, reach: 4 }),
-  ...both(1.72, 1.1, 3.3, { color: '#FF1A48', power: 1.3, reach: 2.8 }),
+  { at: [0, 2.26, 3.2], color: '#D6DCF2', power: 1.6, reach: 4 },
+  { at: [0, 1.5, 4.0], color: '#7CC0EE', power: 1.3, reach: 4 },
+  { at: [0, 1.95, 0.95], color: '#3EA4E0', power: 3.2, reach: 5 },
+  ...both(1.0, 1.9, 4.3, { color: '#36A0DE', power: 1.7, reach: 4 }),
+  ...both(0.87, 1.4, 2.13, { color: '#36A0DE', power: 1.6, reach: 4 }),
+  ...both(1.72, 1.1, 3.3, { color: '#FF1A48', power: 1.6, reach: 2.8 }),
 ];
-const WHITE = 1;                                    // the first of them, the white glass overhead, which stays white at battle stations
+const WHITE = 2;                                    // the first of them, the white glass overhead and the displays' own light, which stay as they are at battle stations
 // The fittings that turn red at battle stations; the white glass stays as it is.
 const BATTLE = /^lamp_(blue|ice|green)/;
 
@@ -301,7 +301,7 @@ export function idle(t, own, drive = {}) {
     box.visible = !(drive.seated && own.sat === key);
   }
   lit(own, cast, (i) => i < WHITE);
-  own.glass.material.color.copy(own.glass.rest).multiplyScalar(cast.battle ? 0.42 : 1);
+  own.glass.material.color.copy(own.glass.rest).multiplyScalar(cast.battle ? 0.3 : 1);
   if (phase === 'jump' || phase === 'lift') own.pivot.rotation.x = -0.5 + 0.9 * Math.max(now.push, phase === 'lift' ? 0.4 : 0);
   const g = gravities(cast);
   const juice = now.push > 0.2 && Math.floor(t * 4) % 2 === 0;
