@@ -299,7 +299,7 @@ function recess(bins, [x0, x1], [y0, y1], mouth, back) {
 export function build({ zones, parts }) {
   const zone = zones.ops;
   const mats = surfaces();
-  const model = deckModel(zone, BYTES, { at: OPS.at, maps: MAPS, falloff: FALLOFF, gain: GAIN, paint: PAINT });
+  const model = deckModel(zone, BYTES, { at: OPS.at, maps: MAPS, falloff: FALLOFF, gain: GAIN, paint: PAINT, mirror: 1.8 });
   const { nodes, materials } = model;
   const own = {
     model, couches: {}, sat: null, satAt: -Infinity, now: 0, burnAt: null, navLit: 0,

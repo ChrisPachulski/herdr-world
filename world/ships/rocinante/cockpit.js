@@ -165,7 +165,7 @@ function buildThrottle(root) {
 
 export function build({ zones, parts }) {
   const zone = zones.cockpit;
-  const model = deckModel(zone, BYTES, { at: COCKPIT.at, tints: TINTS, paint: PAINT, gain: { lamp_blue: 0.75, screen_holo: 0.6, screen_glass: 0.8 } });
+  const model = deckModel(zone, BYTES, { at: COCKPIT.at, mirror: 1.5, tints: TINTS, paint: PAINT, gain: { lamp_blue: 0.75, screen_holo: 0.6, screen_glass: 0.8 } });
   const { root, nodes, materials } = model;
   const own = {
     model, couches: {}, sat: null, satAt: -Infinity, now: 0, burnAt: null, navLit: 0, g: 1, juice: false,

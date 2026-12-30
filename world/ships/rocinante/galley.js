@@ -262,7 +262,7 @@ function sill(root) {
 
 export function build({ zones, parts }) {
   const zone = zones.galley;
-  const model = deckModel(zone, BYTES, { at: GALLEY.at, gain: { lampStrip: 1.25, lampTable: 0.8, lampApron: 1.25, lampBelt: 1.3, lampRack: 0.45, lampNiche: 0.8, lampShelf: 0.85, lampHerb: 0.78, lampWash: 0.9 }, falloff: /^lamp(Table|Wash|Apron)$/, emits: /^lamp(Table|Rim|Apron|Frost)$/ });
+  const model = deckModel(zone, BYTES, { at: GALLEY.at, mirror: 1.8, gain: { lampStrip: 1.25, lampTable: 0.8, lampApron: 1.25, lampBelt: 1.3, lampRack: 0.45, lampNiche: 0.8, lampShelf: 0.85, lampHerb: 0.78, lampWash: 0.9 }, falloff: /^lamp(Table|Wash|Apron)$/, emits: /^lamp(Table|Rim|Apron|Frost)$/ });
   const { root, nodes, materials } = model;
   materials.lampTable.color.multiply(new THREE.Color().setRGB(0.85, 1, 1.1));   // the table's light is cold in the stills
   const own = {

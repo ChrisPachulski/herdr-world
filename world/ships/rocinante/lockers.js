@@ -205,7 +205,7 @@ function hangHatch(root, lid) {
 
 export function build({ zones, parts }) {
   const zone = zones.airlock;
-  const model = deckModel(zone, BYTES, { at: LOCKERS.at, turn: LOCKERS.turn, gain: { lamp_deck: 0.3, screen_status: 0.115 } });
+  const model = deckModel(zone, BYTES, { at: LOCKERS.at, turn: LOCKERS.turn, mirror: 1.3, gain: { lamp_deck: 0.3, screen_status: 0.115 } });
   const { root, nodes, materials } = model;
   // The way in from the hull's doorway, as tall as that is, to the model's docking collar: over it the
   // eye comes down from the hull's scale to the room's (floorplan.js).

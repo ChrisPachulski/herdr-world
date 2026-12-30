@@ -32,8 +32,10 @@ export function castOf(t, own, drive) {
 }
 
 // That light on the deck's fittings (own.glows) and its lamps (own.lights), of which `white(i)`
-// says the ones that stay white at battle stations.
+// says the ones that stay white at battle stations. What its surfaces show of the room round them
+// (own.model.shining) dies down with the lamps.
 export function lit(own, { battle, amber }, white = () => false) {
+  for (const { material, rest } of own.model.shining) material.envMapIntensity = rest * (battle ? 0.35 : 1);
   for (const { material, rest } of own.glows) {
     material.color.copy(rest).lerp(AMBER, amber);
     if (battle) material.color.copy(RED).multiplyScalar(Math.max(rest.r, rest.g, rest.b));

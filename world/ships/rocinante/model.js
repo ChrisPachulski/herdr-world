@@ -6,8 +6,10 @@
 //   *_map*     a baked picture and its relief under the material's own colour: the ones the .glb
 //              carries, or for one that carries none (ops) blender/<deck>-*.jpg, a metre of surface
 //              to a metre
-//              (a plate underfoot shines as the file says)
-//   the rest   the material's own colour, in one of the finishes below
+//   the rest   the material's own colour, in one of the finishes below, or, laid with a picture the
+//              .glb carries, as rough and as much a metal as the file says
+// They all shine a little with the room round them (surroundings), so an edge or a rail that no lamp
+// stands over still shows its shape and its relief.
 // All but the lamps and screens carry the shade Blender baked onto their corners, and so do the lamps a
 // deck names (`falloff`), whose light dies away across them. The lamps that light the room are the
 // deck's own (roomLamps), placed where the model has its fittings.
@@ -25,6 +27,38 @@ const FINISHES = {
   enamel: ['shellBlack', 'doorEntry', 'doorFar', 'red', 'case', 'pearl', 'porcelain', 'armor', 'glass'],
 };
 const finishOf = (name) => Object.keys(FINISHES).find((finish) => FINISHES[finish].includes(name)) ?? 'dull';
+
+// The room as a polished thing in it shows it, drawn all the way round and from overhead down to
+// underfoot, the same for every deck: dark plating, the two white lamps of a ceiling, the lit strips
+// up its frames, and a little warmth low down. `mirror` is how strongly a deck's surfaces show it.
+let round = null;
+function surroundings() {
+  if (ONDISK) return null;
+  if (round) return round;
+  round = canvasTex(512, 256, (pen, w, h) => {
+    const dark = pen.createLinearGradient(0, 0, 0, h);
+    for (const [at, color] of [[0, '#46545F'], [0.3, '#26313A'], [0.5, '#151D23'], [0.72, '#0D1216'], [1, '#090C0F']]) dark.addColorStop(at, color);
+    pen.fillStyle = dark;
+    pen.fillRect(0, 0, w, h);
+    const soft = (x, y, rx, ry, color) => {
+      pen.save();
+      pen.translate(w * x, h * y);
+      pen.scale(w * rx, h * ry);
+      const light = pen.createRadialGradient(0, 0, 0, 0, 0, 1);
+      light.addColorStop(0, color);
+      light.addColorStop(1, 'rgba(0,0,0,0)');
+      pen.fillStyle = light;
+      pen.fillRect(-1, -1, 2, 2);
+      pen.restore();
+    };
+    for (const x of [0.25, 0.75]) soft(x, 0.2, 0.11, 0.1, 'rgba(236,246,252,1)');
+    for (const x of [0.02, 0.4, 0.55, 0.9]) soft(x, 0.46, 0.014, 0.26, 'rgba(150,214,236,0.95)');
+    soft(0.3, 0.62, 0.09, 0.1, 'rgba(150,124,98,0.55)');
+    soft(0.78, 0.6, 0.12, 0.08, 'rgba(96,128,150,0.6)');
+  });
+  round.mapping = THREE.EquirectangularReflectionMapping;
+  return round;
+}
 
 const pictures = new Map();
 function picture(name, tile, srgb) {
@@ -96,7 +130,7 @@ function painted(gltf, { maps, gain, tints, falloff, emits, paint }, inside) {
     made.color.copy(color).multiplyScalar(gain[name] ?? 1);
     made.vertexColors = !!falloff?.test(name);
   } else {
-    const [roughness, metalness] = coat?.finish ? coat.finish : pbr.baseColorTexture && name.startsWith('plate') ? [pbr.roughnessFactor ?? 1, pbr.metallicFactor ?? 1] : FINISH[finishOf(name)];
+    const [roughness, metalness] = coat?.finish ? coat.finish : pbr.baseColorTexture ? [pbr.roughnessFactor ?? 1, pbr.metallicFactor ?? 1] : FINISH[finishOf(name)];
     made = new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true, side: THREE.DoubleSide, transparent: clear, opacity: clear ? opacity : 1, depthWrite: !clear });
     const laid = Object.keys(maps).find((start) => name.startsWith(start));
     if (laid) {
@@ -116,15 +150,14 @@ function painted(gltf, { maps, gain, tints, falloff, emits, paint }, inside) {
 
 // The plain surfaces of one node joined into a mesh for each finish, each one's colour carried on
 // its corners, so a deck is drawn in a few calls.
-const plains = new Map();
-function plain(finish) {
+function plain(plains, finish) {
   if (!plains.has(finish)) {
     const [roughness, metalness] = FINISH[finish];
     plains.set(finish, new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness, metalness, vertexColors: true, side: THREE.DoubleSide }));
   }
   return plains.get(finish);
 }
-function join(node) {
+function join(node, plains) {
   const heaps = new Map();
   for (const mesh of [...node.children]) {
     const { material: m, geometry: g } = mesh;
@@ -157,20 +190,20 @@ function join(node) {
     const geometry = new THREE.BufferGeometry();
     for (const [name, array] of Object.entries({ position, normal, color })) geometry.setAttribute(name, new THREE.BufferAttribute(array, 3));
     geometry.setIndex(index);
-    const joined = new THREE.Mesh(geometry, plain(finish));
+    const joined = new THREE.Mesh(geometry, plain(plains, finish));
     joined.name = `${node.name}-${finish}`;
     node.add(joined);
   }
 }
 
 // The model `bytes` in `parent`, its origin at `at` in the room and turned by `turn`. Gives
-// { root, nodes, materials }: the nodes by their names and the lamps' and screens' materials by
-// theirs. `gain` makes a lamp brighter or dimmer than its own colour, by name; `tints` colours a
+// { root, nodes, materials, shining }: the nodes by their names, the materials by theirs, and those
+// that shine with the room round them, `mirror` strong. `gain` makes a lamp brighter or dimmer than its own colour, by name; `tints` colours a
 // pictured surface the file gives no colour of its own; `paint` gives a surface or a lamp another
 // colour than the file's, by name, and with `finish` its own [roughness, metalness]. The lamps whose
 // names `falloff` matches take their light at each corner from the file; those `emits` matches shine
 // with the light the file has them give off, where the rest shine in their surface's colour.
-export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {}, falloff = null, emits = null, paint = {} }) {
+export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {}, falloff = null, emits = null, paint = {}, mirror = 2.5 }) {
   const root = new THREE.Group();
   root.position.set(...at);
   root.rotation.y = turn;
@@ -182,14 +215,17 @@ export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, t
     return made;
   }));
   const nodes = {};
+  const plains = new Map();
   for (const node of root.children) {
     nodes[node.name] = node;
     // A node of several materials names its meshes after itself; only the node keeps the name.
     for (const child of node.children) child.name = `${node.name}-${child.material.name}`;
-    join(node);
+    join(node, plains);
   }
+  const shining = [...Object.values(materials), ...plains.values()].filter((material) => material.isMeshStandardMaterial);
+  for (const material of shining) Object.assign(material, { envMap: surroundings(), envMapIntensity: mirror });
   parent.add(root);
-  return { root, nodes, materials };
+  return { root, nodes, materials, shining: shining.map((material) => ({ material, rest: mirror })) };
 }
 
 // The lamps that light the deck, each { at: [x, y, z] in the model, color, power, reach }: point
