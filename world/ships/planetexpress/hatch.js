@@ -3,7 +3,8 @@
 // well, the hall's door with the console in its recess, the big round airlock and the service wall.
 //
 // What this file adds: the way down the well (its ladder is hold.js's), the airlock's keypad, which
-// tries the round door and finds it sealed, and the dark at the end of the airlock's sleeve.
+// tries the round door and finds it sealed, the dark at the end of the airlock's sleeve, and the lining
+// of the slot its door runs in.
 //
 // What this file gives, as every part of the inside does (stock.js, rooms): AREAS (plan.js OWN), build,
 // the two controls, and idle, which runs the keypad's red lamp. The hall's door is corridor.js's and
@@ -35,6 +36,12 @@ export function build({ zones }) {
   end.name = 'pe-airlock-end';
   end.position.set(-5.036, 1.29, 2.48);
   root.add(end);
+  // The slot the door's edge runs in, all round the sleeve behind the coaming: open in the model to the
+  // dark behind the wall on the keypad's side.
+  const slot = new THREE.Mesh(new THREE.CylinderGeometry(1.087, 1.087, 0.19, 96, 1, true).rotateZ(Math.PI / 2), basic('#0C1B1F', { fog: false, side: THREE.DoubleSide }));
+  slot.name = 'pe-airlock-slot';
+  slot.position.set(-3.602, 1.29, 2.48);
+  root.add(slot);
   hitBox(root, 'pe-airlock-keypad', [0.2, 0.86, 0.34], [-3.3, 1.39, 0.926]);
   hitBox(root, 'pe-well-down', [1.5, 0.5, 1.5], [3.24, 0.12, 0.86]);
   return { model, airlock: { door: nodes.door_airlock, lamp: model.lamps.lampRuby, rest: model.lamps.lampRuby.color.clone(), flash: 0 } };

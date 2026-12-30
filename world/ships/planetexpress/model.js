@@ -19,7 +19,10 @@
 //         names] }, where something else stands in the box; or with `on`, a test of a corner, too
 // shaded  the screens and lamps that keep the fall of light baked on them all the same
 // without the nodes left out; only, the nodes taken
-// light   { material: how much of its light it keeps, 0 to 1 }, for a room the show lights lower than its colours
+//
+// A material with a picture in the file (the ink of a panel's seams and screws, a key's face) is drawn
+// with it, under its colour and its shade: one draw call more for each picture. The relief maps beside
+// them are left in the file: a room is lit by nothing, so there is no light for them to turn.
 //
 // What the game itself adds to a room (a door's jambs, a ladder, a button) is drawn the same way with
 // `sketch`.
@@ -38,34 +41,37 @@ const GLOWS = /^(lamp|screen)/;
 // Joining and cutting
 ///////////////
 
-// Corners gathered as they are to be drawn, three to a triangle: [x, y, z, r, g, b] each.
-function corners(geometry, colour, shaded) {
-  const { position, color } = geometry.attributes;
+// Corners gathered as they are to be drawn, three to a triangle: [x, y, z, r, g, b] each, and its place
+// [u, v] in its picture after them where it has one.
+function corners(geometry, colour, shaded, pictured) {
+  const { position, color, uv } = geometry.attributes;
   const { index } = geometry;
   const [r, g, b] = [colour.r, colour.g, colour.b];
   return Array.from({ length: index ? index.count : position.count }, (_, i) => {
     const k = index ? index.getX(i) : i;
     const shade = shaded && color ? [color.getX(k), color.getY(k), color.getZ(k)] : [1, 1, 1];
-    return [position.getX(k), position.getY(k), position.getZ(k), r * shade[0], g * shade[1], b * shade[2]];
+    return [position.getX(k), position.getY(k), position.getZ(k), r * shade[0], g * shade[1], b * shade[2], ...(pictured ? [uv.getX(k), uv.getY(k)] : [])];
   });
 }
 
 // The corners as a geometry, those alike drawn once.
 function gathered(list) {
-  const [position, color, index] = [[], [], []];
+  const [position, color, uv, index] = [[], [], [], []];
   const seen = new Map();
   for (const corner of list) {
     const key = corner.map((v) => Math.round(v * 65535)).join();
     if (!seen.has(key)) {
       seen.set(key, position.length / 3);
       position.push(corner[0], corner[1], corner[2]);
-      color.push(...corner.slice(3).map((v) => Math.round(Math.min(1, Math.max(0, v)) * 65535)));
+      color.push(...corner.slice(3, 6).map((v) => Math.round(Math.min(1, Math.max(0, v)) * 65535)));
+      uv.push(...corner.slice(6));
     }
     index.push(seen.get(key));
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(new Uint16Array(color), 3, true));
+  if (uv.length) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(index);
   return geometry;
 }
@@ -121,10 +127,42 @@ function apartFrom(list, box, on = () => true) {
 }
 
 ///////////////
+// The pictures a model carries
+///////////////
+
+const ONDISK = new URL(import.meta.url).protocol === 'file:';  // under node there is nothing to load a picture with
+
+// A glTF material's own picture in a .glb's bytes: `(material)` gives which of the file's pictures it is
+// laid with, null for none, and `map(which)` that picture, read from the file the first time.
+function pictures(bytes) {
+  const long = new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true);  // the JSON's length; the file's header is before it, the pictures' chunk after
+  const { textures, images, bufferViews } = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + long)));
+  const made = new Map();
+  return {
+    of: ({ pbrMetallicRoughness: pbr = {} }) => (pbr.baseColorTexture ? textures[pbr.baseColorTexture.index].source : null),
+    map(which) {
+      if (ONDISK) return null;
+      if (!made.has(which)) {
+        const { bufferView, mimeType } = images[which];
+        const { byteOffset = 0, byteLength } = bufferViews[bufferView];
+        const from = 28 + long + byteOffset;
+        const url = URL.createObjectURL(new Blob([bytes.subarray(from, from + byteLength)], { type: mimeType }));
+        const map = new THREE.TextureLoader().load(url, () => URL.revokeObjectURL(url));
+        map.colorSpace = THREE.SRGBColorSpace;
+        map.wrapS = map.wrapT = THREE.RepeatWrapping;
+        map.anisotropy = 8;
+        made.set(which, map);
+      }
+      return made.get(which);
+    },
+  };
+}
+
+///////////////
 // The room's model
 ///////////////
 
-export function roomModel(parent, bytes, { place, name = 'room', apart = [], cut = [], loose = {}, shaded = [], without = [], only = null, light = {} }) {
+export function roomModel(parent, bytes, { place, name = 'room', apart = [], cut = [], loose = {}, shaded = [], without = [], only = null }) {
   const root = new THREE.Group();
   root.name = `model:${name}`;
   root.position.set(...place.at);
@@ -132,10 +170,14 @@ export function roomModel(parent, bytes, { place, name = 'room', apart = [], cut
   const paint = flatPaint();
   const lamps = {};
   const nodes = {};
-  const parsed = parse(bytes, ({ name: called = '', pbrMetallicRoughness: pbr = {} }) => {
+  const inside = pictures(bytes);
+  const printed = {};
+  const parsed = parse(bytes, (gltf) => {
+    const { name: called = '', pbrMetallicRoughness: pbr = {} } = gltf;
     const material = new THREE.MeshBasicMaterial();
     material.name = called;
-    material.color.fromArray(pbr.baseColorFactor ?? [1, 1, 1]).multiplyScalar(light[called] ?? 1);
+    material.color.fromArray(pbr.baseColorFactor ?? [1, 1, 1]);
+    material.userData.picture = inside.of(gltf);
     return material;
   });
   // A loose node stands even where the model has nothing in its box, so what moves it always finds it.
@@ -146,9 +188,11 @@ export function roomModel(parent, bytes, { place, name = 'room', apart = [], cut
     const heaps = new Map([['', []]]);
     const pieces = new Map();
     for (const { geometry, material } of node.isMesh ? [node] : node.children) {
-      const own = apart.includes(material.name) ? material.name : '';
+      const { picture } = material.userData;
+      const lamp = apart.includes(material.name);
+      const own = lamp ? material.name : picture === null ? '' : `picture-${picture}`;
       if (!heaps.has(own)) heaps.set(own, []);
-      let list = corners(geometry, own ? new THREE.Color(1, 1, 1) : material.color, !GLOWS.test(material.name) || shaded.includes(material.name));
+      let list = corners(geometry, lamp ? new THREE.Color(1, 1, 1) : material.color, !GLOWS.test(material.name) || shaded.includes(material.name), !lamp && picture !== null);
       for (const [called, { box, of = null, on }] of taken) {
         if (of && !of.includes(material.name)) continue;
         const [inside, rest] = apartFrom(list, box, on);
@@ -160,12 +204,14 @@ export function roomModel(parent, bytes, { place, name = 'room', apart = [], cut
       }
       const heap = heaps.get(own);
       for (const corner of list) heap.push(corner);
-      if (own) lamps[own] ??= Object.assign(basic('#FFFFFF', { fog: false, side: THREE.DoubleSide }), { name: own, color: material.color.clone(), vertexColors: true });
+      // A pictured paint shares the room's own colour, to dim and tint with it.
+      if (!lamp && own) printed[own] ??= Object.assign(flatPaint(), { name: own, map: inside.map(picture), color: paint.color });
+      if (lamp) lamps[own] ??= Object.assign(basic('#FFFFFF', { fog: false, side: THREE.DoubleSide }), { name: own, color: material.color.clone(), vertexColors: true });
     }
     const drawn = (called, own, list) => {
       if (!list.length) return;
       nodes[called] ??= Object.assign(new THREE.Group(), { name: called });
-      const mesh = new THREE.Mesh(gathered(list), own ? lamps[own] : paint);
+      const mesh = new THREE.Mesh(gathered(list), lamps[own] ?? printed[own] ?? paint);
       mesh.name = `${called}-${own || 'paint'}`;
       nodes[called].add(mesh);
       root.add(nodes[called]);
