@@ -53,7 +53,8 @@ test("Rocinante's airlock joins the doorway, the chamber and the locker room, an
   joins.push(['ops to its ladder', plan, y, [x, z], [up[0], up[2]]], ['ops to beside its well', plan, y, [x, z], [beside, z]],
     ['along the well', plan, y, [beside, z], [beside, lift[2]]], ['round it to the lift', plan, y, [beside, lift[2]], [lift[0], lift[2]]]);
   joins.push(
-    ...legs('galley to the crew passage and the dorsal cargo access', DECKS.galley, [[0, 1.0], [2.85, 1.2], [2.88, 5.2]].map(([x, z]) => inGalley([x, 0, z]))),
+    ...legs('galley from its ladder to its lift', DECKS.galley, [GALLEY.stand.at, inGalley([0.5, 0, -0.5]), GALLEY.lift.at]),
+    ...legs('galley in from the landing to the crew passage and the dorsal cargo access', DECKS.galley, [[-0.1, -0.45], [0, 1.0], [2.85, 1.2], [2.87, 5.5]].map(([x, z]) => inGalley([x, 0, z]))),
     ...legs('shop entry to the repair display', DECKS.shop, [[0, 0.75], [-2.8, 1.0]].map(shop)),
     ...legs('shop entry along the platform to the machine hall', DECKS.shop, [[0, 0.75], [2.7, 1.0], [2.85, 6.0], [2.6, 8.8], [-2.0, 9.2]].map(shop)),
     ...legs('shop entry to the foot of the steps', DECKS.shop, [[0, 0.75], [1.3, 2.55]].map(shop)),
@@ -351,13 +352,49 @@ test("Rocinante's suit lockers and gun locker swing open on one click and shut o
   assert.ok(own.guns.every((leaf) => leaf.rotation.y === 0));
 });
 
+test("Rocinante's suit board shows each bay open or sealed, drawn again only when that changes", () => {
+  const room = rocinante.interior.build(new THREE.Scene(), {});
+  const own = room.airlock;
+  const { map } = own.board.material;
+  const swing = (id, p, on) => controls.find((c) => c.id === id).move(p, room, { on, count: 1 });
+  assert.deepEqual(own.suits, [false, false, false, false, false]);
+  const drawn = map.version;
+  swing('airlock-suit-kamal', 0.5, true);
+  swing('airlock-suit-kamal', 1, true);
+  assert.deepEqual(own.suits, [false, false, true, false, false]);
+  assert.equal(map.version, drawn + 1);
+  swing('airlock-suit-kamal', 1, false);
+  assert.deepEqual(own.suits, [false, false, false, false, false]);
+});
+
+test("Rocinante's ways between rooms stand on the model's own doors and lids, which open as they are worked and shut again", () => {
+  const scene = new THREE.Scene();
+  const room = rocinante.interior.build(scene, {});
+  const boxOf = (zone, name) => {
+    scene.updateMatrixWorld(true);
+    return new THREE.Box3().setFromObject(scene.getObjectByName(`zone:${zone}`).getObjectByName(name));
+  };
+  for (const [id, zone, node] of [['shop-down', 'airlock', 'floor_hatch'], ['galley-lift', 'galley', 'lift_door'], ['galley-cargo', 'galley', 'cargo_door'], ['galley-up', 'galley', 'ladder'], ['galley-down', 'galley', 'ladder']]) {
+    const { part, move } = controls.find((c) => c.id === id);
+    const shut = boxOf(zone, node);
+    assert.ok(shut.intersectsBox(boxOf(zone, part)), `${id} is worked on ${node}`);
+    if (node === 'ladder') continue;
+    move(0.5, room, { on: true, count: 1 });
+    const open = boxOf(zone, node);
+    if (node === 'floor_hatch') assert.ok(open.max.y > 0.9, 'the lid stands up on its hinge');
+    else assert.ok(open.min.x >= shut.max.x - 0.01, `${node} clears its doorway`);
+    move(1, room, { on: true, count: 1 });
+    assert.ok(boxOf(zone, node).min.distanceTo(shut.min) < 1e-6, `${node} is shut again`);
+  }
+});
+
 test("Rocinante's galley, crew deck and medical bay join their spawns to every fitting worked there", () => {
   const anchor = (id, name) => plan.areas.find((area) => area.id === id).anchors[name].at;
   const from = (id) => plan.areas.find((area) => area.id === id).spawn.at;
   const row = (label, id, to) => [label, plan, from(id)[1], [from(id)[0], from(id)[2]], [to[0], to[2]]];
   const stand = (id) => controls.find((c) => c.id === id).seat.stand;
   assert.deepEqual(missedJoins([
-    ...legs('galley round the table to the coffee machine', DECKS.galley, [...[[0, 1.0], [-2.4, 3.0], [-2.4, 5.6], [-2.1, 6.6]].map(([x, z]) => inGalley([x, 0, z])), anchor('galley', 'coffee')]),
+    ...legs('galley round the table to the coffee machine', DECKS.galley, [...[[-0.1, -0.45], [0, 1.0], [-2.4, 3.0], [-2.4, 5.6], [-2.1, 6.6]].map(([x, z]) => inGalley([x, 0, z])), anchor('galley', 'coffee')]),
     row('galley to the table', 'galley', anchor('galley', 'table')),
     row('galley to where the table stands the owner up', 'galley', stand('galley-table')),
     ...legs("crew deck through Holden's door into the cabin", DECKS.cabins, [CABINS.stand.at, inCabins([0.9, 0, 7.5]), inCabins([2.0, 0, 7.5]), anchor('cabins', 'holden'), stand('cabins-bunk')]),
@@ -372,7 +409,7 @@ test("Rocinante's galley, crew deck and medical bay join their spawns to every f
 test("Rocinante's galley, crew deck and medical bay controls each name a part in their own deck", () => {
   const scene = new THREE.Scene();
   rocinante.interior.build(scene, {});
-  const decks = { airlock: ['airlock-cycle', 'airlock-inner-open', 'airlock-inner-close', 'airlock-outer-open', 'airlock-outer-close', 'airlock-store', 'shop-down'], 'crate-store': ['store-out'], shop: ['shop-up', 'shop-stair', 'shop-stair-down', 'engineering-down', 'shop-diagnostics'], engineering: ['engineering-up', 'reactor-status'], galley: ['galley-coffee', 'galley-comms', 'galley-table', 'galley-cargo'], cargo: ['cargo-out', 'cargo-hatch'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-holden', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
+  const decks = { airlock: ['airlock-cycle', 'airlock-inner-open', 'airlock-inner-close', 'airlock-outer-open', 'airlock-outer-close', 'airlock-store', 'shop-down', 'airlock-down'], 'crate-store': ['store-out'], shop: ['shop-up', 'shop-stair', 'shop-stair-down', 'engineering-down', 'shop-diagnostics'], engineering: ['engineering-up', 'reactor-status'], galley: ['galley-coffee', 'galley-comms', 'galley-table', 'galley-cargo', 'galley-up', 'galley-down', 'galley-lift'], cargo: ['cargo-out', 'cargo-hatch'], cabins: ['cabins-kamal', 'cabins-burton', 'cabins-head', 'cabins-holden', 'cabins-entry', 'cabins-bunk'], medbay: ['medbay-autodoc', 'medbay-bed'] };
   for (const [zone, ids] of Object.entries(decks)) {
     for (const id of ids) {
       const control = controls.find((c) => c.id === id);
@@ -442,7 +479,9 @@ test("Rocinante's ops is its Blender model: four couches to sit in, each over it
     assert.ok(standAt(plan, seat.stand[0], seat.stand[2], seat.stand[1]), `${control} stands the owner up on the floor`);
   }
   zone.traverse((mesh) => {
-    if (mesh.isMesh && /^lamp/.test(mesh.material.name)) assert.ok(mesh.material.isMeshBasicMaterial, `${mesh.material.name} glows`);
+    if (!mesh.isMesh || !/^lamp/.test(mesh.material.name)) return;
+    assert.ok(mesh.material.isMeshBasicMaterial, `${mesh.material.name} glows`);
+    assert.equal(mesh.material.vertexColors, /^lamp(Frost|Lens)/.test(mesh.material.name), `${mesh.material.name} takes the light its corners carry only where that dies away`);
   });
   const press = (id, p, on) => controls.find((c) => c.id === id).move(p, room, { on, count: 1 });
   const [left, right] = ['door_entry_l', 'door_entry_r'].map((name) => zone.getObjectByName(name));
@@ -554,7 +593,7 @@ function drawn(root) {
 // narrower than a foot: the drawn floor nearest `y` of those under a foot's sole.
 function underfoot(faces, x, y, z) {
   let best = null;
-  for (const [dx, dz] of [[0, 0], ...[0.03, 0.06, 0.1].flatMap((r) => Array.from({ length: 8 }, (_, k) => [r * Math.cos(k * Math.PI / 4), r * Math.sin(k * Math.PI / 4)]))]) {
+  for (const [dx, dz] of [[0, 0], ...[0.03, 0.045, 0.06, 0.08, 0.1].flatMap((r) => Array.from({ length: 16 }, (_, k) => [r * Math.cos(k * Math.PI / 8), r * Math.sin(k * Math.PI / 8)]))]) {
     const floor = faces.floor(x + dx, y, z + dz);
     if (floor !== null && (best === null || Math.abs(floor - y) < Math.abs(best - y))) best = floor;
     if (best !== null && Math.abs(best - y) <= 0.02) break;
