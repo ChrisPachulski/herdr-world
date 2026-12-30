@@ -1,0 +1,2060 @@
+"""Rocinante flight deck, after frames 33, 31, 34 and 32. Run with Blender in background.
+Pass -- bake to refresh the two metre tiles. No arguments builds and packs cockpit.glb.
+Coordinates are the walker's, +Z from the entry towards the flight instruments.
+"""
+
+import math
+import sys
+from pathlib import Path
+from math import sin, cos, pi, radians
+import bpy
+import bmesh
+import numpy as np
+from mathutils import Vector, Matrix
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[2] / "droids"))
+import kit
+
+ARGS = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+kit.reset()
+scene = bpy.context.scene
+scene.world = bpy.data.worlds.new("night")
+
+
+def tile(name, rgb, normal=False):
+    """Store a periodic image. JPEG normals are data in tangent space."""
+    h, w = rgb.shape[:2]
+    im = bpy.data.images.new(name, w, h)
+    if normal:
+        im.colorspace_settings.name = "Non-Color"
+    im.pixels.foreach_set(np.dstack((rgb, np.ones((h, w)))).astype("f").ravel())
+    im.file_format = "JPEG"
+    im.filepath_raw = str(HERE / ("cockpit-" + name + ".jpg"))
+    scene.render.image_settings.quality = 96
+    im.save()
+    bpy.data.images.remove(im)
+
+
+def relief(name):
+    # Painted rail panels and the paired diagonal tread. All distances in metres.
+    n = 1024
+    y, x = (np.mgrid[:n, :n] + 0.5) / n
+    grain = np.random.default_rng(42).normal(size=x.shape)
+
+    def seam(t):
+        return abs((t + 0.5) % 1 - 0.5)
+
+    def cut(d, width):
+        return np.clip(1 - d / width, 0, 1)
+
+    if name == "panel":
+        edge = np.minimum(seam(x), seam(y * 2) / 2)
+        screws = np.hypot(seam(abs(x - 0.5) - 0.474), seam((y - 0.25) * 2 + 0.444) / 2)
+        bolt = cut(screws, 0.009)
+        h = (
+            -0.003 * cut(edge, 0.005)
+            - 0.001 * cut(abs(edge - 0.012), 0.003)
+            - 0.002 * bolt
+        )
+        light = (
+            0.92
+            - 0.5 * cut(edge, 0.005)
+            + 0.13 * cut(abs(edge - 0.017), 0.003)
+            - 0.34 * bolt
+        )
+        light += 0.018 * np.sin(12 * pi * x) * np.sin(20 * pi * y)
+    else:
+        a, b = (x + y) * 8, (x - y) * 8
+        lug = np.minimum(
+            seam(a) * 2 + seam(b) * 6, seam(a + 0.5) * 6 + seam(b + 0.5) * 2
+        )
+        h = 0.002 * np.clip((0.76 - lug) * 4, 0, 1)
+        light = 0.77 + h * 85 + 0.06 * cut(abs(lug - 0.64), 0.1)
+    h += grain * 0.000043
+    slope = [(np.roll(h, 1, i) - np.roll(h, -1, i)) * n / 2 for i in (1, 0)]
+    normal = np.dstack((*slope, np.ones_like(h)))
+    normal /= np.linalg.norm(normal, axis=2, keepdims=True)
+    # Short-range horizon shade over the wrapped relief.
+    occ = (
+        sum(
+            np.maximum(0, np.roll(h, i, axis) - h) / abs(i) * n
+            for axis in (0, 1)
+            for i in (-7, -2, 2, 7)
+        )
+        / 8
+    )
+    shade = np.clip(1 - 0.84 * occ, 0.4, 1)
+    colour = np.clip(light + grain * 0.026 + 0.012 * np.sin(y * pi * 882), 0, 1)
+    tile(name + "-color", colour[:, :, None] * [0.93, 0.97, 1])
+    tile(name + "-normal", 0.5 + 0.5 * normal, True)
+    tile(name + "-shade", np.repeat(shade[:, :, None], 3, axis=2), True)
+
+
+if "bake" in ARGS:
+    for surface in ("panel", "plate"):
+        relief(surface)
+
+palette = dict(
+    panel_map="36455b",
+    plate_map="45576a",
+    shell="222d42",
+    seam="091225",
+    edge="52637b",
+    alloy="8796a8",
+    black="080e1a",
+    rubber="111629",
+    web="212332",
+    pad="263047",
+    pearl="586d94",
+    scarlet="85243d",
+    lamp_blue="169ee5",
+    lamp_ice="78e3ff",
+    lamp_white="efe8de",
+    lamp_red="fa1252",
+    lamp_green="51ffd1",
+    screen_glass="0b1a32",
+    screen_keys="092e39",
+    screen_holo="02162b",
+)
+
+
+def linear(h):
+    return tuple(
+        ((int(h[k : k + 2], 16) / 255 + 0.055) / 1.055) ** 2.4 for k in (0, 2, 4)
+    )
+
+
+model = kit.Model(
+    "cockpit",
+    {
+        k: (
+            linear(c),
+            0.67 if k in ("pad", "web", "rubber") else 0.39,
+            0.58 if k in ("alloy", "edge", "panel_map", "plate_map") else 0.08,
+        )
+        for k, c in palette.items()
+    },
+    dict(rays=16, reach=0.32, floor=0),
+)
+node = "cockpit"
+model.node(node)
+for name, m in model.mats.items():
+    tree = m.node_tree
+    bs = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+    if name == "screen_keys":
+        bs.inputs["Emission Color"].default_value = (*linear("14b394"), 1)
+        bs.inputs["Emission Strength"].default_value = 0.75
+    if name.startswith("lamp"):
+        bs.inputs["Emission Color"].default_value = m.diffuse_color
+        bs.inputs["Emission Strength"].default_value = 1.45
+    if name.endswith("_map"):
+        for kind in ("color", "normal", "shade"):
+            t = tree.nodes.new("ShaderNodeTexImage")
+            t.image = bpy.data.images.load(
+                str(HERE / f"cockpit-{name[:-4]}-{kind}.jpg")
+            )
+            if kind != "color":
+                t.image.colorspace_settings.name = "Non-Color"
+            if kind == "normal":
+                bump = tree.nodes.new("ShaderNodeNormalMap")
+                tree.links.new(t.outputs[0], bump.inputs["Color"])
+                tree.links.new(bump.outputs[0], bs.inputs["Normal"])
+            else:
+                mix = tree.nodes.new("ShaderNodeMixRGB")
+                mix.blend_type = "MULTIPLY"
+                mix.inputs[0].default_value = 1
+                mix.inputs[1].default_value = m.diffuse_color
+                if kind == "color":
+                    tint = mix
+                else:
+                    tree.links.new(tint.outputs[0], mix.inputs[1])
+                tree.links.new(t.outputs[0], mix.inputs[2])
+                tree.links.new(mix.outputs[0], bs.inputs["Base Color"])
+
+
+def add(mat, mesh):
+    # A zero-bevel kit cylinder repeats the two rim rings. Weld before shade rays and counting.
+    if len(mesh.verts) >= 20:
+        bmesh.ops.remove_doubles(mesh, verts=mesh.verts[:], dist=0.000001)
+    mesh.normal_update()
+    model.add(node, mat, mesh, 72 if node.startswith("couch") else 45)
+
+
+def box(mat, pos, size, bevel=0, angle=0, axis="x"):
+    part = kit.box(*size, bevel=bevel)
+    if angle:
+        kit.turn(part, axis, angle)
+    add(mat, kit.move(part, *pos))
+
+
+def pipe(mat, path, radius=0.016, sides=7, steps=1):
+    add(mat, kit.tube(path, radius, sides, steps))
+
+
+def cutout(mat, pos, w, h, d, c=0.02, plane="xy", bevel=0):
+    a, b = w / 2, h / 2
+    c = min(c, a * 0.9, b * 0.9)
+    points = [
+        (-a + c, -b),
+        (a - c, -b),
+        (a, -b + c),
+        (a, b - c),
+        (a - c, b),
+        (-a + c, b),
+        (-a, b - c),
+        (-a, -b + c),
+    ]
+    add(mat, kit.extrude(points, d, bevel, plane, pos))
+
+
+def arc(mat, path, width, depth, z, bevel=0):
+    # Tangent lead-ins and quadratic bends keep the inner and outer rails concentric.
+    if len(path) > 2:
+        eased = [path[0]]
+        for a, b, c in zip(path, path[1:], path[2:]):
+            a, b, c = map(Vector, (a, b, c))
+            radius = min(
+                0.125 if width > 0.06 else 0.086,
+                0.43 * (b - a).length,
+                0.43 * (c - b).length,
+            )
+            start = b + (a - b).normalized() * radius
+            end = b + (c - b).normalized() * radius
+            for t in np.linspace(0, 1, 5):
+                eased.append(
+                    tuple((1 - t) ** 2 * start + 2 * t * (1 - t) * b + t * t * end)
+                )
+        path = eased + [path[-1]]
+    p = [Vector(v) for v in path]
+    rim = []
+    for i, v in enumerate(p):
+        a = (v - p[i - 1]).normalized() if i else (p[1] - v).normalized()
+        b = (p[i + 1] - v).normalized() if i + 1 < len(p) else a
+        t = (a + b) * (0.5 * width / (1 + a.dot(b)))
+        rim.append(Vector((-t.y, t.x)))
+    loop = [tuple(v + t) for v, t in zip(p, rim)] + [
+        tuple(v - t) for v, t in zip(p, rim)
+    ][::-1]
+    add(mat, kit.extrude(loop, depth, bevel, "xy", (0, 0, z)))
+
+
+# 33. The two upper panels are almost vertical. The bottom pair kick out
+# at the foot. Clear glass is on the rear face of each bezel in game axes.
+glass = {}
+D = 4.35
+M = 1.443
+
+
+def monitor(name, x, y, z, w, h, tilt=0, yaw=0, border=0.027):
+    global node
+
+    def place(mesh):
+        return kit.move(kit.turn(kit.turn(mesh, "x", tilt), "y", yaw), x, y, z)
+
+    node = "cockpit"
+    floating = name.startswith(("screen_touch", "screen_wing"))
+    if floating:
+        node = name
+        model.node(node)
+    cut = 0.008 if node != "cockpit" else border
+    a, b = w / 2 + cut, h / 2 + cut
+    corners = [
+        (-a + cut, -b),
+        (a - cut, -b),
+        (a, -b + cut),
+        (a, b - cut),
+        (a - cut, b),
+        (-a + cut, b),
+        (-a, b - cut),
+        (-a, -b + cut),
+    ]
+    if node == "cockpit":
+        add("black", place(kit.extrude(corners, 0.065, 0, "xy", (0, 0, 0.036))))
+    else:
+        # A projected plane has a light border and no opaque backing.
+        for s in (-1, 1):
+            add("lamp_ice", place(kit.box(w, 0.0012, 0.001, (0, s * h / 2, 0), 0)))
+            add("lamp_ice", place(kit.box(0.0012, h, 0.001, (s * w / 2, 0, 0), 0)))
+    if node != name:
+        node = name
+        model.node(node)
+    glass[name] = (x, y, z, w, h, tilt, yaw)
+    face = bmesh.new()
+    face.faces.new(
+        [
+            face.verts.new((u * w / 2, v * h / 2, 0))
+            for u, v in ((-1, -1), (-1, 1), (1, 1), (1, -1))
+        ]
+    )
+    add("screen_holo" if floating else "screen_glass", place(face))
+    node = "cockpit"
+
+
+monitor("screen_3", 0, M, D, 0.312, 0.535, border=0.037)
+for s, k in ((1, 1), (-1, 4)):
+    monitor(
+        "screen_" + str(k), s * 0.47, M + 0.137, D + 0.026, 0.464, 0.192, border=0.039
+    )
+    monitor(
+        "screen_" + str(k + 1),
+        s * 0.467,
+        M - 0.127,
+        D + 0.011,
+        0.466,
+        0.195,
+        9,
+        border=0.041,
+    )
+    pipe(
+        "rubber",
+        [
+            (s * 0.158, 1.68, D + 0.04),
+            (s * 0.158, 1.805, D + 0.04),
+            (0, 1.813, D + 0.04),
+        ],
+        0.011,
+    )
+    pipe(
+        "shell",
+        [
+            (s * 0.84, 1.34, 4.58),
+            (s * 0.84, 1.01, 4.57),
+            (s * 0.48, 0.7, 4.57),
+            (s * 0.28, 0.52, 4.57),
+        ],
+        0.06,
+        10,
+        2,
+    )
+    add("edge", kit.cylinder(0.054, 0.025, (s * 0.51, 0.98, 4.63), "z", 24, 0))
+    # Backlit channels on the bulkhead, broken at the centre.
+    shoulder = [
+        (s * 0.04, 1.763),
+        (s * 0.068, 1.827),
+        (s * 0.709, 1.816),
+        (s * 0.741, 1.806),
+        (s * 1.05, 1.54),
+    ]
+    arc("lamp_blue", shoulder, 0.009, 0.014, 4.57)
+    outer = [
+        (0, 1.862),
+        (s * 0.739, 1.868),
+        (s * 0.778, 1.858),
+        (s * 1.13, 1.55),
+        (s * 1.13, 0.69),
+        (s * 0.82, 0.38),
+    ]
+    arc("shell", outer, 0.102, 0.058, 4.64)
+    arc("lamp_blue", outer, 0.018, 0.015, 4.602)
+    for x in (0.54, 0.78):
+        box("seam", (s * x, 1.877, 4.59), (0.007, 0.03, 0.016), 0, 30 * s, "z")
+box("shell", (0, 1.32, 4.52), (1.43, 0.18, 0.205), 0.017)
+box("panel_map", (0, 0.7, 4.53), (0.26, 1.05, 0.22), 0.015)
+for i in range(2):
+    monitor(
+        "screen_trim_" + str(i + 1),
+        -0.005,
+        1.011 - i * 0.108,
+        D - 0.02 - i * 0.031,
+        0.167,
+        0.077,
+        16,
+        border=0.017,
+    )
+box("edge", (0, 0.22, 4.53), (0.55, 0.39, 0.33), 0.04)
+
+
+# Crash frames: local coordinates relative to the back of the head cushion.
+def couch(name, x, z):
+    global node
+    node = name
+    model.node(node)
+
+    def block(m, p, d, b=0, t=0):
+        box(m, (p[0] + x, p[1], p[2] + z), d, b, t)
+
+    def hose(m, pts, r=0.016, n=7, steps=1):
+        pipe(m, [(x + i, j, k + z) for i, j, k in pts], r, n, steps)
+
+    # Transverse sections of the moulding, seat foam and separate neck roll.
+    def pad(m, sections, n=20, offset=0, shape=2.65):
+        rings = [
+            dict(y=y, rx=w, rz=d, cz=f, cx=offset, n=shape) for y, w, d, f in sections
+        ]
+        add(m, kit.move(kit.loft(rings, n), x, 0, z))
+
+    pad(
+        "pearl",
+        [
+            (0.42, 0.25, 0.08, 0.26),
+            (0.61, 0.31, 0.11, 0.22),
+            (0.80, 0.274, 0.079, 0.16),
+            (0.90, 0.267, 0.078, 0.126),
+            (0.96, 0.284, 0.084, 0.112),
+            (1.015, 0.299, 0.09, 0.1),
+            (1.066, 0.294, 0.087, 0.092),
+            (1.102, 0.273, 0.078, 0.081),
+            (1.142, 0.222, 0.067, 0.056),
+            (1.184, 0.185, 0.058, 0.035),
+            (1.238, 0.163, 0.054, 0.018),
+            (1.286, 0.155, 0.056, 0.007),
+            (1.35, 0.142, 0.059, -0.009),
+            (1.409, 0.121, 0.061, -0.023),
+            (1.441, 0.104, 0.053, -0.032),
+            (1.459, 0.078, 0.04, -0.035),
+            (1.466, 0.049, 0.026, -0.036),
+            (1.468, 0.022, 0.014, -0.036),
+        ],
+        24,
+    )
+    pad(
+        "pad",
+        [
+            (0.558, 0.18, 0.04, 0.31),
+            (0.623, 0.224, 0.075, 0.295),
+            (0.703, 0.235, 0.074, 0.269),
+            (0.801, 0.218, 0.064, 0.232),
+            (0.91, 0.229, 0.069, 0.209),
+            (0.977, 0.253, 0.077, 0.188),
+            (1.039, 0.264, 0.081, 0.164),
+            (1.091, 0.246, 0.072, 0.138),
+            (1.13, 0.203, 0.063, 0.109),
+            (1.17, 0.149, 0.05, 0.088),
+            (1.183, 0.097, 0.028, 0.078),
+        ],
+    )
+    pad(
+        "black",
+        [
+            (1.159, 0.078, 0.042, 0.081),
+            (1.18, 0.103, 0.059, 0.081),
+            (1.211, 0.123, 0.072, 0.078),
+            (1.261, 0.134, 0.083, 0.061),
+            (1.321, 0.133, 0.088, 0.036),
+            (1.363, 0.126, 0.086, 0.016),
+            (1.401, 0.115, 0.081, 0.002),
+            (1.429, 0.099, 0.073, -0.009),
+            (1.446, 0.078, 0.061, -0.016),
+            (1.455, 0.052, 0.044, -0.02),
+            (1.459, 0.021, 0.021, -0.021),
+        ],
+        22,
+        shape=2.3,
+    )
+    for y, width, depth in (
+        (0.808, 0.193, 0.297),
+        (0.891, 0.201, 0.284),
+        (0.973, 0.216, 0.269),
+        (1.052, 0.22, 0.248),
+    ):
+        hose(
+            "rubber",
+            [
+                (-width, y, depth - 0.024),
+                (0, y - 0.009, depth),
+                (width, y, depth - 0.024),
+            ],
+            0.003,
+            5,
+            2,
+        )
+    block("shell", (0, 0.49, 0.52), (0.58, 0.135, 0.64), 0.038, -5)
+    block("pad", (0, 0.592, 0.526), (0.51, 0.12, 0.59), 0.047, -5)
+    block("black", (0, 0.315, 0.475), (0.46, 0.215, 0.38), 0)
+    block("edge", (0, 0.16, 0.48), (0.41, 0.3, 0.32), 0)
+    block("shell", (0, 0.048, 0.48), (0.64, 0.096, 0.64))
+    for s in (-1, 1):
+        # Rolled side bolster follows the waist and curls into the shoulder.
+        pad(
+            "pearl",
+            [
+                (0.49, 0.04, 0.247, 0.466),
+                (0.556, 0.054, 0.291, 0.502),
+                (0.61, 0.055, 0.284, 0.512),
+                (0.654, 0.051, 0.225, 0.467),
+                (0.68, 0.046, 0.146, 0.364),
+                (0.733, 0.044, 0.108, 0.24),
+                (0.797, 0.043, 0.102, 0.2),
+                (0.88, 0.045, 0.107, 0.196),
+                (0.943, 0.048, 0.12, 0.181),
+                (0.983, 0.051, 0.127, 0.178),
+                (1.014, 0.049, 0.116, 0.164),
+                (1.044, 0.042, 0.101, 0.149),
+                (1.07, 0.032, 0.062, 0.132),
+                (1.076, 0.021, 0.037, 0.128),
+            ],
+            12,
+            s * 0.258,
+            2.55,
+        )
+        hose(
+            "shell",
+            [
+                (s * 0.298, 0.59, 0.276),
+                (s * 0.301, 0.77, 0.169),
+                (s * 0.301, 0.978, 0.116),
+                (s * 0.276, 1.054, 0.081),
+                (s * 0.188, 1.158, 0.018),
+                (s * 0.14, 1.3, -0.027),
+            ],
+            0.004,
+            6,
+            2,
+        )
+        hose(
+            "rubber",
+            [
+                (s * 0.12, 1.26, 0.036),
+                (s * 0.137, 1.32, 0.016),
+                (s * 0.115, 1.411, -0.019),
+                (s * 0.067, 1.45, -0.032),
+                (0, 1.454, -0.033),
+            ],
+            0.005,
+            6,
+            2,
+        )
+        hose(
+            "alloy",
+            [
+                (s * 0.182, 0.45, 0.125),
+                (s * 0.243, 0.735, -0.073),
+                (s * 0.247, 0.872, -0.102),
+                (s * 0.16, 1.212, -0.118),
+                (s * 0.129, 1.385, -0.099),
+                (s * 0.064, 1.447, -0.058),
+            ],
+            0.013,
+            10,
+            3,
+        )
+        hose(
+            "black",
+            [
+                (s * 0.142, 0.26, 0.45),
+                (s * 0.19, 0.33, 0.023),
+                (s * 0.196, 0.85, -0.135),
+                (s * 0.109, 1.01, -0.12),
+            ],
+            0.018,
+            8,
+            2,
+        )
+        hose("alloy", [(s * 0.18, 0.313, 0.027), (s * 0.195, 0.618, -0.067)], 0.037)
+        hose(
+            "rubber",
+            [(s * 0.15, 0.218, 0.44), (s * 0.31, 0.378, 0.37), (s * 0.31, 0.77, 0.29)],
+            0.037,
+        )
+        block("shell", (s * 0.32, 0.72, 0.543), (0.13, 0.121, 0.54), 0.013)
+        block("pad", (s * 0.32, 0.79, 0.608), (0.129, 0.066, 0.275), 0.023)
+        block("edge", (s * 0.32, 0.874, 0.793), (0.135, 0.055, 0.219), 0.006, -24)
+        block("black", (s * 0.32, 0.903, 0.78), (0.113, 0.012, 0.19), 0, -24)
+        for j in range(3):
+            block(
+                "alloy",
+                (s * 0.32, 0.884 + j * 0.012, 0.71 + j * 0.025),
+                (0.078, 0.013, 0.018),
+                0,
+                -24,
+            )
+        add(
+            "black",
+            kit.cylinder(0.064, 0.142, (x + s * 0.326, 0.689, z + 0.46), "x", 10, 0),
+        )
+        add(
+            "edge",
+            kit.cylinder(0.035, 0.148, (x + s * 0.326, 0.689, z + 0.46), "x", 8, 0),
+        )
+        block("shell", (s * 0.139, 0.47, 0.945), (0.254, 0.151, 0.442), 0.034, 46)
+        block("pad", (s * 0.139, 0.533, 0.998), (0.211, 0.093, 0.407), 0.021, 46)
+        block("shell", (s * 0.139, 0.286, 1.225), (0.236, 0.115, 0.32), 0.024, 9)
+        hose("edge", [(s * 0.12, 0.326, 0.46), (s * 0.12, 0.195, 1.22)], 0.035)
+        if name == "couch_pilot":
+            face = "screen_arm_" + ("left" if s == 1 else "right")
+            node = face
+            model.node(node)
+            # Project the control surface onto the keyed arm at its 24-degree rake.
+            centre = (x + s * 0.32, 0.928, z + 0.819)
+            block("edge", (s * 0.32, 0.92, 0.823), (0.099, 0.014, 0.097), 0, -24)
+            glass[node] = (*centre, 0.081, 0.078, 66, 0)
+            surface = bmesh.new()
+            surface.faces.new(
+                [
+                    surface.verts.new((u * 0.0405, v * 0.039, 0))
+                    for u, v in ((-1, -1), (-1, 1), (1, 1), (1, -1))
+                ]
+            )
+            add("screen_keys", kit.move(kit.turn(surface, "x", 66), *centre))
+            node = name
+    hose(
+        "rubber",
+        [
+            (0.18, 0.93, -0.108),
+            (0.166, 1.1, -0.175),
+            (0.139, 1.28, -0.165),
+            (0.078, 1.333, -0.106),
+            (0.023, 1.316, -0.069),
+        ],
+        0.019,
+        10,
+        4,
+    )
+    hose(
+        "black",
+        [
+            (0.156, 0.852, -0.083),
+            (0.034, 0.977, -0.191),
+            (-0.084, 1.098, -0.143),
+            (-0.145, 1.217, -0.066),
+        ],
+        0.025,
+        7,
+        2,
+    )
+    for i in range(6):
+        y = 1.086 + i * 0.02
+        add(
+            "edge",
+            kit.cylinder(
+                0.023, 0.005, (x + 0.17 - 0.002 * i, y, z - 0.174), "y", 10, 0
+            ),
+        )
+    for j in range(8):
+        theta = j * pi / 16
+        hose(
+            "edge",
+            [
+                (
+                    0.064 + 0.088 * cos(t),
+                    1.255 + 0.071 * sin(t),
+                    -0.161 + 0.064 * sin(t),
+                )
+                for t in (theta, theta + 0.065)
+            ],
+            0.0205,
+            8,
+        )
+    # Coupled oil lines and sheet-metal standoff at the shoulder pivots.
+    for side in (-1, 1):
+        hose(
+            "edge",
+            [
+                (side * 0.159, 1.099, -0.166),
+                (side * 0.192, 1.094, -0.229),
+                (side * 0.24, 1.012, -0.219),
+                (side * 0.229, 0.89, -0.194),
+            ],
+            0.009,
+            7,
+            2,
+        )
+        hose(
+            "black",
+            [
+                (side * 0.183, 1.185, -0.14),
+                (side * 0.18, 1.126, -0.179),
+                (side * 0.199, 0.967, -0.19),
+                (side * 0.208, 0.884, -0.164),
+            ],
+            0.006,
+            6,
+            2,
+        )
+        add(
+            "alloy",
+            kit.cylinder(0.012, 0.014, (x + side * 0.153, 1.097, z - 0.192), "z", 8, 0),
+        )
+        for y in (0.906, 0.927):
+            block("shell", (side * 0.235, y, -0.192), (0.056, 0.011, 0.041))
+    # Flattened webbing under soft shoulder cuffs, with edge binding.
+    for sign in (-1, 1):
+        strap = [
+            (0.631, 0.032, 0.011, 0.391),
+            (0.72, 0.035, 0.012, 0.366),
+            (0.83, 0.034, 0.011, 0.326),
+            (0.959, 0.035, 0.012, 0.286),
+            (1.07, 0.036, 0.012, 0.253),
+            (1.136, 0.038, 0.015, 0.229),
+            (1.17, 0.036, 0.017, 0.207),
+            (1.193, 0.034, 0.014, 0.164),
+            (1.196, 0.032, 0.011, 0.108),
+        ]
+        pad("web", strap, 8, sign * 0.152, 4)
+        pad(
+            "rubber",
+            [
+                (1.005, 0.036, 0.017, 0.276),
+                (1.018, 0.044, 0.022, 0.274),
+                (1.102, 0.048, 0.026, 0.247),
+                (1.153, 0.046, 0.024, 0.227),
+                (1.18, 0.039, 0.022, 0.196),
+                (1.19, 0.031, 0.02, 0.174),
+            ],
+            12,
+            sign * 0.152,
+        )
+        hose("edge", [(sign * 0.18, y, f + d) for y, w, d, f in strap], 0.0025, 4)
+        hose(
+            "alloy",
+            [
+                (sign * 0.16, 1.287, -0.071),
+                (sign * 0.203, 1.119, -0.165),
+                (sign * 0.243, 0.91, -0.197),
+                (sign * 0.196, 0.74, -0.156),
+            ],
+            0.012,
+            8,
+            3,
+        )
+        for r, offset, material in (
+            (0.058, -0.13, "shell"),
+            (0.042, -0.158, "edge"),
+            (0.024, -0.171, "black"),
+        ):
+            add(
+                material,
+                kit.cylinder(
+                    r, 0.035, (x + sign * 0.153, 1.097, z + offset), "z", 16, 0
+                ),
+            )
+        block("shell", (sign * 0.174, 0.721, 0.375), (0.089, 0.103, 0.03), 0, 18)
+        block("alloy", (sign * 0.174, 0.722, 0.392), (0.05, 0.03, 0.014), 0, 18)
+        block("black", (sign * 0.174, 0.722, 0.401), (0.032, 0.017, 0.007), 0, 18)
+        for j in range(3):
+            block(
+                "web",
+                (sign * 0.254, 0.772 + j * 0.084, 0.236 - j * 0.032),
+                (0.051, 0.009, 0.028),
+                0,
+                17,
+            )
+        add(
+            "edge",
+            kit.cylinder(0.043, 0.026, (x + sign * 0.304, 0.999, z + 0.26), "x", 8, 0),
+        )
+        block("black", (sign * 0.115, 0.173, 0.992), (0.121, 0.047, 0.074), 0, 7)
+    block("black", (0, 1.046, -0.055), (0.282, 0.182, 0.17), 0, 15)
+    hose(
+        "black",
+        [(-0.271, 0.863, 0.813), (-0.223, 1.018, 0.847), (-0.174, 1.111, 0.862)],
+        0.024,
+        10,
+        2,
+    )
+    block("edge", (-0.174, 1.12, 0.862), (0.064, 0.038, 0.055), 0)
+    block("scarlet", (-0.174, 1.138, 0.856), (0.026, 0.015, 0.031), 0)
+    node = "cockpit"
+
+
+couch("couch_pilot", 0, 2.52)
+couch("couch_second", 1.48, 2.43)
+
+
+# Pressure shell. The lower entry is the square well between the handrails.
+H, L, W = 2.72, 4.85, 2.5
+
+
+def deck(x0, x1, z0, z1):
+    box("plate_map", ((x0 + x1) / 2, -0.046, (z0 + z1) / 2), (x1 - x0, 0.092, z1 - z0))
+
+
+for a, b in ((-1.84, -0.5), (0.5, 1.84)):
+    deck(a, b, 0, 1)
+for k in range(4):
+    for j in range(4):
+        deck(-1.84 + 0.92 * k, -0.922 + 0.92 * k, 1 + 0.9625 * j, 1.96 + 0.9625 * j)
+for s in (-1, 1):
+    box("edge", (s * 0.536, 0.006, 0.5), (0.072, 0.012, 1))
+    box("lamp_blue", (s * 0.562, 0.014, 0.5), (0.009, 0.006, 1))
+    box("seam", (s * 0.499, -0.068, 0.5), (0.008, 0.124, 1))
+    for j in range(8):
+        box(
+            "alloy",
+            (s * 0.525, 0.014, 0.06 + j * 0.125),
+            (0.027, 0.004, 0.07),
+            0,
+            25,
+            "y",
+        )
+    box("seam", (s * 1.705, 0.003, 2.927), (0.15, 0.012, 3.835))
+    for j in range(33):
+        box("edge", (s * 1.705, 0.018, 1.056 + j * 0.115), (0.14, 0.023, 0.012))
+    box("lamp_blue", (s * 1.612, 0.009, 2.927), (0.012, 0.014, 3.835))
+box("edge", (0, 0.008, 1.023), (1, 0.016, 0.046))
+
+profile = [
+    (-1.84, 0),
+    (-W, 0.66),
+    (-W, 2.06),
+    (-1.84, H),
+    (1.84, H),
+    (W, 2.06),
+    (W, 0.66),
+    (1.84, 0),
+]
+for at in (-0.05, L + 0.05):
+    add("panel_map", kit.extrude(profile, 0.1, 0, "xy", (0, 0, at)))
+for (x, y), (u, v) in zip(profile, profile[1:]):
+    a = math.degrees(math.atan2(v - y, u - x))
+    dx, dy = u - x, v - y
+    span = math.hypot(dx, dy)
+
+    def skin(m, along, height, z, width, depth, length, b=0):
+        box(
+            m,
+            (
+                x + (dx * along - dy * height) / span,
+                y + (dy * along + dx * height) / span,
+                z,
+            ),
+            (width, depth, length),
+            b,
+            a,
+            "z",
+        )
+
+    # The sloping ladder emerges through the opening on the +X shoulder.
+    if y == v:
+        skin("shell", 1.84, 0.04, 2.995, 3.68, 0.08, 3.71)
+        skin("shell", 1.513, 0.04, 0.57, 3.026, 0.08, 1.14)
+        skin("shell", 3.353, 0.04, 0.154, 0.654, 0.08, 0.308)
+    elif x == 1.84 and v < y:
+        skin("shell", span / 2, 0.04, 2.995, span, 0.08, 3.71)
+        skin("shell", span / 2, 0.04, 0.154, span, 0.08, 0.308)
+        skin("shell", 0.657, 0.04, 0.724, 0.56, 0.08, 0.832)
+    else:
+        skin("shell", span / 2, 0.04, L / 2, span + 0.035, 0.08, L)
+    for j in range(4):
+        z = 1.15 + (j + 0.5) * 0.92
+        skin("seam", span / 2, -0.01, z, span - 0.015, 0.026, 0.901)
+        skin("panel_map", span / 2, -0.026, z, span - 0.068, 0.04, 0.837)
+        skin("scarlet", span / 2, -0.047, z + 0.38, span - 0.17, 0.005, 0.008)
+        for z1 in (z - 0.345, z + 0.345):
+            skin("edge", 0.097, -0.049, z1, 0.023, 0.009, 0.023)
+        if x == u:
+            skin("black", span * 0.76, -0.052, z - 0.22, 0.413, 0.019, 0.11)
+            for k in range(7):
+                skin(
+                    "edge",
+                    span * 0.76 + 0.05 * (k - 3),
+                    -0.063,
+                    z - 0.22,
+                    0.019,
+                    0.018,
+                    0.104,
+                )
+            skin("seam", span * 0.39, -0.052, z - 0.21, 0.341, 0.024, 0.109)
+            skin("alloy", span * 0.39, -0.078, z - 0.21, 0.25, 0.027, 0.035)
+            for sign in (-1, 1):
+                skin(
+                    "edge",
+                    span * 0.39 + sign * 0.114,
+                    -0.066,
+                    z - 0.21,
+                    0.034,
+                    0.05,
+                    0.037,
+                )
+            for k in range(4):
+                skin(
+                    "alloy",
+                    0.24,
+                    -0.049,
+                    z + 0.2 + k * 0.014,
+                    0.071 - 0.01 * k,
+                    0.008,
+                    0.005,
+                )
+    for z in (1.14, 2.067, 3.002, 3.947, 4.78):
+        skin("edge", span / 2, -0.065, z, span + 0.031, 0.113, 0.089)
+        skin("shell", span / 2, -0.124, z, span - 0.061, 0.011, 0.045)
+        for j in (0.067, span - 0.067):
+            skin("alloy", j, -0.133, z, 0.038, 0.015, 0.038)
+
+# Narrow return above the well, inside the hand rail.
+for s in (-1, 1):
+    box("shell", (s * 1.11, 1.972, 0.635), (0.136, 0.127, 0.452))
+    box("edge", (s * 1.116, 1.09, 0.624), (0.146, 0.186, 0.397))
+    box("shell", (s * 1.056, 0.207, 0.439), (0.143, 0.413, 0.725))
+    pipe(
+        "edge",
+        [(s * 1.019, 0.764, 0.241), (s * 1.019, 0.764, 0.707), (s * 1.019, 1.2, 0.707)],
+        0.024,
+    )
+    for h in (0.23, 1.9):
+        box("shell", (s * 1.53, h, 0.07), (0.674, 0.338, 0.113))
+        box("panel_map", (s * 1.53, h, 0.137), (0.619, 0.297, 0.059))
+        box("seam", (s * 1.53, h, 0.171), (0.21, 0.076, 0.01))
+        box("edge", (s * 1.53, h, 0.194), (0.184, 0.017, 0.04))
+# 31. Three successive octagons. The light boxes around the hatch sit flush
+# in the broad faces, with separate switches and steel collars on the risers.
+for z, w, high, low in (
+    (1.47, 1.061, 1.755, 1.016),
+    (1.14, 1.034, 1.765, 1.068),
+    (0.86, 0.949, 1.765, 1.107),
+):
+    ring = [
+        (-w + 0.38, 0),
+        (-w, 0.53),
+        (-w, 1.59),
+        (-w + 0.35, 2.02),
+        (w - 0.35, 2.02),
+        (w, 1.59),
+        (w, 0.53),
+        (w - 0.38, 0),
+    ]
+    arc("panel_map", ring, 0.139, 0.131, z)
+    arc("edge", ring, 0.098, 0.026, z + 0.065)
+    for s in (-1, 1):
+        for y in (low, high):
+            top = y > 1.3
+            # Inner fillet carries the lamp body and two separate frosted inserts.
+            inset = {1.47: (0.212, 0.222), 1.14: (0.288, 0.307), 0.86: (0.264, 0.248)}
+            x = s * (w - inset[z][int(top)])
+            angle = s * (7 if top else -36)
+
+            def lens(m, shift, depth, width, height, thick):
+                box(
+                    m,
+                    (
+                        x + shift * cos(radians(angle)),
+                        y + shift * sin(radians(angle)),
+                        z + depth,
+                    ),
+                    (width, height, thick),
+                    0,
+                    angle,
+                    "z",
+                )
+
+            lens("panel_map", 0, 0.002, 0.158, 0.119, 0.149)
+            lens("shell", 0, 0.075, 0.15, 0.091, 0.032)
+            lens("seam", 0, 0.093, 0.131, 0.076, 0.016)
+            lens("lamp_ice", 0, 0.104, 0.087 if top else 0.102, 0.054, 0.01)
+            lens("lamp_white", 0, 0.11, 0.069 if top else 0.086, 0.044, 0.003)
+            for side in (-1, 1):
+                lens("edge", side * 0.063, 0.105, 0.008, 0.06, 0.009)
+        for y in (0.74, 1.43):
+            box("shell", (s * w, y, z + 0.08), (0.14, 0.125, 0.026))
+            add("edge", kit.cylinder(0.031, 0.012, (s * w, y, z + 0.101), "z", 8, 0))
+            box("lamp_blue", (s * w, y, z + 0.108), (0.025, 0.008, 0.004))
+        box("edge", (s * w, 1.058, z + 0.05), (0.151, 0.517, 0.089))
+        for j in range(6):
+            box("black", (s * w, 0.872 + j * 0.059, z + 0.098), (0.087, 0.023, 0.009))
+    for i in range(-4, 5):
+        box("seam", (i * 0.139, 1.984, z + 0.072), (0.11, 0.081, 0.031))
+        box("edge", (i * 0.139, 1.984, z + 0.091), (0.081, 0.027, 0.014))
+
+for s in (-1, 1):
+    height = 1.089 if s < 0 else 1.162
+    pipe(
+        "edge",
+        [
+            (s * 0.492, 0, 1.06),
+            (s * 0.492, height, 1.06),
+            (s * 0.492, height, 0.045),
+            (s * 1.4, height, 0.045),
+        ],
+        0.019,
+    )
+    pipe(
+        "edge",
+        [(s * 0.492, 0.61, 1.06), (s * 0.492, 0.61, 0.045), (s * 1.4, 0.61, 0.045)],
+        0.014,
+    )
+    pipe("alloy", [(s * 0.492, 0, 0.13), (s * 0.492, height, 0.13)], 0.016)
+    box("shell", (s * 0.492, height, 1.06), (0.071, 0.048, 0.065))
+    pipe(
+        "edge",
+        [(s * 0.281, -0.16, 0.056), (s * 0.281, 0.22, 0.056), (s * 0.281, 0.26, 0.111)],
+        0.023,
+    )
+    pipe("alloy", [(s * 0.492, 0.4, 0.045), (s * 0.492, 0.4, 1.06)], 0.012)
+    for i in range(4):
+        box("seam", (s * (0.565 + i * 0.126), 0.4, 1.061), (0.119, 0.08, 0.025))
+        box("edge", (s * (0.565 + i * 0.126), 0.4, 1.076), (0.082, 0.023, 0.012))
+for i in range(12):
+    box("seam", (0, 0.31 + i * 0.138, 0.042), (1.78, 0.12, 0.072))
+    box("edge", (0, 0.315 + i * 0.138, 0.082), (1.63, 0.015, 0.012))
+
+# Lower grab bars and the raised lip of the upper well.
+for s in (-1, 1):
+    pipe("alloy", [(s * 0.281, -0.148, 0.061), (s * 0.281, -0.148, 0.134)], 0.014)
+    box("edge", (s * 0.491, 0.008, 0.035), (0.11, 0.016, 0.07))
+    box("edge", (s * 0.491, 0.008, 0.97), (0.11, 0.016, 0.07))
+    pipe(
+        "edge",
+        [(s * 1.924, 1.226, 1.47), (s * 1.924, 1.884, 1.47), (s * 1.924, 1.884, 0.14)],
+        0.018,
+    )
+for j in range(8):
+    box(
+        "scarlet", (-0.431 + j * 0.123, 0.018, 1.019), (0.046, 0.006, 0.038), 0, 31, "y"
+    )
+box("edge", (1.532, 2.662, 0.307), (0.674, 0.087, 0.057))
+box("edge", (1.532, 2.662, 1.137), (0.674, 0.087, 0.057))
+box("edge", (1.182, 2.662, 0.722), (0.057, 0.087, 0.884))
+
+# Aft suspended instrument on its yoke, and the access ladder in the second bay.
+cutout("shell", (0.337, 1.61, 0.211), 1.17, 0.55, 0.089, 0.04)
+monitor("screen_aft", 0.337, 1.61, 0.288, 1.07, 0.482, 0, 180)
+for s in (-1, 1):
+    pipe(
+        "edge",
+        [
+            (0.337 + s * 0.48, 1.52, 0.225),
+            (0.337 + s * 0.48, 2.24, 0.225),
+            (0.337 + s * 0.48, 2.24, 0.08),
+        ],
+        0.032,
+    )
+    for i in range(8):
+        box("shell", (s * (0.072 + 0.148 * i), 2.111, 0.288), (0.134, 0.118, 0.157))
+        add(
+            "edge",
+            kit.cylinder(
+                0.039, 0.041, (s * (0.072 + 0.148 * i), 2.073, 0.378), "z", 5, 0
+            ),
+        )
+
+
+def ladder(y, x=0):
+    return (2.086 - 0.225 * y + x, y, 1.417 - 0.205 * y)
+
+
+node = "ladder"
+model.node(node)
+for s in (-1, 1):
+    part = kit.turn(
+        kit.turn(kit.box(0.075, 2.43, 0.1, bevel=0.006), "x", -11.59), "z", 12.44
+    )
+    add("alloy", kit.move(part, *ladder(1.544, s * 0.243)))
+    for k in range(8):
+        box("rubber", ladder(0.503 + k * 0.268, s * 0.243), (0.089, 0.048, 0.117))
+for k in range(9):
+    box("edge", ladder(0.439 + 0.266 * k), (0.425, 0.042, 0.11))
+node = "cockpit"
+
+# Divided diffuser behind the sloping ladder, fastened back to the aft skin.
+box("shell", (1.79, 1.904, 0.339), (1.365, 0.336, 0.524))
+for j in range(6):
+    x = 1.248 + j * 0.205
+    box("seam", (x, 1.893, 0.612), (0.202, 0.245, 0.064))
+    box("lamp_white", (x, 1.885, 0.648), (0.178, 0.182, 0.018))
+    box("black", (x, 1.802, 0.662), (0.014, 0.018, 0.014))
+# Continuous footing below the sloping ladder on the hull bevel.
+add(
+    "shell",
+    kit.extrude(
+        [(1.709, 0.004), (1.839, 0.004), (2.195, 0.36), (1.709, 0.36)],
+        0.226,
+        0.008,
+        "xy",
+        (0, 0, 1.358),
+    ),
+)
+box("plate_map", (1.986, 0.364, 1.358), (0.545, 0.024, 0.247))
+for x in (1.731, 2.228):
+    box("edge", (x, 0.381, 1.36), (0.077, 0.036, 0.244))
+for z in (0.462, 1.035):
+    box("edge", (1.77, 2.641, z), (0.065, 0.074, 0.065))
+# 32. Slit lights flanking the second seat, behind louvred cheeks.
+for x, sign in ((1.184, -1), (2.291, 1)):
+    box("panel_map", (x, 1.385, 2.028), (0.184, 2.389, 0.103))
+    cutout("seam", (x, 1.37, 2.12), 0.165, 1.19, 0.147, 0.053)
+    cutout("scarlet", (x, 1.37, 2.2), 0.127, 0.87, 0.029, 0.05)
+    for h in (1.219, 1.461):
+        slope = 22 if sign > 0 else -6
+        add(
+            "lamp_red",
+            kit.move(
+                kit.turn(
+                    kit.box(0.03, 0.223, 0.034, bevel=0.006),
+                    "z",
+                    -slope if h > 1.32 else slope,
+                ),
+                x + (0.017 if h < 1.32 else 0),
+                h,
+                2.226,
+            ),
+        )
+        for j in range(4):
+            box(
+                "lamp_red",
+                (x + 0.064 * sign, h - 0.095 + 0.062 * j, 2.219),
+                (0.018, 0.021, 0.014),
+            )
+    box("edge", (x, 0.523, 2.153), (0.092, 0.742, 0.084))
+    box("edge", (x, 2.166, 2.153), (0.092, 0.651, 0.084))
+    box("lamp_red", (x, 2.38, 2.2), (0.09, 0.016, 0.02))
+    pipe(
+        "alloy",
+        [
+            (x - sign * 0.084, 1.127, 2.198),
+            (x - sign * 0.084, 1.127, 2.261),
+            (x - sign * 0.084, 1.477, 2.261),
+            (x - sign * 0.084, 1.477, 2.198),
+        ],
+        0.012,
+    )
+for s in (-1, 1):
+    box("seam", (s * 2.399, 1.318, 2.588), (0.053, 0.69, 0.59))
+    for i, rows in enumerate(("1101", "1011", "0110", "1101", "1011")):
+        for j, ch in enumerate(rows):
+            box(
+                "lamp_white" if ch == "1" else "shell",
+                (s * 2.345, 1.164 + i * 0.104, 2.416 + j * 0.106),
+                (0.024, 0.098, 0.098),
+            )
+    for j in range(5):
+        box(
+            "seam",
+            (s * 1.954, 2.525, 0.387 + j * 0.313),
+            (0.665, 0.117, 0.305),
+            0,
+            45 * s,
+            "z",
+        )
+        box(
+            "lamp_white",
+            (s * 1.894, 2.456, 0.387 + j * 0.313),
+            (0.509, 0.106, 0.269),
+            0,
+            45 * s,
+            "z",
+        )
+        box("black", (s * 1.745, 2.245, 0.387 + j * 0.313), (0.045, 0.068, 0.036))
+    # Pink zigzag in 34 and the banks of frosted panes above and below it.
+    wall = s * 1.94
+    # Full-height cheek behind the angled sandwich plates, seated against the hull.
+    box("shell", (s * 2.184, 1.35, 3.863), (0.389, 1.587, 1.476))
+    box("seam", (s * 2.068, 1.35, 3.87), (0.132, 1.894, 1.479))
+    box("shell", (s * 2.018, 1.32, 3.815), (0.061, 1.99, 1.326))
+    for y in (0.427, 1.566):
+        box("seam", (s * 2.044, y, 3.728), (0.116, 0.75, 1.063))
+    box("shell", (s * 2.426, 1.37, 1.46), (0.092, 0.605, 0.613))
+    box("shell", (s * 2.462, 1.356, 2.517), (0.056, 0.75, 0.546))
+    box("seam", (s * 2.397, 2.12, 1.023), (0.12, 0.44, 1.647), 0, 45 * s, "z")
+    path = [
+        (wall, 0.213, 4.806),
+        (wall, 0.764, 4.35),
+        (wall, 1.205, 4.811),
+    ]
+    # Mitre where the level length butts against the diagonal.
+    pipe("rubber", [(wall, 1.205, 4.811), (wall, 1.205, 3.156)], 0.047, 8)
+    pipe(
+        "lamp_red",
+        [(wall - s * 0.045, 1.205, 4.811), (wall - s * 0.045, 1.205, 3.156)],
+        0.014,
+        8,
+    )
+    pipe("rubber", path, 0.047, 8)
+    pipe("lamp_red", [(x - s * 0.045, y, z) for x, y, z in path], 0.014, 8)
+    for angle in (42, -42):
+        origin = Vector((wall, 1.542 if angle > 0 else 0.45, 3.713))
+        for j in (-1, 0, 1):
+            for k in (-2, -1, 0, 1, 2):
+                off = Matrix.Rotation(radians(angle), 3, "X") @ Vector(
+                    (0, j * 0.148, k * 0.143)
+                )
+                pos = origin + off
+                box("scarlet", pos, (0.065, 0.143, 0.138), 0, angle)
+                box(
+                    "edge",
+                    pos - Vector((s * 0.033, 0, 0)),
+                    (0.011, 0.119, 0.116),
+                    0,
+                    angle,
+                )
+    # Recessed crown luminaires. The small gaps between lenses are real.
+    box("seam", (s * 1.228, 2.612, 3.91), (0.661, 0.14, 0.714))
+    for i in range(-1, 2):
+        for j in range(-3, 4):
+            box(
+                "lamp_white",
+                (s * 1.228 + i * 0.182, 2.538, 3.91 + j * 0.089),
+                (0.162, 0.018, 0.078),
+            )
+    # Slender blue crash hoops around the pilot.
+    curve = [
+        (s * 0.74, 0.21),
+        (s * 0.74, 0.81),
+        (s * 0.73, 1.11),
+        (s * 0.685, 1.419),
+        (s * 0.596, 1.715),
+        (s * 0.44, 1.953),
+        (s * 0.234, 2.102),
+        (0, 2.15),
+    ]
+    # Stand the forward arch outside the holographic work envelope.
+    curve = [(1.56 * x, y) for x, y in curve]
+    arc("shell", curve, 0.104, 0.093, 2.025)
+    arc("seam", curve, 0.017, 0.016, 1.97)
+    arc("edge", curve, 0.017, 0.016, 2.08)
+    for a, b in zip(curve[1::2], curve[2::2]):
+        box("shell", (*b, 2.025), (0.071, 0.011, 0.124))
+    pipe(
+        "edge",
+        [(s * 1.154, 0.32, 2.025), (s * 1.154, 0.391, 1.899), (s * 1.154, 0.391, 1.48)],
+        0.028,
+    )
+    # Console and bench on the red line.
+    cutout("shell", (s * 2.296, 0.894, 2.931), 1.69, 0.547, 0.255, 0.074, "zy", 0.012)
+    for i in range(6):
+        box("black", (s * 2.147, 0.91, 2.244 + i * 0.267), (0.061, 0.426, 0.238))
+        box("edge", (s * 2.109, 0.932, 2.244 + i * 0.267), (0.021, 0.205, 0.032))
+        box("lamp_green", (s * 2.103, 1.076, 2.244 + i * 0.267), (0.017, 0.012, 0.038))
+    pipe("alloy", [(s * 2.081, 0.67, 2.24), (s * 2.081, 0.67, 3.64)], 0.027)
+    for i in range(6):
+        box("seam", (s * 1.368, 2.629, 1.375 + i * 0.457), (0.677, 0.077, 0.417))
+        for j in range(3):
+            box(
+                "shell",
+                (s * 1.368, 2.582, 1.27 + i * 0.457 + j * 0.103),
+                (0.609, 0.042, 0.044),
+            )
+
+# Shallow lens in the return over the sloping forward console.
+box("seam", (-2.117, 1.917, 4.128), (0.776, 0.14, 0.493))
+box("shell", (-2.117, 1.945, 4.156), (0.755, 0.23, 0.42))
+for i in range(3):
+    for j in range(5):
+        box(
+            "lamp_white",
+            (-2.342 + 0.216 * i, 1.836, 3.963 + 0.079 * j),
+            (0.196, 0.021, 0.068),
+        )
+box("shell", (0, 2.608, 3.28), (0.648, 0.21, 0.981))
+box("seam", (0, 2.46, 3.28), (0.57, 0.12, 0.89))
+for i in range(-1, 2):
+    for j in range(-3, 4):
+        box("lamp_white", (i * 0.154, 2.398, 3.28 + j * 0.108), (0.139, 0.01, 0.094))
+monitor("screen_touch", -0.112, 1.297, 3.183, 0.5, 0.234, -22, -12)
+for s in (-1, 1):
+    monitor(
+        "screen_wing_" + str(1 if s > 0 else 2),
+        (0.409 if s > 0 else -0.765),
+        1.304 if s > 0 else 1.309,
+        (3.156 if s > 0 else 3.168),
+        0.193 if s > 0 else 0.195,
+        0.227 if s > 0 else 0.286,
+        (-26.3 if s > 0 else -5.3),
+        (25.6 if s > 0 else -24),
+    )
+
+# Triangulated blue guard following the back of the pilot's gimbal.
+# Its lens is broken into three lengths by the steel clamp between each pair.
+for sign in (-1, 1):
+    rail = [
+        (sign * 0.506, 0.165, 2.177),
+        (sign * 0.535, 0.558, 2.314),
+        (sign * 0.529, 0.941, 2.371),
+        (sign * 0.484, 1.21, 2.435),
+        (sign * 0.413, 1.473, 2.512),
+        (sign * 0.315, 1.696, 2.638),
+    ]
+    if sign > 0:
+        # Sweep the leg between stations, outside the shoulder bolsters.
+        rail = [(x + 0.607 - 0.085 * max(0, 1.46 - y), y, z) for x, y, z in rail]
+    else:
+        rail = [
+            (x - 0.246 + 0.114 * max(0, y - 1.12), y, z + 0.139) for x, y, z in rail
+        ]
+    pipe("seam", rail, 0.057, 12, 3)
+    for a, b in zip(rail, rail[1:]):
+        p, q = Vector(a), Vector(b)
+        e = Vector((-0.052, 0, 0.023) if sign > 0 else (0.045, 0, -0.036))
+        pipe("lamp_blue", [p.lerp(q, 0.018) + e, p.lerp(q, 0.977) + e], 0.016, 7)
+    pipe("edge", [rail[0], (rail[0][0], 0.052, 2.177)], 0.067)
+    pipe(
+        "edge",
+        [rail[-1], (rail[-1][0], 1.774, 2.684), (sign * 0.235, 2.119, 2.025)],
+        0.026,
+    )
+    pipe("alloy", [rail[1], (sign * 1.154, 0.558, 2.025)], 0.027)
+    # 33. Six retaining dogs, service blanks and landing console mechanisms.
+    for j in range(3):
+        x = sign * (0.317 + j * 0.124)
+        box("edge", (x, 1.788, 4.444), (0.046, 0.023, 0.048))
+        box("black", (x, 1.789, 4.415), (0.047, 0.014, 0.009))
+    pipe(
+        "alloy",
+        [
+            (sign * 0.175, 1.712, 4.367),
+            (sign * 0.175, 1.814, 4.367),
+            (sign * 0.14, 1.825, 4.367),
+            (0, 1.825, 4.367),
+        ],
+        0.009,
+        8,
+        3,
+    )
+    box("panel_map", (sign * 0.947, 0.942, 4.769), (0.443, 0.579, 0.09))
+    for j in range(6):
+        box("black", (sign * 0.949, 0.811 + j * 0.036, 4.719), (0.313, 0.015, 0.022))
+    box("seam", (sign * 1.075, 1.136, 4.71), (0.097, 0.058, 0.021))
+    for k in range(3):
+        box(
+            "alloy",
+            (sign * 1.075, 1.122 + k * 0.012, 4.697),
+            (0.067 - 0.014 * k, 0.006, 0.004),
+        )
+    pipe(
+        "rubber",
+        [
+            (sign * 0.099, 1.107, 4.456),
+            (sign * 0.124, 1.003, 4.327),
+            (sign * 0.119, 0.803, 4.251),
+            (sign * 0.109, 0.646, 4.384),
+        ],
+        0.012,
+        6,
+        3,
+    )
+    # Rounded head of the lower instrument stay and concentric hub.
+    for r, z, m in (
+        (0.058, 4.55, "black"),
+        (0.047, 4.533, "edge"),
+        (0.029, 4.512, "seam"),
+    ):
+        add(m, kit.cylinder(r, 0.024, (sign * 0.502, 0.981, z), "z", 10, 0))
+    box("alloy", (sign * 0.502, 0.981, 4.494), (0.026, 0.006, 0.015))
+    box("panel_map", (sign * 0.959, 0.434, 4.781), (0.395, 0.361, 0.12))
+
+    # The aft banks have individual grab bars, latches and status slits.
+    box("seam", (sign * 0.756, 1.3, 0.112), (0.27, 0.827, 0.131))
+    for j in range(3):
+        box("panel_map", (sign * 0.757, 0.998 + j * 0.251, 0.187), (0.23, 0.227, 0.039))
+        box("edge", (sign * 0.754, 1.011 + j * 0.251, 0.217), (0.153, 0.025, 0.039))
+        box("lamp_red", (sign * 0.794, 0.931 + j * 0.251, 0.207), (0.044, 0.009, 0.008))
+    pipe(
+        "alloy",
+        [
+            (sign * 0.608, 0.532, 0.142),
+            (sign * 0.608, 0.532, 0.256),
+            (sign * 0.608, 1.19, 0.256),
+            (sign * 0.608, 1.19, 0.138),
+        ],
+        0.013,
+    )
+# Fasteners on both cheeks of the main unit, and the attenuator strips.
+for s in (-1, 1):
+    for y in (0.812, 1.418, 1.741):
+        box("edge", (s * 0.174, y, 4.344), (0.014, 0.014, 0.007))
+    box("edge", (s * 0.65, 1.196, 4.33), (0.038, 0.013, 0.007))
+    for i in range(6):
+        box("seam", (s * (0.471 + i * 0.009), 1.197, 4.331), (0.004, 0.012, 0.006))
+    # Parallel umbilicals terminate inside chequered ferrules.
+    for j in range(3):
+        pipe(
+            "black",
+            [
+                (s * 0.834, 0.753, 4.54),
+                (s * 0.663, 0.544, 4.506 + j * 0.019),
+                (s * 0.463, 0.278, 4.5 + j * 0.019),
+                (s * 0.463, 0.077, 4.5 + j * 0.019),
+            ],
+            0.009,
+            6,
+        )
+    box("edge", (s * 0.463, 0.136, 4.524), (0.062, 0.031, 0.083))
+    box("shell", (s * 0.749, 1.313, 4.744), (0.264, 0.697, 0.191))
+    box("edge", (s * 0.766, 1.313, 4.635), (0.14, 0.591, 0.054))
+    # Hexagonal lens recess and socket in the bay beside the ladder.
+    for j in range(3):
+        for k in range(5):
+            pos = (s * 2.398, 1.266 + j * 0.097 + 0.048 * (k % 2), 1.287 + k * 0.084)
+            add("black", kit.cylinder(0.053, 0.031, pos, "x", 6, 0))
+            add(
+                "lamp_ice",
+                kit.cylinder(
+                    0.039, 0.015, (pos[0] - 0.021 * s, pos[1], pos[2]), "x", 6, 0
+                ),
+            )
+# The circular instrument projects through clear air toward the forward camera in 31.
+node = "screen_projection"
+model.node(node)
+# The three focal distances travel and switch as a unit in the game.
+projection = {
+    "screen_projection": (1.392, 3.31, 1.071, 0.544),
+    "scale": (1.386, 3.245, 1.11, 0.571),
+    "flags": (1.407, 3.385, 1.011, 0.517),
+}
+for label, (centre, z, w, h) in projection.items():
+    face = bmesh.new()
+    face.faces.new(
+        [
+            face.verts.new((u * w / 2, centre + v * h / 2, z))
+            for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+        ]
+    )
+    add("screen_holo", face)
+# Lower hand-control sill on the projected field. All attached to the projection switch.
+for material, height, thickness, span, z in (
+    ("shell", 1.045, 0.122, 0.214, 3.089),
+    ("edge", 1.106, 0.009, 0.212, 3.088),
+    ("lamp_ice", 1.111, 0.003, 0.179, 3.089),
+):
+    box(material, (0.136, height, z), (span, thickness, 0.018), 0, 3, "z")
+for j in range(4):
+    box("edge", (0.059 + j * 0.05, 1.046, 3.104), (0.005, 0.105, 0.016), 0, -17, "z")
+glass[node] = (0, *projection[node], 0, 180)
+node = "cockpit"
+
+
+# Original vector flight instruments. The raster is generated in memory, never
+# sampled from the reference. Six large cells carry the HUD and wall. Keys and floating panels use 512 px.
+def avionics():
+    atlas = np.zeros((2560, 4096, 4), "f")
+    atlas[:, :, 3] = 1
+    tiles = {}
+    for i, key in enumerate(
+        [
+            "screen_1",
+            "screen_2",
+            "screen_3",
+            "screen_4",
+            "screen_5",
+            "screen_projection",
+        ]
+    ):
+        tiles[key] = (1024 * (i % 4), 1024 * (i // 4), 1024)
+    for i, key in enumerate([k for k in glass if k not in tiles] + ["scale", "flags"]):
+        tiles[key] = (2048 + 512 * (i % 4), 1024 + 512 * (i // 4), 512)
+    grids = {n: np.mgrid[0:n, 0:n].astype("f") / n for n in (512, 1024)}
+    rng = np.random.default_rng(231)
+    ice = (0.53, 0.83, 1)
+    pale = (0.65, 0.68, 1)
+    blue = (0.038, 0.42, 0.73)
+    dim = (0.03, 0.102, 0.19)
+    mint = (0.03, 0.94, 0.66)
+    for name, (a, b, size) in tiles.items():
+        y, x = grids[size]
+        img = atlas[b : b + size, a : a + size, :3]
+        assert img.shape == (size, size, 3), (name, img.shape)
+        img[:] = (0.001, 0.006, 0.019)
+
+        def rect(u, v, w, h, col):
+            img[
+                max(0, int(v * size)) : max(0, int((v + h) * size)),
+                max(0, int(u * size)) : max(0, int((u + w) * size)),
+            ] = col
+
+        def line(u, v, p, q, col, width=0.002):
+            n = int(max(abs(p - u), abs(q - v)) * size) + 1
+            for t in np.linspace(0, 1, n):
+                rect(
+                    u + t * (p - u) - width,
+                    v + t * (q - v) - width,
+                    2 * width,
+                    2 * width,
+                    col,
+                )
+
+        def ring(u, v, rx, ry, col, width=0.009):
+            d = np.hypot((x - u) / rx, (y - v) / ry)
+            img[abs(d - 1) < width] = col
+
+        def readout(u, v, w, h, cols, rows):
+            for r in range(rows):
+                for c in range(cols):
+                    rect(
+                        u + c * w / cols,
+                        v + r * h / rows,
+                        0.8 * w / cols,
+                        0.57 * h / rows,
+                        np.array(ice) * rng.uniform(0.06, 0.77),
+                    )
+
+        def caption(label, u, v, scale, colour):
+            letters = {
+                "A": "25755",
+                "B": "65656",
+                "C": "34443",
+                "D": "65556",
+                "E": "74647",
+                "F": "74644",
+                "G": "34553",
+                "H": "55755",
+                "I": "72227",
+                "J": "11152",
+                "K": "55655",
+                "L": "44447",
+                "M": "57755",
+                "N": "57775",
+                "O": "25552",
+                "P": "65644",
+                "Q": "25573",
+                "R": "65655",
+                "S": "34216",
+                "T": "72222",
+                "U": "55557",
+                "V": "55552",
+                "W": "55775",
+                "X": "55255",
+                "Y": "55222",
+                "Z": "71247",
+                " ": "00000",
+            }
+            for j, ch in enumerate(label):
+                for r, bits in enumerate(letters[ch]):
+                    for c in range(3):
+                        if int(bits) & (4 >> c):
+                            rect(
+                                u + (4 * j + c) * scale,
+                                v + (4 - r) * scale,
+                                scale,
+                                scale,
+                                colour,
+                            )
+
+        if name.startswith("screen_arm"):
+            ring(0.5, 0.49, 0.319, 0.327, mint, 0.041)
+            ring(0.5, 0.49, 0.249, 0.251, blue, 0.029)
+            for j in range(3):
+                k = 0.36 + j * 0.09
+                line(k, 0.39, k + 0.086, 0.58, mint, 0.021)
+                rect(0.386 + j * 0.097, 0.057, 0.056, 0.062, mint)
+            readout(0.046, 0.816, 0.23, 0.128, 4, 4)
+            continue
+        if name == "screen_aft":
+            for r in range(15):
+                for c in range(7):
+                    rect(
+                        0.04 + c * 0.123,
+                        0.08 + r * 0.056,
+                        0.104,
+                        0.011,
+                        (0.004, 0.079, 0.177),
+                    )
+            for j in range(7):
+                line(0.046, 0.31 + j * 0.033, 0.931, 0.319 + j * 0.033, dim, 0.007)
+            rect(0.241, 0.216, 0.29, 0.057, blue)
+            caption("SYSTEM STATUS", 0.05, 0.895, 0.004, blue)
+            continue
+        if name in projection:
+            img[:] = 0
+            glow = (0.068, 0.44, 0.81)
+            violet = (0.032, 0.09, 0.36)
+            if name == "screen_projection":
+                ring(0.508, 0.456, 0.168, 0.33, (0.029, 0.145, 0.393), 0.012)
+                ring(0.508, 0.456, 0.166, 0.326, violet, 0.005)
+                for s in (-1, 1):
+                    for k in range(36):
+                        t = (k - 18) * 0.026
+                        rect(
+                            0.508 + s * 0.122 * cos(t),
+                            0.456 + 0.239 * sin(t),
+                            0.002,
+                            0.006,
+                            blue,
+                        )
+                    line(
+                        0.508 + s * 0.085, 0.457, 0.508 + s * 0.111, 0.457, blue, 0.005
+                    )
+                    rect(0.508 + s * 0.034, 0.443, 0.003, 0.029, ice)
+                    for v in (0.252, 0.532, 0.676):
+                        rect(0.508 + s * 0.051 - 0.036, v, 0.072, 0.004, glow)
+                ring(0.508, 0.456, 0.036, 0.069, blue, 0.081)
+                for tx, ty in ((0.495, 0.445), (0.52, 0.445), (0.508, 0.487)):
+                    line(tx, ty, 0.506, 0.46, ice, 0.004)
+                rect(0.426, 0.393, 0.164, 0.019, dim)
+                readout(0.43, 0.396, 0.153, 0.014, 16, 1)
+            elif name == "scale":
+                for j in range(80):
+                    t = pi * 2 * j / 80
+                    major = j % 4 == 0
+                    c = glow if major else violet
+                    line(
+                        0.508 + 0.176 * cos(t),
+                        0.456 + 0.351 * sin(t),
+                        0.508 + (0.184 if major else 0.179) * cos(t),
+                        0.456 + (0.367 if major else 0.357) * sin(t),
+                        c,
+                        0.0036 if major else 0.0017,
+                    )
+                for s in (-1, 1):
+                    for j in range(19):
+                        rect(0.507 + s * 0.214, 0.224 + j * 0.027, 0.014, 0.005, dim)
+                    rect(0.508 + s * 0.205, 0.208, 0.002, 0.48, glow)
+                    rect(0.507 + s * 0.368, 0.105, 0.002, 0.797, violet)
+                    for j in range(15):
+                        rect(0.508 + s * 0.126 + j * 0.005, 0.398, 0.003, 0.008, blue)
+                rect(0.064, 0.455, 0.852, 0.004, glow)
+                rect(0.085, 0.475, 0.844, 0.002, dim)
+                rect(0.508, 0.213, 0.001, 0.51, dim)
+            else:
+                for s in (-1, 1):
+                    edge = 0.873 if s > 0 else 0.019
+                    rect(edge, 0.111, 0.105, 0.736, (0.003, 0.021, 0.07))
+                    for j in range(16):
+                        u = edge + 0.016 + 0.004 * sin(j * 0.71)
+                        v = 0.163 + j * 0.041
+                        rect(u, v, 0.046, 0.019, dim)
+                        readout(u + 0.052, v, 0.025, 0.027, 2, 2)
+                        rect(u, v + 0.028, 0.075, 0.002, blue)
+                    for v in (0.06, 0.87):
+                        readout(edge, v, 0.093, 0.033, 4, 1)
+                for j in range(25):
+                    u = 0.082 + j * 0.034
+                    rect(u, 0.036, 0.03, 0.027, dim)
+                    rect(u + 0.003, 0.038, 0.021, 0.014, violet)
+                    rect(u, 0.941, 0.022, 0.013, glow)
+                for u in (0.411, 0.51):
+                    rect(u, 0.674, 0.085, 0.013, glow)
+                    rect(u, 0.53, 0.078, 0.009, violet)
+                rect(0.389, 0.398, 0.237, 0.003, blue)
+                rect(0.391, 0.218, 0.213, 0.006, dim)
+            # Clear gaps between strokes. The separate planes can be seen edge-on.
+            atlas[b : b + size, a : a + size, 3] = np.where(
+                img.max(axis=2) > 0, 0.43, 0
+            )
+            continue
+
+        def telemetry(u, v, w, h, rows, colour):
+            for row in range(rows):
+                for col in range(16):
+                    if col in (6, 10) or rng.random() < 0.13:
+                        continue
+                    level = rng.uniform(0.27, 0.94)
+                    rect(
+                        u + col * w / 16,
+                        v + row * h / rows,
+                        0.048 * w,
+                        0.45 * h / rows,
+                        np.multiply(colour, level),
+                    )
+
+        def wire(u, v, scale):
+            # Longitudinal stringers interpolated between successive hull stations.
+            profile = [
+                (-0.241, 0.076),
+                (-0.224, 0.081),
+                (-0.216, 0.067),
+                (-0.186, 0.076),
+                (-0.156, 0.095),
+                (-0.101, 0.099),
+                (-0.084, 0.081),
+                (-0.033, 0.088),
+                (-0.011, 0.127),
+                (0.042, 0.131),
+                (0.055, 0.092),
+                (0.108, 0.092),
+                (0.153, 0.064),
+                (0.18, 0.032),
+                (0.19, 0.012),
+            ]
+            for (h, r), (k, t) in zip(profile, profile[1:]):
+                span = max(1, int((k - h) * size * scale))
+                for height in np.linspace(h, k, span):
+                    width = scale * (r + (height - h) * (t - r) / (k - h))
+                    rect(
+                        u - width,
+                        v + height * scale,
+                        2 * width,
+                        0.0019,
+                        (0.36, 0.627, 0.862),
+                    )
+                for j in range(19):
+                    c = cos(j * pi / 18)
+                    line(
+                        u + scale * c * r,
+                        v + h * scale,
+                        u + scale * c * t,
+                        v + k * scale,
+                        ice if j % 4 else pale,
+                        0.0018,
+                    )
+                rect(u - scale * r, v + h * scale, 2 * scale * r, 0.003, ice)
+                if k - h > 0.035:
+                    for f in (0.2, 0.4, 0.6, 0.8):
+                        w = (r + (t - r) * f) * scale
+                        rect(u - w, v + (h + (k - h) * f) * scale, 2 * w, 0.0015, blue)
+            for sign in (-1, 1):
+                for dx in (0.012, 0.066):
+                    rect(
+                        u + sign * dx * scale,
+                        v - 0.28 * scale,
+                        0.005,
+                        0.084 * scale,
+                        pale,
+                    )
+                rect(
+                    u + sign * 0.076 * scale,
+                    v + 0.145 * scale,
+                    0.004,
+                    0.094 * scale,
+                    blue,
+                )
+                line(
+                    u + sign * 0.103 * scale,
+                    v - 0.04 * scale,
+                    u + sign * 0.126 * scale,
+                    v + 0.05 * scale,
+                    ice,
+                    0.003,
+                )
+            rect(u - 0.003, v - 0.25 * scale, 0.006, 0.515 * scale, ice)
+
+        if name == "screen_3":
+            img[::10, ::20] = dim
+            img[1::10, ::20] = dim
+            ring(0.50, 0.65, 0.449, 0.25, (0.162, 0.288, 0.472), 0.011)
+            ring(0.50, 0.65, 0.473, 0.045, pale, 0.034)
+            ring(0.50, 0.65, 0.464, 0.044, ice, 0.019)
+            for level in (0.515, 0.91):
+                rect(0.16, level, 0.68, 0.004, pale)
+                rect(0.27, level + 0.005, 0.46, 0.003, ice)
+            wire(0.50, 0.722, 0.98)
+            rect(0.496, 0.343, 0.007, 0.64, pale)
+            for dx in (-0.015, 0.015):
+                line(0.5, 0.332, 0.5 + dx, 0.343, pale, 0.003)
+            for u in (0.022, 0.921):
+                readout(u, 0.888, 0.068, 0.062, 1, 4)
+            caption("THRUSTER READINESS", 0.02, 0.384, 0.004, ice)
+            caption("THRUSTER OVERVIEW", 0.689, 0.384, 0.004, ice)
+            for u in (0.008, 0.196, 0.389, 0.609, 0.978):
+                rect(u, 0.014, 0.003, 0.356 if u < 0.38 or u > 0.6 else 0.277, ice)
+            for u in (0.016, 0.205):
+                rect(u, 0.368, 0.18, 0.005, pale)
+                for j in range(16):
+                    v = 0.35 - 0.018 * j
+                    caption("THR", u, v, 0.0028, ice)
+                    telemetry(u + 0.04, v, 0.083, 0.015, 1, ice)
+                    rect(u + 0.134, v, 0.023, 0.008, ice if j % 5 else blue)
+                rect(u + 0.026, 0.017, 0.105, 0.018, (0.89, 0.83, 0.63))
+                caption("RESULT", u + 0.015, 0.04, 0.003, ice)
+            rect(0.396, 0.282, 0.202, 0.013, pale)
+            telemetry(0.405, 0.019, 0.184, 0.257, 28, ice)
+            rect(0.609, 0.368, 0.369, 0.004, ice)
+            wire(0.798, 0.182, 0.60)
+        elif name in ("screen_1", "screen_4", "screen_5"):
+            # Each feed has its own valley floor, branching scarp and shadow mask.
+            lower = name == "screen_5"
+            for j in range(2 if lower else 3):
+                width = 0.45 if lower else 0.30
+                u = 0.05 + j * width
+                v, h = (0.04, 0.64) if lower else (0.464, 0.418)
+                patch = img[
+                    int(v * size) : int((v + h) * size),
+                    int(u * size) : int((u + width) * size),
+                ]
+                rows, cols = patch.shape[:2]
+                by, bx = np.mgrid[:rows, :cols].astype("f")
+                by /= rows
+                bx /= cols
+                bx += 0.31 * j + 0.08 * i
+                by += 0.4 * sin(i + j)
+                if lower:
+                    by += bx * 0.69
+
+                def terrain(a, b):
+                    return sum(
+                        np.sin((a * 0.83 + b) * f + np.sin(a * f * 0.56) + j + i)
+                        * np.cos((a - 0.51 * b) * f)
+                        / f**0.75
+                        for f in (5, 13, 26, 54, 131, 268, 491)
+                    )
+
+                field = terrain(bx, by)
+                ridge = bx * 0.64 - by * 0.51 + field - 0.02 * j
+                light = np.clip(0.685 + np.gradient(field, axis=0) * 12 + field, 0.2, 1)
+                tint = ((0.81, 0.85, 1), (0.774, 0.68, 0.74), (0.61, 0.79, 0.93))[j]
+                if name == "screen_4":
+                    tint = (
+                        (0.018, 0.314, 0.524),
+                        (0.38, 0.718, 0.91),
+                        (0.069, 0.129, 0.236),
+                    )[j]
+                if lower:
+                    tint = (0.59, 0.85, 1) if not j else (0.54, 0.37, 0.54)
+                    light = np.clip(light + 0.38, 0, 1)
+                patch[:] = np.where(
+                    (abs(ridge - 0.17) < 0.076 + field * 0.11)[..., None],
+                    (0.003, 0.01, 0.032),
+                    light[..., None] * tint * 1.24,
+                )
+                if j == 2 and name == "screen_4":
+                    for k in range(4):
+                        rect(
+                            0.695 + k * 0.019,
+                            0.504 + k * 0.021,
+                            0.155 - k * 0.035,
+                            0.003,
+                            dim,
+                        )
+                rect(u + 0.25, v + h - 0.028, 0.034, 0.006, blue)
+            if lower:
+                caption("EXTERNAL CONTACT", 0.05, 0.797, 0.004, ice)
+                telemetry(0.05, 0.711, 0.15, 0.077, 3, pale)
+                for u in (0.255, 0.54, 0.81):
+                    rect(u, 0.71, 0.002, 0.178, dim)
+                    for j in range(3):
+                        rect(u + 0.024 + j * 0.036, 0.763, 0.027, 0.055, ice)
+                        rect(u + 0.027 + j * 0.036, 0.77, 0.021, 0.042, dim)
+                for r in (0.015, 0.032):
+                    ring(0.39, 0.802, r, r * 2.45, blue, 0.068)
+                line(0.36, 0.829, 0.397, 0.8, pale, 0.005)
+                telemetry(0.85, 0.71, 0.111, 0.147, 5, ice)
+            else:
+                for v in (0.331, 0.438):
+                    rect(0.05, v, 0.90, 0.009, ice)
+                for u in (0.05, 0.943):
+                    rect(u, 0.334, 0.006, 0.108, ice)
+                for k in range(20):
+                    u = 0.055 + 0.044 * k
+                    rect(u, 0.383, 0.044, 0.012, blue)
+                    rect(u, 0.37, 0.008, 0.022, ice if k % 3 else pale)
+                rect(0.254, 0.254, 0.49, 0.052, (0.1, 0.36, 0.49))
+                rect(0.415, 0.254, 0.122, 0.052, ice)
+                telemetry(0.043, 0.071, 0.18, 0.193, 9, ice)
+                telemetry(0.864, 0.067, 0.08, 0.17, 6, ice)
+                rect(0.249, 0.127, 0.304, 0.005, blue)
+                for j in range(8):
+                    rect(0.245 + j * 0.042, 0.117, 0.009, 0.025, ice)
+                for u in (0.807, 0.838):
+                    for k in range(12):
+                        rect(
+                            u + k * 0.001,
+                            0.066 + k * 0.005,
+                            0.025 - 0.002 * k,
+                            0.005,
+                            pale if u > 0.82 else blue,
+                        )
+        elif name == "screen_2":
+            # Three landing clearance lobes bounded by the two diagonal approach rays.
+            angle = np.arctan2(y - 0.514, 2.41 * (x - 0.345))
+            radius = np.hypot(2.41 * (x - 0.345), y - 0.514)
+            fan = np.maximum(0, np.sin(3 * angle - 0.43)) * np.exp(-radius * 2.2)
+            img[(x < 0.62) & (y > 0.146) & (y < 0.89)] += (
+                fan[..., None] * [1, 0.55, 1.3]
+            )[(x < 0.62) & (y > 0.146) & (y < 0.89)]
+            for v in (0.19, 0.56, 0.61, 0.84):
+                line(0.032, v, 0.618, 1.03 - v, pale, 0.0015)
+            ring(0.345, 0.514, 0.184, 0.42, blue, 0.006)
+            ring(0.345, 0.514, 0.009, 0.022, ice, 0.56)
+            rect(0.031, 0.146, 0.59, 0.011, ice)
+            for j in range(9):
+                d = np.hypot(x - 0.807 + 0.013 * np.sin(18 * y), 0.42 * (y - 0.52))
+                contours = (
+                    abs(
+                        d
+                        - 0.019 * j
+                        - 0.006 * np.sin(42 * x + y * 19)
+                        - 0.004 * np.sin(y * 41 + x * 30)
+                    )
+                    < 0.0031
+                )
+                img[contours & (x > 0.64) & (x < 0.954) & (y > 0.15) & (y < 0.896)] = (
+                    0.37,
+                    0.53,
+                    0.694,
+                )
+            for u in (0.715, 0.892):
+                rect(u, 0.178, 0.003, 0.716, pale)
+            for v in (0.305, 0.736):
+                rect(0.645, v, 0.313, 0.005, pale)
+            for u, span in ((0.033, 0.268), (0.641, 0.31)):
+                rect(u, 0.146, span, 0.033, ice)
+                readout(u, 0.047, span, 0.075, 4, 1)
+            readout(0.347, 0.049, 0.283, 0.087, 10, 2)
+        elif name.startswith("screen_trim"):
+            readout(0.06, 0.1, 0.12, 0.8, 2, 6)
+            if name.endswith("1"):
+                for j in range(14):
+                    u = 0.228 + 0.049 * j
+                    v = 0.255 + 0.133 * abs(j - 6.5) / 6.5
+                    for row in range(4):
+                        rect(
+                            u,
+                            v + 0.088 * row,
+                            0.041,
+                            0.072,
+                            ice if row == 3 or j in (0, 13) else dim,
+                        )
+                    rect(u, v - 0.052, 0.045, 0.041, blue)
+                rect(0.43, 0.109, 0.193, 0.055, dim)
+            else:
+                for row in range(3):
+                    u = 0.284 + row * 0.062
+                    rect(u, 0.35 + row * 0.142, 0.55, 0.007, mint)
+                    for j in range(5):
+                        rect(u + j * 0.102, 0.32 + row * 0.142, 0.04, 0.054, ice)
+                rect(0.216, 0.63, 0.115, 0.116, mint)
+                rect(0.337, 0.16, 0.176, 0.077, ice)
+        else:
+            img[:] *= 0.28
+            for u in (0.012, 0.982):
+                line(u, 0.013, u, 0.98, ice, 0.004)
+            for v in (0.019, 0.981):
+                line(0.012, v, 0.982, v, ice, 0.004)
+            if name == "screen_touch":
+                # Hand target with short range brackets and a dotted flight vector.
+                for j in range(16):
+                    point = 0.31 + j * 0.021
+                    rect(point, 0.341 + j * 0.016, 0.008, 0.013, ice)
+                for s in (-1, 1):
+                    line(0.5 + 0.45 * s, 0.228, 0.5 + 0.215 * s, 0.112, blue, 0.004)
+                    line(0.5 + 0.45 * s, 0.228, 0.5 + 0.47 * s, 0.586, blue, 0.004)
+                    line(0.5 + 0.47 * s, 0.586, 0.5 + 0.322 * s, 0.833, blue, 0.004)
+                    for j in range(4):
+                        line(
+                            0.5 + 0.36 * s + 0.008 * j,
+                            0.302,
+                            0.5 + 0.382 * s + 0.008 * j,
+                            0.622,
+                            blue if j else (0.75, 0.02, 0.08),
+                            0.002,
+                        )
+                    rect(0.5 + 0.069 * s, 0.134, 0.014, 0.022, mint)
+                # Oblique exterior contact with a pair of flexible links and a visor.
+                for u, v, r in (
+                    (0.6, 0.565, 0.065),
+                    (0.535, 0.512, 0.06),
+                    (0.46, 0.486, 0.039),
+                    (0.38, 0.4, 0.017),
+                ):
+                    d = np.hypot(x - u, 0.54 * (y - v))
+                    img[d < r] = (0.002, 0.021, 0.03)
+                    img[(d < r) & (d > 0.87 * r) & (y > v - 0.024)] = dim
+                    img[(d < r) & (d > 0.79 * r) & (x > u) & (y > v)] = ice
+                for j in range(3):
+                    line(0.376, 0.415 + j * 0.067, 0.533, 0.536 + j * 0.028, dim, 0.008)
+                    line(0.503, 0.533 + j * 0.035, 0.557, 0.56 + j * 0.039, ice, 0.004)
+                for j in range(9):
+                    rect(
+                        0.51 + j * 0.012,
+                        0.48 + 0.071 * sin(0.84 * j),
+                        0.009,
+                        0.019,
+                        blue if j % 3 else mint,
+                    )
+                ring(0.601, 0.564, 0.036, 0.064, dim, 0.14)
+                for j in range(9):
+                    line(
+                        0.38 + j * 0.038,
+                        0.39 + j * 0.025,
+                        0.405 + j * 0.038,
+                        0.4 + j * 0.025,
+                        ice,
+                        0.004,
+                    )
+                rect(0.55, 0.14, 0.018, 0.027, mint)
+            else:
+                readout(0.061, 0.05, 0.31, 0.853, 4, 22)
+                for j in range(6):
+                    ring(
+                        0.716,
+                        0.637,
+                        0.08 + j * 0.03,
+                        0.199,
+                        mint if j < 3 else pale,
+                        0.031,
+                    )
+                readout(0.47, 0.077, 0.46, 0.23, 3, 6)
+        line(0.04, 0.924, 0.21, 0.924, ice, 0.005)
+        if name == "screen_3":
+            caption("ATTITUDE", 0.044, 0.933, 0.004, ice)
+
+        elif name.startswith("screen_trim"):
+            readout(0.044, 0.948, 0.14, 0.023, 10, 1)
+        else:
+            caption(
+                {
+                    "screen_2": "LANDING",
+                    "screen_touch": "EXTERNAL TARGET",
+                    "screen_wing_1": "RANGE",
+                    "screen_wing_2": "AUX",
+                }.get(name, "EXT HULL CAM"),
+                0.043,
+                0.945,
+                0.004,
+                pale,
+            )
+        if name in ("screen_1", "screen_4"):
+            for u in (0.28, 0.44, 0.61):
+                rect(u, 0.253, 0.097, 0.029, ice)
+            for u in (0.051, 0.447, 0.839):
+                rect(u, 0.385, 0.106, 0.007, ice)
+            rect(0.049, 0.261, 0.173, 0.006, ice)
+            rect(0.849, 0.153, 0.089, 0.026, ice)
+            rect(0.861, 0.07, 0.072, 0.023, blue)
+        img[::4] *= 0.88
+    # Flight inks specified as RGB fractions. Store the linear intensities at the shader input.
+    im = bpy.data.images.new("Flight instruments", 4096, 2560, alpha=True)
+    im.pixels.foreach_set(atlas.ravel())
+    im.pack()
+    tree = model.mats["screen_glass"].node_tree
+    tex = tree.nodes.new("ShaderNodeTexImage")
+    tex.image = im
+    bs = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+    tree.links.new(tex.outputs[0], bs.inputs["Emission Color"])
+    bs.inputs["Emission Strength"].default_value = 1.25
+    bs.inputs["Specular IOR Level"].default_value = 0.06
+    keys = model.mats["screen_keys"].node_tree
+    key_tex = keys.nodes.new("ShaderNodeTexImage")
+    key_tex.image = im
+    key_shader = next(n for n in keys.nodes if n.type == "BSDF_PRINCIPLED")
+    keys.links.new(key_tex.outputs[0], key_shader.inputs["Emission Color"])
+    tree = model.mats["screen_holo"].node_tree
+    tex = tree.nodes.new("ShaderNodeTexImage")
+    tex.image = im
+    bs = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+    tree.links.new(tex.outputs[0], bs.inputs["Emission Color"])
+    bs.inputs["Emission Strength"].default_value = 0.93
+    tree.links.new(tex.outputs["Alpha"], bs.inputs["Alpha"])
+    model.mats["screen_holo"].surface_render_method = "BLENDED"
+    for name, (x, y, z, w, h, p, t) in glass.items():
+        left, bottom, size = tiles[name]
+        me = model.made[name].data
+        undo = Matrix.Rotation(-radians(p), 3, "X") @ Matrix.Rotation(
+            -radians(t), 3, "Y"
+        )
+        for loop in me.loops:
+            v = undo @ (
+                Vector(me.vertices[loop.vertex_index].co).xzy * Vector((1, 1, -1))
+                - Vector((x, y, z))
+            )
+            if name == "screen_projection":
+                if abs(v.z) > 0.12:
+                    # Only the three holographic planes consume atlas coordinates.
+                    continue
+                layer = min(
+                    projection, key=lambda key: abs(projection[key][1] - z + v.z)
+                )
+                centre, _, w, h = projection[layer]
+                left, bottom, size = tiles[layer]
+                v.y += y - centre
+            me.uv_layers.active.data[loop.index].uv = (
+                (left + size * (0.5 - 0.99 * v.x / w)) / 4096,
+                (bottom + size * (0.5 + 0.99 * v.y / h)) / 2560,
+            )
+
+
+total = model.finish()
+avionics()
+print("TRIANGLES", sum(total.values()), total)
+if not ARGS or "export" in ARGS:
+    # The glTF exporter traverses a single colour multiply. Bind the second
+    # multiply as the standard occlusion socket so readers get the same shade.
+    for key in ("panel_map", "plate_map"):
+        m = model.mats[key]
+        tree = m.node_tree
+        bs = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+        mix = bs.inputs["Base Color"].links[0].from_node
+        tint = mix.inputs[1].links[0].from_node
+        tree.links.new(tint.outputs[0], bs.inputs["Base Color"])
+        group = bpy.data.node_groups.get("glTF Material Output")
+        if group is None:
+            group = bpy.data.node_groups.new("glTF Material Output", "ShaderNodeTree")
+            group.interface.new_socket(
+                name="Occlusion", in_out="INPUT", socket_type="NodeSocketFloat"
+            )
+        output = tree.nodes.new("ShaderNodeGroup")
+        output.node_tree = group
+        tree.links.new(mix.inputs[2].links[0].from_socket, output.inputs["Occlusion"])
+    assert sum(total.values()) <= 45000
+    model.write(str(HERE.parent / "cockpit.glb"))
