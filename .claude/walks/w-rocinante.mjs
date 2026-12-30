@@ -168,7 +168,8 @@ export default async ({ page, wait, shot, press, point }) => {
   const { leg, sum } = legs(page, SHIP);
   const { reach } = reacher({ page, wait, press, point, leg, parts: PARTS });
   // Walk to (x, z) on the plan by the shortest way; the leg passes when the feet are in `area`.
-  // A stride that stops, or ends on an edge with no floor, is planned again from where it ended (stepping off the edge first): up to four tries.
+  // A stride that stops, or ends on an edge with no floor, is planned again from where it ended (stepping off the edge first), up to four
+  // tries, and taken closer to each corner: 0.3 m short of one beside a doorway, the next stride meets the jamb.
   const to = async (label, goal, area, y = null) => {
     let got = { ok: false };
     for (let tries = 0; tries < 4 && got.ok === false; tries++) {
@@ -186,7 +187,7 @@ export default async ({ page, wait, shot, press, point }) => {
       if (w.gap > 0.6) console.log('  ' + label + ': nearest floor is ' + w.gap.toFixed(2) + ' m from the point asked');
       // The way is planned from the cell nearest the feet; feet stopped at a block's corner step onto that cell first.
       if (tries) await route(page, [w.start], { label: label + ' (off the corner)', tol: 0.05 });
-      got = await route(page, w.points, { label: tries ? label + ' (try ' + (tries + 1) + ')' : label, tol: 0.3 });
+      got = await route(page, w.points, { label: tries ? label + ' (try ' + (tries + 1) + ')' : label, tol: tries ? 0.08 : 0.3 });
     }
     return leg(got.ok === false ? label + ' (no floor under the feet)' : label, got, area);
   };
