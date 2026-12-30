@@ -534,7 +534,6 @@ export default async ({ page, wait, shot, press, point }) => {
   await stand('stood up from the helm');
 
   // Back down: the ladder to ops, the lift to the airlock deck, out the way in.
-  await to('back down the port side of the couches', [COCKPIT.at[0] - 1.32, COCKPIT.at[2] + 2.5], 'cockpit');
   await to('round to the hatch down', [COCKPIT.stand.at[0], COCKPIT.stand.at[2]], 'cockpit');
   await climb('down to the gantry', 'cockpit-down', 'ops');
   await to('along the gantry to the ladder', deck(0, 7.1), 'ops');

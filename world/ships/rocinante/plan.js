@@ -215,7 +215,7 @@ export const COCKPIT = {
   at: COCKPIT_AT,
   well: { at: [0, 0.5], half: [0.5, 0.5] },
   overhead: { at: [1.513, 0.724], half: [0.327, 0.416] },     // the hatch in the ceiling the ladder behind the second couch climbs to
-  pilot: { node: 'couch_pilot', eye: inCockpit([0, 1.27, 2.74]), look: inCockpit([0, 1.56, 6]), stand: inCockpit([-0.8, 0, 3]) },
+  pilot: { node: 'couch_pilot', eye: inCockpit([0, 1.27, 2.74]), look: inCockpit([0, 1.56, 6]), stand: inCockpit([0.55, 0, 2.6]) },
   second: { node: 'couch_second', eye: inCockpit([1.48, 1.27, 2.65]), look: inCockpit([0.5, 1.45, 4.4]), stand: inCockpit([0.6, 0, 2.7]) },
   stand: { at: inCockpit([0, 0, 1.45]), facing: PI },
 };
@@ -532,7 +532,7 @@ export const AREAS = {
       shapes: COCKPIT_FLOORS,
       blocks: [],
       anchors: {
-        helm: { at: COCKPIT.pilot.stand, facing: -PI / 2 },
+        helm: { at: COCKPIT.pilot.stand, facing: PI / 2 },
         hatch: { at: COCKPIT.stand.at, facing: 0 },
       },
     },
