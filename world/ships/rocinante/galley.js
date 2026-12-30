@@ -4,8 +4,8 @@
 // side, and the communications display over its bed of plants on the wall.
 //
 // What this file adds to the model is what moves, lights up or changes: the lamps that light the
-// room, the feed on the display, a cup under the coffee machine, and the trunk behind the entry
-// with the ladder and the lift (trunk.js).
+// room, the feed on the display, a cup under the coffee machine, the dark of the ladder's well over
+// and under the landing before the entry, and the lift's door and the cargo door, which slide.
 //
 // What this file gives, as every part of the inside does (stock.js, rooms):
 //   AREAS and DOORWAYS       from plan.js
@@ -14,11 +14,10 @@
 //   idle(t, own, drive)      the display's feed, and the lamps in battle
 import { THREE, basic, canvasTex, fitFont, std, text } from '../../../storyboard/rig.js';
 import { AREAS as ALL, DOORWAYS as WAYS, GALLEY, inGalley } from './plan.js';
-import { hitBox, hash, screenFrame, FACE, SCREEN as INK, LAMPS } from './kit.js';
-import { read, deckModel, roomLamps, glassOf, livePane, callPanel } from './model.js';
+import { hitBox, hash, part, lifted, screenFrame, FACE, SCREEN as INK, LAMPS } from './kit.js';
+import { read, deckModel, roomLamps, glassOf, livePane, shaft } from './model.js';
 import { redraw } from './faces.js';
 import { glowing, castOf, lit } from './cast.js';
-import { trunk } from './trunk.js';
 
 export const AREAS = ALL.galley;
 export const DOORWAYS = WAYS.galley;
@@ -35,18 +34,18 @@ const ease = (a, b, x) => {
 const bump = (a, peak, b, x) => (x < peak ? ease(a, peak, x) : 1 - ease(peak, b, x));
 
 // The lamps that light the room, at the model's own fittings: the strips in the mess's ceiling and
-// the passage's, the table's glass, the two plant windows, the kitchen's shelves, and the cyan
-// strips at the entry and the arch.
+// the passage's, the table's glass, the two plant windows, the kitchen's shelves, the cyan strip at
+// the arch, and the strip over the landing.
 const ROOM_LAMPS = [
   { at: [-0.8, 1.9, 2.4], color: '#BFD6EA', power: 3.6, reach: 6 },
   { at: [0.0, 1.45, 4.7], color: '#DCEBEC', power: 2.6, reach: 4.5 },
   { at: [2.35, 1.9, 1.2], color: '#BFD6EA', power: 2.6, reach: 4.5 },
   { at: [2.35, 1.9, 4.4], color: '#BFD6EA', power: 2.6, reach: 4.5 },
-  { at: [-1.15, 1.54, 8.4], color: '#E6F6FA', power: 2.4, reach: 4 },
+  { at: [-1.15, 1.54, 8.4], color: '#E6F6FA', power: 2.0, reach: 4 },
   { at: [-2.5, 1.54, 6.8], color: '#E6F6FA', power: 1.8, reach: 3.5 },
-  { at: [-1.1, 1.9, 7.0], color: '#C3DAEC', power: 3.4, reach: 4.5 },
+  { at: [-1.1, 1.9, 7.0], color: '#C3DAEC', power: 2.7, reach: 4.5 },
   { at: [1.0, 1.2, 5.6], color: '#6CCBF0', power: 1.4, reach: 2.6 },
-  { at: [0, 1.4, 0.6], color: '#8FD8F2', power: 1.6, reach: 3.5 },
+  { at: [0.2, 2.1, -0.5], color: '#8FD8F2', power: 4.0, reach: 3.5 },
   { at: [-3.2, 1.0, 3.9], color: '#A8DDF0', power: 1.8, reach: 2.6 },
 ];
 const PLANTS = [4, 5];                              // the plant windows' own light, which stays white at battle stations
@@ -166,7 +165,7 @@ function buildCup(root) {
 
 export function build({ zones, parts }) {
   const zone = zones.galley;
-  const model = deckModel(zone, BYTES, { at: GALLEY.at, gain: { lampStrip: 1.25, lampTable: 0.72 } });
+  const model = deckModel(zone, BYTES, { at: GALLEY.at, gain: { lampStrip: 1.25, lampTable: 0.62 } });
   const { root, nodes, materials } = model;
   const own = {
     model, now: 0, burnAt: null, relayAt: 0, news: false,
@@ -184,11 +183,18 @@ export function build({ zones, parts }) {
   const [x, , z] = GALLEY.seat.eye;
   own.seat = hitBox(zone, 'roci-table', 0.5, 0.9, 0.6, x, inGalley([0, 0.5, 0])[1], z);
 
-  // The trunk behind the entry, and the locked bay at the passage's end the dorsal cargo access is through.
-  parts.spine.lifts.galley = trunk(zone, 'galley', { at: inGalley([0, 0, -0.24]), half: 0.62, high: 2.3 });
-  callPanel(root, [0.82, 1.22, 0.16]);
-  hitBox(zone, 'roci-lift-galley', 0.2, 0.36, 0.14, ...inGalley([0.82, 1.22, 0.2]));
-  hitBox(zone, 'roci-galley-cargo', 0.8, 1.8, 0.14, ...inGalley([2.87, 1.28, 6.2]));
+  // The landing's ladder in its well, up and down, and its lift; and the door to the dorsal cargo access.
+  const { well, liftDoor, cargoDoor } = GALLEY;
+  shaft(root, well, -0.28, -1.3);
+  shaft(root, well, 2.83, 3.3);
+  hitBox(root, 'roci-ladder-up-galley', 0.66, 1.1, 0.16, well.at[0], 1.85, -2.34);
+  hitBox(root, 'roci-ladder-down-galley', 0.66, 1.1, 0.16, well.at[0], 0.7, -2.34);
+  const slides = (node, { at: [x, z], half }, name) => {
+    hitBox(root, name, half * 2, 2.1, 0.16, x, 1.08, z);
+    return [Object.assign(node, { userData: { rest: 0, side: 1, travel: half * 2 } })];
+  };
+  parts.spine.lifts.galley = slides(nodes.lift_door, liftDoor, 'roci-lift-galley');
+  own.cargo = slides(nodes.cargo_door, cargoDoor, 'roci-galley-cargo');
   return own;
 }
 
@@ -259,7 +265,9 @@ export const controls = [
     kind: 'door',
     act: 'go',
     label: 'Dorsal cargo access: go through',
+    seconds: 1.4,
     to: GALLEY.toCargo,
+    move: (p, own) => part(own?.cargo, lifted(p)),
   },
 ];
 

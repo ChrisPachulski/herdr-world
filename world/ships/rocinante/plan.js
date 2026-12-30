@@ -168,9 +168,13 @@ const CARGO_SHIFT = [1.83, 0, 4.7];
 export const GALLEY = {
   at: GALLEY_AT,
   seat: { eye: inGalley([0.2, 1.3, 3.9]), look: inGalley([-0.7, 1.25, 8.5]), stand: inGalley([-0.1, 0, 3.25]) },  // the middle stool on the near side of the table
-  stand: { at: inGalley([0, 0, 1.0]), facing: PI },
+  well: { at: [-0.1, -1.65], half: [0.5, 0.75] },              // the ladder's, through the deck and the ceiling, in the model
+  liftDoor: { at: [1.15, -1.3], half: 0.555 },
+  cargoDoor: { at: [2.8655, 6.14], half: 0.53 },
+  stand: { at: inGalley([-0.1, 0, -0.45]), facing: PI },       // on the landing with the well behind, looking in through the entry
+  lift: { at: inGalley([1.15, 0, -0.75]), facing: PI * 0.75 }, // out of the lift, turned toward the entry
   toCargo: { at: [1.15 + CARGO_SHIFT[0], DECKS.galley, 1.85 + CARGO_SHIFT[2]], facing: PI, seconds: 1.4, how: 'dip' },
-  fromCargo: { at: inGalley([2.88, 0, 5.2]), facing: 0, seconds: 1.4, how: 'dip' },
+  fromCargo: { at: inGalley([2.87, 0, 5.5]), facing: 0, seconds: 1.4, how: 'dip' },
 };
 
 ///////////////
@@ -271,7 +275,7 @@ export const OPS = {
 // Each is a short dip to the deck it goes to.
 const LANDINGS = {
   airlock: { ladder: LOCKERS.ladder, lift: LOCKERS.ladder },
-  galley: { ladder: GALLEY.stand, lift: GALLEY.stand },
+  galley: { ladder: GALLEY.stand, lift: GALLEY.lift },
   cabins: { ladder: CABINS.stand, lift: CABINS.lift },
   medbay: { ladder: MEDBAY.stand, lift: MEDBAY.stand },
   ops: { ladder: { at: inOps([0, 0, 3.62]), facing: PI }, lift: OPS.lift },
@@ -336,11 +340,12 @@ const ENGINEERING_FLOORS = [
     y: DECKS.engineering, holes: [rectIn(ENGINEERING_AT)(-0.72, 0.02, -1.25, -0.66), rectIn(ENGINEERING_AT)(-0.62, -0.18, -0.45, -0.15)] },
 ];
 
-// The galley's floor: in at its entry, the mess and the crew passage beside it round the table and
-// its stools, and the kitchen's bay past it.
+// The galley's floor: the landing before the ladder's well and the lift, in at the entry, the mess and
+// the crew passage beside it as far as the cargo door, round the table and its stools, and the
+// kitchen's bay past it.
 const GALLEY_FLOORS = [
-  { ...rectIn(GALLEY_AT)(-0.3, 0.4, 0.1, 0.5), y: DECKS.galley },
-  { ...polyIn(GALLEY_AT)([[-3.1, 0.45], [0.75, 0.45], [0.85, 0.8], [1.55, 0.8], [1.6, 0.45], [3.05, 0.45], [3.05, 5.55], [2.68, 5.55], [2.62, 4.72], [2.2, 4.55], [1.75, 4.1], [0.95, 3.7], [-0.35, 3.3], [-0.45, 3.15], [-0.95, 3.15],
+  { ...polyIn(GALLEY_AT)([[-0.95, -0.72], [0.7, -0.72], [0.7, -1.0], [1.55, -1.0], [1.55, -0.32], [0.4, -0.32], [0.4, 0.5], [-0.4, 0.5], [-0.4, -0.32], [-0.95, -0.32]]), y: DECKS.galley },
+  { ...polyIn(GALLEY_AT)([[-3.1, 0.45], [0.75, 0.45], [0.85, 0.8], [1.55, 0.8], [1.6, 0.45], [3.05, 0.45], [3.05, 5.85], [2.68, 5.85], [2.62, 4.72], [2.58, 4.05], [1.6, 4.05], [0.95, 3.7], [-0.35, 3.3], [-0.45, 3.15], [-0.95, 3.15],
     [-1.4, 3.4], [-1.8, 4.6], [-1.8, 5.1], [-1.4, 5.6], [-0.6, 5.88], [0.2, 5.88], [0.32, 6.1], [0.53, 6.12], [0.38, 7.1], [-0.2, 7.12], [-0.5, 7.4], [-0.6, 8.25], [-1.5, 8.25], [-2.25, 7.45], [-2.4, 6.2], [-2.58, 5.8],
     [-2.66, 5.5], [-2.7, 4.5], [-3.1, 4.4]]), y: DECKS.galley },
   under(GALLEY.seat.eye, DECKS.galley),
