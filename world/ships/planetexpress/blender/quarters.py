@@ -111,28 +111,33 @@ def quarters():
         box('steel',-.02,H/2,(l+r)/2,.04,H,r-l)
     slab('steel',[(a,2.09),(b,2.09),(b,H),(a,H)],-.02,.04,plane='zy')
     # Same sliding leaf envelope. A shallow step leaves the reveal flush with its face.
-    box('leaf',-.0565,1.04,.90,.035,2.08,1.18,.005,'door_quarters')
-    box('leaf',-.0375,.965,.9,.003,1.922,1.168,.0005,'door_quarters')
+    box('jamb',-.0565,1.04,.90,.035,2.08,1.18,.005,'door_quarters')
+    # The panel rises behind the recess at constant pitch.
+    slab('leaf',[(.316,.004),(1.484,.004),(1.484,1.739),(.553,1.991),
+                 (.516,2.002),(.492,1.995),(.477,1.970),(.460,1.918),
+                 (.433,1.32),(.409,.637),(.316,.610)],
+         -.0375,.003,plane='zy',node='door_quarters')
     for v in (a,b):
-        box('ink',-.024,1.05,v,.06,2.09,.033,.003)
-        box('jamb',-.046,1.05,v,.09,2.09,.021,.003)
-    slab('jamb',[(a,2.05),(b,2.065),(b,2.149),(a,2.149)],-.015,.09,plane='zy')
-    box('trim',-.01,2.145,.9,.067,.016,b-a)
-    slab('jamb',[(a,2.05),(a+.071,2.065),(a,1.99)],.014,.034,plane='zy')
-    slab('jamb',[(b,2.065),(b-.064,2.062),(b,2.013)],.014,.034,plane='zy')
-    for v in (.35,.56):
-        box('glint',-.015,2.083,v,.014,.122,.025)
-    # Inside face of the lintel, inset channel and rounded returns.
-    slab('jamb',[(a,2.050),(b,2.060),(b,2.067),(a,2.008)],.009,.02,plane='zy')
-    path('ink',[(.019,2.013,.31),(.019,2.032,.38),(.019,2.049,1.366),
-                (.019,2.038,1.46),(.019,1.98,1.486)],.008,7,steps=3)
-    # Recess within the moving leaf, with the two exposed stops.
-    slab('jamb',[(.315,1.928),(1.48,1.928),(1.48,2.043),(.315,1.936)],
-         -.038,.0014,plane='zy',node='door_quarters')
-    path('ink',[(-.038,1.926,.32),(-.038,1.926,1.373),(-.038,1.92,1.421),
-                (-.038,1.89,1.45),(-.038,.88,1.45)],.002,6,'door_quarters',3)
-    for v in (1.156,1.254):
-        box('trim',-.037,1.946,v,.0018,.039,.041,0,'door_quarters')
+        box('steel',-.024,1.05,v,.06,2.09,.033,.003)
+        box('steel',-.046,1.05,v,.09,2.09,.021,.003)
+        box('ink',-.012,1.010,v,.040,2.01,.034,.004)
+    slab('jamb',[(a,2.05),(b,2.065),(b,2.149),(a,2.149)],-.036,.018,plane='zy')
+    box('trim',-.055,2.145,.9,.067,.016,b-a)
+    slab('jamb',[(a,2.05),(a+.071,2.065),(a,1.99)],-.034,.012,plane='zy')
+    slab('jamb',[(b,2.065),(b-.064,2.062),(b,2.013)],-.034,.012,plane='zy')
+    # The corner stops sit inside the reveal behind the panel.
+    slab('jamb',[(.316,.605),(.425,.63),(.463,1.995),(1.483,1.742),
+                 (1.483,2.075),(.316,2.075)],-.038,.0014,plane='zy',node='door_quarters')
+    slab('steel',[(.316,2.061),(.448,2.035),(1.369,1.955),(1.425,1.956),
+                  (1.46,1.947),(1.48,1.907),(1.483,2.074),(.316,2.074)],
+         -.037,.001,plane='zy',node='door_quarters')
+    path('ink',[(-.039,1.93,1.470),(-.039,1.948,1.451),(-.039,1.952,1.409),
+                (-.039,1.973,1.26),(-.039,2.035,.45)],.002,5,'door_quarters',2)
+    for v in (1.207,1.290):
+        box('trim',-.037,1.791,v,.0016,.090,.028,0,'door_quarters')
+    # Paired reveal rules around the rounded steel head.
+    path('jamb',[(.009,2.04,.365),(.009,2.010,.47),(.009,1.968,1.306),
+                 (.009,1.949,1.410),(.009,1.917,1.468),(.009,1.857,1.480)],.005,6,steps=2)
     # Curved corner ribs, paired foot seams and recessed heads.
     for u,s in ((.018,1),(W-.018,-1)):
         path('trim',[(u,0,.035),(u,2.51,.035),(u+s*.012,2.62,.035),
@@ -160,16 +165,16 @@ def quarters():
     for u in (.52,2.44):
         box('trim',u,.061,D-.02,.08,.104,.04,.003)
     # Ceiling ladder
-    for u in (.284,.803):
+    for u in (.279,.798):
         box('rail',u,1.687,.190,.058,2.746,.075,.009)
         box('rung',u-.013,1.686,.229,.012,2.728,.003)
         for y in (.363,2.89):
             cyl('rail',u,y,.09,.024,.18,'z',10)
             cyl('trim',u,y,.015,.047,.03,'z',12)
     for k in range(8):
-        cyl('rung',.544,(.694,.999,1.311,1.651,1.993,2.331,2.67,3.01)[k],.197,.027,.50,'x',18)
+        cyl('rung',.539,(.694,1.003,1.312,1.652,1.991,2.322,2.67,3.01)[k],.197,.027,.50,'x',18)
     # Desk intruding at lower left. Teal oval plate on the opposite wall.
-    cabinet=kit.box(.481,.76,.523,(.2415,.38,2.615),bevel=.009)
+    cabinet=kit.box(.481,.76,.523,(.2485,.38,2.615),bevel=.009)
     for point in cabinet.verts:
         point.co.x-=.090*(point.co.z-2.3535)/.523*point.co.x/.475
     add('desk',cabinet)
@@ -180,17 +185,17 @@ def quarters():
             point.co.x-=.13*(point.co.z-2.3235)/.555*point.co.x/.522
         add(m,top)
     path('ink',[(.522,.781,2.334),(.393,.781,2.87)],.0045,6)
-    cyl('trim',W-.012,.977,1.177,.206,.024,'x',44)
+    cyl('trim',W-.012,.977,1.165,.206,.024,'x',44)
     for y in (.837,1.126):
-        cyl('ink',W-.026,y,1.177,.012,.006,'x',8)
-    for u in (.284,.803):
+        cyl('ink',W-.026,y,1.165,.012,.006,'x',8)
+    for u in (.279,.798):
         for y in (.356,2.89):
             cyl('glint',u,y,.038,.033,.011,'z',18)
             cyl('ink',u,y,.045,.013,.006,'z',10)
     # Wall paper, tape at the corners. The graphic and lettering are relief.
-    slab('board',[(.994,2.01),(1.54,1.99),(1.58,2.92),(1.04,2.94)],.009,.012)
-    for x,s in ((.996,-1),(1.54,1),(1.035,1),(1.573,-1)):
-        add('tape',kit.move(kit.turn(kit.box(.023,.084,.006,bevel=.001),'z',s*-39),x,2.014 if x in (.996,1.54) else 2.925,.020))
+    slab('board',[(1.002,2.005),(1.559,1.998),(1.587,2.92),(1.046,2.94)],.009,.012)
+    for x,s in ((.996,-1),(1.559,1),(1.035,1),(1.573,-1)):
+        add('tape',kit.move(kit.turn(kit.box(.023,.084,.006,bevel=.001),'z',s*-39),x,2.014 if x in (.996,1.559) else 2.925,.020))
     slab('flag',[(1.869,1.76),(1.895,1.441),(2.604,1.669)],.019,.009)
     path('braid',[(1.863,1.757,.03),(1.894,1.445,.03)],.018,8)
     for x,y in ((1.863,1.757),(1.894,1.445)):
@@ -209,39 +214,39 @@ def hammock(i):
     y=.702+1.604*i
     box('trim',2.415,y+.36,3.41,.93,.062,.060,.006)
     for z in (0,3.42):
-        box('plate',1.966,y+.375,z+.018,.115,.16,.036,.006)
-        cyl('braid',1.966,y+.375,z+.055,.029,.06,'z',12)
+        box('plate',1.969,y+.360,z+.018,.115,.16,.036,.006)
+        cyl('braid',1.969,y+.360,z+.055,.029,.06,'z',12)
     for z,end in ((.42,0),(2.94,3.42)):
-        cyl('spar',2.103+(.374 if end else 0),y,z,.035,.863,'x',18,name,.004)
-        for x in (1.713,2.446):
-            path('rope',[(1.966,y+.375,.08 if not end else end+.055),(x+(.384 if end else 0),y,z)],.015,8,name)
+        cyl('spar',2.473 if end else 2.203,y,z,.035,.856,'x',18,name,.004)
+        for x in (1.824,2.466):
+            path('rope',[(2.103 if not end else 1.969,y+.355,end+.075),(x+(.333 if end else 0),y,z)],.014,8,name)
     # Sections interpolate the two traced edges of each unloaded bed.
     # Each station gives (left, right, left drop, right drop, internal sag).
     stations = [
-        (1.713,2.446,0,0,0),
-        (1.762,2.581,.266,.183,.021),
-        (1.873,2.642,.418,.294,.024),
-        (2.013,2.728,.513,.357,.012),
-        (2.211,2.822,.513,.408,.012),
-        (2.41,2.836,.482,.395,.01),
-        (2.531,2.853,.433,.369,.008),
-        (2.55,2.852,.411,.361,.017),
-        (2.44,2.85,.32,.292,.041),
-        (2.26,2.85,.17,.16,.023),
-        (2.097,2.83,0,0,0)]
+        (1.824,2.466,0,0,0),
+        (1.874,2.597,.242,.230,.014),
+        (1.941,2.662,.405,.347,.017),
+        (2.061,2.698,.489,.426,.012),
+        (2.165,2.729,.523,.447,.012),
+        (2.287,2.759,.508,.404,.01),
+        (2.482,2.789,.416,.317,.008),
+        (2.670,2.825,.290,.229,.017),
+        (2.65,2.85,.224,.192,.032),
+        (2.33,2.85,.17,.16,.023),
+        (2.156,2.805,0,0,0)]
     if i:
         stations = [
-            (1.713,2.446,0,0,0),
-            (1.938,2.445,.123,.331,.015),
-            (2.178,2.464,.229,.493,.011),
-            (2.309,2.513,.329,.608,.008),
-            (2.387,2.565,.41,.641,.004),
-            (2.467,2.761,.465,.566,.004),
-            (2.55,2.803,.491,.565,.007),
-            (2.626,2.838,.450,.527,.021),
+            (1.824,2.466,0,0,0),
+            (1.935,2.443,.148,.322,.017),
+            (2.178,2.411,.288,.486,.012),
+            (2.295,2.438,.373,.552,.009),
+            (2.374,2.483,.438,.605,.006),
+            (2.457,2.578,.471,.636,.005),
+            (2.55,2.708,.510,.640,.007),
+            (2.626,2.838,.375,.668,.021),
             (2.54,2.85,.384,.390,.023),
             (2.26,2.85,.244,.198,.026),
-            (2.097,2.83,0,0,0)]
+            (2.156,2.805,0,0,0)]
 
     def net(t,w):
         k=min(9,int(t*10))
@@ -250,39 +255,44 @@ def hammock(i):
         l,r,p,q,bow=b+.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a)))
         drop=p*(1-w)+q*w+bow*4*w*(1-w)
         depth=.42+2.52*t+(.132 if not i else -.14)*sin(t*pi)
-        # The upper net hangs more deeply along the wall. The unseen tail
-        # carries the last fraction of its vertical fall before the return.
-        if i:
-            drop+=.068*w*max(0,1-abs(t-.68)*5)
+    
         return (l+(r-l)*w,y-drop,depth)
 
     for edge in (0,1):
-        path('rope',[net(k/36,edge) for k in range(37)],.016,8,name)
+        path('rope',[net(k/36,edge) for k in range(37)],.014,8,name)
     # Clip each diagonal at the selvage and at the spreader bar.
+    pitch = 24 if i else 22
     for direction in (1,-1):
-        for j in range(-6,34):
-            start=max(0,-j/6) if direction==1 else max(0,(j-27)/6)
-            stop=min(1,(27-j)/6) if direction==1 else min(1,j/6)
+        for j in range(-6,pitch+7):
+            start=max(0,-j/6) if direction==1 else max(0,(j-pitch)/6)
+            stop=min(1,(pitch-j)/6) if direction==1 else min(1,j/6)
             if stop<=start:
                 continue
             row=[]
-            samples=8 if j<14 else 4
+            samples=10 if j<13 else 3
             for k in range(samples+1):
                 w=start+(stop-start)*k/samples
-                t=(j+direction*w*6)/27
+                t=(j+direction*w*6)/pitch
+                # Projected diamond spacing increases toward the near spar.
+                if not i:
+                    t-=.021*sin(t*tau)
                 row.append(net(t,w))
-            path('twine',row,.0095,5,name)
+            path('twine',row,.010,5,name)
     # The ends of the mesh are hitched to the spar at the diamond pitch.
     for j in range(1,6):
         for t,side in ((0,1),(1,-1)):
             u,height,z=net(t,j/6)
             path('rope',[(u-.014,height-.026,z),(u,height-.039,z+side*.015),
-                         net(t+side/27,(j+.5)/6)],.0095,5,name)
+                         net(t+side/pitch,(j+.5)/6)],.008,5,name)
+    # Rolled binding at either end of the far bar and the cut end grain.
+    for u in (1.798,2.542):
+        cyl('rope',u,y,.42,.037,.015,'x',16,name,.003)
+    cyl('spar',1.774,y,.42,.034,.014,'x',16,name,.004)
     # The first row loops up around the spar, the outer lines are doubled.
     for j in range(7):
-        u=1.713+.733*j/6
+        u=1.824+.642*j/6
         for d,side in ((.42,1),(2.94,-1)):
-            x=u+(.384 if side<0 else 0)
+            x=u+(.333 if side<0 else 0)
             path('rope',[(x-.013,y-.031,d+side*.016),(x-.005,y+.021,d+side*.036),
                          (x,y+.041,d),(x+.007,y+.016,d-side*.036),
                          (x+.011,y-.03,d-side*.027),(x-.013,y-.035,d+side*.016)],.008,5,name)
@@ -317,7 +327,7 @@ def extras32():
         cyl('braid',x,y,.043,.014,.008,'z',14)
         cyl('glint',x,y,.048,.007,.004,'z',10)
     # Tape, dots and raised segments of the print.
-    path('lilac',[(1.011,2.035,.029),(1.207,2.091,.029),(1.522,2.028,.029)],.0065,5)
+    path('lilac',[(1.011,2.035,.029),(1.207,2.087,.029),(1.542,2.028,.029)],.0065,5)
     for x,y in ((1.172,2.796),(1.183,2.818),(1.197,2.848)):
         oval('crease',x,y,.069,.021,.018,8)
     for x,y in ((1.232,2.526),(1.287,2.395),(1.312,2.30),(1.341,2.208),(1.35,2.15)):
@@ -385,11 +395,11 @@ def extras32():
     # The end fixings have eyelets and two keeper turns.
     for i in range(2):
         y=.702+1.604*i
-        cyl('plate',1.966,y+.375,.083,.018,.012,'z',18)
-        for u in (1.928,2.004):
+        cyl('plate',1.961,y+.360,.083,.018,.012,'z',18)
+        for u in (1.931,2.007):
             for side in (-1,1):
-                cyl('crease',u,y+.375+.056*side,.039,.007,.006,'z',10)
-        for x in (1.713,2.446):
+                cyl('crease',u,y+.360+.056*side,.039,.007,.006,'z',10)
+        for x in (1.824,2.466):
             for off in (-.012,.012):
                 add('rope',kit.move(kit.turn(kit.lathe([(.048,-.01),(.048,.01),(.038,.01),(.038,-.01)],12,closed=True),'z',90),x+off,y,.42),'hammock_'+str(i+1))
 
@@ -405,15 +415,15 @@ def closet():
         box('casing',s*.90,1.10,D,.58,2.2,.06)
     box('casing',0,(2.2+H)/2,D,2*W,H-2.2,.06)
     portal(0,1.22,2.2,D,'door_closet')
-    for x in (-.838,.857):
+    for x in (-.829,.857):
         box('rack',x,H/2,.272,.075,H,.544,.004)
     for a,b in ((0,.55),(1.31,1.40),(2.31,H)):
-        box('rack',.0075,(a+b)/2,.272,1.61,b-a,.544,.003)
+        box('rack',.012,(a+b)/2,.272,1.601,b-a,.544,.003)
     def low_rise(z):
-        return (min(z,1.39)-1.264)*.284 + max(0,z-1.39)*.13
+        return (min(z,1.39)-1.264)*.277 + max(0,z-1.39)*.134
 
-    for y,slope,thickness in ((1.027,.284,.046),(1.510,.174,.065)):
-        shelf=kit.box(.31,thickness,1.158,(-1.035,y,1.264),bevel=.003)
+    for y,slope,thickness in ((1.016,.284,.071),(1.506,.139,.064)):
+        shelf=kit.box(.31,thickness,1.074,(-1.035,y,1.222),bevel=.003)
         # The near end of the low lip levels out above the taped carton.
         if y<1.2:
             bmesh.ops.bisect_plane(shelf,geom=shelf.verts[:]+shelf.edges[:]+shelf.faces[:],
@@ -422,12 +432,12 @@ def closet():
             vert.co.y+=low_rise(vert.co.z) if y<1.2 else (vert.co.z-1.264)*slope
         add('shelf',shelf)
         path('bay',[(-.878,y-thickness*.5+(low_rise(z) if y<1.2 else slope*(z-1.264))+.006,z)
-                    for z in (.688,1.39,1.838)],.0025,5)
+                    for z in (.688,1.39,1.756)],.0025,5)
     box('shelf',-1.042,2.04,1.325,.294,.017,.18,.003)
     # The visible fascia is angled. Matching pads keep the bottle bases level.
     for height,slope,z0,centres in (
-        (1.5425,.174,1.264,(1.535,1.375,1.209,1.034)),
-        (1.05,.284,1.264,(1.785,1.573,1.388,1.123))):
+        (1.538,.139,1.264,(1.535,1.375,1.209,1.034)),
+        (1.0515,.284,1.264,(1.785,1.573,1.388,1.123))):
         for z in centres:
             top=height+(low_rise(z) if height<1.2 else slope*(z-z0))
             box('shelf',-1.003,top-.011,z,.195,.022,.138)
@@ -447,7 +457,7 @@ def rolls(x,y,z,count,r=.11,h=.21,colour='roll'):
     for j in range(count):
         yy=y+h*j
         if j==count-1 and z>.4:
-            h+=.011 if x>.6 else -.007
+            h+=.011 if x>.6 else -.020
         rim=[(0,0),(r,0),(r,h-.012),(.976*r,h-.005),(.91*r,h)]
         if j==count-1:
             rim.extend([(.29*r,h),(.28*r,h-.021),(0,h-.021)])
@@ -455,7 +465,7 @@ def rolls(x,y,z,count,r=.11,h=.21,colour='roll'):
             rim.append((0,h))
         add(colour,kit.move(kit.lathe(rim,12 if z<.4 else 28),x,yy,z))
         if j:
-            path('fold',[(x+r*sin(a),yy,z+r*cos(a)) for a in (-1.3,-.8,-.4,0,.4,.8,1.3)],.0025,4)
+            path('fold',[(x+(r+.001)*sin(a),yy+.005+.007*cos(a*2+x*20),z+(r+.001)*cos(a)) for a in (-1.3,-.8,-.4,0,.4,.8,1.3)],.0025,4)
         if z<.4 and j<2:
             continue
         path('fold',[(x-.77*r,yy+.052,z+.65*r),(x-.79*r,yy+.099,z+.62*r)],.0027,4)
@@ -469,11 +479,11 @@ def stack(x,y,z,count,w=.36,depth=.25,thick=.036):
         # Rounded folded ends, with a short straight section at the crease.
         towel=kit.box(w,thick,depth,bevel=thick*.449)
         for v in towel.verts:
-            v.co.y+=.004*sin(6*v.co.x+j)*cos(4*v.co.z)
+            v.co.y+=.002*sin(13*v.co.x+j*1.2)*cos(5*v.co.z)
             if x<-.8:
-                v.co.y-=.21*v.co.z
+                v.co.y-=.054*v.co.z
         add('roll',kit.move(kit.turn(towel,'y',2*cos(j*5)),x+shift,level,z))
-        path('fold',[(x+shift+w*t,level+.003*sin(9*t+j)-(.21*depth*.5 if x<-.8 else 0),z+depth*.5+.006) for t in (-.41,-.17,.06,.28)],.0025,4)
+        path('fold',[(x+shift+w*t,level+.002*sin(5*t+j*1.2)-(.054*depth*.5 if x<-.8 else 0),z+depth*.5+.006) for t in (-.41,-.17,.06,.28)],.0015,4)
 
 
 def tissue(x,y,w,h,vertical=False,pull=False):
@@ -497,20 +507,23 @@ def bottle(x,y,z,r,h,body,cap,label,style='round',angle=0):
     # Contour, shoulder, crimp collar, separate label following the curve.
     neck=h*.82
     prof=[(0,0),(r,0),(r,h*.69),(r*.974,h*.745),(r*.87,h*.785),(r*.6,neck),(0,neck)]
-    if style in ('pump','spray'):
-        prof=[(0,0),(r,0),(r,h*.61),(.98*r,h*.653),(.88*r,h*.70),(.60*r,h*.76),(.34*r,neck),(0,neck)]
+    if style=='spray':
+        prof=[(0,0),(r,0),(r,h*.58),(.89*r,h*.638),(.945*r,h*.68),
+              (.92*r,h*.728),(.75*r,h*.773),(.44*r,neck),(0,neck)]
+    if style=='pump':
+        prof=[(0,0),(r,0),(r,h*.64),(.94*r,h*.714),(.74*r,h*.778),(.48*r,neck),(0,neck)]
     if x>0:
         prof=[(0,0),(r,0),(r,h*.60),(.98*r,h*.64),(.85*r,h*.70),(.59*r,h*.747),(.43*r,h*.755),(0,h*.755)]
-        cyl(body,x,y+h*.612,z,r*1.026,.012,'y',20,b=.002)
-    add(body,kit.move(kit.lathe(prof,14 if z<.4 else 24),x,y,z))
-    cyl(cap,x,y+h*(.84 if x>0 else .866),z,.46*r,h*(.18 if x>0 else .103),'y',14)
+        cyl(body,x,y+h*.612,z,r*1.026,.010,'y',20,b=.002)
+    add(body,kit.move(kit.lathe(prof,12 if z<.4 else 24),x,y,z))
+    cyl(cap,x,y+h*(.84 if x>0 else .866),z,(.37 if style=='pump' else .46)*r,h*(.18 if x>0 else .103),'y',14)
     if style=='spray':
         cyl('gun',x+.009,y+h*.91,z,.024,.035,'y',18)
         cyl('deep',x+.009,y+h*.87,z,.032,.008,'y',20)
         path('gun',[(x+.016,y+h*.928,z),(x+.031,y+h*.974,z+.002),
-                    (x+.02,1.947,z+.007)],.022,10,steps=3)
+                    (x+.02,1.919,z+.007)],.022,10,steps=3)
     elif style=='pump':
-        path('gun',[(x,y+h*.90,z),(x-.004,y+h*1.005,z),(x+.024,y+h*1.014,z),(x+.045,y+h*.977,z)],.011,7,steps=3)
+        path('gun',[(x,y+h*.90,z),(x-.004,y+h*.982,z),(x+.020,y+h*.967,z),(x+.044,y+h*.889,z)],.009,8,steps=3)
     elif x<0:
         cyl(cap,x,y+h*.931,z,r*.36,.072*h,'y',14)
     if (style in ('spray','round') or body=='aqua') and z>.40:
@@ -520,17 +533,27 @@ def bottle(x,y,z,r,h,body,cap,label,style='round',angle=0):
         path('deep',[(x+(r+.002)*sin(a),y+h*.701,z+(r+.002)*cos(a))
                      for a in (.1,.52,.94,1.36,1.78,2.2)],.002,4)
     if style=='spray':
-        # The flat in the moulding keeps the panel on the aisle side.
-        slab('gun',[(z-r*.48,y+h*.10),(z+r*.75,y+h*.10),(z+r*.75,y+h*.59),
-                    (z+r*.62,y+h*.60),(z-r*.48,y+h*.49)],x+r+.006,.004,plane='zy')
+        # Tapered front panel wrapped round the curved spray reservoir.
+        mesh=bmesh.new()
+        previous=None
+        for j in range(11):
+            theta=.538+.146*j
+            u,v=x+(r+.0015)*sin(theta),z+(r+.0015)*cos(theta)
+            upper=y+h*(.55-.019*j-.03*max(0,1-j)**2)
+            lower=y+h*(.093+.0007*j)
+            pair=[mesh.verts.new((u,level,v)) for level in (lower,upper)]
+            if previous:
+                mesh.faces.new([previous[0],pair[0],pair[1],previous[1]])
+            previous=pair
+        add('gun',mesh)
     else:
         # Label wrapped round a cylindrical bottle, u angle measured from +v.
         mesh=bmesh.new()
         prev=None
         for j in range(13):
             t=-1+j/6
-            theta=angle+(.79 if x<0 else .82)*t
-            dh=(.274 if x<0 else .20)*h*max(0.,1-t*t)**.5
+            theta=angle+(.72 if x<0 else .76)*t
+            dh=(.257 if x<0 else .20)*h*max(0.,1-t*t)**.5
             pair=[mesh.verts.new((x+(r+.002)*sin(theta),y+h*(.39 if x<0 else .32)+v,z+(r+.002)*cos(theta))) for v in ([-dh,dh] if dh else [0])]
             if prev:
                 mesh.faces.new(prev[:1]+pair+prev[1:])
@@ -541,23 +564,23 @@ def bottle(x,y,z,r,h,body,cap,label,style='round',angle=0):
 def stores(low_rise):
     # Dark and pale lines either side of each recessed bay.
     for a,b in ((.55,1.31),(1.4,2.31)):
-        for x in (-.800,.813):
+        for x in (-.792,.813):
             box('ink',x,(a+b)/2,.543,.006,b-a,.005)
             box('shelf',x+(.006 if x>0 else -.006),(a+b)/2,.545,.005,b-a,.003)
         box('ink',.006,a,.544,1.612,.005,.005)
         box('bay',.006,b,.544,1.612,.006,.005)
     # Back: tightly packed toilet tissue, folded towels and tissue dispensers.
-    for x,y,count in (( .474,1.40,3),(.712,1.40,3)):
-        rolls(x,y,.431,count,.115,.217)
-    for x in (.327,.549,.74):
-        rolls(x,1.40,.19,3,.107,.261,'rollLow')
-    for x,j in ((.474,1),(.712,0),(.712,2)):
-        yy=1.4+j*.217
+    for x,y,count in (( .462,1.40,3),(.710,1.40,3)):
+        rolls(x,y,.431,count,.115,.214)
+    for x in (.308,.523,.724):
+        rolls(x,1.40,.19,3,.107,.270,'rollLow')
+    for x,j in ((.462,1),(.710,0),(.710,2)):
+        yy=1.4+j*.214
         path('fold',[(x+.112*sin(a),yy+.019+.012*sin(2*a),.431+.113*cos(a))
                      for a in (-.93,-.6,-.25,0,.26,.51,.82)],.0025,4)
-    stack(-.518,2.016,.25,7,.39,.32,.029)
-    cyl('paper',-.579,1.946,.245,.125,.32,'z',28)
-    cyl('fold',-.579,1.946,.411,.033,.012,'z',14)
+    stack(-.548,2.020,.25,7,.389,.32,.028)
+    cyl('paper',-.575,1.938,.245,.125,.32,'z',28)
+    cyl('fold',-.575,1.938,.411,.033,.012,'z',14)
     for x,yy,w,h,vert,pull in ((-.653,1.40,.229,.249,True,False),(-.606,1.649,.241,.230,False,False),
                               (-.365,1.40,.245,.283,False,True),(-.328,1.683,.248,.225,False,True)):
         tissue(x,yy,w,h,vert,pull)
@@ -569,61 +592,71 @@ def stores(low_rise):
     # Lower bay: taped carton with spare cans sitting on its lid.
     box('carton',.364,.752,.34,.78,.43,.39,.006)
     slab('tapeEnd',[(.263,.785),(.439,.83),(.46,.746),(.419,.73),(.408,.71),(.383,.705),(.377,.692),(.287,.677)],.537)
-    stack(.225,.967,.371,8,.219,.278,.031)
-    for z,xx in ((.264,(.405,.54,.663)),(.447,(.436,.567,.667))):
+    stack(.212,.967,.322,8,.212,.284,.030)
+    for z,xx in ((.264,(.409,.592,.694)),(.447,(.439,.562,.681))):
         for j,x in enumerate(xx):
-            bottle(x,.968,z,.063,((.295,.276,.254)[j] if z>.4 else .253-j*.006),'rose','cap','label',angle=(-.73,.57,-.891)[j])
+            bottle(x,.968,z,.068,((.300,.279,.269)[j] if z>.4 else .295-j*.009),'rose','cap','label',angle=(-.39,1.29,-.06)[j])
             if z>.40:
                 path('ink',[(x-.042,.968+.183-j*.01,z+.05),(x+.034,.968+.179-j*.01,z+.054)],.002,4)
-    cyl('paper',-.642,1.122,.335,.132,.28,'z',32)
-    cyl('fold',-.642,1.122,.480,.042,.014,'z',14)
+    cyl('paper',-.634,1.122,.335,.132,.28,'z',32)
+    cyl('fold',-.634,1.122,.480,.042,.014,'z',14)
     cyl('paper',-.654,.748,.323,.135,.416,'y',32)
     oval('stripe',-.623,.618,.465,.128,.166)
     # A torn diagonal stripe on the wrapper and the loose paper edge.
     path('fold',[(-.706,1.137,.477),(-.677,1.176,.477),(-.619,1.188,.477)],.003,5)
     path('fold',[(.564,1.412,.506),(.618,1.427,.522),(.713,1.433,.545),(.78,1.417,.524)],.002,5)
     path('deep',[(.624,1.853,.508),(.636,1.87,.519),(.651,1.873,.530)],.002,4)
-    path('deep',[(.55,1.588,.537),(.553,1.683,.537)],.0025,5)
+    path('deep',[(.550,1.588,.537),(.553,1.683,.537)],.0025,5)
     for yy in (1.42,1.635):
         path('fold',[(.599,yy,.494),(.643,yy+.017,.529),(.712,yy+.025,.548),
                      (.776,yy+.019,.527),(.812,yy+.009,.508)],.002,5)
+    for xx in (.462,.710):
+        for yy in (1.4,1.614,1.828):
+            path('fold',[(xx+.115*sin(a),yy+.013+.006*sin(4*a+yy*7),.431+.116*cos(a))
+                         for a in (-.96,-.55,-.16,.25,.67,.93)],.002,4)
+    # Short split seams on the exposed sheet ends.
+    for x,y0 in ((.44,1.595),(.701,1.826),(.482,1.831),(.709,1.405)):
+        path('fold',[(x-.028,y0+.009,.544),(x-.009,y0+.016,.546),
+                     (x+.013,y0+.017,.546),(x+.028,y0+.018,.543)],.0022,5)
     # Side stores face across the aisle.
-    topcase=kit.box(.335,.324,.496,(-1.049,2.263,1.499),bevel=.005)
+    topcase=kit.box(.335,.324,.425,(-1.049,2.269,1.455),bevel=.005)
     for v in topcase.verts:
-        v.co.y-=.07*(v.co.z-1.499)
+        v.co.y-=.252*(v.co.z-1.455)
     add('carton',topcase)
-    box('ink',-1.048,2.084,1.746,.329,.005,.004)
-    stack(-1.03,1.986,.949,10,.275,.42,.030)
-    carton=kit.box(.28,.395,.702,(-1.03,.838,1.407),bevel=.003)
+    box('ink',-1.048,2.104,1.654,.329,.005,.004)
+    stack(-1.03,2.008,.949,10,.275,.42,.030)
+    carton=kit.box(.306,.383,.678,(-1.03,.892,1.407),bevel=.003)
     bmesh.ops.bisect_plane(carton,geom=carton.verts[:]+carton.edges[:]+carton.faces[:],
                            plane_co=(0,0,1.39),plane_no=(0,0,1))
     for v in carton.verts:
         v.co.y+=low_rise(v.co.z)-.035
     add('carton',carton)
-    slab('tapeEnd',[(1.001,.988),(1.166,1.032),(1.166,.905),(1.136,.912),(1.123,.90),
-                    (1.093,.909),(1.074,.895),(1.001,.868)],-.875,plane='zy')
-    for z,h,body,cap,label,style in ((1.678,.422,'aqua','rail','foam','plain'),(1.509,.44,'ochre','label','label','round'),
-                    (1.319,.507,'aqua','gun','gun','spray'),(1.178,.522,'ocean','gun','foam','round')):
-        bottle(-.951,1.5425+(z-1.396)*.174,z-.132,.075,h-.04,body,cap,label,style,-.37 if style=='plain' else 1.48)
+    slab('tapeEnd',[(.950,1.016),(1.137,1.037),(1.137,.919),(1.102,.926),(1.091,.912),
+                    (1.068,.924),(1.051,.910),(.950,.890)],-.874,plane='zy')
+    for z,h,body,cap,label,style in ((1.716,.441,'aqua','rail','foam','plain'),(1.531,.466,'ochre','label','label','round'),
+                    (1.322,.539,'aqua','gun','gun','spray'),(1.146,.538,'ocean','gun','foam','round')):
+        bottle(-.938 if style=='spray' else -.953,1.538+(z-1.396)*.139,z-.132,.075,h-.070-(z-1.38)*.001,body,cap,label,style,-.37 if style=='plain' else 1.48)
     # Moulded handle and collar of the smaller dark blue decanter.
-    cyl('gun',-.96,1.883,1.046,.031,.026,'y',18)
-    path('ocean',[(-.926,1.817,1.06),(-.872,1.773,1.079),(-.851,1.731,1.076),
-                  (-.87,1.676,1.068),(-.914,1.674,1.056)],.020,10,steps=3)
+    cyl('gun',-.926,1.916,1.013,.031,.026,'y',18)
+    path('ocean',[(-.920,1.822,1.018),(-.862,1.773,1.045),(-.848,1.732,1.030),
+                  (-.878,1.676,1.035),(-.924,1.674,1.023)],.020,10,steps=3)
     # Arch of the hand sprayer and return lever.
-    path('gun',[(-.93,1.918,1.169),(-.947,2.014,1.165),(-.897,2.011,1.166),
-                (-.856,1.951,1.171)],.028,12,steps=3)
-    path('gun',[(-.902,1.997,1.199),(-.864,1.951,1.208),(-.858,1.945,1.203)],.009,7,steps=3)
-    path('gun',[(-.854,1.944,1.187),(-.881,1.904,1.178),(-.890,1.872,1.177)],.011,8,steps=3)
-    for z,h,body,cap,label,style in ((1.818,.189,'wine','cap','gun','round'),(1.606,.235,'plume','copper','copper','pump'),
-                    (1.421,.265,'mint','mint','aqua','round'),(1.156,.325,'wine','roll','roll','plain')):
-        bottle(-.949,1.05+low_rise(z-.033),z-.033,.072,h+(.008 if z>1.5 else .001),body,cap,label,style,1.38)
-    path('timber',[(-.738,.032,1.157),(-.869,1.561,.976)],.034,12)
+    path('gun',[(-.937,1.910,1.175),(-.946,2.001,1.165),(-.897,1.993,1.166),
+                (-.872,1.943,1.171)],.028,12,steps=3)
+    path('gun',[(-.913,1.985,1.199),(-.885,1.948,1.208),(-.878,1.938,1.203)],.009,7,steps=3)
+    path('gun',[(-.870,1.944,1.187),(-.886,1.904,1.178),(-.904,1.886,1.177)],.011,8,steps=3)
+    for z,h,body,cap,label,style in ((1.855,.166,'wine','cap','gun','round'),(1.492,.261,'plume','copper','copper','pump'),
+                    (1.341,.282,'mint','mint','aqua','round'),(1.040,.361,'wine','roll','roll','plain')):
+        bottle(-.964 if style=='plain' else -.971,1.0515+low_rise(z-.033),z-.033,.072,h+(.008 if z>1.5 else .001),body,cap,label,style,1.24 if style=='pump' else 1.46)
+    path('timber',[(-.745,.032,1.157),(-.874,1.565,.976)],.032,16)
     # Moulded neck line and the second lower pump finger stop.
-    path('gun',[(-.976,1.347,1.590),(-.955,1.355,1.593),
-                (-.913,1.334,1.605)],.006,6,steps=3)
+    path('gun',[(-.970,1.316,1.460),(-.955,1.314,1.466),
+                (-.930,1.302,1.473)],.005,6,steps=3)
+    for j in range(5):
+        path('ink',[(-.930+.011*j,1.883,1.040),(-.930+.011*j,1.921,1.040)],.0018,4)
     path('ink',[(-.891,1.79,1.157),(-.882,1.82,1.171),(-.875,1.849,1.178)],.002,5)
     # Jagged tape and scored carton corners.
-    path('ink',[(-.879,.995,1.146),(-.879,.955,1.146),(-.879,.948,1.13)],.002,4)
+    path('ink',[(-.869,.995,1.146),(-.869,.955,1.146),(-.869,.948,1.13)],.002,4)
     path('crease',[(-.885,.67,1.24),(-.885,.74,1.23),(-.885,.901,1.24)],.002,4)
     path('grain',[(-.887,2.04,1.165),(-.887,2.25,1.165)],.002,4)
     # Handle and wringer
@@ -638,27 +671,27 @@ def closet_detail():
         mid=(lo+hi)/2
         half=(hi-lo)/2
         if m=='steelBlue':
-            shape=kit.lathe([(0,-half),(.64*r,-half),(.90*r,-.78*half),(r,0),
-                             (.90*r,.78*half),(.64*r,half),(0,half)],20)
+            shape=kit.lathe([(0,-half),(.64*r,-half),(.96*r,-.55*half),(r,0),
+                             (.96*r,.55*half),(.64*r,half),(0,half)],20)
         else:
             shape=kit.cylinder(r,hi-lo,segments=20,bevel=.002,r2=top)
-        add(m,kit.move(kit.turn(shape,'z',-21),.917+.358*mid,1.195+.934*mid,1.655))
+        add(m,kit.move(kit.turn(shape,'z',-21),.918+.358*mid,1.195+.934*mid,1.655))
     part('shaft',-1.255,-.19,.025,.031)
-    for a in (-.175,-.148,-.121):
-        part('steelBlue',a-.015,a+.015,.036,.036)
+    for a in (-.174,-.147,-.120):
+        part('steelBlue',a-.015,a+.015,.038,.038)
     part('shaft',-.128,-.006,.019,.038)
     collar=kit.lathe([(0,-.010),(.045,-.010),(.062,.001),(.067,.012),
                       (.065,.026),(.056,.04),(.041,.047),(0,.05)],32)
-    add('steelBlue',kit.move(kit.turn(collar,'z',-21),.917,1.195,1.655))
+    add('steelBlue',kit.move(kit.turn(collar,'z',-21),.918,1.195,1.655))
     part('fold',.028,.218,.007,.005)
-    for a in (.104,.129,.154):
-        part('steelBlue',a-.011,a+.011,.029,.028)
-    add('lampTip',kit.ball(.011,(.995,1.402,1.655),16,8))
+    for a in (.103,.128,.153):
+        part('steelBlue',a-.010,a+.010,.030,.028)
+    add('lampTip',kit.ball(.011,(.996,1.402,1.655),16,8))
     for offset in (-.023,.013):
-        path('grain',[(-.737-y*.087+offset*.32,y,1.160-y*.117+offset) for y in (.71,1.13,1.32,1.53)],.002,4)
-    path('grain',[(-.832,1.48,.999),(-.818,1.388,1.007),(-.813,1.34,1.017)],.002,5)
+        path('grain',[(-.745-y*.087+offset*.32,y,1.160-y*.117+offset) for y in (.71,1.13,1.32,1.53)],.002,4)
+    path('grain',[(-.854,1.48,.999),(-.849,1.388,1.007),(-.846,1.34,1.017)],.002,5)
     # Cap on the timber handle.
-    add('timber',kit.ball(.034,(-.869,1.561,.976),20,10))
+    add('timber',kit.ball(.032,(-.874,1.565,.976),20,10))
     # Mop strands, bucket, wire bail and grip, below the crop.
     for k in range(9):
         a=tau*k/9
@@ -688,5 +721,3 @@ for ob in model.made.values():
 if '--preview' not in sys.argv:
     assert tris <= 45000
     model.write(str(HERE.parent/'quarters.glb'))
-
-
