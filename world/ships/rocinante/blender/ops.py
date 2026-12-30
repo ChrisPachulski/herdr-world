@@ -26,7 +26,7 @@ import kit                                                  # noqa: E402  (world
 ###############
 
 OUT = os.path.join(HERE, os.pardir, 'ops.glb')
-BUDGET = 52000
+BUDGET = 45000
 
 # Metres, read off the stills through their solved cameras (one solve for all seven). The number after each is
 # the still it came from. The room is the same from both ends: a hatch well between two walls of frosted panels,
@@ -62,8 +62,8 @@ COUCHES = [(1, 6.62), (-1, 6.62), (1, 5.32), (-1, 5.24)]    # 25 24: side and z
 HEX = {                                                     # the stills' own pixels, with the cyan light taken off what is painted
     'panel_map': '#333B42', 'panel_map_light': '#66747A', 'panel_map_dark': '#1D2327', 'plate_map': '#2C3539', 'trim': '#8FA3A6', 'steel': '#9AA8AB', 'grate': '#76807F',
     'black': '#0C0F12', 'rubber': '#15191C', 'shellBlack': '#0A0C0F', 'chrome': '#B9C4C8', 'hose': '#5C6C70', 'pit': '#0D1316', 'pipe': '#2D383D', 'red': '#7C2326', 'redLine': '#7A2A2C',
-    'sign': '#7E3A46', 'signInk': '#2F4650', 'hazard': '#B7A83B', 'case': '#A8402F', 'net': '#39464A', 'cable': '#2C5FA8', 'doorFar': '#7E8890', 'doorEntry': '#5E8DA0', 'label': '#B79A62', 'paper': '#B9C3C6',
-    'lampStrip': '#6CF6FF', 'lampFrost': '#D3F3F2', 'lampFrostDim': '#4F737B', 'lampFrostMid': '#93B8BB', 'lampEdge': '#C9E6E6', 'lampLens': '#18B3DE', 'lampLensHot': '#A9F2FF', 'lampLensLow': '#126490', 'lampBar': '#EAF7F4', 'lampSpot': '#F2FBFF',
+    'sign': '#7E3A46', 'signInk': '#2F4650', 'hazard': '#FFCE23', 'case': '#A8402F', 'net': '#39464A', 'cable': '#2C5FA8', 'doorFar': '#7E8890', 'doorEntry': '#5E8DA0', 'label': '#B79A62', 'paper': '#B9C3C6',
+    'lampStrip': '#6CF6FF', 'lampFrost': '#D3F3F2', 'lampFrostDim': '#D3F3F2', 'lampFrostMid': '#D3F3F2', 'lampEdge': '#C9E6E6', 'lampLens': '#18B3DE', 'lampLensHot': '#A9F2FF', 'lampLensLow': '#126490', 'lampBar': '#EAF7F4', 'lampSpot': '#F2FBFF',
     'lampArch': '#D9F4FF', 'lampRim': '#23808F', 'lampLensBack': '#062040', 'lampRed': '#FF3340', 'lampBlue': '#2F6BFF', 'lampTable': '#DDE4FF', 'lampWell': '#C9DAD2',
     'screen': '#1A1C4A', 'screenInk': '#8FB4E8', 'screenPink': '#C23A7E', 'screenOrange': '#D98452', 'screenPale': '#DCE8F4', 'screenTable': '#3A5E7C',
 }
@@ -193,7 +193,14 @@ def pad(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> bme
 
 def rod(r: float, h: float, at: tuple = (0, 0, 0), axis: str = 'y', segments: int = 6) -> bmesh.types.BMesh:
     """A plain cylinder."""
-    bm = kit.lathe([(0, -h / 2), (r, -h / 2), (r, h / 2), (0, h / 2)], segments)
+    # Cap small fittings with a single polygon per end.
+    bm = kit.lathe([(r, -h / 2), (r, h / 2)], segments)
+    for sign in (-1, 1):
+        rim = [v for v in bm.verts if sign*v.co.y > 0]
+        cap = bm.faces.new(rim)
+        cap.normal_update()
+        if cap.normal.y*sign < 0:
+            cap.normal_flip()
     if axis != 'y':
         kit.turn(bm, 'z' if axis == 'x' else 'x', 90)
     return kit.move(bm, *at)
@@ -283,13 +290,15 @@ def lenses(loop: list, pitch: float) -> list:
 
 
 def hexes(points: list, r: float, h: float, z: float, sides: tuple) -> bmesh.types.BMesh:
-    """Low six-sided lenses standing on z, those of their sides asked for."""
+    """Prismatic lenses with a bright ridge down the middle."""
     bm = bmesh.new()
     for p in points:
         ring = [bm.verts.new((p.x + r * math.sin(k * math.pi / 3), p.y + r * math.cos(k * math.pi / 3), z)) for k in range(6)]
-        top = bm.verts.new((p.x, p.y, z + h))
+        # The ridge divides two trapezoids. Both faces catch the light at the crest.
+        ring[0].co.z += h
+        ring[3].co.z += h
         for i in sides:
-            bm.faces.new((ring[(i + 1) % 6], ring[i], top))
+            bm.faces.new(tuple(ring[j] for j in i))
     bm.normal_update()
     return bm
 
@@ -465,23 +474,22 @@ for only, z1 in (('', FAR_WALL), ('entry', WALL_TURN)):
         for i in range(4):
             put('panel_map', stood(framed(rect(first + i * step - 0.03, up(head) + 0.05, first + i * step + wide + 0.03, top - 0.06), [], 0.045, 0.008), *WALL), ends=WALL_TURN, only=only)
 # 27, 30: the blurred edges of the machinery behind the diffuser. Each pane has
-# its own silhouettes, mirrored with the wall. Keep a three-tone fallback for
-# the game's unshaded lamp shader, which doesn't read vertex colours.
+# its own silhouettes. The corner colours blend through the three glass grades.
 def transmission(i, u, v):
     x = u if i%2 else 1-u
     y = v + .042*(i-1.5)
-    light = 1.04 - .33*(abs(u-.5)*2)**4 - .34*(abs(v-.5)*2)**6
-    for a,b,w,h,density in ((.29,.73,.28,.106,.75),(.70,.56,.23,.22,.82),
-                            (.30,.36,.065,.21,.52),(.45,.17,.42,.055,.48),(.68,.94,.16,.105,.65)):
+    light = 1.43 - .72*(2*u-1)**2 - .65*(2*v-1)**4
+    for a,b,w,h,density in ((.29,.73,.35,.125,.94),(.71,.55,.22,.21,.98),
+                            (.30,.36,.065,.21,.52),(.45,.17,.42,.055,.63),(.68,.94,.16,.105,.65)):
         r = max(abs(x-a)-w/2,0)**2 + max(abs(y-b)-h/2,0)**2
-        light *= 1-density*math.exp(-r/.014)
-    return max(.125,light)
+        light *= 1-.965*density*math.exp(-r/.027)
+    return min(1, max(.045, light))
 
 
 for i, w in enumerate(glass):
     (a, b), (c, d) = w[0], w[2]
     layers = {name: bmesh.new() for name in ('lampFrost','lampFrostMid','lampFrostDim')}
-    nx, ny = 5, 11
+    nx, ny = 5, 8
     for j in range(nx):
         for k in range(ny):
             value = transmission(i,(j+.5)/nx,(k+.5)/ny)
@@ -493,11 +501,16 @@ for i, w in enumerate(glass):
         put(name, stood(bm,*WALL), ends=WALL_TURN)
     put('black', stood(pad(c + 0.045, c + step - wide - 0.045, 0.02, up(head) + 0.10, 0.028, 0.052), *WALL), ends=WALL_TURN)
     put('trim', stood(pad(a, a + 0.012, b, d, 0.004, 0.036), *WALL), ends=WALL_TURN)
-    for z in (a + 0.10, c - 0.10):                          # two long handles to a panel
+    # Fine lower reveal and the return along the column, seen in 27 and 30.
+    put('steel', stood(sheet(rect(a, b-.019, c, b-.009), .009), *WALL), ends=WALL_TURN)
+    put('panel_map_light', stood(sheet(rect(c+.015, b, c+.023, d), .012), *WALL), ends=WALL_TURN)
+    for z in (a + 0.086, c - 0.086):                          # two long handles to a panel
         s0, s1 = b + 0.17 * (d - b), b + 0.66 * (d - b)
-        put('rubber', stood(pipe([(z, s0, 0.075), (z, s1, 0.075)], 0.016, 6), *WALL), ends=WALL_TURN)
+        put('rubber', stood(pipe([(z, s0, 0.075), (z, s1, 0.075)], 0.014, 6), *WALL), ends=WALL_TURN)
         for s in (s0, s1):
-            put('black', stood(pad(z - 0.018, z + 0.018, s - 0.021, s + 0.021, 0.004, 0.083), *WALL), ends=WALL_TURN)
+            put('black', stood(pad(z - 0.020, z + 0.020, s - 0.026, s + 0.026, 0.004, 0.083), *WALL), ends=WALL_TURN)
+            # Slit in the folded clamp over each end of the pull.
+            put('steel', stood(sheet(rect(z-.014, s-.005, z+.014, s+.005), .084), *WALL), ends=WALL_TURN)
 
 UNITS = [(8.68, 9.22), (9.42, 9.96), (10.16, 10.70)]        # 28 25: the consoles
 holes = [rect(a, 0.13, b, 0.82) for a, b in UNITS]
@@ -573,28 +586,30 @@ for name, loop in windows.items():
     hot = Vector(spread(LENS[name][0]))
     put('lampLensBack', stood(sheet(loop, 0.012), *SPREAD_ON), ends=LENS_TURN)
     along = (Vector(spread(LENS[name][1])) - hot).normalized()
-    middles = lenses(loop, 0.073 if name != 'low' else 0.104)
+    middles = lenses(loop, 0.089 if name != 'low' else 0.106)
     # A bank of prismatic caps. Stagger the falloff to break up the hot band.
     grades = ['lampLensBack','lampLensLow','lampLens','lampLensHot']
     bands = [[] for _ in grades]
     for p in middles:
         distance = abs(along.cross(p - hot))
-        distance += .045 * math.sin(131*p.x + 17*p.y)
+        distance += .041 * math.sin(131*p.x + 17*p.y)
         # Distance along the long edge dims the two outside corners.
         distance += .12 * abs((p-hot).dot(along)-.45)
-        grade = sum(distance < cut for cut in (.91,.56,.143))
+        grade = sum(distance < cut for cut in (.89,.54,.082))
         bands[min(1,grade) if name == 'low' else grade].append(p)
-    size = 0.039 if name != 'low' else 0.055
+    size = 0.0505 if name != 'low' else 0.057
     for i, cells in enumerate(bands):
         if not cells:
             continue
-        for delta, sides in ((0,(0,1)),(-1,(2,3,4)),(0,(5,))):
-            put(grades[max(0,min(3,i+delta))], stood(hexes(cells, size, 0.034, 0.013, sides), *SPREAD_ON), ends=LENS_TURN)
+        # Both facets share the centre colour. Only the darker perimeter
+        # drops a full grade on its return, to avoid a checkerboard core.
+        for delta, sides in ((0, ((3,2,1,0),)), (-int(i < 2), ((0,5,4,3),))):
+            put(grades[max(0,min(3,i+delta))], stood(hexes(cells, size, 0.022, 0.013, sides), *SPREAD_ON), ends=LENS_TURN)
 eye = Vector(spread_at(1.62, 2.60))                         # 25 27: the dark eight-sided plate over the diamond
 put('black', stood(framed([(eye.x + 0.15 * math.cos((k + 0.5) * math.pi / 4), eye.y + 0.15 * math.sin((k + 0.5) * math.pi / 4)) for k in range(8)], [], 0.065, 0.010), *SPREAD_ON), ends=LENS_TURN)
 for low, high, deep in ((DECK, 0.40, 0.42), (0.41, 0.70, 0.38)):  # 24 25 23 29: red cases under a net
     front = 8.02 - deep
-    put('case', bx(2.34, 3.35, low, high, front, 8.02, .026), ends=LENS_TURN)
+    put('case', bx(2.34, 3.35, low, high, front, 8.02, .018), ends=LENS_TURN)
     put('red', bx(2.334, 3.356, high-.086, high-.071, front-.009, 8.024), ends=LENS_TURN)
     for x in (2.37, 2.77, 3.00, 3.30):
         put('case', bx(x, x+.027, low+.029, high-.029, front-.018, front+.015),ends=LENS_TURN)
@@ -605,17 +620,38 @@ for low, high, deep in ((DECK, 0.40, 0.42), (0.41, 0.70, 0.38)):  # 24 25 23 29:
 for x in (2.41, 2.63, 2.85, 3.07, 3.29):
     put('net',stood(sheet(rect(x-.013, DECK, x+.013, .715)),(0,0,7.578),(1,0,0),(0,.715-DECK,.044)),ends=LENS_TURN)
     put('net',stood(sheet(rect(-x-.013,7.62,-x+.013,8.02)),(0,.715,0),(-1,0,0),ALONG),ends=LENS_TURN)
+# Diagonal web over the case shoulders. The ends sit behind the bezel.
+for x in (2.35, 2.61, 2.87, 3.13):
+    for direction in (-1, 1):
+        mid = x + .113
+        put('net', stood(sheet([(mid-.124*direction,.102), (mid-.10*direction,.102),
+                                (mid+.124*direction,.70), (mid+.10*direction,.70)]),
+                         (0,0,7.565), (1,0,0), (0,1,.062)), ends=LENS_TURN)
 for y in (0.23, 0.44, 0.61):
     put('net',bar((2.32,y,7.579),(3.38,y,7.579),.006,.022),ends=LENS_TURN)
 
 # The two campaign chests against the far bank below the glass (30).
-for y in (DECK, .435):
-    put('panel_map',bx(1.20,1.68,y,y+.34,8.82,10.26,.021),(1,))
+# The side of the upper case shows above the table at left in 30.
+for z in (8.98, 9.39, 9.77, 10.13):
+    put('steel', bx(1.152,1.178,.86,1.126,z-.021,z+.021), (1,))
+put('panel_map_dark', bx(1.18,1.66,.86,1.12,8.82,10.26,.02), (1,))
+# Two rows of lift sockets caught by the light from the panes.
+for z in (9.15, 9.58, 9.97):
+    put('black', bx(1.168,1.182,.933,.992,z-.072,z+.072), (1,))
+    put('steel', bx(1.159,1.177,.974,.988,z-.048,z+.048), (1,))
+put('black', bx(1.17,1.68,1.042,1.066,8.81,10.27), (1,))
+for y in (DECK, .455):
+    put('panel_map',bx(1.18,1.66,y,y+.34,8.82,10.26,.021),(1,))
     put('black',bx(1.19,1.69,y+.241,y+.264,8.81,10.27),(1,))
 for z in (8.98,9.39,9.77,10.13):
     put('rubber',bx(1.18,1.69,DECK,.793,z-.024,z+.024),(1,))
     put('steel',bx(1.164,1.18,.631,.679,z-.031,z+.031),(1,))
 put('panel_map_dark',bx(1.20,1.68,.776,.858,8.82,10.26,.024),(1,))
+# Two over-and-under straps across the lower cases.
+for left in (8.85,9.30,9.75):
+    for a,b in ((left,left+.41),(left+.41,left)):
+        put('net', stood(sheet([(a,.114),(a+.021,.114),(b+.021,.778),(b,.778)]),
+                         (1.15,0,0),ALONG,(0,1,0)),(1,))
 
 ###############
 # The station bays: ribs, lining, light bars, signs, bench, spots
@@ -654,6 +690,7 @@ for a, b in zip(RIBS, RIBS[1:]):
     put('panel_map_light', stood(framed(rect(a + 0.14, 0.05, b - 0.14, 0.44), [], 0.018, 0.006), *slant))
     for z in (a + 0.20, b - 0.20):
         for s in (0.10, 0.39):
+            put('steel', stood(sheet(rect(z-.006,s-.004,z+.006,s+.004), .021), *slant))
             put('black', stood(sheet(rect(z - 0.012, s - 0.012, z + 0.012, s + 0.012), 0.020), *slant))
     high = (Vector((2.70, 2.672, 0)), ALONG, (-1.30, 0.258, 0))  # 25: the grey stepped boxes over the couches
     for c in (0.28, 0.82):
@@ -726,7 +763,7 @@ for a, b in PLOTS:
     put('plate_map', floor_face(rect(CURB, z, 4.22, a), DECK))
     put('plate_map', floor_face(rect(CURB, a, OUT_X[0], b), DECK))
     put('plate_map', floor_face(rect(OUT_X[1], a, 4.22, b), DECK))
-    put('grate', grating(*OUT_X, a, b, DECK, 0.05))
+    put('grate', grating(*OUT_X, a, b, DECK, 0.063))
     put('trim', stood(framed([(-x, y) for x, y in rect(OUT_X[0] - 0.045, a - 0.045, OUT_X[1] + 0.045, b + 0.045)], [[(-x, y) for x, y in rect(*(OUT_X[0], a, OUT_X[1], b))]], 0.006, 0.002), (0, DECK, 0), (-1, 0, 0), ALONG))
     put('pit', floor_face(rect(OUT_X[0] - 0.05, a - 0.05, OUT_X[1] + 0.05, b + 0.05), DECK - 0.03))
     z = b
@@ -749,7 +786,7 @@ for a, b in zip(rows, rows[1:]):
     for x0, x1 in spans:
         if a == 0.78 and x0 == -1.5:
             continue                                        # 28: the panel that stands open
-        put('grate', grating(x0 + 0.02, x1 - 0.02, a + 0.02, b - 0.02, 0.0, 0.054), (1,))
+        put('grate', grating(x0 + 0.02, x1 - 0.02, a + 0.02, b - 0.02, 0.0, 0.046 if a < 3.16 else 0.065), (1,))
         if abs(x0) < 1.49:
             put('trim', bx(x0 - 0.022, x0 + 0.022, -0.045, 0.003, a, b), (1,))
         if abs(x1) < 1.49 and (x1 == -WELL or x1 == FAR_X - WELL):
@@ -765,6 +802,12 @@ for x, r in ((-1.25, 0.05), (-0.95, 0.03), (1.1, 0.06), (1.32, 0.03)):  # what s
 put('paper', bx(-1.46, -0.60, -0.30, -0.28, 0.82, 1.62), (1,))   # 28: the pale service bay under the open panel
 for x0, x1, z0, z1 in ((-1.48, -0.58, 0.80, 0.83), (-1.48, -0.58, 1.61, 1.64), (-1.48, -1.45, 0.8, 1.64), (-0.61, -0.58, 0.8, 1.64)):
     put('paper', bx(x0, x1, -0.42, -0.05, z0, z1), (1,))
+# The recessed service pan is bolted to the lip. A bent conduit runs under its back edge.
+put('lampWell', bx(-1.41,-.63,-.094,-.069,.864,.885), (1,))
+put('trim', bx(-1.45,-.59,-.064,-.031,.806,.851), (1,))
+for x in (-1.35,-.72):
+    put('steel', bx(x-.038,x+.038,-.088,-.053,.84,.895), (1,))
+    put('black', floor_face(rect(x-.012,.85,x+.012,.882),-.052),(1,))
 put('rubber', bx(-1.15, -0.85, -0.28, -0.14, 0.95, 1.25, 0.01), (1,))
 put('hose', pipe([(-0.80, -0.22, 0.9), (-0.72, -0.12, 1.1), (-0.86, -0.12, 1.3), (-0.90, -0.24, 1.5)], 0.010, 5, 0.05), (1,))
 model.node('grate_lid')
@@ -793,26 +836,62 @@ def well(name: str) -> None:
         put('red', bx(cx - WELL - 0.03, cx + WELL + 0.03, -0.03, 0.007, w - 0.03, w + 0.03), (1,))
         put(inner, bx(cx - WELL, cx + WELL, -1.2, -0.03, w - 0.012, w + 0.012), (1,))
     put('pit', floor_face(rect(cx - WELL, a, cx + WELL, b), -1.2), (1,))
-    put('lampWell', bx(cx - 0.40, cx + 0.40, -0.52, -0.48, *sorted((z(deep - 0.035), z(deep - 0.012)))), (1,))
-    s0, s1 = sorted((z(0.05), z(0.30)))                     # the step, slotted
+    # Folded shield under the deck edge, masking the tubes from above.
+    put('black', bx(cx-.44,cx+.44,-.092,-.061,*sorted((z(deep-.153),z(deep-.012)))), (1,))
+    # Concealed second tube illuminates the descending treads.
+    put('lampWell', bx(cx-.37,cx+.37,-.32,-.293,*sorted((z(deep-.015),z(deep-.013)))), (1,))
+    # Downward-facing strip below the last grating crossmember.
+    put('lampWell', bx(cx-.39,cx+.39,-.142,-.118,*sorted((z(deep-.025),z(deep-.019)))), (1,))
+    # The low entry tube sits behind a return, facing the descending run.
+    if name == 'entry':
+        put('lampWell', bx(cx-.40,cx+.40,-.51,-.49,*sorted((z(deep-.016),z(deep-.013)))), (1,))
+        put('black', bx(cx-.413,cx+.413,-.514,-.452,*sorted((z(deep-.05),z(deep-.017)))), (1,))
+    else:
+        put('lampWell', bx(cx-.40,cx+.40,-.52,-.48,*sorted((z(deep-.016),z(deep-.012)))), (1,))
+    s0, s1 = sorted((z(0.064), z(0.334)))                     # the step, slotted
     put('steel', bx(cx - 0.42, cx + 0.42, -0.10, -0.075, s0, s1), (1,))
-    for i in range(9):
-        x = cx - 0.34 + i * 0.075
+    for dx in (-.401, .401):
+        put('trim', floor_face(rect(cx+dx-.012, s0+.012, cx+dx+.012, s1-.012), -.073), (1,))
+    for i in range(5):
+        x = cx - 0.33 + i * 0.064
         put('black', floor_face([(x, s0 + 0.05), (x + 0.018, s0 + 0.05), (x + 0.068, s1 - 0.05), (x + 0.05, s1 - 0.05)], -0.073), (1,))
     for x in (cx - 0.22, cx + 0.22):                        # the ladder going down
         put('steel', bar((x, -0.10, z(0.36)), (x, -1.2, z(0.60)), 0.03, 0.05, (0, 0, 1)), (1,))
     for i in range(4):
         put('steel', bx(cx - 0.21, cx + 0.21, -0.36 - i * 0.24, -0.335 - i * 0.24, *sorted((z(0.38 + i * 0.055), z(0.48 + i * 0.055)))), (1,))
-    r, y = 0.022, RAIL
+    for hand in (-1, 1):
+        # Reflective paint lines on the two descending ladder cheeks.
+        dx = cx + hand * .22
+        put('paper', bar((dx,-.114,z(.33)), (dx,-.97,z(.514)), .017,.009,(0,0,1)), (1,))
+    if name == 'entry':
+        # Fasteners of the red rim, and plates under the feet of the two loops.
+        for hand in (-1, 1):
+            for i in range(5):
+                x = hand*.532
+                t = z(.19+i*.342)
+                put('steel', floor_face([(x-.009,t),(x,t+.009),(x+.009,t),(x,t-.009)], .008),(1,))
+        # Handrail sockets and the diagonal pair of treads just inside the coaming.
+        for hand in (-1, 1):
+            for dx in (.386, .526):
+                put('trim', rod(.037, .042, (hand*dx,.022,z(.055)), segments=8), (1,))
+        for j in range(5):
+            x = .055 + j*.064
+            put('black', floor_face([(x,s0+.04),(x+.012,s0+.04),(x-.043,s1-.04),(x-.055,s1-.04)],-.072), (1,))
+    r, y = 0.024, RAIL
+    inset = 0.053 if name == "far" else 0.017
     x0, x1 = cx - WELL, cx + WELL
     for x, s in ((x0, 1), (x1, -1)):                        # each side: the top rail, turned back on itself at the open end
-        lean = x + s * 0.06
-        put('steel', pipe([(lean, y, z(deep)), (lean, y, z(0.0)), (lean + s * 0.12, y, z(0.0)), (lean + s * 0.11, 0.0, z(0.10))], r, 5, 0.045), (1,))
-        put('steel', pipe([(x, 0.0, z(0.03)), (lean, y, z(0.03))], r, 5), (1,))
-        put('steel', pipe([(x, 0.0, z(deep)), (lean, y, z(deep))], r, 5), (1,))
-        put('steel', pipe([(x + s * 0.03, 0.47, z(0.03)), (x + s * 0.03, 0.47, z(deep))], 0.013, 5), (1,))
-    put('steel', pipe([(x0 + 0.06, y, z(deep)), (x1 - 0.06, y, z(deep))], r, 5), (1,))
-    put('steel', pipe([(x0 + 0.03, 0.47, z(deep)), (x1 - 0.03, 0.47, z(deep))], 0.013, 5), (1,))
+        lean = x + s * inset
+        put('steel', pipe([(lean, y, z(deep)), (lean, y, z(0.0)), (lean + s * (0.139 if name == 'entry' else 0.121), y, z(0.0)), (lean + s * .126, 0.0, z(.074))], r, 8, 0.045), (1,))
+        put('steel', pipe([(x, 0.0, z(0.03)), (lean, y, z(0.03))], r, 7), (1,))
+        put('steel', pipe([(x, 0.0, z(deep)), (lean, y, z(deep))], r, 7), (1,))
+        put('steel', pipe([(x + s * 0.03, 0.46, z(0.03)), (x + s * 0.03, 0.46, z(deep))], 0.013, 6), (1,))
+    put('steel', pipe([(x0 + inset, y, z(deep)), (x1 - inset, y, z(deep))], r, 7), (1,))
+    put('steel', pipe([(x0 + 0.03, 0.46, z(deep)), (x1 - 0.03, 0.46, z(deep))], 0.013, 6), (1,))
+    if name == 'entry':
+        for side in (-1, 1):
+            # Galvanised keeper just below the crown of the bent tube.
+            put('trim', rod(.031,.028,(side*.512,.84,z(.035)),segments=8),(1,))
     w = z(-0.055)                                           # CAUTION-EDGE, read from the open side
     face = floor_face(rect(cx - 0.30, w - 0.022, cx + 0.30, w + 0.022), 0.0075)
     put('red', face, (1,))
@@ -839,17 +918,23 @@ for x in (-WIDE - 0.025, WIDE + 0.025):
     out = x + math.copysign(0.035, x)                       # the hand rail, standing off towards the climber
     # The return above the foot is in the foreground in 28. Curve
     # the grip back towards the landing above the seventh tread.
-    tube = [(out,.86,climb(.86)-.44),
+    tube = [(out,.86,climb(.86)-.406),
             (out,2.,climb(2.)-.44), (out,2.9,climb(2.9)-.2),
             (out,4.12,climb(4.12)-.2)]
     lad('steel', pipe(tube, .022, 7, .04))
-    for y, gap in ((.86,.44),(1.05,.44),(2.,.44),(2.9,.2)):
+    # Black insulating sleeve stops short of the bottom bracket.
+    lad('rubber', pipe([(out,1.17,climb(1.17)-.449), (out,1.91,climb(1.91)-.449)], .0218, 7))
+    for y, gap in ((.86,.406),(1.05,.44),(2.,.44),(2.9,.2)):
         lad('steel', bar((out, y, climb(y)-gap), (x, y-.05, climb(y)-.02), .014, .022))
 for i in range(1, TREADS):
     y, z = RISE * i, climb(RISE * i)
     lad('steel', bx(-WIDE - 0.01, WIDE + 0.01, y - 0.010, y, z - 0.075, z + 0.075))
     for w in (z - 0.078, z + 0.078):                        # its two turned-down lips
-        lad('trim', bx(-WIDE - 0.01, WIDE + 0.01, y - 0.045, y + 0.001, w - 0.005, w + 0.005))
+        lad('steel', bx(-WIDE - 0.01, WIDE + 0.01, y - 0.039, y + 0.001, w - 0.005, w + 0.005))
+    # Flush heads at the two ends of the tread lip.
+    for x in (-.296, .296):
+        lad('steel', stood(sheet([(x-.011, y-.028), (x,y-.038), (x+.011,y-.028), (x,y-.012)]),
+                           (0,0,z-.084), (-1,0,0), (0,1,0)))
     for k in range(6):
         x = -0.27 + k * 0.095
         for face in (y + 0.0015, y - 0.0115):
@@ -890,10 +975,10 @@ for x0, x1 in zip(XS, XS[1:]):
     for a, b in zip(ZS, ZS[1:]):
         if (x0, a) == (XS[1], ZS[1]):
             continue                                        # 23: open where the ladder hangs
-        under = grating(x0 + 0.02, x1 - 0.02, a + 0.02, b - 0.02, y + 0.075, 0.09)
+        under = grating(x0 + 0.02, x1 - 0.02, a + 0.02, b - 0.02, y + 0.075, 0.155)
         bmesh.ops.reverse_faces(under, faces=under.faces)
         put('grate', under, (1,))
-for x in (-0.31, -0.67):                                    # 23: the ladder left hanging there, blue cables down it
+for x in (-0.30, -0.66):                                    # 23: the ladder left hanging there, blue cables down it
     put('steel', bar((x, 1.40, 9.80), (x, 2.42, 9.80), 0.02, 0.05, (0, 0, 1)), (1,))
 for h in (1.62, 1.92, 2.22):
     put('steel', bx(-0.67, -0.31, h - 0.01, h + 0.01, 9.78, 9.82), (1,))
@@ -932,11 +1017,16 @@ for z in (7.2, 8.7, 9.2):                                   # 25: pipes, coils a
     for x0, x1, m in ((-0.80, -0.55, 'red'), (-0.45, -0.10, 'steel'), (0.05, 0.34, 'steel'), (0.42, 0.62, 'red')):
         put(m, rod(0.035, x1 - x0, ((x0 + x1) / 2, 4.89, z), 'x'), (1,))
     put('lampArch', bx(1.05, 1.17, 4.80, 4.84, z - 0.04, z + 0.04))
-for x in (-0.52, 0.78):                                     # two seats seen from behind, and the lit panel past them
+for x in (-0.55, 0.81):                                     # two seats seen from behind, and the lit panel past them
     seat = kit.loft([{'y': 2.97, 'rx': 0.10, 'rz': 0.10}, {'y': 3.25, 'rx': 0.20, 'rz': 0.12}, {'y': 3.75, 'rx': 0.24, 'rz': 0.08}, {'y': 4.02, 'rx': 0.11, 'rz': 0.05}], 8)
     kit.move(seat, x, 0, 10)
     assert all(8.62 < v.co.z < UPPER_END and v.co.y >= GANTRY for v in seat.verts)
     put('shellBlack', seat, (1,))
+    # Back cushion on a steel collar, paired upright seams.
+    put('rubber', bx(x-.174,x+.174,3.79,4.045,9.912,9.99), (1,))
+    put('steel', bx(x-.11,x+.11,3.73,3.81,9.896,9.93), (1,))
+    for dx in (-.163,.163):
+        put('trim', bx(x+dx-.009,x+dx+.009,3.44,3.71,9.891,9.92), (1,))
     put('steel', bx(x-.07,x+.07,GANTRY,3.25,9.94,10.06), (1,))
     put('rubber', bx(x-.23,x+.23,3.27,3.38,9.97,10.43,.025), (1,))
     put('panel_map_dark', bx(x-.48,x+.48,3.45,3.59,10.53,10.94,.025), (1,))
@@ -946,13 +1036,13 @@ for x in (-0.52, 0.78):                                     # two seats seen fro
     put('screen', bx(x-.26,x+.26,3.66,4.12,10.765,10.78), (1,))
     for row in range(6):
         h = 3.71 + row*.06
-        put('screenInk', bx(x-.21,x+.21-row*.026,h,h+.013,10.76,10.765), (1,))
+        put('screenInk', stood(sheet(rect(-.21,h,.21-row*.026,h+.013)), (x,0,10.76), (-1,0,0), (0,1,0)), (1,))
     for side in (-1,1):
         rail = x + side*.25
         put('chrome', pipe([(rail,3.32,10.3),(rail,3.62,10.21),(rail,3.68,9.95),(x+side*.13,3.95,9.94)],.018,5,.05), (1,))
         put('trim', bx(rail-.035,rail+.035,3.46,3.52,10.19,10.42), (1,))
         edge = x + side*.36
-        put('screen', bx(edge-.065,edge+.065,3.63,4.16,10.76,10.78), (1,))
+        put('screen', stood(sheet(rect(-.065,3.63,.065,4.16)), (edge,0,10.76), (-1,0,0), (0,1,0)), (1,))
         for j in range(9):
             h = 3.66 + j*.055
             put(('lampBlue','screenPale','lampRed')[j%3], stood(sheet(rect(-.043,h,.043,h+.014)),(edge,0,10.75),(-1,0,0),(0,1,0)), (1,))
@@ -960,7 +1050,7 @@ for x in (-0.52, 0.78):                                     # two seats seen fro
     for j in range(5):
         h = 3.62 + .104*j
         put('lampRim', bx(x+.45,x+.48,h,h+.04,10.72,10.8), (1,))
-    put('chrome', pipe([(x - 0.18, 3.2, 10.0), (x - 0.12, 3.6, 9.95), (x + 0.1, 3.7, 9.95), (x + 0.18, 3.3, 10.0)], 0.014, 4, 0.05), (1,))
+    put('chrome', pipe([(x - 0.18, 3.2, 10.0), (x - 0.12, 3.6, 9.95), (x + 0.1, 3.7, 9.95), (x + 0.18, 3.3, 10.0)], 0.014, 5, 0.05), (1,))
 
 # the gantry's rails
 r = 0.020
@@ -968,7 +1058,7 @@ for s in (1, -1):
     for h, start in ((0.90, 0.42), (0.47, 0.50)):
         put('steel', pipe([(s * start, GANTRY + h, F + 0.06), (s * 0.60, GANTRY + h, F + 0.06), (s * 1.02, GANTRY + h, 7.92), (s * 1.66, GANTRY + h, 7.92)], r, 6, 0.07), (1,))
     for x, z in ((0.50, F + 0.06), (1.02, 7.90)):
-        put('steel', pipe([(s * x, GANTRY, z), (s * x, GANTRY + 0.90, z)], r, 5), (1,))
+        put('steel', pipe([(s * x, GANTRY, z), (s * x, GANTRY + 0.90, z)], r, 7), (1,))
 
 ###############
 # The end walls and their doors
@@ -1086,13 +1176,22 @@ for k in range(3):                                          # 27 30: the plot's 
     put('screenInk', stood(ring(loop, 0.004, th - 0.0205), *at), (1,), node='screen_table')
 for i in range(7):
     put('screenInk', stood(sheet(rect(-0.39, -0.20 + i * 0.058, -0.33 + 0.10 * rng.random(), -0.19 + i * 0.058), th - 0.020), *at), (1,), node='screen_table')
-put('lampTable', bx(tx - tw / 2 + 0.085, tx + tw / 2 - 0.085, th - 0.044, th - 0.025, tz - td / 2 - 0.034, tz - td / 2 - 0.006, 0.008), (1,))
+put('lampTable', bx(tx - tw / 2 + 0.092, tx + tw / 2 - 0.075, th - 0.038, th - 0.017, tz - td / 2 - 0.034, tz - td / 2 - 0.006, 0.003), (1,))
+# Slotted return over the near edge in 30.
+for j in range(9):
+    for hand in (-1,1):
+        u = hand * (.18 + .03*j)
+        put('black', stood(sheet(rect(u-.005,th-.115,u+.005,th-.075)),
+                           (tx,0,tz-td/2-.024), (-1,0,0), (0,1,0)), (1,))
 for i in range(8):
     x = tx-.39 + i*.11
     put('trim', rod(.005,.007,(x,th-.091,tz-td/2-.023),'z',5),(1,))
+# Finger recess and the slotted liner on the right-hand return.
+put('black', stood(sheet(rect(-.022,th-.111,.022,th-.073)),
+                    (tx,0,tz-td/2-.025), (-1,0,0), (0,1,0)), (1,))
 for s in (-1, 1):                                           # vents, handles, the row of little lamps
     for i in range(0, 8, 2):
-        put('black', bx(tx + s * 0.30 - 0.14 + i * 0.04, tx + s * 0.30 - 0.13 + i * 0.04, th - 0.115, th - 0.072, tz - td / 2 - 0.0215, tz - td / 2 - 0.0195), (1,))
+        put('black', bx(tx + s*.3 - .14 + i*.04, tx + s*.3 - .13 + i*.04, th-.115, th-.072, tz-td/2-.022, tz-td/2-.02), (1,))
     put('steel', pipe([(tx + s * (tw / 2 + 0.01), th - 0.10, tz - 0.14), (tx + s * (tw / 2 + 0.05), th - 0.10, tz - 0.14), (tx + s * (tw / 2 + 0.05), th - 0.10, tz + 0.14), (tx + s * (tw / 2 + 0.01), th - 0.10, tz + 0.14)], 0.010, 5), (1,))
     for i in range(4):
         put(('lampBlue', 'lampRed', 'label', 'black')[(i + (s > 0)) % 4], bx(tx + s * 0.49 - 0.008, tx + s * 0.49 + 0.008, th, th + 0.006, tz - 0.20 + i * 0.13, tz - 0.184 + i * 0.13), (1,))
@@ -1237,6 +1336,14 @@ def ribbed(points: list, r: float, rings: int, segments: int = 6) -> bmesh.types
     return bm
 
 
+def bolster(tall, width):
+    """Round the four exposed shoulders. The cushion back sits inside the trough."""
+    bm = kit.box(tall, 0.064, width, bevel=0)
+    edges = [e for e in bm.edges if all(v.co.y > 0 for v in e.verts)]
+    bmesh.ops.bevel(bm, geom=edges, offset=.018, segments=1, affect='EDGES')
+    return bm
+
+
 def couch(name: str, side: int, z: float, back: float) -> None:
     """One couch facing its station, its spine back metres off the axis."""
     model.node(name)
@@ -1247,7 +1354,7 @@ def couch(name: str, side: int, z: float, back: float) -> None:
         put(material, kit.move(bm, back, DECK + 0.02, z), (side,), node=node, smooth=smooth)
     part('shellBlack', shell(), smooth=60)
     for x, y, w, tall, tilt in ((0.155, 0.90, 0.32, 0.17, 97), (0.165, 0.70, 0.36, 0.18, 108), (0.31, 0.485, 0.38, 0.17, 140), (0.55, 0.415, 0.38, 0.20, 180), (0.78, 0.435, 0.37, 0.18, 182), (0.99, 0.385, 0.28, 0.16, 212)):
-        part('rubber', kit.move(kit.turn(kit.box(tall, 0.064, w, bevel=0.018), 'z', tilt - 180), x, y + 0.034, 0))
+        part('rubber', kit.move(kit.turn(bolster(tall, w), 'z', tilt - 180), x, y + 0.034, 0))
     oval = [(0.123 * math.cos(k * math.tau / 12), 0.158 * math.sin(k * math.tau / 12)) for k in range(12)]
     head = framed(oval, [[(x * 0.70, y * 0.74) for x, y in oval]], 0.030, 0.010)    # 24 23 25: the oval head ring over it
     part('shellBlack', stood(head, (0.055, 1.17, 0), (0, 0, -1), (-0.10, 1, 0)), smooth=60)
@@ -1255,7 +1362,7 @@ def couch(name: str, side: int, z: float, back: float) -> None:
     part('hose', stood(ring(oval, 0.018, 0.002), (0.055, 1.17, 0), (0, 0, 1), (-0.10, 1, 0)))
     part('shellBlack', stood(rear, (0.055, 1.17, 0), (0, 0, 1), (-0.10, 1, 0)), smooth=60)
 
-    part('hose', ribbed([(0.02, 0.80, 0.05), (-0.07, 1.29, 0.05), (-0.27, 1.12, 0.02), (-0.13, 0.34, 0.00)], 0.036, 34), smooth=52)
+    part('hose', ribbed([(0.02, 0.80, 0.05), (-0.07, 1.29, 0.05), (-0.27, 1.12, 0.02), (-0.13, 0.34, 0.00)], 0.036, 16, 5), smooth=52)
     # The concentric head cushion and the sprung yoke behind each shoulder.
     part('rubber', stood(framed([(x*.82,y*.80) for x,y in oval], [], .075, .025, .022),
                          (.055,1.17,0), (0,0,-1), (-.10,1,0)), smooth=52)
@@ -1281,15 +1388,17 @@ def couch(name: str, side: int, z: float, back: float) -> None:
         part('chrome', rod(.024,.035,local(-.06,.948,.099),segments=6))
         part('black', pipe([local(-.13,1.02,.09),local(-.2,.96,.14),
                             local(-.245,.76,.235),local(-.21,.60,.225),local(-.10,.57,.16)],.011,5))
-        part('steel',rod(.019,.027,local(-.128,1.022,.09),segments=6))
+        part('steel',rod(.019,.027,local(-.128,1.022,.09),segments=5))
         part('chrome', bar(local(-.067,.963,.099),local(-.128,1.02,.09),.021,.021))
-    part('black', kit.box(0.15, 0.40, 0.27, at=(0.00, 0.66, 0), bevel=0.045))        # the works behind the back
+    part('black', kit.box(0.15, 0.40, 0.27, at=(0.00, 0.66, 0), bevel=0))        # the works behind the back
     # Fittings around the backplate. The large hose passes through the collar.
     part('pipe', rod(.056,.102,(-.126,.397,.0),segments=8))
     part('trim', rod(.047,.025,(-.126,.452,.0),segments=6))
-    part('black', kit.box(.094,.186,.169,at=(-.117,.756,0),bevel=.013))
+    part('black', kit.box(.094,.186,.169,at=(-.117,.756,0),bevel=0))
     for level in (.698,.754,.81):
-        part('steel',kit.box(.017,.01,.155,at=(-.168,level,0),bevel=0))
+        # Louver returns enter the backplate. Omit their embedded rear faces.
+        part('steel', stood(pad(-.0775,.0775,level-.005,level+.005,0,.0135),
+                            (-.163,0,0), (0,0,1), (0,1,0)))
     part('red', rod(0.075, 0.26, (-0.04, 0.44, 0.0), 'z', 8))
     part('steel', rod(0.050, 0.34, (0.02, 0.92, 0), 'z', 8))
     for x, y, w, long in ((-0.09, 0.78, -0.13, 0.13), (-0.09, 0.78, 0.13, 0.13), (-0.12, 0.60, -0.10, 0.11), (-0.11, 0.52, 0.12, 0.12), (-0.13, 0.40, -0.08, 0.10), (-0.13, 0.40, 0.09, 0.10)):
@@ -1297,17 +1406,17 @@ def couch(name: str, side: int, z: float, back: float) -> None:
         part('steel', kit.move(kit.turn(rod(0.030, 0.030, segments=5), 'z', 68), x + 0.03, y - 0.012, w))
     # Both ends of every loop fasten to the reclining frame.
     for sign in (-1,1):
-        for j, (y0, y1, width) in enumerate(((.80,.64,.23),(.62,.46,.205),(.54,.40,.18))):
+        for j, (y0, y1, width) in enumerate(((.80,.64,.23),(.62,.46,.205))):
             start = (-.127, y0, sign*(.13-.015*j))
             end = (-.054, y1, sign*.11)
             part(('chrome','black','hose')[j], pipe([start,(-.265,y0+.013,sign*width),
-                 (-.275,y1-.08,sign*width),(-.16,y1-.10,sign*.18),end],.007,4),smooth=65)
+                 (-.27525,y1-.08,sign*width),(-.16,y1-.10,sign*.18),end],.007,4),smooth=65)
         part('trim',bar((-.075,.83,sign*.135),(-.079,.43,sign*.142),.015,.018))
     # Three nested steps, a cross shaft and open trunnions on each side.
-    part('panel_map_dark', kit.box(.99,.034,.58,at=(.40,.018,0),bevel=.012))
+    part('panel_map_dark', kit.box(.99,.034,.58,at=(.40,.018,0),bevel=0))
     part('steel', kit.box(.85,.035,.48,at=(.40,.05,0),bevel=0))
     part('black', kit.box(.66,.044,.42,at=(.40,.085,0),bevel=0))
-    part('black', rod(.101,.19,(.46,.19,0),segments=9))
+    part('black', rod(.101,.19,(.46,.19,0),segments=8))
     part('chrome', rod(.04,.57,(.44,.33,0),'z',8))
     for s in (-1, 1):
         hub = (.44,.33,s*.28)
@@ -1316,15 +1425,15 @@ def couch(name: str, side: int, z: float, back: float) -> None:
         part('steel', bar((-.05,.06,s*.22),(.20,.43,s*.26),.042,.035))
         part('chrome', bar((.17,.11,s*.235),(.31,.33,s*.265),.023,.025))
         part('pipe', bar((.30,.33,s*.26),(.11,.79,s*.258),.034,.048))
-        part('chrome', rod(.039,.041,(.16,.68,s*.26),'z',7))
+        part('chrome', rod(.039,.041,(.16,.68,s*.26),'z',5))
         part('black', bar((.15,.57,s*.31),(.10,.78,s*.255),.028,.028))
-        part('rubber', kit.box(.39,.058,.094,at=(.48,.623,s*.31),bevel=.021))
-        part('trim', rod(.039,.046,(.28,.57,s*.31),'z',7))
+        part('rubber', kit.box(.39,.058,.094,at=(.48,.623,s*.31),bevel=0))
+        part('trim', rod(.039,.046,(.28,.57,s*.31),'z',5))
         part('black', pipe([(.16,.65,s*.25),(.30,.76,s*.27),(.48,.75,s*.30),(.62,.59,s*.30)],.009,4))
         part('steel', bar((0.10, 0.05, s * 0.19), (0.24, 0.40, s * 0.27), 0.026, 0.045))
         part('steel', bar((0.80, 0.05, s * 0.16), (0.60, 0.33, s * 0.25), 0.026, 0.045))
         part('black', bar((0.12, 0.30, s * 0.275), (0.84, 0.34, s * 0.265), 0.030, 0.06))
-        part('chrome', rod(0.045, 0.04, (0.44, 0.33, s * 0.295), 'z', 7), smooth=50)
+        part('chrome', rod(0.045, 0.04, (0.44, 0.33, s * 0.295), 'z', 6), smooth=50)
         part('chrome', bar((0.24, 0.60, s * 0.31), (0.74, 0.58, s * 0.31), 0.045, 0.022))   # its arms
         part('steel', bar((0.26, 0.34, s * 0.29), (0.34, 0.58, s * 0.31), 0.022, 0.035))
         part('rubber', kit.box(0.16, 0.05, 0.07, at=(0.80, 0.60, s * 0.31), bevel=0))
@@ -1344,6 +1453,11 @@ def couch(name: str, side: int, z: float, back: float) -> None:
     at = ((1.04 - drop * 0.27, 0.86 - drop, s * 0.215), (0, 0, 1), (0.34, 1, 0))
     part('trim', stood(framed(eased(rect(-0.15, -0.085, 0.15, 0.085), 0.02), [], 0.010, 0.003, -0.012), *at), 'screen_' + name)
     part('screen', stood(sheet(rect(-0.138, -0.073, 0.138, 0.073), 0.0112), *at), 'screen_' + name)
+    # 30: flush fasteners in the two corners of the plot's grip.
+    for dz in (-.14, .14):
+        x = tx + s * (tw / 2 + .05)
+        cap = [(.009*math.cos(i*math.pi/4), .009*math.sin(i*math.pi/4)) for i in range(8)]
+        put('trim', stood(sheet(cap), (x+s*.011,th-.10,tz+dz), (0,0,-s), (0,1,0)), (1,))
     for j in range(4):
         for u in (-.112,.078):
             y = .046 - .027*j
@@ -1361,6 +1475,10 @@ for i, (side, z) in enumerate(COUCHES):
 ###############
 
 count = model.finish()
+for node, obj in model.made.items():
+    if max(abs(c) for vert in obj.data.vertices for c in vert.co) > 12:
+        raise ValueError(f"Bad extent on {node}")
+
 print('TRIS', sum(count.values()), 'of', BUDGET, count)
 if '--parts' in sys.argv:
     for name, ob in model.made.items():
@@ -1383,13 +1501,23 @@ for ob in model.made.values():                              # what gives light k
                 u = (distance-index*step)/wide
                 v = (z-foot)/(head-foot)
                 s = transmission(index,u,v)
-                tint = [s*a/b for a,b in zip(linear(HEX['lampFrost']),linear(HEX[material]))]
-                data[k].color = (*tint,1)
-            elif material.startswith('lampLens'):
-                # The points of the prisms catch the wash, the roots stay in shadow.
-                tip = k == p.loop_start + 2
-                value = 1 if tip else .48
-                data[k].color = (value,value,value,1)
+                if -y < 5:
+                    s *= 1.69
+                # Shared emitter colour keeps the falloff continuous across material boundaries.
+                data[k].color = (s, s, s, 1)
+            elif material == 'hazard':
+                neutral = max(.67, s)
+                data[k].color = (neutral, neutral, neutral, 1)
+            elif material.startswith('lampLens') and material != 'lampLensBack':
+                # Measure relief normal to each bank, including its reflected copies.
+                x, y, z = ob.data.vertices[ob.data.loops[k].vertex_index].co
+                point = Vector((abs(x), z, -y if -y > 5.8 else LENS_TURN + y))
+                relief = (point - SPREAD_AT).dot(SPREAD_N)
+                t = min(1.0, max(0.0, (relief - .013) / .022))
+                # A bright glint follows each crest. Scattering varies between cells.
+                grain = math.sin(131*point.x + 49*point.y + 19*point.z)
+                light = (.21 + .79*t) * (.85 + .15*grain)
+                data[k].color = (light, light, light, 1)
             elif glows[p.material_index]:
                 data[k].color = (1,1,1,1)
             else:
@@ -1397,17 +1525,36 @@ for ob in model.made.values():                              # what gives light k
                 lateral = abs(x)
                 strip = math.exp(-2.8*abs(lateral-1.585)-1.9*abs(height))
                 lens = math.exp(-1.3*((lateral-2.3)**2 + (abs(neg_z+5.9)-2.3)**2 + (height-1.35)**2))
-                spill = min(1, 1.5*strip + 1.45*lens)
+                spill = min(1, 1.65*strip + 1.73*lens)
+                well = max(math.exp(-3.1*abs(neg_z+end) - 4.0*abs(height+.35))
+                           for end in (1.42,10.73)) if lateral < .98 and height <= 0 else 0
+                spill = max(spill, well)
+                if material in ('steel','trim') and height < 1 and abs(neg_z+2.25)<1.05:
+                    # The bent tubes pick up the strips along their inner radius.
+                    spill = max(spill, .88)
+                # Cool highlights on the lips, charcoal under each folded tread.
+                if ob.name == 'ladder' and material == 'steel' and height <= 2.96:
+                    s = max(s, .95 if p.normal.z >= -.15 else .58)
                 if ob.name == 'ladder' or height > 2.95:
-                    spill = max(spill,.6)
+                    spill = max(spill,.79)
+                if material in ('steel', 'panel_map') and height <= 0 and lateral < 1.07:
+                    s = max(.89, s)
+                if material == 'paper' and height < 0:
+                    # Light reflected off the service tray and the inner hatch lining.
+                    data[k].color = (.75, .86, .97, 1)
+                    continue
                 if material == 'grate' and height <= .1:
                     spill = max(spill,.28)
                 if ob.name.startswith('couch_'):
                     spill = max(spill, .38 * math.exp(-abs(height-1.05)))
                 if material == 'steel' and .8 < height < 1 and lateral < 1.1:
                     spill = max(spill, .85)
-                data[k].color = (s*(.27-.19*spill),s*(.43+.57*spill),s*(.73+.27*spill),1)
+                data[k].color = (s*(.17-.055*spill),s*(.215+.785*spill),s*(.42+.58*spill),1)
 if sum(count.values()) > BUDGET:
     raise ValueError('Ops exceeds the triangle budget')
 if '--draft' not in sys.argv:
+    # Export the Principled paint, including mapped panels, independently of the baked shade.
+    for name, paint in model.mats.items():
+        shader = next(n for n in paint.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        shader.inputs['Base Color'].default_value = (*linear(HEX[name]), 1)
     model.write(os.path.abspath(OUT))

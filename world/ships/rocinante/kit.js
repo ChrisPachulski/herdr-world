@@ -610,6 +610,9 @@ export function part(leaves, open) {
   for (const leaf of leaves ?? []) leaf.position.x = leaf.userData.rest + leaf.userData.side * (leaf.userData.travel ?? 0.44) * open;
 }
 
+// A way's own door as its control is worked, at p of it: open for the owner, and shut again behind them.
+export const lifted = (p) => (p < 0.3 ? p / 0.3 : p > 0.7 ? (1 - p) / 0.3 : 1);
+
 ///////////////
 // Displays
 ///////////////
