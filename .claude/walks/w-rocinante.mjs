@@ -141,7 +141,7 @@ async function way(page, goal, y = null) {
       out.push([pts[b][0], chain[b][2] / 100, pts[b][1]]);
       a = b;
     }
-    return { points: out, gap: best.d };
+    return { points: out, gap: best.d, start: [i0 * S, first.y, j0 * S] };
   }, [SHIP, goal[0], goal[1], y]);
 }
 
@@ -184,6 +184,8 @@ export default async ({ page, wait, shot, press, point }) => {
         if (!w) continue;
       }
       if (w.gap > 0.6) console.log('  ' + label + ': nearest floor is ' + w.gap.toFixed(2) + ' m from the point asked');
+      // The way is planned from the cell nearest the feet; feet stopped at a block's corner step onto that cell first.
+      if (tries) await route(page, [w.start], { label: label + ' (off the corner)', tol: 0.05 });
       got = await route(page, w.points, { label: tries ? label + ' (try ' + (tries + 1) + ')' : label, tol: 0.3 });
     }
     return leg(got.ok === false ? label + ' (no floor under the feet)' : label, got, area);
