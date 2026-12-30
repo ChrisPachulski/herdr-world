@@ -4,11 +4,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
-import { readFigure } from './figure.js';
-import { REACH, STAND, BODY, APART, clearAt, clearWay, spotsOf, keptOf, gridOf, wayTo, nearDoorway, createAboard, figuresAboard, readAboard, homeOf, deckOf, HOME, fitOf, SETTLE, SWAY, TIGHT, STRIDE, MARGIN } from './aboard.js';
+import { readFigure, envelopeOf } from './figure.js';
+import { REACH, STAND, BODY, APART, CLOSE, meet, withDoors, clearAt, clearWay, spotsOf, keptOf, gridOf, wayTo, nearDoorway, createAboard, figuresAboard, readAboard, homeOf, deckOf, HOME, fitOf, SETTLE, SWAY, TIGHT, STRIDE, MARGIN } from './aboard.js';
 import { solidOf, poseOf } from './solid.js';
 import { easeOf } from './pilots.js';
 import { SHIPS } from '../ships/index.js';
+import { within } from '../floorplan.js';
 
 // Two rooms side by side, a and b, 2.8 m by 3.8 m, a doorway 1 m wide between them at x 0, a
 // block in a (a table) and the spawn in b.
@@ -94,7 +95,7 @@ function roomOf() {
 // Walks a crew for the given seconds of page time and checks every frame: each figure on floor
 // with its body clear, standing only out of doorways, never on another, and the clip it plays
 // fitting the room's own solid where it is, at its heading (or at every heading for its ease).
-async function walked(plan, files, seconds, owner = () => null, made = roomOf()) {
+async function walked(plan, files, seconds, owner = () => null, made = roomOf(), each = () => {}) {
   const figure = await standin();
   const { scene, zones } = made;
   const crew = createAboard({ scene, zones, plan, ship: 'test', figures: files.map((file) => ({ ...figure, file })) });
@@ -110,8 +111,9 @@ async function walked(plan, files, seconds, owner = () => null, made = roomOf())
   for (const end = t + seconds; t < end; t += 0.05) {
     crew.tick(0.05, t, owner(t));
     const where = crew.where();
+    each(t, where);
     for (const m of where) {
-      assert.ok(clearAt(plan, m.x, m.z, BODY - 0.021), m.file + ' off the floor at ' + m.x + ',' + m.z + ' t ' + t.toFixed(2));
+      assert.ok(clearAt(withDoors(plan, false), m.x, m.z, BODY - 0.021), m.file + ' off the floor at ' + m.x + ',' + m.z + ' t ' + t.toFixed(2));
       if (m.state === 'stand') assert.ok(!nearDoorway(plan, m.x, m.z, 0.1, 0.8), m.file + ' stands in a doorway');
       if (m.state === 'walk') assert.ok(fit.at('walk', m.x, m.z, m.heading, SWAY, STRIDE / 2) || fit.at('walk', m.x, m.z, m.heading, TIGHT, STRIDE / 2), m.file + ' walks into the room at ' + m.x + ',' + m.z);
       else if (m.clip === easeOf(figure)) assert.ok(fit.every(m.clip, m.x, m.z, 0), m.file + ' stands easy into the room at ' + m.x + ',' + m.z);
@@ -126,7 +128,9 @@ async function walked(plan, files, seconds, owner = () => null, made = roomOf())
       for (let j = i + 1; j < where.length; j += 1) {
         const far = Math.hypot(where[i].x - where[j].x, where[i].z - where[j].z);
         assert.ok(far > 0.45, where[i].file + ' and ' + where[j].file + ' ' + far.toFixed(2) + ' m apart at ' + t.toFixed(2));
-        if (where[i].state === 'stand' && where[j].state === 'stand') assert.ok(far >= APART - 0.3, 'two standing figures share a spot');
+        const apart = [i, j].every((n) => plan.stations?.[where[n].file]) ? CLOSE - 0.001 : APART - 0.3;
+        if (where[i].state === 'stand' && where[j].state === 'stand') assert.ok(far >= apart, 'two standing figures share a spot');
+        if (apart < APART - 0.3 && where[i].state === 'stand' && where[j].state === 'stand') assert.ok(!meet(...[i, j].map((n) => ({ ...where[n], room: envelopeOf(figure, where[n].clip, 1) })), -0.02), where[i].file + ' ' + where[i].clip + ' reaches into ' + where[j].file + ' ' + where[j].clip);
       }
     }
   }
@@ -162,8 +166,82 @@ test('two figures in the made-up plan walk for five minutes without leaving the 
   assert.ok([...seen.values()].some((zones) => zones.size > 1), 'someone goes through the doorway');
 });
 
+// The made-up plan with a door in its doorway, a block of both rooms.
+function doored() {
+  const leaf = { kind: 'rect', at: [0, 0], half: [0.1, 0.5], low: -Infinity };
+  return { leaf, plan: { ...PLAN, areas: PLAN.areas.map((area) => ({ ...area, blocks: [...area.blocks, leaf] })) } };
+}
+
+test('each room keeps its floor behind a shut door, and the first figures take a room each', () => {
+  const { plan } = doored();
+  const spots = spotsOf(plan);
+  assert.ok(spots.get('a')?.length > 4 && spots.get('b')?.length > 4, 'both rooms have spots');
+  const taken = new Map();
+  for (const file of ['one.glb', 'two.glb', 'three.glb', 'four.glb', 'five.glb']) {
+    const home = homeOf(file, spots, plan, taken);
+    taken.set(home, (taken.get(home) ?? 0) + 1);
+    if (file === 'two.glb') assert.deepEqual([...taken.values()], [1, 1], 'nobody shares while a room is empty');
+  }
+  const [big, small] = spots.get('a').length > spots.get('b').length ? ['a', 'b'] : ['b', 'a'];
+  assert.ok(taken.get(big) >= taken.get(small), 'the room with the more floor has the more people');
+  assert.equal(wayTo(plan, gridOf(plan), { x: -2, z: -1.2 }, { x: 1.8, z: -1 }), null, 'no way through a shut door');
+});
+
+test('nobody goes through a door that is shut, and the ship is told who is in an open one', async () => {
+  const { leaf, plan } = doored();
+  const passed = new Set();
+  const was = new Map();
+  let caught = 0;
+  // open for 9 s and shut for 9 s, and never on somebody: as a ship's doors do
+  const { seen } = await walked(plan, ['one.glb', 'two.glb'], 900, () => null, roomOf(), (t, where) => {
+    if (leaf.low === -Infinity) for (const m of where) {
+      if (within(leaf, m.x, m.z)) caught += 1;
+      if (was.get(m.file) && was.get(m.file) !== m.x > 0) passed.add('shut');
+    }
+    for (const m of where) was.set(m.file, m.x > 0);
+    leaf.low = t % 18 < 9 || leaf.held ? Infinity : -Infinity;
+  });
+  assert.equal(caught, 0, 'nobody stands in a shut door');
+  assert.ok(!passed.has('shut'), 'nobody comes out on its other side');
+  assert.ok([...seen.values()].some((rooms) => rooms.size > 1), 'they go through while it is open');
+  const { plan: closed } = doored();
+  const { seen: kept } = await walked(closed, ['one.glb', 'two.glb'], 200);
+  assert.deepEqual([...kept.values()].map((rooms) => rooms.size), [1, 1], 'each stays in its room while the door is shut');
+  assert.equal(new Set([...kept.values()].flatMap((rooms) => [...rooms])).size, 2, 'one in each');
+});
+
+test('a figure with a station keeps to it, facing as it says, and the others keep off it', async () => {
+  const still = { room: 'b', at: [1.0, -1.0], facing: Math.PI / 2, wander: 0 };
+  const loose = { room: 'b', at: [1.6, -0.4], facing: 0, wander: 0.5 };
+  const plan = { ...PLAN, stations: { 'still.glb': still, 'loose.glb': loose } };
+  const headings = new Set();
+  let strayed = 0;
+  const { seen, walkedMetres } = await walked(plan, ['free.glb', 'still.glb', 'loose.glb'], 300, () => null, { scene: new THREE.Scene(), zones: new Map() }, (t, where) => {
+    const of = (file) => where.find((m) => m.file === file);
+    const s = of('still.glb');
+    assert.deepEqual([s.x, s.z], still.at);
+    assert.ok(Math.abs(Math.sin((s.heading - still.facing - Math.PI) / 2)) < 0.01, 'it faces as its station does');
+    const l = of('loose.glb');
+    strayed = Math.max(strayed, Math.hypot(l.x - loose.at[0], l.z - loose.at[1]));
+    if (l.state === 'stand' && l.clip !== 'ease') headings.add(Math.abs(Math.sin((l.heading - Math.PI) / 2)) < 0.01);
+    const f = of('free.glb');
+    if (f.state === 'stand') for (const { at } of [still, loose]) assert.ok(Math.hypot(f.x - at[0], f.z - at[1]) >= APART - 1e-6, 'the free one stands off the stations');
+  });
+  assert.ok(strayed > 0.2 && strayed <= 0.501, 'it strays, and no farther than it may: ' + strayed);
+  assert.deepEqual([...headings], [true], 'it stands about facing as its station does');
+  assert.equal(walkedMetres['still.glb'], 0);
+  assert.equal(seen.get('loose.glb').size, 1);
+});
+
+test('the Planet Express ship with its doors shut, as it is found: its figures live in different rooms', async () => {
+  const plan = { ...withDoors(SHIPS.find((ship) => ship.id === 'planetexpress').interior.plan, true), stations: null };
+  const { seen } = await walked(plan, Object.keys(HOME), 60, () => null, { scene: new THREE.Scene(), zones: new Map() });
+  const rooms = new Set([...seen.values()].flatMap((zones) => [...zones]));
+  assert.ok(rooms.size >= 4, 'at least four rooms have somebody in them, got ' + [...rooms]);
+});
+
 test('the Planet Express ship: homes, spots and five figures over four minutes', async () => {
-  const plan = SHIPS.find((ship) => ship.id === 'planetexpress').interior.plan;
+  const plan = { ...SHIPS.find((ship) => ship.id === 'planetexpress').interior.plan, stations: null };   // without its stations: what any ship does
   assert.equal(deckOf(plan), 0);
   const spots = spotsOf(plan);
   const homes = Object.fromEntries(Object.keys(HOME).map((file) => [file, homeOf(file, spots, plan)]));
