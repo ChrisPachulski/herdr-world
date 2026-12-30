@@ -324,11 +324,11 @@ export function createHangar(hud, canvas) {
   // put out of sight as the windows put it.
   const PICTURE_TARGET = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
   const pictureEye = new THREE.PerspectiveCamera();
-  // `all`: what is out of sight just now as well, as a world's path shows for a while and goes.
-  function* readyOutside(view, all = false) {
+  function* readyOutside(view) {
     const { scene: outside, hull } = view;
     const found = [];
-    outside[all ? 'traverse' : 'traverseVisible']((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) found.push(o); });
+    outside.traverseVisible((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) found.push(o); });
+    outside.traverse((o) => { if (o.isLine) found.push(o); });   // out of sight or not: a world's path shows for a while and goes
     const things = unlike(found);
     yield* readyThings(things, pictureEye, outside, () => {
       const was = [renderer.getRenderTarget(), renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel(), hull?.visible];
@@ -345,14 +345,13 @@ export function createHangar(hud, canvas) {
   // slice a frame and holding nothing up, so that boarding seldom has to wait for it: then only a
   // hull with a lamp of its own, put out of sight, changes what the programs are made for. Then each
   // is drawn once out of sight (rehearse.js), into pictures like the rooms' own (outside.js, portal.js).
-  const pictures = { ships: '', steps: null, done: '', drawing: false };   // `drawing`: come to the drawing, which waits while the owner is aboard
+  const pictures = { ships: '', steps: null, done: '' };
   function readyPictures() {
     if (pictures.ships !== hangar.done) {
       pictures.ships = hangar.done;
-      pictures.drawing = false;
       pictures.steps = hangar.done ? readyHall(pictures.ships) : null;
     }
-    if (!pictures.steps || (pictures.drawing && voyage.room())) return;
+    if (!pictures.steps) return;
     let finished = false;
     try {
       finished = pictures.steps.next().done;
@@ -367,9 +366,8 @@ export function createHangar(hud, canvas) {
   }
   function* readyHall(ships) {
     yield* readyShadows();
-    const things = yield* readyOutside({ scene, hull: null }, true);
+    const things = yield* readyOutside({ scene, hull: null });
     pictures.done = ships;                          // a room may be shown from here on
-    pictures.drawing = true;
     const spare = sorties.list().some(({ key }) => sorties.craft(key)?.craft.userData.spec.interior?.flight?.dockedPicture);
     yield* rehearse(renderer, things, scene, smallPictures(spare ? [4, 2] : [4]));
   }
@@ -497,7 +495,7 @@ export function createHangar(hud, canvas) {
     readyHangar(now);
     const room = voyage.room();
     const holding = roomHeld(room, now, !!room && voyage.scene() === room);
-    if (!room || readying.get(room) === 'ready') readyPictures();
+    if (!room) readyPictures();                        // not from aboard: a room is drawn as fast as it goes, and what this waits for would hold its picture up
     if (holding) return;
     voyage.prerender(renderer);                         // every level: it bakes the system's sky and draws what the cabin's windows show, which a flight needs
     if (overlay) camera.layers.disable(LABELS);
