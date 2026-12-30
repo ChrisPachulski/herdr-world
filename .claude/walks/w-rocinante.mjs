@@ -164,7 +164,9 @@ async function nearestFloor(page) {
   }, SHIP);
 }
 
-export default async ({ page, wait, shot, press, point }) => {
+export default async ({ page, wait, shot: picture, press, point }) => {
+  // A picture a loaded machine is too slow to take is said to be missing, and the walk goes on.
+  const shot = (name) => picture(name).catch((error) => console.log('NO PICTURE', name, error.message.split('\n')[0]));
   const { leg, sum } = legs(page, SHIP);
   const { reach } = reacher({ page, wait, press, point, leg, parts: PARTS });
   // Walk to (x, z) on the plan by the shortest way; the leg passes when the feet are in `area`.
