@@ -150,10 +150,10 @@ def enamel(model, M, kit, far=False):
     v,u=np.ogrid[:474,:1152]
     run=(u/4096-.03)*8/.215-7.72
     h=(v/2048-.025)*3.6/.18
-    shade=(run < -4.31+.63*np.tanh((1.70-h)*2.3)) | (h<.128)
-    flare=np.abs(run+.34+(2.25-h)*.77)<.165
+    shade=(run < -4.31+.63*np.tanh((1.70-h)*2.3)) | (h<.56-.026*(run+3.))
+    flare=np.abs(run+.57+(2.25-h)*.78)<.165
     sheet[:474,:1152]=np.where(shade[...,None],[.014,.288,.251],
-             np.where((flare & (h>1.0) & (h<2.36))[...,None],[.047,.73,.49],badge[0,0]))
+             np.where((flare & (h>.69) & (h<2.36))[...,None],[.047,.73,.49],badge[0,0]))
     coat(model, 'fin', sheet)
     # Workbench reads the sky reflection from this chart. The game
     # supplies its own fixed material on the same dome.
@@ -200,7 +200,7 @@ def lod(model):
         bpy.context.view_layer.objects.active = ob
         # Keep the extremal flats under the toe and stair stringers.
         ratio = {'hatch': .8, 'lips': .65, 'stair': 0.87,
-                 'strut_aft': 1., 'strut_fore': 1.}.get(ob.name,.26)
+                 'feet': 1., 'strut_aft': 1., 'strut_fore': 1.}.get(ob.name,.26)
         if ob.name not in model.made or ob == root:
             skins.append(ob)
             key = ob.data.materials[0].name
@@ -247,10 +247,6 @@ def lod(model):
         if name == 'body':
             tip = min(mesh.vertices, key=lambda v: v.co.y)
             tip.co = to_local @ Vector((0.,12.32,8.217))
-            for side in (-1,1):
-                pad=min((v for v in mesh.vertices if side*v.co.x>3),
-                        key=lambda v:v.co.z)
-                pad.co = to_local @ Vector((side*3.45,7.70,0.))
         if name in ('stair','lips'):
             # The distant stair bears at the inner stringer. The toe
             # lands on the rolled edge, separate from the sleeping hinge.

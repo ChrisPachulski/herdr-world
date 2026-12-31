@@ -832,11 +832,11 @@ test('the underside shows a green trapezoid with a continuous dark joint inside 
   }
 });
 
-// The ship stands as the show has it (05, 01): on one curved ski forward and the red tips of its two lower fins.
+// The ship stands as the show has it (05, 06): on one curved ski forward and a foot pad under the heel of each lower fin.
 // The ski comes down with the stair over it, on the same hinge, and nothing else is let down.
-test('landed, the ship stands on its ski and its two fin tips, and has no other leg', async () => {
+test('landed, the ship stands on its ski and its two foot pads, the fins clear of the deck, and has no other leg', async () => {
   const { buildShip, setGear } = await import('../index.js');
-  const { SKI, TIPS } = await import('./shape.js');
+  const { SKI, TIPS, PADS, PAD } = await import('./shape.js');
   const craft = buildShip('planetexpress');
   const { parts } = craft.userData;
   craft.updateMatrixWorld(true);
@@ -857,46 +857,58 @@ test('landed, the ship stands on its ski and its two fin tips, and has no other 
     const along = sole.map((at) => at[axis]);
     assert.ok(Math.abs(Math.min(...along) - low) < 0.01 && Math.abs(Math.max(...along) - high) < 0.01, 'the whole sole bears');
   }
-  const body = down(craft.getObjectByName('pe-hull-body'), 0.3).filter(([, , z]) => z < 4);
-  assert.ok(body.every(([x, y]) => y > -0.002 && Math.abs(x) > 3), 'aft of the ski only the fins come near the deck');
-  for (const [x, z] of TIPS) assert.ok(body.some((at) => Math.hypot(at[0] - x, at[1], at[2] - z) < 0.01), `the tip at ${x}, ${z} is on the deck`);
+  // The pads: each a round sole flat on the deck where the plan has it, going up into the fin over it.
+  const { feet } = parts;
+  assert.equal(feet.name, 'leg:feet');
+  const soles = down(feet, 0.002);
+  assert.ok(soles.length > 20 && soles.every(([, y]) => y > -0.002), 'the pads are not sunk in the deck');
+  for (const [x, z] of PADS) {
+    const mine = soles.filter((at) => Math.sign(at[0]) === Math.sign(x));
+    const far = mine.map((at) => Math.hypot(at[0] - x, at[2] - z));
+    assert.ok(Math.abs(Math.max(...far) - PAD.r) < 0.02, `the sole at ${x}, ${z} is ${PAD.r} m in radius (${Math.max(...far).toFixed(3)})`);
+  }
+  const tall = new THREE.Box3().setFromObject(feet);
+  assert.ok(Math.abs(tall.max.y - PAD.top) < 0.02, `the pads go up to ${PAD.top} (${tall.max.y.toFixed(3)})`);
+  // The hull itself: aft of the ski nothing of it within 25 cm of the deck, its lowest the fins' lower edges,
+  // and the red tips where the plan has them.
+  const body = craft.getObjectByName('pe-hull-body');
+  const hullOnly = (under) => { const found = []; body.traverseVisible((part) => { let up = part; while (up && up !== body) { if (up === feet) return; up = up.parent; } const position = part.isMesh && part.geometry.attributes.position; for (let i = 0; i < (position?.count ?? 0); i += 1) if (part.localToWorld(point.fromBufferAttribute(position, i)).y < under) found.push(point.toArray()); }); return found; };
+  assert.deepEqual(hullOnly(0.25).filter(([, , z]) => z < 4), [], 'aft of the ski nothing of the hull comes within 25 cm of the deck');
+  const low = hullOnly(0.4).filter(([, , z]) => z < 4);
+  assert.ok(low.length > 0 && low.every(([x]) => Math.abs(x) > 3), 'and what is lowest is the fins');
+  for (const [x, z] of TIPS) assert.ok(low.some((at) => Math.hypot(at[0] - x, at[2] - z) < 0.02 && Math.abs(at[1] - 0.346) < 0.02), `the red tip at ${x}, ${z} is 35 cm over the deck`);
   for (const up of [0.1, 0.25, 0.6, 1]) {
     setGear(craft, up);
     assert.ok(ski.visible === stair.visible && ski.scale.equals(stair.scale) && ski.quaternion.equals(stair.quaternion) && ski.position.equals(stair.position), `the ski moves with the stair at ${up}`);
+    // The pads fold as far as the ski has, straight up in the hull: their tops stay where they were, their soles rise.
+    const folded = 1 - ski.scale.y;
+    assert.ok(feet.visible === ski.visible && Math.abs(feet.scale.y - Math.max(0.001, 1 - folded)) < 1e-6 && feet.scale.x === 1 && feet.scale.z === 1, `the pads fold with the ski at ${up}`);
+    assert.ok(Math.abs(feet.position.y - PAD.top * folded) < 1e-3 && feet.position.x === 0 && feet.position.z === 0, `and draw up at ${up} (${feet.position.y.toFixed(3)})`);
   }
   assert.equal(ski.visible, false, 'and is put away in flight');
+  assert.equal(feet.visible, false, 'as the pads are');
 });
 
-// The two lower fins are fixed to the hull (05, 06, 12): landed, the ship stands on them and on the
-// ski and stair that fold. The contract's check is told so (rests), and finds nothing else low.
-test('the Planet Express ship stands on its two fixed lower fins: with the gear up, nothing else of the hull reaches the deck', async () => {
+// Landed, the ship stands on gear alone (05, 06): the ski and the stair forward, a foot pad under each lower fin.
+// With it up nothing of the hull is near the deck, so the file names no rests and the contract's check has
+// nothing to warn of.
+test('the Planet Express ship stands on its gear alone: with it up, nothing of the hull reaches the deck', async () => {
   const { buildShip, stanceOf, setGear } = await import('../index.js');
   const { lowPoints } = await import('../lowest.mjs');
-  const { within: over } = await import('../../floorplan.js');
-  const { RESTS, TIPS } = await import('./shape.js');
-  assert.equal(ship.rests, RESTS, 'the ship names its rests');
-  assert.equal(RESTS.length, TIPS.length);
-  TIPS.forEach(([x, z], i) => assert.ok(over(RESTS[i], x, z), `the fin tip at ${x}, ${z} is in its rest`));
+  const { PADS, PAD } = await import('./shape.js');
+  assert.equal(ship.rests, undefined, 'the ship names no rests');
   const craft = buildShip('planetexpress');
   const { hull } = craft.userData;
   const stance = stanceOf(craft);
+  assert.deepEqual(stance.gear.map(({ object }) => object.name).sort(), ['leg:feet', 'leg:lips', 'leg:stair']);
   setGear(craft, 1);
   for (const item of stance.ground) item.object.visible = false;
-  const flying = lowPoints(THREE, hull, RESTS);
-  assert.equal(flying.stray, null, `nothing off the fins reaches the deck (${JSON.stringify(flying.stray)})`);
-  flying.rests.forEach((y, i) => assert.ok(y !== null && y < 0.05, `the fin at ${RESTS[i].at} is on the deck (${y})`));
-  // Without the rests named, the fins are what is found on the deck: they are why the check warned.
-  const unnamed = lowPoints(THREE, hull, []);
-  assert.ok(unnamed.stray && unnamed.stray.y < 0.05 && RESTS.some((rest) => over(rest, ...unnamed.stray.at)), 'unnamed, a fin is what reaches the deck');
-  // A rest named where no fin stands is not reached, and the fin it missed is still found.
-  const moved = RESTS.map((rest) => ({ ...rest, at: [rest.at[0], rest.at[1] + 6] }));
-  const missed = lowPoints(THREE, hull, moved);
-  assert.deepEqual(missed.rests, [null, null], 'a rest in the wrong place has no hull on it');
-  assert.ok(missed.stray, 'and the fins are found off it');
-  // The legs that fold are not hidden by the rests: gear down, the ski and the stair are found.
+  assert.equal(lowPoints(THREE, hull, []).stray, null, 'gear up, nothing reaches the deck');
+  // Gear down, a rest named under each pad finds it, and off them the ski and the stair are found.
   setGear(craft, 0);
-  const landed = lowPoints(THREE, hull, RESTS);
-  assert.ok(landed.stray && landed.stray.y < 0.05, 'gear down, the ski and the stair reach the deck off the rests');
+  const landed = lowPoints(THREE, hull, PADS.map((at) => ({ at, r: PAD.r + 0.05 })));
+  landed.rests.forEach((y, i) => assert.ok(y !== null && y < 0.05, `the pad at ${PADS[i]} is on the deck (${y})`));
+  assert.ok(landed.stray && landed.stray.y < 0.05 && landed.stray.at[1] > 4, `and off the pads, the ski and the stair (${JSON.stringify(landed.stray)})`);
 });
 
 // The crew at their stations (plan.js STATIONS), in the rooms as built with every door shut: for ten minutes

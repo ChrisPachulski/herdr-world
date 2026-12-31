@@ -2,7 +2,7 @@
 // airframe about the same pivot that the saddles follow. Return flight sets down level.
 import { THREE, box, cyl, sign } from '../../../storyboard/rig.js';
 import { between, ground } from '../stock.js';
-import { CRADLE } from './plan.js';
+import { CRADLE, PAD } from './plan.js';
 import { LANDING, batch, cel, lit } from './kit.js';
 import { doors, engine, setTopHatch } from './hull.js';
 import { create } from './darkmatter.js';
@@ -119,6 +119,10 @@ function stow(parts, up) {
     gear.rotation.x = -0.52 * fold;                 // the stair and the ski under it, as one
     gear.position.copy(mount).sub(parts.turnOffset.copy(mount).multiplyScalar(1 - fold).applyQuaternion(gear.quaternion));
   }
+  // The foot pads draw straight up into the fins' heels, their tops where they were.
+  parts.feet.visible = fold < 0.97;
+  parts.feet.scale.y = Math.max(0.001, 1 - fold);
+  parts.feet.position.y = PAD.top * fold;
   const shut = between(up, 0.68, 1);
   for (const leaf of parts.leaves) {
     leaf.rotation.z = -leaf.userData.side * Math.PI / 2 * (1 - shut);

@@ -123,12 +123,11 @@ def fair(mesh, points, moved):
     index = KDTree(len(grid)*(body.SPANS+2)*2)
     targets=[]
     for t in grid:
-        if t < 4.12:
+        if t < .18:
             continue
         at=np.searchsorted(rows,t)
         run=beak.station(np.array([t]))
         beam,top,edge,keel=beak.frame(run)
-        top+=beak.crown_drop(run)
         for sign in (-1,1):
             for k in range(body.SPANS+1):
                 angle=(0 if sign==1 else math.pi)+math.pi*k/body.SPANS
@@ -139,12 +138,24 @@ def fair(mesh, points, moved):
                 hi=min(lo+1,64)
                 target=ellipse[at,lo]*(1-arc+lo)+ellipse[at,hi]*(arc-lo)
                 target[0]=math.copysign(abs(target[0]),rest[0])
-                # Use the exact ellipse on the new section. Chart sampling
-                # remains necessary for the transition and cut fittings.
-                if t>=6.70:
-                    depth=(top-edge if sign>0 else edge-keel)[0]
-                    target=np.array([beam[0]*math.cos(angle),
-                                     edge[0]+depth*math.sin(angle),run[0]])
+                # The two halves share one equator. Fade into the aft
+                # mould behind the turret, before reaching the side hatch.
+                trigonometric = np.array([beam[0]*math.cos(angle),
+                    edge[0]+(top[0]-edge[0] if sign>0 else edge[0]-keel[0])*math.sin(angle),
+                    run[0]])
+                if sign > 0 and t < 6.6:
+                    # Contract one continuous shoulder arc to the four
+                    # aperture seats. Its derivative vanishes at the crown.
+                    inset=curve(run,[(0.,.063),(1.,.066),(2.1,.024),
+                        (3.2,-.022),(4.3,-.067),(5.4,-.035),(6.6,.0)])[0]
+                    depth=trigonometric[1]-edge[0]
+                    trigonometric[1]-=inset*depth*math.cos(angle)**2
+                if sign < 0 and t < 6.9:
+                    power=2./(2.+.21*(1.-beak.sweep((run[0]-4.6)/2.3)))
+                    trigonometric[0]=beam[0]*math.copysign(abs(math.cos(angle))**power,math.cos(angle))
+                    trigonometric[1]=edge[0]-(edge[0]-keel[0])*abs(math.sin(angle))**power
+                mix=beak.sweep((t-.20)/1.65)
+                target+=mix*(trigonometric-target)
                 index.insert(rest,len(targets))
                 targets.append(target)
             right=np.array(M.skin(t,0.))
@@ -160,7 +171,7 @@ def fair(mesh, points, moved):
     shell=np.unique([v for face in mesh.polygons
                      if mesh.materials[face.material_index].name in ('hull','belly')
                      for v in face.vertices]).astype(int)
-    for i in shell[z[shell]>4.12]:
+    for i in shell[z[shell]>.18]:
         _,which,distance=index.find(points[i])
         if distance<.0003:
             moved[i]=targets[which]
@@ -185,13 +196,6 @@ def fair(mesh, points, moved):
     # clearance and fair the first free longitude past the cut.
     moved[region[cut],0]=x[region[cut]]
     moved[region[cut],1]+=weight[cut]*(beak.underside(x[region[cut]],run[cut])-outer[cut])
-
-
-    # The underwater and airborne low views see the turn above the
-    # runner. Lift outboard, with a zero derivative against the cut edge.
-    dx=np.maximum(abs(moved[region,0])-.685,0)
-    rise=.54*np.exp(-((run-6.28)/1.34)**2)
-    moved[region,1]+=rise*beak.sweep(dx/1.08)*depth
 
 
 def skin_normals(mesh):
@@ -231,4 +235,3 @@ def skin_normals(mesh):
     good = (normals[loops]*vectors[left]).sum(1)>.93
     normals[loops[good]] = vectors[left[good]]
     mesh.normals_split_custom_set(normals.tolist())
-

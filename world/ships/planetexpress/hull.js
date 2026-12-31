@@ -18,7 +18,7 @@ export { create, shine } from './darkmatter.js';
 // The shape (the profile, the decks, the stair, the doors, the window strip, the portholes, the
 // hatch panel and the stance) is shape.js's; this file builds the hull on it.
 export * from './shape.js';
-import { LOW, STAIR, OPENING, SHAFT, DOOR, SLOT, lipAt, skinAt, sagAt, stripeY } from './shape.js';
+import { LOW, STAIR, OPENING, SHAFT, DOOR, SLOT, PADS, PAD, lipAt, skinAt, sagAt, stripeY } from './shape.js';
 
 const BERTHED = 8.71;                               // the height it is given a berth by (build)
 const LEAF = { travel: 0.58, open: [0, 0.55] };
@@ -370,12 +370,8 @@ function piecesOf(geometry) {
 
 // The model's uvs run in metres over the whole hull; a porthole's drawn ring and highlight need each
 // piece of glass to span the whole picture. Lays each piece flat on the plane it faces and fits it to
-// the square. The panes down the sides are also brought out `PROUD` and lean out at the foot (`LEAN` a metre)
-// as the skin does: as they are in the model its curve comes up to 5 cm through their feet, inside the rims. And they
-// are `FULL` as wide, to go under the rims all round.
-const PROUD = 0.012;
-const FULL = 1.27;
-const LEAN = 0.06;
+// the square. The panes stay where the model has them: each is turned on the finished skin, inside its bead
+// (blender/fittings.py cabin_ports).
 const FITTED = new WeakSet();
 function fitGlass(geometry) {
   if (FITTED.has(geometry)) return;
@@ -389,8 +385,6 @@ function fitGlass(geometry) {
     mid.divideScalar(list.length);
     // The way the piece faces: out from the hull's long axis, toward the nose ahead of the visor.
     const n = new THREE.Vector3(mid.x, mid.y - stripeY(mid.z), Math.max(0, mid.z - 9.6) * 2.2).normalize();
-    const up = new THREE.Vector3(-n.y, n.x, 0).multiplyScalar(Math.sign(n.x) || 1);   // up the skin, square to n
-    if (mid.z < 9) for (const k of list) pos.setXYZ(k, ...p.fromBufferAttribute(pos, k).sub(mid).multiplyScalar(FULL).add(mid).addScaledVector(n, PROUD - LEAN * p.clone().sub(mid).dot(up)));
     const u = Math.abs(n.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0).cross(n).normalize();
     const v = new THREE.Vector3().crossVectors(n, u);
     const flat = list.map((k) => [k, p.fromBufferAttribute(pos, k).dot(u), p.dot(v)]);
@@ -621,9 +615,10 @@ export function build(g, m) {
   const { burn, pilot, plumes, jets, glow: flare } = engineLight(piece.engine, mouthsOf(made.root, paints.nozzle_bore));
 
   // The gear: the stair and the one curved ski it comes down over (the model's node for it is `lips`), both on
-  // the hinge at the stair's head, folding together into the belly as the ship lifts. The model keeps the nodes of
+  // the hinge at the stair's head, folding together into the belly as the ship lifts; and the two round foot pads
+  // under the lower fins' heels (one node, `feet`), which draw up into the fins. The model keeps the nodes of
   // the two struts it had, each with a 4 cm cube inside the hull that marks its place: they are no legs, and not drawn.
-  const legsOf = legs(made, { stair: [0, LOW, STAIR.head], lips: [0, LOW, STAIR.head] });
+  const legsOf = legs(made, { stair: [0, LOW, STAIR.head], lips: [0, LOW, STAIR.head], feet: [0, PAD.top, PADS[0][1]] });
   for (const name of ['strut_aft', 'strut_fore']) made.nodes[name].visible = false;
   // The ski's toe lies on the deck in the way to the stair, at the feet. It is no part of the hull overhead, so a ray
   // up from the deck there (check.mjs, for the room over the owner's eye) goes by it.
@@ -637,7 +632,7 @@ export function build(g, m) {
   const leaves = bellyLeaves(piece.gear, keel);
 
   const gear = [stair, legsOf.lips];
-  const parts = { stair, gear, leaves, lining, burn, face: paints.nozzle_face, pilot, plumes, jets, glow: flare, door, hatch, well, frame, jumpAt: null };
+  const parts = { stair, gear, feet: legsOf.feet, leaves, lining, burn, face: paints.nozzle_face, pilot, plumes, jets, glow: flare, door, hatch, well, frame, jumpAt: null };
   doors(0, parts);
   setTopHatch(parts, 0);
   engine(parts);

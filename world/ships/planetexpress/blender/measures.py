@@ -317,8 +317,7 @@ FIN_SECTIONS = [  # a lower fin, port: centre x, y, z, chord, thickness, pitch (
     (3.51, 0.21, -6.95, 0.38, 0.29, 1.50),
 ]
 FIN_COLLAR = (3.49, 0.169, -7.08)                                                # where a lower fin's cream collar ends and its red spike begins (r 0.17)
-TIPS = [(-3.45, -7.7), (3.45, -7.7)]                                             # the red spikes' points on the deck (x, z): the hull's aft feet
-RESTS = [((-3.615, -6.165), (0.345, 1.595)), ((3.615, -6.165), (0.345, 1.595))]  # where each fin lies on the deck: middle (x, z), half (x, z)
+TIPS = [(-3.65, -7.515), (3.65, -7.515)]                                         # airborne red ends (x, z), independent of the dish soles
 PIVOT = (0.0, 0.0, -7.7)                                                         # where the whole airframe tips nose up on its cradle
 
 
@@ -389,7 +388,8 @@ STRUT_TOPS = [(-1.25, 2.121183156967163, -2.75), (1.25, 1.7155539989471436, 0.2)
 STAIR_PIVOT = (0.0, LOW, STAIR['head'])                          # the stair's node, and the hood lips': the stair's head, at the hold's doors
 SKID_Z = STAIR['foot'] - 0.58                                    # the green skid's heel on the deck; its toe turns up 0.6 m forward
 # Everything that touches the deck
-FEET = [(-1.25, 0.0, -2.75), (1.25, 0.0, 0.2), (-3.45, 0.0, -7.7), (3.45, 0.0, -7.7), (0.0, 0.0, STAIR['foot'] - 0.58)]
+HEEL_CENTRES = [(-3.41, 0., -3.14), (3.41, 0., -3.14)]
+FEET = [*HEEL_CENTRES, (0.0, 0.0, STAIR['foot'] - 0.58)]
 DEFLECTOR = {'at': (0.0, 0.47, -9.35), 'wide': 3.2, 'deep': 2.4, 'tilt': -0.25}  # the blast deflector behind the engine (radians about x)
 TANKS = [(-1.6, 0.45, -5.2), (1.6, 0.45, -5.2)]                                  # the two launch tanks' middles: r 0.21 to 0.25, 0.9 m tall, a yellow band at y 0.53
 DECK_LAMPS = [(x, 0.0, z) for x in (-2.0, 2.0) for z in (-8.6, -3.8)]            # the red deck lamps: a 0.26 m base, a 0.16 m lit cap
@@ -455,6 +455,7 @@ NODES = [                                   # (name, pivot, parent): parents fir
     ('lips', STAIR_PIVOT, 'body'),          # the grey hood lips beside the slot: fold away with the stair
     ('strut_aft', STRUT_TOPS[0], 'body'),   # the starboard strut, aft
     ('strut_fore', STRUT_TOPS[1], 'body'),  # the port strut, forward
+    ('feet', (0.0, 0.0, 0.0), 'body'),      # retractable heel pads, both sides
     ('ground', (0.0, 0.0, 0.0), 'body'),    # berth equipment that stays when the ship lifts: deflector, tanks, deck lamps
 ]
 

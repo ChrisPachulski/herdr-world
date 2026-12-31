@@ -174,11 +174,23 @@ def runner(stand):
                   pivot,(side,0,0),16),smooth=38)
 
 
+def heel_pads(stand):
+    """Low dish, rolled dark sole and short neck under each paddle."""
+    for side in SIDES:
+        base = (side*3.41, 0, -3.14)
+        for paint, section in [
+            ('gear_edge', [(0,0),(.557,0),(.595,.027),(.60,.056),(.574,.094),(0,.094)]),
+            ('gear_cream', [(0,.061),(.55,.068),(.564,.092),(.55,.11),(.53,.155),(.46,.233),
+                            (.36,.29),(.235,.319),(.155,.327),(.152,.68),(0,.68)])]:
+            stand.add('feet', paint, turned(section,base,segments=10 if kit.FAR else 20), smooth=45)
+
+
 def build(stand):
     treads(stand)
     top_line=stringers(stand)
     rails(stand,top_line)
     runner(stand)
+    heel_pads(stand)
     # Registration meshes stay inside the shell at the two animation axes.
     # They have no external geometry or weight-bearing surfaces.
     for key, pivot in zip(('strut_aft','strut_fore'),M.STRUT_TOPS):

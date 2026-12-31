@@ -13,12 +13,12 @@
 #
 # For the page:
 # - visor panes and their frame are part of the fitted skin (windscreen.py).
-# - porthole glass: discs of radius 0.755 r, 6 cm under the rim's crown (crown 8 cm off the
-#   skin, rim out to 1.2 r), facing M.flank_normal: eight at M.flank(z, M.PORTS['y'], side, 0.012) r 0.262, the bow
-#   one at M.skin(10.40, pi / 2, 0.011) r 0.168, the doors' at M.flank(-0.182, 5.30, side, 0.05)
-#   r 0.189 (paint 'glass': the page lays its sky streak there)
-# - the turret dome's apex: (0, roof_at(0, 3.1) - 0.012 + 0.76, 3.1); the gun's muzzle
-#   (0, roof_at(0, 3.1) - 0.012 + 0.533, 4.98), pointing forward and a little up
+# - porthole glass (paint 'glass': the page lays its sky streak there): the cabin's eight are turned
+#   after the fit (cabin_ports), each on the line out from the long axis through the page's PORTS.at,
+#   3 cm off the finished skin, the pane's radius 0.205; the doors' at M.flank(-0.182, 5.30, side, 0.05)
+#   r 0.189
+# - the bearing is centred at z 3.10. The muzzle is at (.19, 6.553, 5.63),
+#   elevated 18.6 degrees in the ship frame (19.5 in still 05).
 # - the bubble lid (node 'hatch'): its middle (0, 6.421, 1.45) shut, dome 0.205 tall, radius 0.446
 import math
 
@@ -130,37 +130,76 @@ def line(a, b, n):
 # Glass set into depth
 ###############
 
-def porthole(stand, at, normal, r, base=0.012, sides=16):
-    """Thin cream bead between two ink lines. Pitch the pane to the fitted shoulder.
-
-    The registration point is halfway through the old disc, including its
-    counterbore. Keep it fixed as the glass is brought clear of the flank.
-    """
+def porthole(stand, at, normal, r, base=0.05, sides=16):
+    """The side door's window: a thin cream bead between two ink lines, pitched to the fitted shoulder."""
     centre = Vector(at) + Vector(normal) * (.035 - base)
     axis = Vector((math.copysign(.786, normal[0]), .617, normal[2])).normalized()
-    door = base > .04
-    if not door:
-        r *= .855
-    seat = -.023 if door else -.029
+    seat = -.023
     def set_ring(key, profile):
         ring = lathe([(width * r, lift + seat) for width, lift in profile], sides, closed=True)
         stand.add('body', key, on_axis(ring, centre, axis), smooth=55)
 
-    set_ring('ink', [(1.19 if door else 1.115,-.115 if door else -.062), (1.16 if door else 1.088,.024), (.72 if door else .875,.018), (.71 if door else .862,-.052)])
-    set_ring('rim', [(1.065,.022), (1.015,.039), (.963,.021)])
-    # A shorter aperture on the side-door face avoids the handle.
-    radius = (.76 if door else .924) * r
-    lift = .018 if door else .028
+    set_ring('ink', [(1.19,-.115),(1.16,.024),(.72,.018),(.71,-.052)])
+    set_ring('rim', [(1.065,.022),(1.015,.039),(.963,.021)])
+    # A short aperture on the side-door face avoids the handle.
+    radius, lift = .76*r, .018
     glass = lathe([(0.,lift), (radius,lift), (radius,-lift), (0.,-lift)], sides)
     stand.add('body', 'glass', on_axis(glass, centre, axis), smooth=30, near=True)
 
 
 def portholes(stand):
+    # The cabin's are turned after the fit, on the finished shoulder (cabin_ports).
     for side in (1, -1):
-        for z in M.PORTS['z']:
-            y = M.PORTS['y']
-            porthole(stand, M.flank(z,y,side,.012), M.flank_normal(z,y,side), M.PORTS['r'])
-        porthole(stand, M.flank(-0.182, 5.30, side, 0.05), M.flank_normal(-0.182, 5.30, side), M.SIDE_DOOR['window'], base=0.05)
+        porthole(stand, M.flank(-0.182, 5.30, side, 0.05), M.flank_normal(-0.182, 5.30, side), M.SIDE_DOOR['window'])
+
+
+# The rooms' portholes, where the page has them (shape.js PORTS.at): across, up, along.
+CABIN = ((2.178, 5.105, 4.303), (2.264, 5.056, 3.202), (2.308, 5.052, 2.101), (2.31, 5.051, 1.0))
+
+
+def crisp(bm, degrees=50):
+    """Splits a shape along its edges sharper than degrees, so a smooth shade keeps its creases."""
+    sharp = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0.) > math.radians(degrees)]
+    if sharp:
+        bmesh.ops.split_edges(bm, edges=sharp)
+    return bm
+
+
+def cabin_ports(shell):
+    """The cabin portholes of the port flank, turned in finished hull metres on the fitted shoulder
+    (shell: the finished skin, a BVH); blades.install mirrors them to starboard.
+
+    Forward, the shoulder is drawn in past the rooms' portholes by up to 15 cm, and a pane kept at
+    the room's wall stands off the skin on a stalk. Each is set on the skin instead: on the line through
+    the room's porthole out from the hull's long axis, its middle 3 cm off where that line meets the
+    skin. The bezel is a dark collar whose skirt goes into the skin, a cream bead on it and the pane
+    inside, pitched as the stills have the panes (01, 46).
+    """
+    sides = 24 if getattr(kit, 'FAR', None) is None else 10
+    r = M.PORTS['r'] * .855
+    seat = -.009
+    parts = []
+    for x, y, z in CABIN:
+        room = Vector((x, y, z))
+        out = Vector((x, y - M.stripe_y(z), 0.)).normalized()
+        hit = shell.ray_cast(room + out, -out)[0]
+        if hit is None or (hit - room).length > .5:
+            raise ValueError(f'no skin under the porthole at z {z}')
+        centre = hit + out * .03
+        axis = Vector((.786, .617, M.flank_normal(z, y, 1)[2])).normalized()
+        print('PORT', z, 'in by', round((room - hit).dot(out), 3), flush=True)
+
+        def ring(key, profile):
+            shape = lathe([(width * r, lift + seat) for width, lift in profile], sides, closed=True)
+            parts.append((key, crisp(on_axis(shape, centre, axis))))
+
+        ring('ink', [(1.19,-.115), (1.16,.024), (.765,.018), (.745,-.052)])
+        ring('rim', [(1.07,.022), (.995,.046), (.90,.021)])
+        # The pane lies inside the bead, over the collar and under the bead's crown: the page draws it as it is.
+        radius = .915 * r
+        pane = lathe([(0.,.022), (radius,.022), (radius,-.03), (0.,-.03)], sides)
+        parts.append(('glass', on_axis(pane, centre, axis)))
+    return parts
 
 
 ###############
@@ -217,53 +256,45 @@ def tube_along(profile, p0, p1, sides, closed=False):
     return bm
 
 
-def turret(stand):
-    """Lay out the bearing, ball and bore on their final, common axes.
-
-    The body fitter reshapes this region quite strongly. Pull the rigid
-    assembly back through that deformation before it is fitted so a straight
-    barrel stays straight and its rings stay perpendicular to the bore.
-    """
-    import numpy as np
-    from sections import loft
-
+def turret():
+    """Turn the stepped cupola and its banded gun in finished hull metres."""
     parts = []
 
     def mount(paint, shape):
         parts.append((paint, shape))
 
-    z, y = 3.0, 6.12
+    z, y = 3.10, 5.88
 
     def tier(paint, profile, sides=20):
-        shape = kit.lathe(profile, segments=sides)
+        shape = kit.lathe([(r*1.19,h*1.08) for r,h in profile], segments=sides)
         mount(paint, kit.move(shape, 0., y, z))
 
     # Each tier ends on its neighbour's first ring. Shared cuts give the
     # bearing black returns without laying a second skin over the green.
-    tier('dark', [(.91,-.24), (.91,.042), (.882,.054)])
-    tier('fin', [(.882,.054), (.86,.089), (.737,.111)])
-    tier('neck', [(.737,.111), (.736,.159), (.681,.171)])
+    tier('dark', [(.81,-.34), (.91,-.126), (.882,.004)])
+    tier('fin', [(.882,.004), (.86,.046), (.737,.081)])
+    tier('neck', [(.737,.081), (.736,.14), (.681,.171)])
     tier('fin', [(.681,.171), (.631,.243), (.535,.294)])
     tier('dark', [(.535,.294), (.537,.32), (.499,.32)])
     tier('cream', [(.499,.32), (.477,.384), (.358,.401)])
     tier('dark', [(.358,.401), (.335,.423), (.316,.421)])
-    tier('dome_glass', [(.316,.421), (.311,.526), (.242,.642),
-                        (.121,.676), (0.,.704)])
-    tier('metal', [(.02,.69), (.017,1.06), (0.,1.06)], 6)
-    mount('cream', kit.ball(.035, at=(0., y+1.061, z), segments=6, rings=4))
+    tier('dome_glass', [(.316,.421), (.31,.515), (.236,.642),
+                        (.121,.695), (0.,.748)])
+    tier('metal', [(.016,.73), (.012,.944), (0.,.944)], 6)
+    mount('cream', kit.ball(.022, at=(0., y+1.0195, z), segments=6, rings=4))
 
-    root = Vector((0., 6.247, 3.77))
-    mouth = Vector((.245, 6.677, 5.24))
+    root = Vector((0., 5.998, 3.995))
+    mouth = Vector((.19, 6.553, 5.63))
     axis = (mouth-root).normalized()
-    mount('dark', kit.ball(.169, at=root, segments=12, rings=5))
+    mount('dark', kit.ball(.158, at=root, segments=12, rings=5))
 
     def barrel(paint, profile, sides=12):
         shape = kit.lathe(profile, segments=sides)
         shipkit.along(shape, axis)
         mount(paint, kit.move(shape, *root))
 
-    barrel('dark', [(.108,.096), (.105,.215), (.071,.245), (.075,.62)])
-    barrel('gun', [(.075,.62), (.127,.675), (.145,1.178)])
+    barrel('dark', [(.108,.096), (.105,.215), (.057,.245), (.061,.62)])
+    barrel('gun', [(.061,.62), (.127,.675), (.145,1.178)])
     for distance in (.688, .789, .890, .991, 1.092):
         radius = .145 + .035*(distance-.688)
         barrel('dark', [(radius-.028,distance), (radius,distance+.017),
@@ -276,26 +307,7 @@ def turret(stand):
     barrel('metal', [(.162,length+.008), (.119,length+.008)])
     barrel('dark', [(.119,length+.008), (.103,length-.155), (0.,length-.155)])
 
-    # Invert the local scale of the bearing in sections.attachments once
-    # over all tiers, so shared profile stations land at the same height.
-    vertices = [v for _, shape in parts for v in shape.verts]
-    target = np.array([tuple(v.co) for v in vertices])
-    rest = target.copy()
-    target[:,0] /= .88
-    target[:,1] = 6.23 + (target[:,1]-6.23)/.945
-    target[:,2] = 3.16 + (target[:,2]-3.16)/.96
-    target[target[:,1] > 7.12,1] -= .145/.945
-    for _ in range(12):
-        rest += .6*(target-loft(rest))
-    for v, p in zip(vertices, rest):
-        v.co = p
-    for paint, shape in parts:
-        # Keep a low stepped bearing and a pearl canopy. The game maps
-        # dome_glass to opaque enamel. Use the translucent lid for the cap.
-        for v in shape.verts:
-            v.co.y -= .07
-        shape.normal_update()
-        stand.add('body', paint, shape, smooth=48)
+    return parts
 
 
 ###############
@@ -380,6 +392,5 @@ def build(stand):
     # The windscreen is cut after fitting the shell in sections.fit.
     portholes(stand)
     grilles(stand)
-    turret(stand)
     spine(stand)
     lid(stand)

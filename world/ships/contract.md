@@ -88,9 +88,9 @@ of it stays behind on the berth. The file marks both; the engine does the rest.
 - A ship that stands on its own hull and has nothing to fold (a rocket on its fins, a
   robot on its feet, a box) says so in what it exports: `gear: 'none'`. It may still have
   ground equipment.
-- A ship that stands partly on its own hull beside gear that folds (the Planet Express
-  ship: two fixed lower fins, with two struts and the nose stair) names where the hull
-  itself is on the deck: `rests: [shape, ...]`, each a shape as the floor plan has them
+- A ship that stands partly on its own hull beside gear that folds (fixed fins on the
+  deck, say, with struts and a stair that go away) names where the hull itself is on the
+  deck: `rests: [shape, ...]`, each a shape as the floor plan has them
   (`{ kind: 'rect', at: [x, z], half: [x, z] }` or `{ at: [x, z], r }`), in the hull's
   coordinates. The check fails a rest the hull does not stand on, and still warns about
   anything that reaches the deck off them.

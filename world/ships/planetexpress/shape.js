@@ -147,9 +147,9 @@ export const OPENING = { z0: STAIR.head, z1: 7.985 };
 // of the slot.
 export const SLOT = {
   z: [5.3, 5.5, 5.8, 6.1, 6.3, 6.5, 6.7, 6.9, 7.1, 7.3, 7.5, 7.7, 7.85, 7.985],
-  lip: [1.383, 1.43, 1.528, 1.679, 1.821, 1.998, 2.201, 2.408, 2.602, 2.763, 2.88, 2.957, 2.994, 3.019],
-  skin: [1.391, 1.438, 1.536, 1.687, 1.829, 2.005, 2.208, 2.414, 2.607, 2.767, 2.884, 2.96, 2.997, 3.021],
-  sag: [0.056, 0.056, 0.057, 0.058, 0.057, 0.056, 0.05, 0.045, 0.038, 0.032, 0.028, 0.026, 0.024, 0.023],
+  lip: [1.383, 1.43, 1.528, 1.679, 1.821, 1.999, 2.203, 2.411, 2.605, 2.766, 2.883, 2.959, 2.996, 3.02],
+  skin: [1.391, 1.438, 1.536, 1.687, 1.829, 2.007, 2.21, 2.416, 2.609, 2.77, 2.886, 2.962, 2.999, 3.023],
+  sag: [0.056, 0.056, 0.057, 0.058, 0.058, 0.057, 0.052, 0.048, 0.04, 0.035, 0.03, 0.028, 0.025, 0.025],
 };
 function along(heights, z) {
   const k = Math.min(SLOT.z.length - 2, Math.max(0, SLOT.z.findIndex((station) => station > z) - 1));
@@ -201,17 +201,17 @@ export const AIRLOCK = { z: -0.2, a: angleAt(-0.2, C + 0.95), wide: 0.75, tall: 
 // The stance
 ///////////////
 
-// Where the ship touches the deck, landed (05, 06, 12): the red tips of its two lower fins at the
-// back, and forward the sole of the one curved ski under its nose, which comes down with the stair over it
-// (`SKI`: half the width of its sole, and from where to where that is on the deck).
-export const TIPS = [[-3.45, -7.7], [3.45, -7.7]];
+// Where the ship touches the deck, landed (05, 06): forward the sole of the one curved ski under its nose, which
+// comes down with the stair over it (`SKI`: half the width of its sole, and from where to where that is on the
+// deck), and aft a round cream foot pad under the heel of each lower fin (`PADS`: where each stands; `PAD`: its
+// sole's radius, and how far up into the fin it goes). The ski and the pads fold away; nothing of the hull itself
+// is on the deck. The fins clear it, their lower edges by 29 cm and their red tips (`TIPS`) by 35.
+export const TIPS = [[-3.65, -7.515], [3.65, -7.515]];
 export const SKI = { half: 0.356, z0: 6.33, z1: 7.19 };
-// The lower fins are fixed to the hull and fold nowhere: landed, each lies along the deck on its
-// lower edge, from its red tip forward (05: the edge level on the pad; 06, 12: the red tip on the
-// floor). Where the hull itself is on the deck, then, for the contract's check: a strip a fin.
-export const RESTS = TIPS.map(([x, z]) => ({ kind: 'rect', at: [x + Math.sign(x) * 0.165, z + 1.535], half: [0.345, 1.595] }));
+export const PADS = [[-3.41, -3.14], [3.41, -3.14]];
+export const PAD = { r: 0.557, top: 0.68 };
 
-// Where the hull pivots as it tips nose up to take off (42): under the engine, at the fins' tips.
+// Where the hull pivots as it tips nose up to take off (42): under the engine, on the deck below the fins' tips.
 export const PIVOT = [0, 0, -7.7];
 
 ///////////////

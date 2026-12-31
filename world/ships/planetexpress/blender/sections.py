@@ -176,17 +176,6 @@ def attachments(mesh, pts, moved):
     fixed = np.r_[crown[(z[crown]<-1.32)&(y[crown]>4.86)],cap[z[cap]<-11.6]]
     moved[fixed] = pts[fixed]
 
-    # Scale the turret as one assembly around the roof bearing, including
-    # the ball mount and muzzle. Centre the gun after the shoulder warp.
-    turret = select('fin','cream','neck','dome_glass','gun','metal','dark')
-    group = turret[(z[turret]>2.1)&(z[turret]<5.16)&(y[turret]>5.94)]
-    moved[group,0] *= .88
-    moved[group,1] = 6.23 + (moved[group,1]-6.23)*.945
-    moved[group,2] = 3.16 + (moved[group,2]-3.16)*.96
-    aerial = group[(y[group]>7.12)&(abs(x[group])<.06)]
-    moved[aerial,1] += .145
-
-
     # Lay the handle feet on the new crown. Translate as a rigid part.
     grip=select('fin','dark','metal')
     grip=grip[(z[grip]>6.7)&(y[grip]>5.18)&(abs(x[grip])<.82)]
@@ -209,7 +198,7 @@ def fit(model, kit):
     bpy.context.view_layer.update()
     to_game = kit.TO_BLENDER.inverted()
     for name, obj in model.made.items():
-        if name in ('ground', 'stair', 'lips', 'strut_aft', 'strut_fore') or obj.type != 'MESH':
+        if name in ('feet', 'ground', 'stair', 'lips', 'strut_aft', 'strut_fore') or obj.type != 'MESH':
             continue
         mesh = obj.data
         world = to_game @ obj.matrix_world
@@ -224,16 +213,102 @@ def fit(model, kit):
             # Keep the glazing, coamings and stepped returns on the
             # cabin mounts. Only the continuous shell takes the crown taper.
             ports = np.unique([v for f in mesh.polygons
-                               if mesh.materials[f.material_index].name in ('rim','glass','ink')
+                               if mesh.materials[f.material_index].name in ('rim','glass','ink','cream')
                                for v in f.vertices]).astype(int)
             ports = ports[(abs(moved[ports,0])>1.75)&(moved[ports,1]>4.1)&
                           (moved[ports,2]>-.65)&(moved[ports,2]<4.86)]
             centres = moved[ports].copy()
+            shell=np.unique([v for face in mesh.polygons
+                             if mesh.materials[face.material_index].name=='hull'
+                             for v in face.vertices]).astype(int)
+            # The hatch landing and vent return belong to the aft
+            # mould. Hold the hardware in its registered socket and
+            # blend the forward envelope in after the leaf clears.
+            forward=moved[shell].copy()
             beak.lower_roof(moved)
             moved[ports] = centres
+            # Thin the porthole surrounds about their unchanged centres.
+            for sign in (-1,1):
+                for run in (1.,2.1,3.2,4.3):
+                    local = ports[(sign*centres[:,0]>0)&(abs(centres[:,2]-run)<.41)]
+                    if not len(local):
+                        continue
+                    mid = moved[local].mean(axis=0)
+                    moved[local,1] = mid[1]+.85*(moved[local,1]-mid[1])
+            x,y,z=pts.T
+            def select(*keys):
+                return np.unique([i for f in mesh.polygons
+                                  if mesh.materials[f.material_index].name in keys
+                                  for i in f.vertices]).astype(int)
+            fixed=select('door','dark','metal','cream','grille','ink','bronze','rim','glass')
+            fixed=fixed[(abs(x[fixed])>1.32)&(z[fixed]<.54)&(z[fixed]>-5.6)&(y[fixed]>3.6)]
+            fixture=loft(pts[fixed])
+            beak.lower_roof(fixture)
+            # Keep the side plate out of the shoulder taper.
+            moved[fixed]=fixture
+            land=shell[(abs(moved[shell,0])>1.18)&(moved[shell,2]<.84)&(moved[shell,2]>-1.35)]
+            u,h,r=moved[land].T
+            seat=beak.sweep((h-3.44)/.72)*(1-beak.sweep((h-5.36)/.45))
+            seat*=beak.sweep((r+1.35)/.61)*(1-beak.sweep((r-.27)/.57))
+            moved[land,0]-=np.sign(u)*seat*.078
+            collar=select('fin','cream','metal','dark')
+            collar=collar[(z[collar]>.71)&(z[collar]<2.16)&(y[collar]>6.08)&(abs(x[collar])<.77)]
+            moved[collar,1]=5.78+.40*(moved[collar,1]-5.78)
+            trim=select('fin','cream','metal','dark','stripe')
+            crown=trim[(z[trim]>-.91)&(z[trim]<.84)&(abs(x[trim])<1.44)&(y[trim]>5.65)]
+            moved[crown,1]-=.056
+            landing=moved[shell].copy()
+            u,h,r=landing.T
+            yoke=beak.sweep((r+3.2)/1.3)*(1-beak.sweep((r+.36)/.96))
+            yoke*=beak.sweep((h-4.06)/.87)*beak.sweep((abs(u)-.61)/1.43)
+            h-=.042*yoke
+            aft=beak.sweep((r+3.93)/1.6)
+            cheek=beak.sweep((h-5.14)/.53)*beak.sweep((abs(u)-.32)/.90)
+            h+=.131*aft*cheek
+            blend=beak.sweep((r-.28)/1.50)
+            moved[shell]=landing+blend[:,None]*(forward-landing)
+            # Move the fitted bores, barrels, lips and painted face as
+            # one unit. Rebuild the three shared rim stations at the same
+            # translation to keep the face planar right across the return.
+            advance = .225
+            jets = select('nozzle', 'nozzle_bore', 'nozzle_lip')
+            moved[jets,2] += advance
+            face = select('nozzle_face')
+            moved[face,0] = x[face]*.746
+            moved[face,1] = 3.695+(y[face]-3.97)*.747
+            moved[face,2] = z[face]+.381+advance
+            bowl = select('bell', 'ink')
+            bowl = bowl[(z[bowl]<-6.51)&(y[bowl]<5.8)&(abs(x[bowl])<1.8)]
+            # Turn the cream shell around the unchanged face. The first
+            # ring enters the green socket. The last four roll in to
+            # meet the original array, including both ink boundaries.
+            station = -z[bowl]
+            control = [6.53,6.71,6.93,7.19,7.50,7.84,8.059,8.094,8.20,8.30,8.31,8.356,8.361,8.364]
+            drawing = [1.275,1.448,1.577,1.675,1.730,1.737,1.735,1.733,1.728,1.710,1.556,1.561,1.662,1.585]
+            turned = [.804,.861,1.012,1.139,1.232,1.288,1.313,1.314,1.311,1.287,1.161,1.165,1.250,1.194]
+            scale = np.interp(station,control,np.divide(turned,drawing))
+            moved[bowl,0] = x[bowl]*scale
+            moved[bowl,1] = 3.695+(y[bowl]-3.97)*scale
+            depth = [6.38,6.51,6.66,6.86,7.11,7.39,7.57,7.60,7.69,7.70,7.704,7.750,7.755,7.758]
+            moved[bowl,2] = -np.interp(station,control,depth)
+            # Fair the intersection of the dorsal blade and the deck
+            # moulding from a tangent just ahead of the last roof bolt.
+            toe=select('fin')
+            toe=toe[moved[toe,2]<-1.36]
+            toe=toe[(moved[toe,2]>-2.36)&(abs(moved[toe,0])<.4)]
+            z0=moved[toe,2]
+            moved[toe,1]-=.155*beak.sweep((z0+2.36)/.94)
+            # Ease the aft cheeks into the bilge. Clear the fixed lights,
+            # stair and the port and door fittings above the waist.
+            u,h,r=moved.T
+            weight=beak.sweep((h-1.49)/1.47)*(1-beak.sweep((h-3.63)/.426))
+            weight*=beak.sweep((r+4.9)/4.25)*(1-beak.sweep((r-2.86)/1.73))
+            moved[:,0]*=1.-.066*weight
+
         if name == 'hatch':
             centre = pts.mean(axis=0, keepdims=True)
             moved = pts + (loft(centre) - centre)
+            moved[:,1] -= .205
         for vertex, point in zip(mesh.vertices, moved):
             vertex.co = inverse @ Vector(point)
         mesh.update()

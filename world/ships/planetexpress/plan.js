@@ -37,9 +37,9 @@
 //
 // Kinds of walkable shape, blocks and doorways are as world/ships/tardis/plan.js has them.
 import { hullMap } from '../../floorplan.js';
-import { MAIN, LOW, STAIR, DOOR, TIPS, PIVOT, stairY, portAt, winAt } from './shape.js';
+import { MAIN, LOW, STAIR, DOOR, TIPS, PADS, PAD, PIVOT, stairY, portAt, winAt } from './shape.js';
 
-export { C, R, Z0, NOSE, P, ZN, ZM, ZT, ZB, WIN, BOW, MAIN, LOW, STAIR, OPENING, SHAFT, DOOR, PORTS, AIRLOCK, TIPS, SKI, PIVOT, radius, top, belly, half, stripeY, roofAt, bellyAt, within, angleAt, onNose, onSkin, normalAt, pane, winAt, portAt, stairY } from './shape.js';
+export { C, R, Z0, NOSE, P, ZN, ZM, ZT, ZB, WIN, BOW, MAIN, LOW, STAIR, OPENING, SHAFT, DOOR, PORTS, AIRLOCK, TIPS, SKI, PADS, PAD, PIVOT, radius, top, belly, half, stripeY, roofAt, bellyAt, within, angleAt, onNose, onSkin, normalAt, pane, winAt, portAt, stairY } from './shape.js';
 
 const PI = Math.PI;
 const forward = PI;
@@ -136,7 +136,7 @@ export const CRADLE = {
 // Outside, in the hull's coordinates. The deck; the stair's treads; and past the doors, the strip of the
 // hold's floor the feet cross while the doors are open. The toe of the ski, 17 cm high before the stair's foot, is
 // walked over as if it were deck (hull.js build). The deck under the stair is fenced, so nobody walks in under
-// it; the rails fence the treads; the lower fins' tips are blocks. Boarding brings the owner to stand under the
+// it; the rails fence the treads; the lower fins' tips and the foot pads are blocks. Boarding brings the owner to stand under the
 // nose, before the stair's foot, looking up it to the doors.
 export const PORCH = {
   stand: [0, 1.7, 9.4],
@@ -151,7 +151,8 @@ export const PORCH = {
     { kind: 'rect', at: [0, (STAIR.head - 0.3 + STAIR.foot - 0.25) / 2], half: [STAIR.half + 0.12, (STAIR.foot - 0.25 - STAIR.head + 0.3) / 2], high: 0.2 },
     // the rails, for feet on the treads
     ...[-1, 1].map((side) => ({ kind: 'rect', at: [side * (STAIR.half + 0.1), (STAIR.head + STAIR.foot) / 2], half: [0.04, (STAIR.foot - STAIR.head) / 2], low: 0.3 })),
-    ...TIPS.map((at) => ({ at, r: 0.7 })),          // the lower fins' tips
+    ...TIPS.map((at) => ({ at, r: 0.7 })),          // the lower fins' tips, shin high
+    ...PADS.map((at) => ({ at, r: PAD.r + 0.15 })), // the foot pads under their heels
     ...CRADLE.tracks.map((x) => ({ kind: 'rect', at: [x, -3.65], half: [0.45, 1.04] })),
     { kind: 'rect', at: [0, CRADLE.deflector.at[2]], half: [CRADLE.deflector.wide / 2 + 0.1, CRADLE.deflector.deep / 2 + 0.1] },
   ],
