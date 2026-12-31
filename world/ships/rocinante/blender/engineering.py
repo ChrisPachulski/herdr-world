@@ -66,19 +66,28 @@ def bake():
     edge=np.exp(-((seam-.0045)/.00145)**2)
     h=.000021*fine+.000042*paint+.00016*soft-.00012*wear+.000031*brush
     tone=.86+.013*soft+.011*paint+.009*fine+.014*brush+.108*wear
+    # Shallow spun scratches and the stamped fastener pair on each joint.
+    # Bed the rivet head below the paint, leaving a burnished crescent.
+    for sx,sy in [(.084,.112),(.084,.076),(.056,.112),(.056,.076)]:
+        dist=np.hypot(x-sx,y-sy)
+        rim=np.exp(-((dist-.0055)/.0013)**2)
+        head=np.clip((.005-dist)*900,0,1)
+        slot=(abs(x-sx)<.003)*(abs(y-sy)<.00085)
+        h+=.00046*head-.00031*rim-.00038*slot
+        tone+=.076*head-.19*rim-.31*slot
     relief('panel',h-.00078*cut+.00016*edge,tone*(1-.39*cut)+.09*edge)
     # Staggered round deck punches. Height includes the pressed lip.
     d=np.hypot((x*20+.5*np.floor(y*24))%1-.5,(y*24%1-.5)/1.2)
     hole=np.clip((.292-d)*29,0,1)
     lip=np.exp(-((d-.302)/.024)**2)
-    relief('plate',.000026*fine+.00012*paint+.00065*lip-.006*hole,
-           (.85+.014*fine+.026*soft+.014*paint+.132*lip+.06*wear)*(1-.945*hole))
+    relief('plate',.000026*fine+.00012*paint+.00004*brush-.00011*wear+.00065*lip-.006*hole,
+           (.85+.014*fine+.026*soft+.014*paint+.132*lip+.092*wear+.021*brush)*(1-.945*hole))
     u,v=x*16,y*16
     alt=np.floor(u+np.floor(v))%2
     a,b=u%1-.5,v%1-.5
     long,short=a+(1-2*alt)*b,a-(1-2*alt)*b
     rib=np.clip((1-(long/.65)**2-(short/.155)**2)*2.6,0,1)
-    relief('tread',.002*rib+.00004*fine,.675+.18*rib+.028*paint+.014*soft)
+    relief('tread',.002*rib+.00004*fine+.000035*brush-.00012*wear,.675+.18*rib+.028*paint+.014*soft+.018*brush+.085*wear)
 if not args or args[0]=='export' or 'tiles' in args or not (HERE/'engineering-plate-color.jpg').exists():
     bake()
 
@@ -104,9 +113,16 @@ def add(m,bm):
     model.add(node,m,bm)
 
 def box(m,x,y,z,w,h,d,b=0):
-    if not b and node=='engineering' and d<=.01 and m in ('seam','red','yellow') and z<3:
+    if b and node=='engineering' and h<=.17 and min(w,d)>2*b and m in ('iron','edge'):
+        # Sheared and corner-clipped shoes, punched from a single blank.
+        a,c=w/2,d/2
+        corners=[(-a+b,-c),(a-b,-c),(a,-c+b),(a,c-b),(a-b,c),(-a+b,c),(-a,c-b),(-a,-c+b)]
+        add(m,kit.extrude(corners,h,0,'xz',(x,y,z)))
+    elif not b and node=='engineering' and d<=.01 and m in ('seam','red','yellow') and z<3:
         # Screen-printed markings and hairline joints occupy the coated face.
         polygon(m,[(x+u*w,y+v*h,z+d/2) for u,v in [(-.5,-.5),(.5,-.5),(.5,.5),(-.5,.5)]])
+    elif not b and node=='engineering' and h<=.009 and m in ('seam','red','yellow','iron','edge','dark','bright') and d>.01:
+        polygon(m,[(x+u*w,y+h/2,z+v*d) for u,v in [(-.5,-.5),(-.5,.5),(.5,.5),(.5,-.5)]])
     elif not b and node=='engineering' and min(w,h,d)<.013:
         # Narrow applied trim is folded sheet. The back beds against its substrate.
         bm=kit.box(w,h,d,(x,y,z),bevel=0)
@@ -130,22 +146,59 @@ def rod(m,a,b,r=.014,n=6,*,open_ends=False):
         polygon(m,[Vector(b)+cos(t*pi/3)*u+sin(t*pi/3)*w for t in range(6)])
         return
     # Short five- and six-flat clamp nuts and square beams are prismatic.
-    if n>=7 or (n==6 and v.length>.064):
+    if n>=7 or (n==6 and v.length>.09):
         n=24
     profile=[(r,-v.length/2),(r,v.length/2)]
-    if not open_ends and (n!=24 or (r>=.06 and v.length>1.6) or m.startswith('lamp')):
+    if not open_ends and (n!=24 or m.startswith('lamp') or r>.08):
         profile=[(0,-v.length/2),*profile,(0,v.length/2)]
     bm=kit.lathe(profile,n)
     bm.transform(Vector((0,1,0)).rotation_difference(v).to_matrix().to_4x4())
     add(m,kit.move(bm,*(Vector(a)+v/2)))
 
+def sweep(m,points,r,*,cap=True):
+    # Circular sections normal to each tangent. Roll the elbows and transport
+    # the basis along the tube so the weld has neither a pinch nor a twist.
+    points=list(map(Vector,points))
+    stations=[(points[0],(points[1]-points[0]).normalized())]
+    for a,b,c in zip(points,points[1:],points[2:]):
+        u,v=b-a,c-b
+        angle=u.angle(v)
+        if angle<.06:
+            continue
+        run=min(.42*u.length,.42*v.length,max(.044,3*r)*math.tan(angle/2))
+        entry=b-u.normalized()*run
+        exit=b+v.normalized()*run
+        steps=math.ceil(angle/(pi/3))
+        for j in range(steps+1):
+            t=j/steps
+            left=entry.lerp(b,t)
+            right=b.lerp(exit,t)
+            stations.append((left.lerp(right,t),(right-left).normalized()))
+    stations.append((points[-1],(points[-1]-points[-2]).normalized()))
+    bm=bmesh.new()
+    side=stations[0][1].orthogonal().normalized()
+    rings=[]
+    for centre,tangent in stations:
+        side=(side-tangent*side.dot(tangent)).normalized()
+        up=tangent.cross(side)
+        loop=[bm.verts.new(centre+r*(cos(j*pi/12)*side+sin(j*pi/12)*up)) for j in range(24)]
+        if rings:
+            prev=rings[-1]
+            for j in range(24):
+                bm.faces.new((prev[j-1],prev[j],loop[j],loop[j-1]))
+        rings.append(loop)
+    if cap:
+        bm.faces.new(rings[0][::-1])
+        bm.faces.new(rings[-1])
+    bm.normal_update()
+    model.add(node,m,bm,smooth=55)
+
 def path(m,pts,r=.014,n=6):
-    if n==4 or r<.012:
+    if n==4:
         for a,b in zip(pts,pts[1:]):
             rod(m,a,b,r,n)
-        return
-    # Sweep through the joints so adjacent segments share one mitre.
-    add(m,kit.tube(pts,r,24,1))
+    else:
+        sweep(m,pts,r,cap=m.startswith('lamp'))
 
 def slab(m,pts,y,h):
     add(m,kit.extrude(pts,h,0,'xz',(0,y-h/2,0)))
@@ -160,8 +213,10 @@ def rail(pts,mid=True,h=.93):
     for x,z in pts:
         root=-.727 if x>.42 else 0
         rod('steel',(x,root,z),(x,h,z),.017,6)
+        if mid:
+            box('iron',x,.013,z,.062,.028,.063,.003)
     for y in ([h,.68] if mid else [h]):
-        path('steel',[(x,y,z) for x,z in pts],.019)
+        sweep('steel',[(x,y,z) for x,z in pts],.019,cap=mid)
 
 # Ladder to the upper hatch and the recessed landing.
 node='ladder'
@@ -261,7 +316,7 @@ for x,w in [(-2.49,2.55),(1.91,2.86)]:
             backing='iron' if j%3 else 'seam'
             polygon(backing,[(a+u,yclip+v,-.289) for u,v in [(.018,0),(.026,.005),(.113,.005),(.12,0)]])
         # Recessed horizontal blades behind the edge clips.
-            for dy in (-.024,0,.024):
+            for dy in (-.026,-.013,0,.013,.026):
                 strip('blue',a+.012,a+(hi-lo)/cells-.012,(-.285 if left else -.536)+dy,.004,-.297)
         # Edge clips at the reflector ends
         if (left and j in [5,6,8,10,11]) or (not left and j in [3,4,10,14]):
@@ -347,17 +402,26 @@ for i in range(12):
 slab('plate_map',[(-1.1,0),(-.49,0),(-.49,.45),(-.678,1.222),(-.698,1.231),(-1.24,1.31),(-1.798,.478),(-1.798,.17)],0,.085)
 slab('plate_map',[(-.11,0),(.33,0),(.34,.245),(-.11,.245)],0,.085)
 # Bridge guard and terminal stanchion share a socket.
-path('edge',[(-.702,.001,1.223),(-.73,1.065,1.16),(-.631,1.365,1.16),(-.466,1.455,1.091),(-.441,1.573,1.021)],.023,8)
+path('edge',[(-.702,.001,1.223),(-.73,1.065,1.16),(-.631,1.365,1.16),(-.466,1.455,1.091),(-.455,1.581,1.015)],.023,8)
 path('edge',[(-1.211,1.068,1.183),(-.73,1.059,1.16)],.021,8)
+# Fork shoe picks up the underside of the bridge.
+rod('iron',(-1.211,-.026,1.183),(-1.211,1.068,1.183),.015,24)
+box('edge',-1.211,.012,1.183,.072,.028,.071,.004)
 # Return the free end of the grab bar to the landing shoe.
-path('edge',[(-.951,1.348,.61),(-.951,1.212,.61),(-.951,.006,.61)],.013)
+path('edge',[(-.951,1.348,.61),(-.951,.006,.61)],.013)
 box('iron',-.951,.016,.61,.071,.032,.077,.003)
 rod('steel',(-.951,1.213,.61),(-.951,1.251,.61),.017,6,open_ends=True)
 path('edge',[(-.73,1.065,1.16),(-.532,.938,.424),(-.532,.018,.424)],.014,7)
-box('iron',-.532,.019,.424,.043,.038,.052)
+box('iron',-.532,.019,.424,.043,.038,.052,.004)
+box('iron',-.704,.016,1.213,.079,.033,.092,.004)
+box('iron',-.98,.016,1.17,.078,.033,.074,.004)
+box('iron',-1.74,.032,1.075,.094,.067,.089,.005)
 box('iron',-1.211,1.051,1.183,.057,.075,.062,.003)
-path('iron',[(-1.211,1.068,1.183),(-1.292,1.067,1.302),(-1.315,1.07,1.39)],.019)
+path('iron',[(-1.211,1.068,1.183),(-1.302,1.067,1.297),(-1.324,1.07,1.387)],.019)
 box('iron',-.451,1.575,1.015,.095,.119,.088,.005)
+rod('iron',(-.45,1.558,1.029),(-.49,1.526,.981),.038,24)
+for y in (1.537,1.606):
+    rod('steel',(-.451,y,1.059),(-.451,y,1.062),.009,6)
 # Gussets and recessed bolts on the landing leg.
 for y in [.104,.988]:
     box('iron',-.724,y,1.197,.052,.058,.035)
@@ -368,28 +432,39 @@ for x,z in guard:
     for y in [.512,.737] if x>0 else [.512]:
         rod('iron',(x,y,z),(x,y+.045,z),.021,5,open_ends=True)
     rod('edge',(x,-.727 if x>.3 else -.05,z),(x,.787 if x>0 else .563,z),.015,8)
+    box('iron',x,.787 if x>0 else .563,z,.046,.05,.046,.004)
 path('edge',[(x,.561,z) for x,z in guard],.013,8)
 box('iron',-.164,-.081,.247,.055,.128,.177)
 box('edge',-.167,-.039,.294,.054,.081,.067)
 
 rod('iron',(-.168,.518,.298),(-.168,.576,.298),.018,8)
 rod('edge',(-.168,.56,.298),(-.095,.591,.162),.013,7)
-rod('iron',(-.095,.591,.162),(-.095,.014,.162),.012,7)
+rod('iron',(-.095,.591,.162),(-.095,-.02,.162),.012,7)
 box('iron',-.122,-.037,.213,.057,.087,.146)
 # Close the bridge-side return into its deck shoes and land the upper turn on the post.
-path('edge',[(.25,.876,.23),(.307,.946,.219),(.363,.787,.394),(.54,.787,.712)],.015,8)
+
 for y in [.787,.329]:
-    path('edge',[(.54,y,.712),(.917,y+.008,1.06),(1.029,y+.008,1.102),(1.234,y-.019,1.297),(1.445,y+.052,1.725),(1.579,y+.072,2.047)],.014,8)
-for x,z in [(.917,1.06),(1.445,1.725),(1.579,2.047)]:
-    rod('edge',(x,-.727,z),(x,.787+(.052 if x==1.445 else .072 if x>1.5 else .008),z),.016,8)
-    rod('iron',(x,-.732,z),(x,-.666,z),.039,6,open_ends=True)
-add('edge',kit.tube([(-.281,.795,1.047),(.068,.788,1.153),(.306,.793,1.246),(.664,.834,1.622),(.899,.885,2.101),(1.15,.899,2.558)],.017,24,1))
+    start=[(.25,.876,.23),(.283,.915,.223),(.307,.946,.219),(.363,.787,.394)] if y>.5 else [(.363,.329,.394)]
+    path('edge',start+[(.54,y,.712),(.917,y+.008,1.06),(1.029,y+.008,1.102),(1.234,y-.019,1.297),(1.445,y+.052,1.725),(1.579,y+.072,2.047)],.014,8)
+# Box-section outriggers under the two outboard feet. The sole plates
+# overhang the catwalk edge. The ties pick up the underside of the grating.
+for x,z in [(1.579,2.047),(1.15,2.558)]:
+    box('iron',x-.104,-.788,z,.314,.06,.083)
+    box('edge',x,-.755,z,.092,.014,.092)
+for x,top,z in [(.917,.795,1.06),(1.234,.768,1.297),(1.445,.839,1.725),(1.579,.859,2.047)]:
+    rod('edge',(x,-.727,z),(x,top,z),.016,8)
+    rod('iron',(x,-.752,z),(x,-.666,z),.039,24,open_ends=True)
+    box('iron',x,top,z,.048,.049,.05,.006)
+sweep('edge',[(-.281,.795,1.047),(.068,.788,1.153),(.306,.793,1.246),(.664,.834,1.622),(.899,.885,2.101),(1.15,.899,2.558)],.017)
 for x,z in [(-.281,1.047),(.306,1.246),(.899,2.101)]:
     top=.885 if x>.8 else .795 if x<0 else .793
     rod('edge',(x,-.725,z),(x,top,z),.0145,8)
     box('dark',x,-.742,z,.073,.038,.079)
-    rod('iron',(x,-.735,z),(.44 if x>.1 else -.528,-.735,z),.032,4)
-    rod('iron',(x,top-.048,z),(x,top-.005,z),.021,6,open_ends=True)
+    if x<.8:
+        rod('iron',(x,-.766,z),(.44 if x>.1 else -.528,-.766,z),.032,4)
+    rod('iron',(x,top-.048,z),(x,top-.005,z),.021,24,open_ends=True)
+    box('iron',x,top,z,.045,.033,.045,.004)
+box('iron',1.15,.899,2.558,.05,.044,.05,.004)
 rod('edge',(1.15,-.729,2.558),(1.15,.899,2.558),.016,8)
 rod('iron',(1.15,-.742,2.558),(1.15,-.69,2.558),.039,8)
 rod('iron',(-.168,-.192,.298),(-.168,.059,.298),.022,6)
@@ -404,8 +479,8 @@ for j in range(3):
     box('seam',x,.231,2.058,.317,.013,.019)
     box('edge',x,.28,2.063,.047,.013,.012)
 # Studded split shoes where the guard returns change pitch.
-for x,h,z in [(.917,.795,1.06),(1.234,.768,1.297),(.54,.787,.712),(-.532,.938,.424)]:
-    rod('iron',(x,h-.042,z),(x,h+.008,z),.022,6,open_ends=True)
+for x,h,z in [(.917,.795,1.06),(1.445,.839,1.725),(.54,.787,.712),(-.532,.938,.424)]:
+    rod('iron',(x,h-.042,z),(x,h+.008,z),.022,24,open_ends=True)
     rod('steel',(x,h-.024,z+.015),(x,h-.024,z+.03),.007,5)
 # Continuous lower coaming beneath the stepped access doors.
 box('panel_map',1.844,-.114,-.251,2.716,.18,.344)
@@ -425,11 +500,15 @@ def drum(m,r,y,h,n=36,b=.005):
     add(m,kit.cylinder(r,h,(cx,y,cz),segments=min(n,48),bevel=b))
 def ring(m,r,y,w,h,n=40):
     # Turn only visible shoulders. The inset edge lands inside the drum.
-    n=max(24,min(n,32))
-    if y>=1.33:
-        profile=[(r,y),(r,y+h),(r-w,y+h),(r-w,y)]
-    elif .0<=y<1.24 and r-w<=.462:
+    n=24 if r<.52 and m!='lampIndex' else min(48,max(n,40))
+    if r in (.656,1.318):
+        # A folded perimeter channel returns beneath the walk.
+        profile=[(r-w,y),(r,y),(r,y+h)]
+    elif 0<=y<1.24 and r-w<=.462:
+        # The rolled stock beds into the solid drum on its inner edge.
         profile=[(.457,y),(r,y),(r,y+h),(.457,y+h)]
+    elif y>=1.33:
+        profile=[(r,y),(r,y+h),(r-w,y+h),(r-w,y)]
     elif y>1.24 and r<=.55:
         return
     else:
@@ -469,12 +548,10 @@ for k in range(36):
         polygon('iron',[seat(a,r,1.338),seat(b,r,1.338),seat(b,r,1.3954),seat(a,r,1.3954)])
 for i in range(36):
     a=2*pi*i/36
-    # Recessed lens sockets and exposed opal caps.
     x,_,z=radial(.332,a,1.36)
     x+=.017
     z+=.013-.066*sin(a)
     # Individual square sockets on the annular carrier.
-    # Inset lens front and its flush black mask.
     polygon('collar',[(x+u,1.3956,z+w) for u,w in [(-.011,-.011),(-.011,.011),(.011,.011),(.011,-.011)]])
     polygon('lampRing',[(x+.009*cos(j*pi/12),1.3958,z-.009*sin(j*pi/12)) for j in range(24)])
 
@@ -520,7 +597,12 @@ for x in [-2.196,-2.11,-1.966,-1.854]:
     for h in [.118,.167]:
         rod('steel',(x,1+h,2.955),(x,1.009+h,2.955),.049,6,open_ends=True)
 box('iron',-1.727,.725,2.62,.226,.127,.093)
+box('iron',-1.754,.823,2.921,.093,.115,.146,.006)
+box('iron',-1.754,.823,2.759,.088,.088,.192)
+box('edge',-1.754,.873,2.949,.078,.022,.117)
 box('iron',-1.744,1.788,2.964,.104,.083,.092)
+box('iron',-1.664,.706,2.668,.128,.071,.134,.005)
+box('iron',-1.736,1.396,2.927,.208,.043,.161)
 for x in [-1.765,-1.726]:
     add('dark',kit.tube([(x,1.816,2.983),(x,1.097,2.983),(x+.052,.928,2.941),
                           (x+.096,.702,2.813),(x+.096,.695,2.612)],.016,24,1))
@@ -535,25 +617,26 @@ for i in range(6):
 # Lock tabs around the landing frame.
 for x in (-.982,.253):
     for z in (-1.536,-.066):
-        box('iron',x,.005,z,.074,.009,.036)
+        box('iron',x,.005,z,.074,.009,.036,.002)
         rod('steel',(x,.009,z),(x,.013,z),.008,6)
 # Curved outboard walk and its two continuous return tubes.
 slab('plate_map',[(-3.57,2.505),(-3.23,2.397),(-2.975,2.018),(-2.76,1.86),
                   (-2.346,2.24),(-2.667,2.513),(-2.774,3.196),(-3.57,3.612)],0,.09)
 # Bent outer rails meet their upright in a pair of sleeve clamps.
 for h,z0 in [(1.061,2.877),(.85,3)]:
-    pts=[(-3.326,h,z0+.165),(-3.036 if h>1 else -3.048,h+.027 if h>1 else h+.014,z0),
+    pts=[(-3.326,h,3.042),(-3.036 if h>1 else -3.048,h+.027 if h>1 else h+.014,z0),
          (-2.91 if h>1 else -2.989,h+.033 if h>1 else h,2.725 if h>1 else 2.79),
          (-2.868,h+.042 if h>1 else h,2.49),(-2.78,h,2.329),(-2.651,h,1.882)]
-    # The two tubes turn down into the port upright, clear of the jacket.
+    # Collar centre on the annular deck. The post passes through both tubes.
     pts.append((cx+1.29*cos(3.35),.862 if h>1 else .68,cz+1.29*sin(3.35)))
-    add('steel',kit.tube(pts,.014,24,1))
+    sweep('steel',pts,.014,cap=False)
     box('iron',-2.868,pts[3][1],2.49,.051,.048,.055)
 for x,z in [(-3.326,3.042),(-2.868,2.49)]:
-    rod('edge',(x,0,z),(x,1.104 if z<3 else 1.068,z),.015)
-    box('iron',x,.012,z,.071,.025,.071)
+    rod('edge',(x,0,z),(x,1.104 if z<3 else 1.094,z),.015,24,open_ends=True)
+    box('iron',x,.012,z,.071,.025,.071,.003)
     for y in [.001,.835,1.061]:
-        rod('iron',(x,y,z),(x,y+.038,z),.025,6,open_ends=True)
+        rod('iron',(x,y,z),(x,y+.038,z),.025,24,open_ends=True)
+    box('iron',x,1.103,z,.055,.012,.055,.006)
 # Flush overhead liner with gasket and the two longitudinal seams.
 box('iron',1.922,3.171,.873,2.804,.025,.484)
 for z in [.69,1.033]:
@@ -571,7 +654,7 @@ def console_part(m,bm):
     kit.turn(bm,'x',-39.32)
     kit.turn(bm,'y',-71.5)
     add(m,kit.move(bm,-.458,1.636,.974))
-path('edge',[(-.73,1.065,1.16),(-.424,1.292,1.126),(-.441,1.572,1.043)],.02)
+path('edge',[(-.73,1.065,1.16),(-.424,1.292,1.126),(-.451,1.571,1.026)],.02)
 rod('iron',(-.437,1.415,1.056),(-.456,1.563,1.011),.043,7)
 console('edge',0,.562,.273,.047)
 console('dark',.03,.542,.248,.018)
@@ -581,7 +664,10 @@ for side in [-1,1]:
     console_part('edge',kit.box(.539,.008,.012,(0,side*.117,.041),bevel=.0015))
     for u in (-.232,.232):
         console_part('seam',kit.box(.013,.004,.002,(u,side*.117,.0475),bevel=0))
-console_part('iron',kit.box(.155,.083,.042,(0,0,-.075),bevel=.005))
+console_part('iron',kit.box(.155,.083,.046,(0,0,-.073),bevel=.005))
+console_part('dark',kit.box(.181,.106,.012,(0,0,-.047),bevel=.003))
+for side in (-1,1):
+    console_part('steel',kit.box(.011,.058,.015,(side*.072,0,-.095),bevel=.002))
 node='screen_reactor'
 console('screen',.044,.528,.226,.006)
 node='engineering'
@@ -615,14 +701,9 @@ for j in range(3):
 # Layered stator, indexed inspection plates and central spindle.
 drum('spun',.304,1.345,.029,56,0)
 
-
-
 for j in range(5):
     a=j*2*pi/5+.28
     polygon('dark',[(x,1.3951,z) for x,z in arc(.073,.119,a,a+.534,3)])
-
-
-
 
 # Undercut the spindle with three blackened keyways and thin outer cheeks.
 for k in range(3):
@@ -635,6 +716,11 @@ add('spun',kit.move(kit.lathe([(.156,1.374),(.156,1.395),(.058,1.395),(.058,1.37
 drum('steel',.058,1.383,.018,24,0)
 
 ring('spun',.089,1.395,.029,.004,32)
+# Concentric tool marks and the black elastomer around the hub.
+ring('seam',.055,1.392,.009,.0012,32)
+for k in range(3):
+    a=2*pi*k/3+.27
+    polygon('iron',[(u,1.396,v) for u,v in arc(.102,.121,a-.056,a+.056,2)])
 # Three recesses in the lock and flush locator lenses on the front shoulder.
 for k in range(3):
     a=k*2*pi/3+.27
@@ -649,14 +735,11 @@ for i in range(4):
     a=pi*i/2+.24
     polygon('seam',[(x,1.3954,z) for x,z in arc(.066,.125,a,a+.723,2)])
 ring('steel',.39,1.358,.016,.012)
-ring('dark',.345,1.345,.038,.016,64)
+
 # Seat the luminous hairline and keyways in a continuous turned carrier.
-add('dark',kit.move(kit.lathe([(.302,1.373),(.32,1.396),(.315,1.396),(.286,1.373)],40),cx,0,cz))
+add('dark',kit.move(kit.lathe([(.302,1.373),(.32,1.396),(.315,1.396),(.286,1.373)],48),cx,0,cz))
 ring('lampIndex',.32,1.396,.005,.004,48)
 ring('dark',.364,1.35,.039,.018,48)
-for ang in [-.23,pi-.26]:
-    polygon('lampIndex',[radial(r,ang+d,1.3958) for r,d in
-                         [(.295,-.086),(.369,.015),(.388,-.018),(.364,.147),(.335,.026),(.345,.047)]])
 for k in range(18):
     a=k*pi/9
     polygon('spun',[(x,1.3744,z) for x,z in arc(.222,.264,a+.01,a+.34,1)])
@@ -691,10 +774,11 @@ for j in range(12):
     rod('iron',radial(.472,a,.055),radial(.472,a,1.14),.019,10,open_ends=True)
 for x in [-2.135,-2.004]:
     rod('iron',(x,1.068,2.84),(x,3.14,2.84),.038,6)
+    box('iron',x,1.089,2.882,.096,.058,.147)
     rod('rubber',(x,1.068,2.84),(x,1.12,2.84),.062,10)
 # Rolled, polished steel and the two bright turns below the cover.
 ring('steel',.547,1.255,.017,.007,40)
-ring('steel',.471,.123,.012,.009,40)
+
 ring('steel',.473,.758,.012,.008,40)
 # Two inspection shutters, ID lugs, rolled lower belt and quick-release ears.
 for a,h in [(1.49,.346),(.588,.455)]:
@@ -712,7 +796,7 @@ for j in range(12):
         add('dark',kit.move(block,*radial(.485,a,y)))
         rod('steel',radial(.532,a,y),radial(.545,a,y),.01,6)
 ring('iron',.477,.281,.018,.013,32)
-ring('dark',.469,.761,.016,.012,32)
+
 # Twin-line service ID and tamper screws on the small inspection box.
 for y in (.506,.517):
     box('yellow',-1.451,y,2.29,.037,.004,.004)
@@ -740,7 +824,11 @@ for x in [-1.766,-1.631]:
         rod('iron',(u,y,2.384),(u,y,2.398),.008,5,open_ends=True)
     for z,r,w,m in [(2.21,.063,.18,'iron'),(2.299,.079,.034,'steel'),(2.337,.064,.052,'edge'),
                     (2.372,.078,.028,'steel'),(2.39,.048,.032,'dark')]:
-        add(m,kit.cylinder(r,w,(x,.54,z),axis='z',segments=24,bevel=0))
+        rod(m,(x,.54,z-w/2),(x,.54,z+w/2),r,24,open_ends=True)
+    for z,r,inner,m in [(2.316,.079,.064,'steel'),(2.386,.078,.048,'steel'),(2.406,.048,0,'dark')]:
+        bm=kit.lathe([(r,0),(inner,0)],24)
+        kit.turn(bm,'x',90)
+        add(m,kit.move(bm,x,.54,z))
 for x in [-1.95,-1.872]:
     add('dark',kit.tube([(x,3.09,2.915),(x,1.21,2.915),(x,1.045,2.926),
                          (x+.143,.89,2.76),(x+.158,.69,2.57)],.035,24,1))
@@ -760,13 +848,11 @@ box('red',-.525,.142,-.759,.066,.015,.009)
 # Rear guard, angled grip, and terminal brace
 path('edge',[(-1.74,.06,1.075),(-1.485,1.384,1.17),(-1.14,1.588,1.17),
              (-.963,1.17,1.17),(-.98,.016,1.17)],.023)
-path('steel',[(-1.366,1.312,1.215),(-1.128,1.243,1.205),(-1.055,1.18,1.205)],.023)
+path('steel',[(-1.485,1.38,1.17),(-1.366,1.312,1.215),(-1.128,1.243,1.205),
+              (-1.055,1.18,1.205),(-.963,1.17,1.17)],.023)
 # The upper grip has a return at each end. Terminate them inside the landing socket.
-path('steel',[(-.951,1.348,.61),(-1.161,1.19,.61),(-.761,1.2,.61),(-.73,1.065,1.16)],.012)
+path('steel',[(-.951,1.348,.61),(-1.075,1.19,.61),(-.761,1.2,.61),(-.73,1.065,1.16)],.012)
 
-# Tie both free ends of the transverse return to the sloping handrail.
-path('iron',[(-1.366,1.312,1.215),(-1.485,1.38,1.17)],.016)
-path('iron',[(-1.055,1.18,1.205),(-.963,1.17,1.17)],.016)
 # Service well. Rolled lips, joists and the exposed ladder down to the pump floor.
 for r in [.656,1.318]:
     ring('iron',r,-.119,.026,.125)
@@ -797,8 +883,8 @@ for x in [-1.194,-1.07,.79,1.179,-3.127]:
     for y in [-1.42,-.601]:
         rod('edge',(x,y,-.151),(x,y+.057,-.151),.052,5)
 # Header and the ladder reveal. The inner edge of the flange stays clear of the cut.
-box('iron',-.287,-.022,.776,.371,.044,.064)
-box('edge',-.281,-.078,.804,.37,.063,.02)
+box('iron',-.287,-.022,.776,.371,.044,.064,.004)
+box('edge',-.281,-.078,.804,.37,.063,.02,.003)
 box('dark',-.28,-.12,.803,.366,.021,.026)
 for x in [-.433,-.116]:
     rod('steel',(x,-.067,.816),(x,-.067,.826),.009,6)
@@ -995,11 +1081,16 @@ for x in [-3.58,2.958]:
         z=2.791+i*.646
         box('iron',x,.737,z,.065,4.78,.11)
         box('edge',x,1.614,z,.183,.064,.269)
+    for z in (3.111,4.263):
+        box('iron',x,.662,z+.045,.063,.998,.043)
+        box('edge',x,1.16,z+.045,.145,.047,.11)
     for j in range(3):
         y=.315+.347*j
-        rod('iron',(x,y,2.872),(x,y,4.919),.099,6)
+        rod('iron',(x,y,2.872),(x,y,4.919),.099,6,open_ends=True)
+        box('dark',x,y,2.865,.229,.229,.039)
+        box('dark',x,y,4.929,.229,.229,.039)
         for z in [3.111,4.263]:
-            rod('edge',(x,y,z),(x,y,z+.095),.12)
+            rod('edge',(x,y,z),(x,y,z+.095),.12,open_ends=True)
 for x in [-2.84,-1.66,-.48,.7,1.88,3.06]:
     box('edge',x,.72,5.033,1.161,4.716,.065)
     box('panel_map',x,.72,4.99,1.099,4.641,.042)
@@ -1024,7 +1115,7 @@ box('red',-.46,.078,-.71,.058,.028,.01)
 path('steel',[(-.838,0,1.312),(-.786,-.044,1.376),(-.672,-.533,1.667)],.044,4)
 path('steel',[(-.318,-.122,1.211),(-.323,-.72,1.203),(-.142,-.743,1.184)],.028,4)
 box('plate_map',.89,-.77,1.861,1.265,.082,3.257)
-path('steel',[(.917,-.731,1.06),(.917,.795,1.06),(1.029,.795,1.102),(1.234,.768,1.297),(1.445,.839,1.725),(1.445,-.73,1.725)],.017)
+
 # Inset tread flanges and return grille at the bottom of the well.
 for j in range(2):
     y=-.174-j*.174
@@ -1059,8 +1150,9 @@ for x0,x1,y0,s in [(-3.61,-1.517,2.579,.019),(.622,3.227,2.582,-.004)]:
         t=y0-.044+.007*k
         polygon('iron',[(x0,t,-.297),(x1,t+s*(x1-x0),-.297),(x1,t+s*(x1-x0)+.003,-.297),(x0,t+.003,-.297)])
 # Hard piping at the junction block
-for y in [.36,.417]:
-    path('steel',[(-1.671,y,2.276),(-1.661,y,2.348),(-1.742,y,2.408),(-1.91,y,2.529)],.024)
+for y,x in [(.36,-1.91),(.417,-1.973)]:
+    path('steel',[(-1.671,y,2.276),(-1.661,y,2.348),(-1.742,y,2.408),(x,y,2.529),(x,.662,2.529)],.024)
+    box('iron',x,.63,2.529,.061,.049,.064)
 for y in [.433,.517,.632]:
     box('dark',-1.523,y,2.253,.097,.066,.027)
     box('red',-1.523,y,2.269,.06,.034,.01)
@@ -1078,8 +1170,8 @@ for x in [-1.714,-1.791]:
     box('edge',x,.57,2.397,.015,.04,.017)
 path('bright',[(-1.783,.631,2.462),(-1.851,.649,2.506),(-1.905,.744,2.592)],.02)
 # Tube collars on the handhold and feet visible under the reactor base.
-for x,y,z in [(-.708,.9,2.62),(-.665,.906,2.678)]:
-    rod('bright',(x-.009,y,z),(x+.012,y,z),.031,6)
+for y in (.869,.913):
+    rod('bright',(-.708,y-.009,2.62),(-.708,y+.012,2.62),.031,24,open_ends=True)
 for x in [-1.884,-1.372]:
     rod('edge',(x,-1.665,1.787),(x,-.663,1.787),.062,6)
 # Shadow gap at the ceiling end of the return wall
@@ -1090,7 +1182,7 @@ for x in [-.26,.26]:
     box('steel',x,2.962,.042,.038,.114,.014)
 for x in [-1.623,-.691]:
     rod('edge',(x,-1.658,.698),(x,-.052,.698),.049,4)
-ring('steel',.377,1.359,.005,.006,48)
+
 # Axial seams and the rounded register clamps on the head.
 for j in range(24):
     a=j*pi/12
@@ -1180,7 +1272,7 @@ for ob in model.made.values():
                 pos=ob.data.vertices[ob.data.loops[idx].vertex_index].co
                 angle=math.atan2(-pos.y-cz,pos.x-cx)
                 lobe=math.exp(-((angle-.79)/.211)**2)
-                shade*=(.017+.37*lobe+.083*math.exp(-((angle-1.44)/.113)**2))
+                shade*=(.013+.27*lobe+.078*math.exp(-((angle-1.44)/.113)**2))
                 shade*=1.84 if pos.z<.36 else .92 if pos.z<.95 else 1.18
             if m in ('steel','iron','edge','bright') and 1.075<p.z<1.185 and math.hypot(p.x-cx,-p.y-cz)<.57:
                 shade*=.28
@@ -1263,7 +1355,7 @@ for ob in model.made.values():
                 shade*=.054
             if m=='spun':
                 pos=ob.data.vertices[ob.data.loops[idx].vertex_index].co
-                shade*=.06+.31*math.exp(-((pos.x-cx+.027)/.087)**2)
+                shade*=.07+.28*math.exp(-((pos.x-cx+.027)/.074)**2)
             if m.startswith(('lamp','screen')):
                 shade=1
             e.color=(shade,shade,shade,1)
@@ -1279,7 +1371,7 @@ for ob in model.made.values():
             if m in ('edge','iron','steel') and p.x<-2.48 and -1.91<p.y<-1.24 and .04<p.z<.36:
                 e.color=(.079*shade,.141*shade,.32*shade,1)
             if m=='nickel':
-                warm=(1.21,.86,.56) if p.z<.36 else (.11,.118,.122)
+                warm=(1.21,.86,.56) if p.z<.36 else (.08,.092,.099)
                 e.color=tuple(g*shade*c for g,c in zip(warm,(1.58,1.39,1.34)))+(1,)
             if m=='plate_map' and landing:
                 pos=ob.data.vertices[ob.data.loops[idx].vertex_index].co
@@ -1307,7 +1399,7 @@ for m,mat in model.mats.items():
         bs.inputs['Roughness'].default_value=.45
         bs.inputs['Metallic'].default_value=.4
     if m=='nickel':
-        bs.inputs['Roughness'].default_value=.39
+        bs.inputs['Roughness'].default_value=.33
         bs.inputs['Metallic'].default_value=.48
         bs.inputs['Specular IOR Level'].default_value=.045
     if m in ('plate_map','recess','yellow','rubber','steel','iron','edge','seam','dark','bright','spun','rim'):
@@ -1412,7 +1504,7 @@ if args and args[0]!='export':
     light((-1.14,.917,2.171),1.42,.31,(.16,.69,1))
     light((-1.17,.361,2.337),3.94,.35,(.74,.86,1))
     light((-1.507,1.562,1.637),.68,.15,(.67,.95,1))
-    light((-.882,1.331,-1.02),27,.63,(.32,.99,.9))
+    light((-.882,1.331,-1.02),10,.63,(.32,.99,.9))
     light((-2.75,.575,2.419),3.95,.46,(.12,.75,.78))
     light((-2.928,.439,2.772),2.06,.29,(.13,.69,.71))
     light((-.083,.73,-.517),36,.58,(.25,.74,.68))
@@ -1430,7 +1522,7 @@ if args and args[0]!='export':
     light((-1.559,.671,2.878),1.45,.232,(.334,.637,.822))
     light((-1.927,.9,3.216),.41,.29,(.18,.79,.97))
     light((-.973,2.12,-1.017),3.9,.373,(.48,1,.93))
-    light((-.28,.603,-.836),85,1.34,(.57,1,.873))
+    light((-.28,.603,-.836),41,1.34,(.57,1,.873))
     light((-1.932,.797,2.544),.74,.296,(.32,.644,.897))
     light((-1.635,1.426,3.218),.59,.397,(.327,.748,.822))
     light((-.943,1.509,-.769),.61,.236,(.58,1,.836))
@@ -1441,7 +1533,7 @@ if args and args[0]!='export':
     light((-1.18,1.51,2.04),.11,.23,(.26,.76,1))
     light((-1.136,.916,2.498),.76,.31,(.32,.682,.89))
     light((-1.575,1.465,1.79),1.14,.14,(.22,.91,1))
-    light((-1.47,.236,2.402),4.5,.23,(1,.721,.407))
+    light((-1.47,.236,2.402),3.2,.23,(1,.721,.407))
     light((-.736,.65,.417),3.7,.554,(.417,.571,.552))
     light((-.665,.526,-.117),.472,.395,(.559,.86,.909))
     light((-.689,.778,-.13),.239,.817,(.438,.756,.907))
@@ -1593,6 +1685,10 @@ if args and args[0]!='export':
             'bridge':((-.83,.50),(-.73,1.05,1.16)),
             'stairs':((.08,.45),(.54,-.43,1.01)),
             'return':((.42,1.08),(1.03,.72,1.38)),
+            'crown':((-.805,1.81),(-1.575,1.377,1.754)),
+            'socket':((-2.31,2.22),(-2.91,.906,2.57)),
+            'yoke':((-.025,1.53),(-.451,1.54,1.025)),
+            'elbow':((1.04,1.49),(1.579,.852,2.047)),
             'head':((-.49,1.75),(-1.18,1.36,1.75)),
             'drum':((-.55,2.44),(-1.11,.82,2.02)),
             'grip':((-.98,3.32),(-.98,1,2.62)),
