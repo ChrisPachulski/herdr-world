@@ -496,7 +496,7 @@ export const SETTLE = 0.15;                         // radians either side of it
 const SQUARE_UP = 0.05;                             // radians: a figure turns on the spot until it faces its way this nearly, and walks the way at its heading
 const POSES = 8;                                    // poses of the crew's clips worked out a tick (figure.js workOnFigure), as the hall's pilots
 const CELLS = 8;                                    // points of the grid worked out between hand-backs (spotsSteps, gridSteps)
-const PREP = 4;                                     // milliseconds a tick of working out the room's spots and grid (spotsSteps), until they are done
+export const PREP = 4;                              // milliseconds a tick of working out the room's spots and grid (spotsSteps), until they are done
 const clock = () => globalThis.performance?.now?.() ?? Date.now();
 const MAP_SHARE = 3000;                             // triangles of the room's solid drawn a tick (solid.js solidBuilder), as the hall's pilots
 export function fitOf(solid, pose, figure) {
@@ -554,13 +554,15 @@ export function wayFits(fit, figure, from, way) {
 // each figure's clips' reach a few poses a tick; a figure is put in once its ease and walk are worked
 // out, at a spot of its own where its ease fits. Gives { ready, tick(dt, seconds, owner), where(), dispose() };
 // owner is { x, z, zone } or null. ready resolves to the crew once every figure is in.
-export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], figures = figuresAboard(ship) }) {
+export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], figures = figuresAboard(ship), now = clock }) {
   const crew = [];
   let gone = false;
   if (!plan?.areas) return { tick() {}, where: () => [], dispose() {}, ready: Promise.resolve([]) };
   const deck = deckOf(plan);
   // The spots and the deck's grid, worked out only once there is someone to place, and then
-  // PREP milliseconds a tick (spotsSteps), so boarding a big room is not held up by them.
+  // PREP milliseconds a tick (spotsSteps), so boarding a big room is not held up by them. The
+  // milliseconds are read off `now`: the machine's clock on the page; a test hands in its own, which
+  // gives every tick the same share of the work however busy the machine is.
   let candidates = null;
   let grid = null;
   let preparing = null;
@@ -859,8 +861,8 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
       if (!waiting.length && !crew.length) return;
       if (waiting.length && !candidates) {
         preparing ??= prepare();
-        const until = clock() + PREP;
-        while (!candidates && clock() < until) preparing.next();
+        const until = now() + PREP;
+        while (!candidates && now() < until) preparing.next();
       }
       if (!solid) solid = builder.build(MAP_SHARE);
       if (solid && candidates && waiting.length) {

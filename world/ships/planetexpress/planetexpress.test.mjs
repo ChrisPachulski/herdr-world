@@ -918,7 +918,7 @@ test('the Planet Express ship stands on its gear alone: with it up, nothing of t
 test('each of the crew stands at its station on clear floor, out of the doorways and off the others', async () => {
   const { readFileSync } = await import('node:fs');
   const { readFigure, envelopeOf } = await import('../../people/figure.js');
-  const { createAboard, withDoors, clearAt, nearDoorway, meet, BODY, STAND, CLOSE, KEEP } = await import('../../people/aboard.js');
+  const { createAboard, withDoors, clearAt, nearDoorway, meet, BODY, STAND, CLOSE, KEEP, PREP } = await import('../../people/aboard.js');
   const { within } = await import('../../floorplan.js');
   const figure = await readFigure(new Uint8Array(readFileSync(new URL('../../people/standin.glb', import.meta.url))).buffer);
   const files = Object.keys(P.STATIONS);
@@ -928,7 +928,10 @@ test('each of the crew stands at its station on clear floor, out of the doorways
   const shut = withDoors(plan, true);
   const blocks = shut.areas.filter((area) => area.id !== 'hold').flatMap((area) => area.blocks);
   const zones = new Map(plan.areas.map(({ zone }) => [zone, scene.getObjectByName(`zone:${zone}`)]));
-  const crew = createAboard({ scene, zones, plan: shut, ship: ship.id, figures: files.map((file) => ({ ...figure, file })) });
+  // The spots are worked out 32 steps a tick, off a clock of the test's own (people/aboard.test.mjs paced):
+  // a busy machine has the crew aboard at the same tick as an idle one.
+  let clock = 0;
+  const crew = createAboard({ scene, zones, plan: shut, ship: ship.id, figures: files.map((file) => ({ ...figure, file })), now: () => (clock += PREP / 32) });
   let t = 0;
   for (; t < 120 && crew.where().length < files.length; t += 0.05) crew.tick(0.05, t, null);
   const off = (m) => Math.hypot(m.x - P.STATIONS[m.file].at[0], m.z - P.STATIONS[m.file].at[1]);

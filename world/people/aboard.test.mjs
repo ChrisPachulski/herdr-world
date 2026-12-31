@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
 import { readFigure, envelopeOf } from './figure.js';
-import { REACH, STAND, BODY, APART, CLOSE, meet, withDoors, clearAt, clearWay, spotsOf, keptOf, gridOf, wayTo, nearDoorway, createAboard, figuresAboard, readAboard, homeOf, deckOf, HOME, fitOf, SETTLE, SWAY, TIGHT, STRIDE, MARGIN } from './aboard.js';
+import { REACH, STAND, BODY, APART, CLOSE, meet, withDoors, clearAt, clearWay, spotsOf, keptOf, gridOf, wayTo, nearDoorway, createAboard, figuresAboard, readAboard, homeOf, deckOf, HOME, fitOf, SETTLE, SWAY, TIGHT, STRIDE, MARGIN, PREP } from './aboard.js';
 import { solidOf, poseOf } from './solid.js';
 import { easeOf } from './pilots.js';
 import { SHIPS } from '../ships/index.js';
@@ -24,6 +24,12 @@ const PLAN = {
 };
 
 const standin = () => readFigure(new Uint8Array(readFileSync(new URL('./standin.glb', import.meta.url))).buffer);
+
+// The crew work out a room's spots for PREP milliseconds a tick, read off a clock. The clock here hands
+// every tick the same share, PACE steps of that work (a little under what four milliseconds manage on a
+// 2021 desktop with nothing else to do), so a busy machine has the crew in at the same tick as an idle one.
+const PACE = 32;
+const paced = (steps = PACE) => { let at = 0; return () => (at += PREP / steps); };
 
 test('every spot is standable with the whole ring of reach, off doorways and kept places', () => {
   const spots = spotsOf(PLAN);
@@ -92,13 +98,33 @@ function roomOf() {
   return { scene, zones: new Map([['a', a]]) };
 }
 
+// How many ticks a crew of one takes to be in the made-up room, its spots worked out `steps` a tick.
+async function ticksUntilIn(steps) {
+  const figure = await standin();
+  const { scene, zones } = roomOf();
+  const crew = createAboard({ scene, zones, plan: PLAN, ship: 'test', figures: [{ ...figure, file: 'one.glb' }], now: paced(steps) });
+  let ticks = 0;
+  for (; ticks < 6000 && !crew.where().length; ticks += 1) crew.tick(0.05, ticks * 0.05, null);
+  crew.dispose();
+  return ticks;
+}
+
+// A tick's share of the spots is PREP milliseconds of the clock the crew is given, not of the machine's:
+// the same clock twice puts the figure in at the same tick, and a clock that lets less through, later.
+test('the crew work out their spots by the clock they are given, a share a tick', async () => {
+  const [once, again, slow] = [await ticksUntilIn(PACE), await ticksUntilIn(PACE), await ticksUntilIn(2)];
+  assert.equal(once, again, 'the same share a tick, the same tick');
+  assert.ok(once < 6000 && slow < 6000, 'the figure is put in');
+  assert.ok(slow > once + 10, `a step a tick takes longer than ${PACE}: ${slow} ticks to ${once}`);
+});
+
 // Walks a crew for the given seconds of page time and checks every frame: each figure on floor
 // with its body clear, standing only out of doorways, never on another, and the clip it plays
 // fitting the room's own solid where it is, at its heading (or at every heading for its ease).
 async function walked(plan, files, seconds, owner = () => null, made = roomOf(), each = () => {}) {
   const figure = await standin();
   const { scene, zones } = made;
-  const crew = createAboard({ scene, zones, plan, ship: 'test', figures: files.map((file) => ({ ...figure, file })) });
+  const crew = createAboard({ scene, zones, plan, ship: 'test', figures: files.map((file) => ({ ...figure, file })), now: paced() });
   let t = 0;
   for (; t < 60 && crew.where().length < files.length; t += 0.05) crew.tick(0.05, t, null);
   assert.equal(crew.where().length, files.length, 'every figure is put in within a minute');
@@ -146,7 +172,7 @@ test('the room solid counts a hidden zone group, and no spot is in reach of the 
   const solid = solidOf(scene, 0, { counted: (object) => !!object.userData.zone });
   const plain = solidOf(scene, 0);
   assert.ok(solid.mask.some((bits, i) => bits && !plain.mask[i]), 'the hidden zone group is in the solid when counted');
-  const crew = createAboard({ scene, zones, plan: PLAN, ship: 'test', figures: [{ ...figure, file: 'one.glb' }] });
+  const crew = createAboard({ scene, zones, plan: PLAN, ship: 'test', figures: [{ ...figure, file: 'one.glb' }], now: paced() });
   for (let t = 0; t < 60 && !crew.where().length; t += 0.05) crew.tick(0.05, t, null);
   const fit = fitOf(crew.solid(), poseOf(scene), figure);
   const spots = [...crew.spotsOf().get('one.glb').values()].flat();
