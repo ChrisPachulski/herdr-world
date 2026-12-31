@@ -395,7 +395,7 @@ export const HOLD = {
   ],
   blocks: [
     ...[0.95, 4.05, 7.95].flatMap((z) => [-1, 1].map((side) => stands('hold', side > 0 ? [2.95, 3.6] : [-3.6, -2.95], [z - 0.32, z + 0.32]))),   // the ribs' feet
-    stands('hold', [3.1, 3.6], [2.4, 3.3]),                             // the crate
+    stands('hold', [2.72, 3.6], [2.85, 3.77]),                          // the crate, clear of the wall, up to the rib's foot
     stands('hold', [2.3, 3.4], [6.3, 7.2]),                           // the litter tray
     { kind: 'rect', at: [PARCEL[0], PARCEL[2]], half: [0.45, 0.45] },
   ],
