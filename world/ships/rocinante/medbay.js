@@ -46,8 +46,9 @@ const ROOM_LAMPS = [
 ];
 const EXAM = [7, 8];                                // the exam lamps, which stay white at battle stations
 const BATTLE = /^lamp(Strip|Well)/;
-// The chairs' pads are pale grey vinyl with a shine to it, and the deck's plate is as pale as its picture.
-const PAINT = { seat: { color: '#8C9C9E', finish: [0.25, 0.1] }, plate_map: { color: '#FFFFFF' } };
+// The chairs' pads are pale grey vinyl with a shine to it, which shows little of the brushed grain their
+// picture has, and the deck's plate is as pale as its picture.
+const PAINT = { seat: { color: '#8C9C9E', finish: [0.25, 0.1], relief: 0.3 }, plate_map: { color: '#FFFFFF' } };
 
 ///////////////
 // The scan
@@ -132,6 +133,8 @@ export function build({ zones, parts }) {
     lights: roomLamps(zone, MEDBAY.at, ROOM_LAMPS),
     glows: glowing(materials, BATTLE),
   };
+  // At the hatch and its sill the plates lie in one plane with the dark frame, which is what shows.
+  for (const name of ['panel_map', 'plate_map']) Object.assign(materials[name], { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 });
   parts.spine.lights.medbay = own.lights;           // spine.js's idle gives them the ship's cast with every other deck's
   shaft(root, MEDBAY.overhead, 2.5, 3.4);
 

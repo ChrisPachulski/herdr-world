@@ -295,6 +295,11 @@ def tiles():
         + 0.31 * stud
         - 0.5 * (slot + cut)
     )
+    # Fine cross-grain and short polished flecks at the rolled seams.
+    hair = np.maximum(0, cloud(1.1, 44) - 1.12)
+    rub = np.exp(-((seam-.013)/.004)**2) * np.maximum(0,cloud(3, 3)-.65)
+    h += .000035*hair - .000095*rub
+    paint += .027*hair + .118*rub
     bake("panel", h, paint[..., None] * 0.875)
     if "finish" in args:
         return
@@ -472,22 +477,30 @@ def bar(m, x, y, z, w, h, d, n=None):
     box(m, x, y, z, w, h, d, 0, n)
 
 
-def grip(x, y, z, w, h, r=0.012):
-    # A rolled tube seats inside two pressed end shoes.
+def grip(x, y, z, w, h, r=0.012, throw=None):
+    # Mandrel tube with die-formed returns. The outer arc runs tangentially
+    # into the barrel. Its inner shoulder leaves finger clearance at the wall.
     vertical = h > w
     span = max(h, w)
-    throw = .079 if vertical else .07
+    if throw is None:
+        throw = .079 if vertical else .07
     along = Vector((0, 1, 0) if vertical else (1, 0, 0))
+    bend = 2.3*r
     centre = Vector((x, y, z + throw))
-    pipe("alloy", [centre - along*span/2, centre + along*span/2], r, 24)
+    tangent = along * (span/2 - bend)
+    pipe("alloy", [centre - tangent, centre + tangent], r, 24)
     for sign in (-1, 1):
         foot = Vector((x,y,z)) + along * (sign*span/2)
-        outline = [(-.020,-.013),(.020,-.013),(.020,throw+.003),
-                   (.009,throw+r+.006),(-.020,throw+r+.006)]
+        # Six segments per quarter turn on the exposed rack and window returns.
+        steps = 6 if h >= .49 or h == .29 else 4
+        arc = [(-bend + (bend+r)*sin(i*pi/(2*steps)), throw-bend + (bend+r)*cos(i*pi/(2*steps)))
+               for i in range(steps+1)]
+        outline = arc + [(1.5*r,-.014),(-1.5*r,-.014),(-r,throw-bend),
+                         (-1.35*r,throw-1.4*r),(-bend,throw-r)]
         section = [(v,sign*u) if vertical else (sign*u,v) for u,v in outline]
-        put("frame", kit.extrude(section, 2*r+.008, 0, "zy" if vertical else "xz", foot))
-        bar("silver", foot.x, foot.y, z+throw+r+.0055, .013, .013, .003)
-
+        put("frame", kit.extrude(section, 2*r+.001, 0, "zy" if vertical else "xz", foot), s=50)
+        # A flush ferrule around each countersunk toe.
+        bar("silver", foot.x, foot.y, z-.001, 3.5*r, 3.5*r, .006)
 
 
 lights = []
@@ -555,8 +568,8 @@ def shelf(x, y, z, width, height, depth):
         diffuser = "lampNiche" if z > 0 else "lampRack"
     bar(diffuser, x, y, z, width, height, depth)
     for sign in (-1, 1):
-        bar("lampShelf", x, y + sign * height * 0.32, z - depth / 2 - 0.006, width * 0.76, 0.016, 0.012)
-    light(x, y, z + depth / 2 + 0.087, width * height * (11 if x > 1 else 43), (width, height), (0, 0, -1), (0.71, 0.83, 1))
+        bar("lampShelf", x, y + sign * height * 0.32, z + depth / 2 - 0.005, width * 0.76, 0.016, 0.012)
+    light(x, y, z + depth / 2 + 0.087, width * height * (17 if x > 0 else 43), (width, height), (0, 0, -1), (0.71, 0.83, 1))
 
 
 def flutes(x, y, z, wid, h=0.315):
@@ -585,7 +598,7 @@ def flutes(x, y, z, wid, h=0.315):
         bar("silver", x + sign * (wid / 2 - 0.01), y, z + 0.038, 0.014, h, 0.02)
 
 
-def blade(material, base, end, width, twist):
+def blade(material, base, end, width, twist, broad=False):
     axis = (end - base).normalized()
     across = axis.cross(Vector((sin(twist), 0, cos(twist)))).normalized()
     ridge = axis.cross(across)
@@ -599,18 +612,20 @@ def blade(material, base, end, width, twist):
         # The leaf unfurls into two unequal shoulders, then sweeps to the point.
         margin = bm.verts.new(mid + across * width * side + axis * width * side * .10)
         fan = [foot, margin, point]
-        if width >= .0126:
+        if broad:
             fan = [foot,
                    bm.verts.new(base.lerp(end, .25) + across*width*side*.74 - ridge*width*.16),
                    margin,
                    bm.verts.new(base.lerp(end, .70) + across*width*side*.67 - ridge*width*.22),
                    point]
+        elif side > 0:
+            fan.insert(1, bm.verts.new(base.lerp(end,.23) + across*width*.78 - ridge*width*.15))
         for p, q in zip(fan,fan[1:]):
             f = bm.faces.new((p,q,keel))
             f.normal_update()
             if f.normal.z < 0:
                 f.normal_flip()
-    put(material, bm, s=18)
+    put(material, bm, s=54)
 
 
 def garden(x, y, z, rx, ry):
@@ -629,7 +644,7 @@ def garden(x, y, z, rx, ry):
     rng = np.random.default_rng(73)
     for i in range(29):
         t = tau * (i + rng.random()) / 29
-        reach = rng.uniform(0.45, 0.68)
+        reach = rng.uniform(0.44, 0.665)
         if i % 6 == 0:
             reach = 0.705
         drift = rng.uniform(-.21,.21)
@@ -651,16 +666,12 @@ def garden(x, y, z, rx, ry):
             k = reach + j * (0.976 - reach) / 4
             u = (-1)**j * rng.uniform(.016,.048)
             root = base.lerp(anchor, (k-reach)/(.997-reach))
-            tip = Vector(point(k-.078,u))
-            mid = root.lerp(tip,.46)
-            wing = Vector((tip.y-root.y,root.x-tip.x,0)).normalized()*rng.uniform(.007,.014)
-            crease = Vector((0,0,.007))
+            tip = Vector(point(k-.085,u))
+            width = rng.uniform(.0095,.0165)
             paint = rng.choice(["moss", "leaf", "sage", "sprout", "leaf"])
-            if j == 1:
-                blade(paint,root,tip,wing.length,t)
-            else:
-                face(paint, [root, mid-wing-crease, tip])
-                face(paint, [root, tip, mid+wing-crease])
+            # The two lips curl back from a raised vein. Alternate their roll
+            # along the stem so the silhouette changes when passing the glass.
+            blade(paint, root, tip, width, .66*sin(t+j*1.72), True)
 
 
 # End wall, two suspended taps.
@@ -767,8 +778,12 @@ for i in range(7):
         for j in range(24):
             face("alloy",[rim[j-1],rim[j],lid[j],lid[j-1]])
         face("capEnamel",lid)
-        # The guide strip clips over the rolled shoulder.
-        bar("blue", x, y+.0685, .087, .043, .009, .154)
+        # Rolled spring clip. Both ends land on the shell, leaving an air
+        # gap above the barrel and seating the underside in the slide rail.
+        path = [(.063,.012),(.074,.025),(.079,.042),(.079,.133),(.075,.151),(.063,.168)]
+        for a,b in zip(path,path[1:]):
+            face("blue",[(x+dx,y+dy,d) for dx,(dy,d) in
+                         ((-.019,a),(-.019,b),(.019,b),(.019,a))])
         for dy in (-.076, -.064):
             face("slate",[(x+dx,y+dy,d) for dx,d in ((-.058,-.018),(-.058,.172),(.058,.172),(.058,-.018))])
         face("slate", [(x+dx,y+dy,.172) for dx,dy in ((-.058,-.076),(.058,-.076),(.058,-.064),(-.058,-.064))])
@@ -789,9 +804,11 @@ for i in range(7):
 wall(-l, 0, 90)
 for x in (-0.122,-1.09):
     for y in (1.32,1.684):
-        bar("frame",x,y,0.092,0.094,0.016,0.085)
-        rod("slate",x,y,0.14,0.008,0.01,"z",6)
+        bar("frame",x,y,0.076,0.094,0.016,0.119)
+        rod("slate",x,y,0.138,0.008,0.006,"z",6)
 bar("frame", -0.025, 1.511, 0.056, 0.022, 0.49, 0.126)
+# Folded release bail on the outer rack stile, with both pads on the stile.
+grip(-.025, 1.51, .118, .01, .29, .010)
 bar("slate", -0.583, 1.266, 0.067, 1.129, 0.023, 0.135)
 light(-0.65, 1.55, 0.278, 1.44, (1.12, 0.38), (0, -0.16, -1), (0.75, 0.83, 0.88))
 # Guide rails disappearing into the two stepped cradles.
@@ -823,18 +840,7 @@ for y in (0.374, 1.087, 1.795):
         bar("ink", latch, y, 0.071, 0.046, 0.081, 0.018)
         for dy in (-0.027, 0.027):
             rod("silver", latch, y + dy, 0.084, 0.013, 0.012, "z", 8)
-        pipe(
-            "joint",
-            [
-                (latch, y + 0.02, 0.078),
-                (latch, y + 0.02, 0.104),
-                (latch, y - 0.12, 0.104),
-                (latch, y - 0.12, 0.060),
-            ],
-            0.008,
-            24,
-            1,
-        )
+        grip(latch, y-.05, .065, .008, .14, .008, .039)
         rod("silver", latch, y + 0.02, 0.108, 0.0138, 0.0119, "z", 8)
         for dy in (-0.32, 0.32):
             bar("slate", x - sign * 0.318, y + dy, 0.053, 0.089, 0.032, 0.022)
@@ -1003,8 +1009,8 @@ def island():
         box("alloy", sign * 0.702, 0.049, 0, 0.283, 0.098, 0.555, 0.0)
         box("hull", sign * 0.702, 0.646, 0, 0.525, 0.081, 0.75, 0.018)
         for side in (-1, 1):
-            rod("silver", sign * 0.702, 0.336, side * 0.211, 0.034, 0.577, q=24)
-            rod("joint", sign * 0.702, 0.118, side * 0.211, 0.043, 0.042, q=24)
+            spin("silver", sign*.702, .097, side*.211, [(.034,0),(.034,.5275)],24)
+            spin("joint", sign*.702, .097, side*.211, [(0,0),(.043,0),(.043,.042)],24)
     box("slate", 0, 0.398, 0, 1.38, 0.22, 0.225, 0.026)
     light(0, 1.04, 0, 18, (2.48, 1.12), (0, 1, 0))
     light(0, 1.4, 0.34, 20, (2.47, 0.34), (0, -1, -0.67))
@@ -1049,43 +1055,40 @@ def island():
                 face(
                     "slate",
                     [
-                        (fold - 0.084, 0.900, 0.387),
-                        (fold - 0.075, 0.900, 0.537),
-                        (fold + 0.124, 0.900, 0.489),
-                        (fold + 0.101, 0.891, 0.304),
+                        (fold - 0.084, 0.8906, 0.387),
+                        (fold - 0.075, 0.8906, 0.537),
+                        (fold + 0.124, 0.8906, 0.489),
+                        (fold + 0.101, 0.8906, 0.304),
                     ],
                 )
             z = ((-0.751, -0.618, -0.52), (0.503, 0.534, 0.584))[j][i]
-            put(
-                "hull",
-                kit.extrude(
-                    [
-                        (-0.081, 0),
-                        (0.08, 0),
-                        (0.087, 0.009),
-                        (0.073, 0.019),
-                        (0.02, 0.021),
-                        (-0.026, 0.016),
-                        (-0.087, 0.023),
-                    ],
-                    0.216,
-                    0,
-                    "xy",
-                    (fold, 0.891, z),
-                ),
-            )
-            bar("frame", fold, 0.914, z, 0.187, 0.018, 0.221)
-            for g in (-1, 1):
-                bar("hull", fold + g * 0.084, 0.922, z, 0.009, 0.003, 0.219)
-            # A turned-over triangular flap on the folded cloth.
-            face(
-                "frame",
-                [(fold - 0.085, 0.923, z + 0.10), (fold + 0.087, 0.924, z + 0.069), (fold + 0.063, 0.93, z - 0.104)],
-            )
-            for g in range(5):
-                bar("joint", fold + 0.031 * (g - 2), 0.9226, z, 0.004, 0.002, 0.195)
-            for dz in (-0.083, 0.075):
-                bar("slate", fold, 0.923, z + dz, 0.166, 0.002, 0.003)
+            # Drape a doubled hem over a bias fold. Vary the crease depth
+            # down the length and ease both corners inward at the exposed ends.
+            cloth = bmesh.new()
+            rows = []
+            for row, dz in enumerate((-.109, -.031, .107)):
+                section = [(-.088,0),(-.094,.007),(-.093,.017),(-.087,.024),
+                           (-.063,.029),(-.035,.032),(-.023,.022),(-.014,.026),
+                           (.064,.03),(.088,.026),(.094,.018),(.092,.009),
+                           (.081,.005),(-.057,.005)]
+                strip = []
+                for u,v in section:
+                    lift = .004*sin(i+j+u*47+row*2) + (.005 if row==1 else 0)
+                    strip.append(cloth.verts.new((fold+u*(1 if row==1 else .96)+dz*.036,
+                                 .8905+v+lift*min(1,v/.019), z+dz+.006*cos(31*u+i+row))))
+                rows.append(strip)
+            for a,b in zip(rows,rows[1:]):
+                for k in range(len(a)):
+                    cloth.faces.new([a[k-1],a[k],b[k],b[k-1]])
+            for cap in (rows[0],rows[-1]):
+                cloth.faces.new(cap)
+            bmesh.ops.recalc_face_normals(cloth, faces=list(cloth.faces))
+            # Follow the rolled margin with a lighter woven selvage.
+            for a,b in zip(rows,rows[1:]):
+                p,q = a[3].co, b[3].co
+                offset = Vector((.003,.0008,0))
+                face("frame",[p,q,q+offset,p+offset])
+            put("slate",cloth,s=62)
             for t in (-1, 1):
                 a = x + t * (0.208 if j else 0.172)
                 # Keep the cloth clear of the cutlery.
@@ -1355,7 +1358,7 @@ def cornice(start, length):
         bar("slate", x + sign * 0.29, 2.272, 0.227, 0.056, 0.03, 0.022)
         rod("joint", x + sign * 0.306, 2.27, 0.244, 0.006, 0.008, "z", 6)
     for at in (start + 0.173, start + length - 0.167):
-        rod("ink", at, 2.115, 0.238, 0.044, 0.022, q=24)
+        spin("ink", at, 2.104, .238, [(0,0),(.044,0),(.044,.022)],24)
         rod("lampDot", at, 2.102, 0.248, 0.031, 0.007, q=24)
         light(at, 2.068, 0.28, 5, (0.142, 0.142), (0, -1, -0.56), (0.66, 0.8, 1))
 
@@ -1429,7 +1432,7 @@ for i in range(2):
         bar("joint", x, y + 0.149, 0.302, 0.103, 0.249, 0.024)
         for j in (-1, 1):
             bar("blue", x, y + 0.144 + j * 0.098, 0.32, 0.084, 0.033, 0.036)
-        grip(x, y + 0.14, 0.326, 0.014, 0.119, 0.008)
+        grip(x, y + 0.14, 0.314, 0.014, 0.119, 0.008)
 for x, y, r in [
     (0.411, 1.319, 0.045),
     (0.515, 1.319, 0.05),
@@ -1442,13 +1445,13 @@ for x, y, r in [
 bar("lampStrip", 0.365, 1.711, 0.219, 0.595, 0.008, 0.165)
 wall(ex, ez, -90)
 for u in [1.224, 0.974]:
-    pipe("alloy", [(u, .957, .118), (u, .966, .394), (u, 1.122, .396), (u, 1.122, .279)], .006, 24, 1)
+    pipe("alloy", [(u, .957, .118), (u, .966, .394), (u, 1.122, .396), (u, 1.122, .310)], .006, 24, 1)
 spin(
     "pearl",
     1.099,
     1.118,
-    0.284,
-    [(0, 0), (0.125, 0), (0.148, 0.009), (0.154, 0.045), (0.146, 0.045), (0.139, 0.012), (0, 0.012)],
+    0.309,
+    [(0, 0), (0.125, 0), (0.148, 0.009), (0.150, 0.045), (0.146, 0.045), (0.139, 0.012), (0, 0.012)],
     32,
 )
 wall(2.35, 5.25, -90)
@@ -1487,6 +1490,9 @@ for sign in [-1, 1]:
         y = 0.59 + 0.126 * j
         face("slate", [(sign * 0.982 + u, y + h, d) for u, h, d in
                        ((-0.169, 0, -0.091), (0.169, 0, -0.091), (0.169, 0.01, -0.062), (-0.169, 0.01, -0.062))])
+    # Screen service handles bridge the depth of the vent on two mounting ears.
+    for level in (1.228, 1.794):
+        bar("frame",sign*.85,level,-.039,.047,.048,.093)
     grip(sign * 0.85, 1.511, 0.005, 0.02, 0.566)
 bar("slate", 0, 0.466, -0.082, 1.588, 0.13, 0.315)
 # Edge gasket beneath the angled steel fascia and light catching the flutes.
@@ -1511,12 +1517,12 @@ for i in range(10):
     tie = socket + Vector((.008*sin(i*1.6), -.007 - .029*(.5+.5*sin(3.7*i)), .005))
     cord = Vector((.0017,0,0))
     face("frame", [socket-cord, tie-cord, tie+cord, socket+cord])
-    for j in range(8):
-        phi = i*1.43 + j*pi/4
-        u = (.069 + .027*cos(2.1*i+j))*cos(phi)
-        end = tie + Vector((u, -.043-.022*sin(phi*3), .049*sin(phi)))
-        blade("leaf" if j%2 else "sage", tie, end, .0122, phi*.52)
-    for j in range(7):
+    for j in range(4):
+        phi = i*1.43 + j*tau/4 + .28*cos(5*i-j)
+        u = (.077 + .028*cos(2.1*i+j))*cos(phi)
+        end = tie + Vector((u, -.048-.031*sin(phi*3), .049*sin(phi)))
+        blade("leaf" if j%2 else "sage", tie, end, .023, phi*.52)
+    for j in range(6):
         a = j * 2.4 + rng.uniform(-.32, .32)
         length = rng.uniform(.061, .123)
         fall = rng.uniform(.075, .151)
@@ -1525,15 +1531,15 @@ for i in range(10):
         run = Vector((max(-.731-x,min(.731-x,spread)), -fall, length*sin(a)*.42))
         stem = Vector((.0016, 0, 0))
         face("mossDeep", [tie-stem, tie+run-stem, tie+run+stem, tie+stem])
-        for k in range(5):
-            root = tie + run * (.11 + .222*k)
+        for k in range(4):
+            root = tie + run * (.04 + .319*k)
             angle = a + (-1)**k * rng.uniform(.54, 1.43)
-            reach = rng.uniform(.029, .061)
+            reach = rng.uniform(.035, .068)
             tip = root + Vector((reach*cos(angle), -rng.uniform(.012, .046), reach*sin(angle)*.49))
-            tip.x = max(-.762,min(.762,tip.x))
-            width = rng.uniform(.0085, .016)
+            tip.x = max(-.753,min(.753,tip.x))
+            width = rng.uniform(.011, .018)
             blade(rng.choice(["mossDark", "leaf", "mossDeep", "sage", "sprig"]),
-                  root, tip, width, sin(angle)*.92 + rng.uniform(-.52,.52))
+                  root, tip, width, sin(angle)*.92 + rng.uniform(-.52,.52), k == 3)
 
 wall()
 
@@ -1758,9 +1764,9 @@ for j in range(4):
         screen("screenPale", x, y_dial, 0.004, 0.004, 0.028)
 # Grid under the meter bank and outside channel keys.
 for x in (0.295, 0.422, 0.59, 0.65):
-    for j in range(26):
+    for j in range(0,26,2):
         screen("screenGrid", x, 1.482 + j * 0.021, 0.003, 0.003, 0.019)
-for i in range(68):
+for i in range(0,68,2):
     for y in [1.461, 2.044, 2.029]:
         screen("screenGrid", -0.65 + 0.0195 * i, y, 0.0025, 0.0025, 0.019)
 # Ruled corners on the eight channel tabs and a fine vertical divider.
@@ -2043,7 +2049,7 @@ for x in (-0.635, 0.435):
     bar("red", x, 0.007, -1.65, 0.07, 0.014, 1.5)
     bar("alloy", x, H - 0.034, -1.65, 0.07, 0.068, 1.5)
     for post in (-.94,-2.27):
-        rod("frame",x,.04,post,.034,.056,q=24)
+        spin("frame",x,0,post,[(.034,0),(.034,.068)],24)
     pipe("silver", [(x, 0, -0.94), (x, 1.02, -0.94), (x, 1.02, -2.27), (x, 0, -2.27)], 0.024, 24, 2)
     bar("frame", x, 0.48, -1.605, 0.036, 0.045, 1.33)
     for z in (-.94,-2.27):
@@ -2101,7 +2107,7 @@ def remove_buried():
     extent=np.einsum("nij,ni->nj",abs(bases),half)
     for ob in parts:
         mesh=ob.data
-        if len(mesh.polygons)<2 or mesh.materials[0].name.startswith("lamp"):
+        if not mesh.polygons or mesh.materials[0].name.startswith("lamp"):
             continue
         p=np.array([v.co[:] for v in mesh.vertices])
         lo,hi=p.min(0),p.max(0)
@@ -2119,7 +2125,9 @@ def remove_buried():
                     probe=np.array(f.center[:])+.00002*np.array(f.normal[:])
                     if np.all(abs(bases[i]@(probe-centres[i]))<half[i]):
                         hidden.add(f.index)
-        if hidden and len(hidden)<len(mesh.polygons):
+        if hidden and len(hidden)==len(mesh.polygons):
+            mesh.clear_geometry()
+        elif hidden:
             bm=bmesh.new()
             bm.from_mesh(mesh)
             bmesh.ops.delete(bm,geom=[f for f in bm.faces if f.index in hidden],context="FACES")
@@ -2127,6 +2135,13 @@ def remove_buried():
             bm.free()
 
 remove_buried()
+parts = model.nodes["galley"]["pieces"]
+# Remove emptied objects from the scene too. The GLB exporter otherwise
+# writes a separate transform node for each fully enclosed part.
+for ob in list(parts):
+    if len(ob.data.polygons) == 0:
+        parts.remove(ob)
+        bpy.data.objects.remove(ob, do_unlink=True)
 counts = model.finish()
 
 
@@ -2214,18 +2229,18 @@ for ob in model.made.values():
                     elif z < 5.26:
                         k *= 0.41
                 if m == "islandBlue":
-                    k *= .94
+                    k *= .77
                 if m == "joint" and x > 1.55 and z > 5.5:
                     k *= 0.47
             if m == "displaySteel":
-                k *= 2.29
+                k *= 2.47
             if m in ("canEnamel", "capEnamel", "splash"):
-                k *= {"capEnamel": 1.15, "canEnamel": .87, "splash": .82}[m]
+                k *= {"capEnamel": 1.32, "canEnamel": .93, "splash": .68}[m]
             if m in ("sage", "mossDeep", "leaf", "sprig", "mossDark"):
                 # Lighter ridge and darker foot survive the game's directional light.
                 v = ob.data.vertices[ob.data.loops[i].vertex_index].co
                 px, py, pz = kit.TO_BLENDER.inverted() @ v
-                k *= (.22 + .13 * min(1, max(0, (1.16-py)*7))) if px < -3.12 else .39
+                k *= (.36 + .26 * min(1, max(0, (1.20-py)*8))) if px < -3.12 else .46
             if m in ("lampBelt", "lampFrost"):
                 v = ob.data.vertices[ob.data.loops[i].vertex_index].co
                 x, y, z = kit.TO_BLENDER.inverted() @ v
@@ -2257,7 +2272,7 @@ for ob in model.made.values():
 
 # UV metre scale is in kit.Model.add. Embed the two shared tiles in the packed GLB.
 def apply_maps():
-    for key in ("panel_map", "plate_map", "lampApron","frame","slate","hull","alloy","displaySteel","joint","silver"):
+    for key in ("panel_map", "plate_map", "lampApron","frame","slate","hull","alloy","displaySteel","joint","silver","pearl","canEnamel","capEnamel","splash","islandBlue"):
         tile={"plate_map":"plate","lampApron":"apron"}.get(key,"panel")
         m = model.mats[key]
         t = m.node_tree
@@ -2294,20 +2309,20 @@ def emissive():
         bs = next(x for x in tree.nodes if x.type == "BSDF_PRINCIPLED")
         bs.inputs["Emission Color"].default_value = m.diffuse_color
         bs.inputs["Emission Strength"].default_value = {
-            "lampTable": 0.45,
+            "lampTable": 0.40,
             "lampRim": 0.425,
-            "lampApron": 0.32,
+            "lampApron": 0.28,
             "lampGarden": 1.03,
             "lampIce": 1.46,
             "lampStrip": 1.31,
-            "lampShelf": 0.60,
-            "lampWhite": 1.55,
+            "lampShelf": 0.46,
+            "lampWhite": 1.21,
             "lampFrost": 0.34,
             "lampBelt": 0.42,
-            "lampNiche": 0.85,
-            "lampRack": 0.74,
-            "lampHerb": 0.84,
-            "lampWash": 1.26,
+            "lampNiche": 1.1,
+            "lampRack": 0.89,
+            "lampHerb": 1.03,
+            "lampWash": 1.56,
         }.get(m.name, 0.95)
 
 

@@ -354,7 +354,7 @@ for k,m in model.mats.items():
         m.use_backface_culling=True
     if k.startswith(('lamp','screen')):
         bs.inputs['Emission Color'].default_value=(*lin(colors[k]),1)
-        bs.inputs['Emission Strength'].default_value=dict(screen_pad=.48,screen_green=.75,lamp_strip=3.02,lamp_deck=6.9,lamp_bay=1.23,screen_status=8.7).get(k,1.7)
+        bs.inputs['Emission Strength'].default_value=dict(screen_pad=.48,screen_green=.75,lamp_strip=3.02,lamp_deck=6.9,lamp_bay=1.06,screen_status=8.7).get(k,1.7)
     # The gunmetal swatch uses the pressed stock relief at reduced strength.
     if k=='gun':
         n=t.nodes.new('ShaderNodeTexImage')
@@ -407,10 +407,16 @@ def box(m,x,y,z,w,h,d,b=0):
     # against their shoes and need no compound corner bevel there.
     if b and node.startswith('suit_'):
         # Pressed armour with clipped corners and a flat mounting back.
-        poly(m,octo(x,y,w,h,b),z,d)
+        points=octo(x,y,w,h,b)
+        cover=kit.extrude(points,d,0,'xy',(0,0,z))
+        if z>0 or abs(x)<.01 and z<-.1:
+            for f in list(cover.faces):
+                if len(f.verts)>4 and (f.calc_center_median().z-z)*z<0:
+                    cover.faces.remove(f)
+        add(m,cover)
         return
     # Small sockets below the grip are folded flat.
-    if b and w<=.04 and d<=.07 and h<.12:
+    if b and max(w,h,d)<=.071 and b<=.003:
         b=0
     if b and h>w*1.3 and h>d*1.3:
         body=kit.extrude(octo(0,0,w,d,b),h,0,'xz',(x,y,z))
@@ -419,7 +425,14 @@ def box(m,x,y,z,w,h,d,b=0):
     elif b and d>h*1.3 and d>w*1.3:
         body=kit.extrude(octo(0,0,w,h,b),d,0,'xy',(x,y,z))
     else:
-        body=kit.box(w,h,d,(x,y,z),b)
+        # Short castings have a folded perimeter on their broad face.
+        # Only the exposed profile needs the full clipped corners.
+        if b and d<=min(w,h):
+            body=kit.extrude(octo(0,0,w,h,b),d,0,'xy',(x,y,z))
+        elif b and h<=min(w,d):
+            body=kit.extrude(octo(0,0,w,d,b),h,0,'xz',(x,y,z))
+        else:
+            body=kit.box(w,h,d,(x,y,z),b)
     add(m,body)
     if not b and all(max(abs(v) for v in col)>.99999 for col in at.to_3x3().col):
         solids[node].append(body)
@@ -512,6 +525,16 @@ def path(m,pts,r,n=6,k=1):
 def bar(m,a,b,w,h=None):
     p,q=Vector(a),Vector(b)
     bm=kit.box(w,h or w,(q-p).length,(0,0,0),0)
+    if node.startswith('suit_'):
+        # Conceal the ends of the connecting strips under the captured returns.
+        if m in ('armor','gun','chrome','edge') and min(a[1],b[1])>1.75:
+            for face in list(bm.faces):
+                face.normal_update()
+                if abs(face.normal.z)>.999:bm.faces.remove(face)
+        # Strapping cut square where it beds into the mounting blocks.
+        for face in list(bm.faces):
+            face.normal_update()
+            if face.normal.y<-.99 and w>=.04:bm.faces.remove(face)
     bm.transform(Matrix.Translation((p+q)*.5) @ (q-p).to_track_quat('Z','Y').to_matrix().to_4x4())
     add(m,bm)
 
@@ -649,9 +672,23 @@ def plate_group(side):
         rings=[]
         for y,x,depth,w,h in sections:
             rings.append(dict(y=y,rx=w,rz=h,cx=x,cz=depth,n=2.5 if y==.24 else power))
-        n=max(n,16)
+        # The outer rings of the articulated joints are turned on 24 stations.
+        n=max(n,24 if abs(sections[0][1])>.20 else 16)
         bm=kit.loft(rings,n)
         # End caps buried within the adjacent part.
+        if sections[-1][0]==1.676:
+            for f in list(bm.faces):
+                if len(f.verts)==n and f.calc_center_median().y>1.675:bm.faces.remove(f)
+            # Radiused crown landing on the top of the sleeve.
+            crown=bm.verts.new((sections[-1][1],1.692,.012))
+            for edge in list(bm.edges):
+                if min(v.co.y for v in edge.verts)>1.675:
+                    v,w=edge.link_loops[0].vert,edge.link_loops[0].link_loop_next.vert
+                    bm.faces.new((w,v,crown))
+        if sections[0][0]==.101:
+            # The single tread-to-boot boundary is shared. Close the sole only.
+            for f in list(bm.faces):
+                if len(f.verts)==n and f.calc_center_median().y>.12:bm.faces.remove(f)
         if sections[0][0]>.135:
             for face in list(bm.faces):
                 if len(face.verts)!=n:continue
@@ -665,9 +702,27 @@ def plate_group(side):
             for f in list(bm.faces):
                 f.normal_update()
                 if f.normal.z < -.01:bm.faces.remove(f)
+        # The backing of each applied pressing is buried under the shell.
+        # Preserve its two return flanges, but omit the inside of the pressing.
+        if sections[0][1]==0 and sections[0][2]>0 and (sections[0][0]<1.7 or sections[0][0]==1.757):
+            for f in list(bm.faces):
+                if all(v.co.z<.088 for v in f.verts):bm.faces.remove(f)
         add(m,bm)
-    def oval(m,x,y,z,a,b,c,n=16,r=4):
-        add(m,kit.ball(1,(x,y,z),max(n,16),r,(a,b,c)))
+    def shield(m,centre,radii):
+        # Three spun stations normal to the knee; the perimeter passes
+        # under the flexible fabric so the rolled edge has no open back.
+        with local(centre,90,axis='X'):
+            w,h,d=radii
+            cap=kit.loft([dict(y=d*t,rx=w*f,rz=h*f) for t,f in
+                          ((-.34,.92),(.26,1),(.82,.66))],24,False)
+            point=cap.verts.new((0,d,0))
+            for edge in list(cap.edges):
+                if min(v.co.y for v in edge.verts)>.8*d:
+                    cap.faces.new((edge.verts[1],edge.verts[0],point))
+            bmesh.ops.recalc_face_normals(cap,faces=cap.faces[:])
+            if max(cap.faces,key=lambda f:f.calc_center_median().y).normal.y<0:
+                bmesh.ops.reverse_faces(cap,faces=cap.faces[:])
+            add(m,cap)
     skin('rubber',[(.97,0,0,.095,.09),(1.06,0,0,.167,.117),(1.16,0,0,.142,.102),
                    (1.50,0,0,.204,.142),(1.62,0,0,.211,.11),(1.70,0,0,.10,.092)],10)
     skin('armor',[(1.12,0,0,.167,.112),(1.165,0,0,.168,.12),(1.19,0,0,.144,.117)],8)
@@ -706,10 +761,19 @@ def plate_group(side):
         wrist=(1.045,hand,.041,.065,.071)
         joint=(1.215,elbow,.01,.066,.071)
         skin('rubber',[(.846,hand,.052,.024,.028),(.91,hand,.052,.054,.066),cuff])
-        skin('shell',[wrist,(1.168,elbow,.024,.074,.078),joint])
-        skin('rubber',[joint,(1.288,elbow,-.006,.061,.061),(1.50,i*.228,0,.088,.092),(1.57,i*.21,0,.087,.095)])
-        oval('armor',i*.215,1.55,.012,.098,.142,.125,24,4)
-        oval('shell',hand-i*.037,.932,.088,.023,.047,.023,16,3)
+        # Form both halves of the elbow around a common rolled bearing.
+        skin('shell',[wrist,(1.18,elbow,.019,.077,.08),joint])
+        # A continuous sleeve under the shoulder. Its own turned crown
+        # forms the cap, avoiding a second, intersecting upper arm.
+        skin('rubber',[joint,(1.26,elbow,-.002,.069,.073),
+                       (1.448,i*.238,.003,.085,.096)])
+        skin('armor',[(1.448,i*.238,.003,.085,.096),(1.49,i*.225,.012,.094,.115),
+                      (1.55,i*.215,.012,.098,.125),(1.61,i*.215,.012,.09,.114),
+                      (1.676,i*.215,.012,.046,.059)])
+        # Return into the glove along a short saddle at the thumb.
+        # Bulb of the thumb rolls back into the palm at the web.
+        skin('shell',[(.888,hand-i*.029,.07,.012,.012),
+                      (.932,hand-i*.037,.088,.023,.024),(.969,hand-i*.026,.064,.011,.011)])
         skin('gun',[cuff,wrist],16,2.5)
         box('gun',i*.149,1.153,.111,.055,.087,.068,.006)
         bar('black',(i*.167,1.604,.097),(i*.108,1.368,.161),.041,.021)
@@ -717,19 +781,22 @@ def plate_group(side):
         rect('red',i*.225,1.506,.130,.038,.023)
 
         # Secondary strap stitched flush to the high side of the harness.
-        bar('steel',(i*.166,1.60,.142),(i*.109,1.37,.172),.009,.004)
+        # Narrow reflective insert laid in the centre of the webbing.
+        poly('steel',[(i*.161,1.60),(i*.17,1.60),(i*.113,1.37),(i*.104,1.37)],.164)
         # Raised segmented flex joints and umbilical collar.
         rect('shell',x,.365,.087,.091,.016)
         rect('shell',elbow,1.281,.058,.081,.019)
         for y in (1.387,1.454,1.521):
             rect('gun',i*.148,y,.171,.044,.02)
         path('rubber',[(i*.104,1.692,-.034),(i*.203,1.505,.086),
-                       (i*.152,1.174,.109)],.022,24,1)
+                       (i*.152,1.174,.119)],.022,24,1)
         for y in (1.319,1.397,1.478):
             rect('edge',i*.108,y,.176,.019,.007)
-        with local((i*.152,1.174,.109),-8*i):
-            pin('steel',0,0,0,.028,.035,'y',24,open_ends=True)
-        poly('gun',[(x-.035,.637),(x+.035,.637),(x+.051,.585),(x,.55),(x-.051,.585)],.127,.028)
+        # The hose lands in a flat socket plate captured by the waist lug.
+        rect('chrome',i*.149,1.158,.146,.043,.021)
+        rect('rubber',i*.149,1.158,.147,.029,.009)
+        # Compound knee shell with a rolled rim and an embedded back.
+        shield('gun',(x,.592,.108),(.065,.067,.048))
         for j in range(3):
             rect('gap',hand+i*(j-1)*.02,.915,.113-.006*abs(j-1),.006,.039)
 
@@ -1126,7 +1193,35 @@ def store_room():
         box('gun',.724,2.301,6.124,1.49,.042,.459)
         for u in (-.008,1.454):
             box('edge',u,1.11,6.379,.041,2.22,.052)
-
+        # End the threshold in a countersunk tread rather than open space.
+        box('plate_map',.725,-.015,6.083,1.51,.03,.55)
+        # Two underside stiffeners of the sill lamp, returned into the liners.
+        for side in (-1,1):
+            u=.725+side*.691
+            box('steel',u,.026,6.086,.068,.052,.452,.009)
+            with local((u,.026,5.859),180):
+                rect('edge',0,0,0,.044,.035)
+                dial(0,0,.001,.012,3)
+        with local((.725,.0006,6.083),-90,axis='X'):
+            ring('edge',octo(0,0,1.426,.465,.036),.001,0,.012)
+            for side in (-1,1):
+                for t in (-.176,.176):
+                    dial(.668*side,t,.002,.016,3)
+        for u in (.016,1.434):
+            # The flanges sit on the solid sides of the closed landing.
+            with local((u,0,5.80)):
+                box('gun',0,.014,.006,.211,.028,.306,.019)
+                box('steel',0,.032,.006,.195,.016,.29,.014)
+                box('panel_map',0,.094,.0,.164,.116,.225,.015)
+                box('edge',0,.148,.003,.174,.028,.239,.009)
+                with local((0,.041,.006),-90,axis='X'):
+                    for j in (-1,1):
+                        for k in (-1,1):
+                            box('chrome',j*.075,k*.123,.003,.029,.031,.008)
+                            dial(j*.075,k*.123,.0075,.013,3)
+                with local((0,0,-.115),180):
+                    rect('steel',0,.094,0,.108,.055)
+                    for j in (-1,1):dial(.035*j,.094,.001,.012,3)
 
 def door_face(outer,s):
     # Canted viewport in the inner leaf and a matching blind recess in the outer.
@@ -1918,6 +2013,21 @@ with local((-.587,0,7.738),-90):
 # the last cells visible. The concealed marker lights the outer margin.
 box('gun',-.359,.222,7.797,.175,.427,.121)
 box('steel',-.457,.207,7.802,.028,.018,.141)
+# Cast foot under the projecting store stile. The tongue ties back to
+# the inner frame. The front lip stops short of the illuminated cells.
+box('rubber',-.356,.008,7.819,.307,.016,.237,.018)
+box('edge',-.356,.024,7.819,.303,.018,.233,.017)
+box('gun',-.357,.066,7.797,.202,.074,.146,.019)
+box('steel',-.357,.102,7.797,.207,.014,.155,.013)
+with local((-.356,.034,7.819),-90,axis='X'):
+    for i in (-1,1):
+        for j in (-1,1):
+            box('gun',i*.124,j*.089,.004,.039,.036,.011)
+            dial(i*.124,j*.089,.010,.017,3)
+with local((-.357,.069,7.7236),180):
+    for i in (-1,1):dial(i*.064,0,0,.014,3)
+    rect('yellow',0,0,.001,.054,.009)
+
 box('lamp_strip',-.414,.071,7.753,.045,.014,.056)
 with local((-.458,0,7.73),-90):
     poly('edge',[(.012,.12),(.105,.135),(.105,.534),(-.065,.894),(-.069,.771),(.012,.47)],.006,.017)
@@ -2007,13 +2117,13 @@ def remove_boxed_faces():
             for pt in [centre]+[v.co.lerp(centre,.03) for v in face.verts]:
                 start=pt+offset
                 for d in directions:
-                    if d.dot(n)>.01 and tree.ray_cast(start,d,.194)[0] is None:
+                    if d.dot(n)>.02 and tree.ray_cast(start,d,.285)[0] is None:
                         return True
             return False
         for body in surfaces:
             # Collect before removal so a cut does not mask its neighbours.
             hidden=[f for f in body.faces if not all(len(e.link_faces)==1 for e in f.edges)
-                    and f.calc_area()<.04 and not exposed(f)]
+                    and f.calc_area()<.11 and not exposed(f)]
             for f in hidden:body.faces.remove(f)
 
 remove_boxed_faces()
@@ -2104,9 +2214,10 @@ for ob in model.made.values():
                 x,depth,y=mesh.vertices[mesh.loops[k].vertex_index].co
                 z=-depth
                 # Same satin steel on the fixed apron, cut-outs and lift-out plate.
-                if m.name=='plate_map' and 3.54 < -face.center.y < 5.82 and y<.01 and face.center.x<-.90:
-                    s=.61
-                    color=(s*.54,s*.82,s,1.)
+                if m.name=='plate_map' and 3.54 < -face.center.y < 6.407 and y<.01 and face.center.x<-.90:
+                    s=.94
+                    color=(s*.77,s*.92,s,1.)
+                    if z>6.405:color=(.82,.98,1.,1.)
 
                 elif z>3.55 and y<2.45:
                     # Reflected light from the upright diffusers and lens groups.
@@ -2138,7 +2249,7 @@ for ob in model.made.values():
                 s*=.62
             if ob.name.startswith('suit_') and m.name in ('armor','shell','gun','edge','steel','trim'):
                 # Cold edge return around the pauldron and helmet rings.
-                normal=face.normal
+                normal=mesh.vertices[mesh.loops[k].vertex_index].normal
                 high=mesh.vertices[mesh.loops[k].vertex_index].co.z
                 rim=max(0,normal.z)*max(0,min(1,(high-1.22)*3))
                 color=(s*(.14+.53*rim),s*(.29+.71*rim),s*(.32+.65*rim),1.)
@@ -2238,8 +2349,10 @@ if 'round' in args:
         return ob
     area((2.03,1.33,5.917),(1.741,.492,5.94),1.41,.33,3,(.72,1,.86)).data.specular_factor=.05
     for z in (4.28,5.12,5.95,6.77,7.58):
-        area((2.718,1.42,z),(1.51,1.123,z),.58,1.69,7,(.39,.82,.73))
+        area((2.718,1.42,z),(1.51,1.123,z),.58,1.69,7,(.56,.88,.76))
         area((2.127,2.31,z),(2.4,.44,z),.57,.35,3,(.67,1,.96))
+    # Broad landing bounce from the passage diffusers.
+    area((-3.45,.86,5.846),(-3.47,.018,5.874),.22,.88,9,(.42,.77,.93))
     area((-.66,2.44,4.86),(-2.25,.08,5.12),.72,.99,14,(.39,.78,.98))
     area((-2.44,2.58,6.92),(-3.13,1.25,7.05),.71,.83,23,(.46,.84,1))
     for z in (4.53,5.1,5.71,6.47,7.53):

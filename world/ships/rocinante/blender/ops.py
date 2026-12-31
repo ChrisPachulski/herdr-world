@@ -144,10 +144,12 @@ def framed(outline: list, windows: list, depth: float = 0.03, bevel: float = 0.0
     signs = [1] + [-1] * len(windows)
     tops = flat(bm, [inset(loop, s * bevel) for loop, s in zip(loops, signs)], depth)
     for loop, s, top in zip(loops, signs, tops):
-        low = [bm.verts.new((*p, foot)) for p in loop]
+        # A flush countersink needs only the return from the chamfer.
+        low = [bm.verts.new((*p, foot)) for p in loop] if depth - bevel - foot > .00001 else None
         mid = [bm.verts.new((*p, depth - bevel)) for p in loop]
         for a, b in ([(low, mid), (mid, top)] if s > 0 else [(mid, low), (top, mid)]):
-            bridge(bm, a, b)
+            if a is not None and b is not None:
+                bridge(bm, a, b)
     bm.normal_update()
     return bm
 
@@ -330,7 +332,7 @@ def hexes(points: list, r: float, h: float, z: float, sides: tuple) -> bmesh.typ
 STROKES = {                                                 # stencil letters as lines on a 2 by 4 grid
     'A': [(0, 0, 0, 4), (0, 4, 2, 4), (2, 4, 2, 0), (0, 2, 2, 2)], 'C': [(2, 4, 0, 4), (0, 4, 0, 0), (0, 0, 2, 0)], 'D': [(0, 0, 0, 4), (0, 4, 1.6, 4), (2, 3.6, 2, 0.4), (1.6, 0, 0, 0)],
     'E': [(2, 4, 0, 4), (0, 4, 0, 0), (0, 0, 2, 0), (0, 2, 1.6, 2)], 'F': [(2, 4, 0, 4), (0, 4, 0, 0), (0, 2, 1.6, 2)], 'G': [(2, 4, 0, 4), (0, 4, 0, 0), (0, 0, 2, 0), (2, 0, 2, 2)], 'H': [(0, 0, 0, 4), (2, 0, 2, 4), (0, 2, 2, 2)],
-    'I': [(1, 0, 1, 4)], 'K': [(0, 0, 0, 4), (2, 4, 0, 2), (0, 2, 2, 0)], 'L': [(0, 4, 0, 0), (0, 0, 2, 0)], 'N': [(0, 0, 0, 4), (0, 4, 2, 0), (2, 0, 2, 4)], 'O': [(0, 0, 0, 4), (0, 4, 2, 4), (2, 4, 2, 0), (2, 0, 0, 0)],
+    'M': [(0,0,0,4),(0,4,1,1.6),(1,1.6,2,4),(2,4,2,0)], 'I': [(1, 0, 1, 4)], 'K': [(0, 0, 0, 4), (2, 4, 0, 2), (0, 2, 2, 0)], 'L': [(0, 4, 0, 0), (0, 0, 2, 0)], 'N': [(0, 0, 0, 4), (0, 4, 2, 0), (2, 0, 2, 4)], 'O': [(0, 0, 0, 4), (0, 4, 2, 4), (2, 4, 2, 0), (2, 0, 0, 0)],
     'P': [(0, 0, 0, 4), (0, 4, 2, 4), (2, 4, 2, 2), (2, 2, 0, 2)], 'R': [(0, 0, 0, 4), (0, 4, 2, 4), (2, 4, 2, 2), (2, 2, 0, 2), (0.8, 2, 2, 0)], 'S': [(2, 4, 0, 4), (0, 4, 0, 2), (0, 2, 2, 2), (2, 2, 2, 0), (2, 0, 0, 0)],
     'T': [(0, 4, 2, 4), (1, 4, 1, 0)], 'U': [(0, 4, 0, 0), (0, 0, 2, 0), (2, 0, 2, 4)], 'V': [(0, 4, 1, 0), (1, 0, 2, 4)], 'W': [(0, 4, 0.4, 0), (0.4, 0, 1, 3), (1, 3, 1.6, 0), (1.6, 0, 2, 4)], '-': [(0.3, 2, 1.7, 2)],
     '0': [(0, 0, 0, 4), (0, 4, 2, 4), (2, 4, 2, 0), (2, 0, 0, 0)], '1': [(1, 0, 1, 4)], '2': [(0, 4, 2, 4), (2, 4, 2, 2), (2, 2, 0, 2), (0, 2, 0, 0), (0, 0, 2, 0)], '3': [(0, 4, 2, 4), (2, 4, 2, 0), (2, 0, 0, 0), (0.4, 2, 2, 2)],
@@ -421,10 +423,17 @@ def maps() -> None:
     fade = np.clip(1-edge/.043,0,1)
     wear = fade*np.clip(.46*rub+.19*fine,0,1)
     hair = np.exp(-((edge-.014)/.0016)**2)
+    # Paired roll marks and a narrow clearance groove on pressed panels.
+    crease = np.exp(-((edge-.079)/.0019)**2)
+    ticks = (np.abs((x*32)%1-.5)<.22) & (np.abs(up-.065)<.003)
+    h -= .00033*crease + .00012*ticks
+    tone += .075*ticks - .16*crease
     h += .000058*wear - .00033*hair + .000018*brush
     tone += .19*wear - .20*hair + .025*brush
     tone += -.42*well + .56*collar - .48*slot
     tile('panel', h, PANEL_TILE, tone[..., None] * np.array([0.98, 1.0, 1.01], np.float32))
+    if 'panel' in sys.argv:
+        return
     k = 8                                                   # bars across the tile, each its cell's long way, by turns
     cu, cv = x * k, up * k
     odd = (np.floor(cu) + np.floor(cv)) % 2
@@ -454,10 +463,10 @@ def maps() -> None:
 ###############
 
 kit.reset()
-if 'maps' in sys.argv or any(not os.path.isfile(os.path.join(HERE, f'ops-{kind}-{layer}.jpg'))
+if 'maps' in sys.argv or 'panel' in sys.argv or any(not os.path.isfile(os.path.join(HERE, f'ops-{kind}-{layer}.jpg'))
                              for kind in ('panel', 'plate') for layer in ('color', 'normal')):
     maps()
-if '--' in sys.argv and 'maps' in sys.argv[sys.argv.index('--') + 1:]:
+if '--' in sys.argv and any(flag in sys.argv[sys.argv.index('--') + 1:] for flag in ('panel','maps')):
     sys.exit(0)
 kit.reset()
 model = kit.Model('ops', {name: (linear(text), 0.6, 0.0) for name, text in HEX.items()}, {'rays': 18, 'reach': 0.4, 'floor': 0.0})
@@ -585,7 +594,7 @@ for i, w in enumerate(glass):
                           for u,v in ((j,k),(j+1,k),(j+1,k+1),(j,k+1))])
     for name,bm in layers.items():
         put(name, stood(bm,*WALL), ends=WALL_TURN)
-    put('black', stood(pad(c + 0.045, c + step - wide - 0.045, 0.02, up(head) + 0.10, 0.028, 0.052), *WALL), ends=WALL_TURN)
+    put('black', stood(sheet(rect(c + .045,.02,c + step - wide - .045,up(head) + .10),.032), *WALL), ends=WALL_TURN)
     put('trim', stood(ring(w, .018, .014), *WALL), ends=WALL_TURN)
     # Fine lower reveal and the return along the column, seen in 27 and 30.
     put('steel', stood(sheet(rect(a, b-.019, c, b-.009), .009), *WALL), ends=WALL_TURN)
@@ -597,7 +606,7 @@ for i, w in enumerate(glass):
     for z in (a + 0.086, c - 0.086):                          # two long handles to a panel
         s0, s1 = b + 0.205 * (d - b), b + 0.63 * (d - b)
         pull = pipe([(z, s0, .075), (z, s1, .075)], .012, 24)
-        put('rubber', stood(pull, *WALL), ends=WALL_TURN)
+        put('rubber', stood(pull, *WALL), ends=WALL_TURN,smooth=42)
         for s in (s0, s1):
             # Saddle with the mounting back open against the glass.
             put('black', stood(pad(z-.016,z+.016,s-.022,s+.022,.004,.088), *WALL), ends=WALL_TURN)
@@ -737,6 +746,11 @@ for low, high, deep in ((DECK, 0.40, 0.42), (0.41, 0.70, 0.38)):  # 24 25 23 29:
     for x in (2.62, 3.10):
         put('black', stood(pad(-x-.08,-x,high-.14,high-.05,0,.022),
                            (0,0,front+.01),(-1,0,0),(0,1,0)), ends=LENS_TURN)
+    # The net returns over the lid. Close the blank end against the rib.
+    put('case', stood(sheet(rect(2.34,low,3.35,high)),(0,0,8.02),(1,0,0),(0,1,0)), ends=LENS_TURN)
+    put('trim',stood(sheet(rect(7.68,high-.113,7.98,high-.09)),(2.339,0,0),ALONG,(0,1,0)),ends=LENS_TURN)
+    put('rubber',stood(sheet(rect(7.73,high-.20,7.898,high-.129)),(2.339,0,0),ALONG,(0,1,0)),ends=LENS_TURN)
+    put('steel',stood(sheet(rect(7.748,high-.159,7.88,high-.141)),(2.338,0,0),ALONG,(0,1,0)),ends=LENS_TURN)
 # Flat webbing with a sloping top, tight over the shoulders of the cases.
 for x in (2.41, 2.63, 2.85, 3.07, 3.29):
     put('net',stood(sheet(rect(x-.013, 0, x+.013, math.hypot(.715-DECK,.044))),
@@ -751,31 +765,50 @@ for x in (2.35, 2.61, 2.87, 3.13):
                                 (mid+.124*direction,.70), (mid+.10*direction,.70)]),
                          (0,0,7.5565), (1,0,0), (0,1,.075)), ends=LENS_TURN)
 for y in (0.23, 0.44, 0.61):
-    put('net',stood(sheet(rect(-3.38,y-.011,-2.32,y+.011)),(0,0,7.560+y*.075),(-1,0,0),(0,1,0)),ends=LENS_TURN)
+    put('net',stood(sheet(rect(-3.303,y-.011,-2.397,y+.011)),(0,0,7.560+y*.075),(-1,0,0),(0,1,0)),ends=LENS_TURN)
 
 # Web buckles and compression seams on the visible end of the upper case (30).
 for h in (.811,.958):
     put('steel', against(bx(1.153,1.209,h,h+.012,8.83,10.25),0,1),(1,))
 for z in (9.18, 9.55, 9.95):
-    put('steel',bx(1.142,1.19,.362,.41,z-.034,z+.034),(1,))
+    put('steel',against(bx(1.142,1.19,.362,.41,z-.034,z+.034),0,1),(1,))
 # The two campaign chests against the far bank below the glass (30).
 # The side of the upper case shows above the table at left in 30.
 for z in (8.98, 9.39, 9.77, 10.13):
     put('steel', against(bx(1.152,1.195,.852,1.015,z-.021,z+.021),0,1), (1,))
-put('panel_map_dark', bx(1.18,1.66,.854,1.01,8.82,10.26,.02), (1,))
+put('panel_map_light', bx(1.18,1.66,.854,1.01,8.82,10.26,.02), (1,))
 # Two rows of lift sockets caught by the light from the panes.
 for z in (9.15, 9.58, 9.97):
     put('black', against(bx(1.168,1.19,.907,.966,z-.072,z+.072),0,1), (1,))
     put('steel', against(bx(1.159,1.181,.948,.962,z-.048,z+.048),0,1), (1,))
-put('black', bx(1.17,1.68,.977,.991,8.81,10.27), (1,))
+put('trim', bx(1.17,1.68,.977,.991,8.81,10.27), (1,))
 for y in (DECK, .455):
-    put('panel_map',bx(1.18,1.66,y,y+.34,8.82,10.26,.021),(1,))
-    put('black',bx(1.169,1.69,y+.241,y+.264,8.81,10.27),(1,))
-    put('chrome',against(bx(1.161,1.26,y+.326,y+.368,8.902,10.182),0,1),(1,))
+    put('panel_map_light',bx(1.18,1.66,y,y+.34,8.82,10.26,.021),(1,))
+    put('trim',bx(1.169,1.69,y+.241,y+.264,8.81,10.27),(1,))
+    put('chrome',bx(1.161,1.26,y+.326,y+.368,8.902,10.182),(1,))
 for z in (8.98,9.39,9.77,10.13):
-    put('rubber',bx(1.159,1.69,DECK,.793,z-.024,z+.024),(1,))
+    put('pipe',against(bx(1.159,1.69,DECK,.793,z-.024,z+.024),1,-1),(1,))
     put('steel',bx(1.15,1.18,.631,.679,z-.031,z+.031),(1,))
-put('panel_map_dark',bx(1.20,1.68,.786,.858,8.82,10.26,.024),(1,))
+put('panel_map',bx(1.20,1.68,.786,.858,8.82,10.26,.024),(1,))
+# Pressed long walls and lift pockets under the plot shelf.
+for level in (.092,.455):
+    at = (1.18,level,0), ALONG, (0,1,0)
+    for centre in (9.185,9.765):
+        lip = rect(centre-.141,.04,centre+.141,.228)
+        put('panel_map',stood(framed(lip,[],.016,.005),*at),(1,))
+        put('rubber',stood(sheet(rect(centre-.109,.076,centre+.109,.18),.017),*at),(1,))
+        put('steel',stood(pad(centre-.078,centre+.078,.131,.154,.017,.036),*at),(1,))
+    # Lugs on the return face, inside the 60 mm space along the wall.
+    far_side = ((1.66,level,0),(0,0,-1),(0,1,0))
+    put('steel',stood(sheet(rect(-10.154,.157,-8.932,.18),.001),*far_side),(1,))
+    for t in (9.186,9.96):
+        put('rubber',stood(sheet(rect(-t-.106,.056,-t+.106,.154),.001),*far_side),(1,))
+        put('trim',stood(sheet(rect(-t-.076,.104,-t+.076,.122),.002),*far_side),(1,))
+    put('hazard',stood(sheet(rect(9.458,.068,9.506,.110),.001),*at),(1,))
+for level in (.908,.464,.109):
+    put('steel',stood(sheet(rect(8.881,level,9.049,level+.019)),(1.179,0,0),ALONG,(0,1,0)),(1,))
+# Lifting direction and label on the lid. Leave the clamp straps clear.
+words('paper','MCRN STORES',.039,(1.419,1.011,9.58),ALONG,(1,0,0))
 # Two over-and-under straps across the lower cases.
 for left in (8.85,9.30,9.75):
     for a,b in ((left,left+.41),(left+.41,left)):
@@ -845,7 +878,7 @@ for a, b in zip(RIBS, RIBS[1:]):
     for c in (0.28, 0.82):
         put('panel_map_light', stood(framed(eased(rect(a + 0.20, c - 0.22, b - 0.20, c + 0.20), 0.09), [], 0.055, 0.02), *high))
         for z in (a + 0.45, b - 0.45):
-            put('panel_map', stood(framed(rect(z - 0.16, c - 0.12, z + 0.16, c + 0.12), [], 0.085, 0.020, 0.05), *high))
+            put('panel_map', stood(framed(rect(z - 0.16, c - 0.12, z + 0.16, c + 0.12), [], .085, .030, .055), *high))
             put('black', stood(sheet(rect(z - 0.02, c - 0.02, z + 0.02, c + 0.02), 0.087), *high))
 for m in (4.66, 6.66):                                      # 25: the spots under them
     put('black', bx(1.50, 1.74, 2.74, 2.84, m - 0.14, m + 0.14))
@@ -867,14 +900,14 @@ for a, b in ((4.70, 5.95), (6.30, 7.55)):                   # 24 25: the long da
             z = k * 0.50
             put('hazard', stood(sheet([(z - 0.05, -0.07 + i * 0.055), (z + 0.05, -0.035 + i * 0.055), (z + 0.05, -0.01 + i * 0.055), (z - 0.05, -0.045 + i * 0.055)]), *face))
     for side in (1, -1):
-        words('hazard', 'REUC', 0.085, (3.617, 0.30, (a + b) / 2), ALONG, (0, 1, 0), side)
+        words('hazard', 'MCRN STORES', .068, (3.617, .285, (a + b) / 2), ALONG, (0, 1, 0), side)
     put('panel_map', bx(3.70, 4.20, 0.52, 0.56, a + 0.02, b - 0.02))
     put('rubber', bx(3.59,4.14,.436,.47,a,b))
     # The lid sits on a continuous seal. Chamfer only the exposed rim.
     put('panel_map_dark', stood(framed(rect(-4.15,a,-3.598,b), [], .078,.015),
                                  (0,.47,0),(-1,0,0),ALONG))
     for z in (a+.21,b-.21):
-        put('black', bx(3.584,4.16,DECK,.56,z-.028,z+.028))
+        put('black', against(bx(3.584,4.16,DECK,.56,z-.028,z+.028),1,-1))
         put('trim', bx(3.574,3.589,.36,.43,z-.035,z+.035))
         put('rubber', bx(3.572,3.584,.37,.42,z-.021,z+.021))
     for z in (a+.045,b-.085):
@@ -944,8 +977,14 @@ for a, b in zip(rows, rows[1:]):
     for x0, x1 in spans:
         if a == 0.78 and x0 == -1.5:
             continue                                        # 28: the panel that stands open
-        mesh = grating(x0+.02,x1-.02,a+.02,b-.02,0,pitch,cross=not sealed)
-        put('grate',mesh,(1,))
+        # Continuous bearer strips through the clamped floor joints.
+        if 3.16 <= a < 9.47:
+            mesh = grating(x0+.02,x1-.02,a+.02,9.45,0,pitch,cross=False) if a == 3.16 else None
+        else:
+            mesh = grating(x0+.02,x1-.02,a+.02,b-.02,0,pitch,cross=not sealed)
+        if mesh is not None:
+            put('grate',mesh,(1,))
+
         if abs(x0) < 1.49:
             member = bx(x0-.022,x0+.022,-.045,.003,a+.022 if a else a,b-.022 if b<FAR_WALL else b)
             bmesh.ops.delete(member,geom=[p for p in member.faces if abs(p.normal.z)>.9],context='FACES')
@@ -1271,7 +1310,23 @@ for i in range(1, 9):                                       # 25: the ticks alon
     z = START + (8.0 - START) * i / 9
     put('black', bar((1.375, 2.90, z), (1.515, 3.07, z), 0.012, 0.006, (-1, 0.8, 0)))
 run('panel_map', [(1.52, 3.07), *UPPER[1:]], START, UPPER_END, cuts=3)
-put('panel_map', floor_face(rect(-1.8, 8.62, 1.8, UPPER_END), GANTRY + 0.02), (1,))
+# Four bolted grate cassettes over the solid aft pressure deck. The backing
+# remains continuous above the low ceiling below the pilots.
+upper_y = GANTRY+.02
+put('pit', against(bx(-1.8,1.8,upper_y-.056,upper_y-.039,8.62,UPPER_END),2,1),(1,))
+for s in (-1,1):
+    put('grate',grating(.041,1.752,8.65,UPPER_END-.035,upper_y,.085,.007,.014),(s,))
+    for lo,hi in ((8.62,10.16),(10.16,UPPER_END)):
+        for z in (lo,hi-.04):
+            put('steel',against(bx(.042,1.752,upper_y-.039,upper_y,z,z+.04),1,-1),(s,))
+            for x in (.062,1.724):
+                put('chrome',floor_face(rect(x-.011,z+.009,x+.011,z+.031),upper_y+.001),(s,))
+                put('black',floor_face(rect(x-.008,z+.018,x+.008,z+.022),upper_y+.002),(s,))
+    put('steel',floor_face(rect(.57,8.65,.623,UPPER_END),upper_y+.001),(s,))
+    put('steel',floor_face(rect(1.18,8.65,1.22,UPPER_END),upper_y+.001),(s,))
+    put('trim',against(bx(.0,.043,upper_y-.04,upper_y,8.62,UPPER_END),0,-1),(s,))
+    put('trim',bx(1.747,1.80,upper_y-.04,upper_y,8.62,UPPER_END),(s,))
+
 for z in (5.20, 8.20, 9.75, 11.2):                          # its eight-sided arches, edged with light
     put('panel_map_light', swept([(1.40, 2.92), (1.52, 3.08), *UPPER[1:]], z - 0.09, z + 0.09, -0.02, 0.10))
     put('lampRim', swept([(1.40, 2.92), (1.52, 3.08), *UPPER[1:4]], z - 0.10, z - 0.055, 0.02, 0.09))
@@ -1374,7 +1429,7 @@ for x in (-0.55, 0.81):                                     # two seats seen fro
     put('steel', bx(x-.11,x+.11,3.73,3.81,9.896,9.96), (1,))
     for dx in (-.163,.163):
         put('trim', bx(x+dx-.009,x+dx+.009,3.35,3.81,9.891,9.986), (1,))
-    put('steel', bx(x-.07,x+.07,GANTRY+.02,3.25,9.94,10.06), (1,))
+    put('steel', against(bx(x-.07,x+.07,GANTRY+.02,3.25,9.94,10.06),1,-1), (1,))
     # Chamfered pad with the seams against the back and side restraints.
     put('rubber',stood(framed(rect(-.24,-.245,.24,.245),[],.135,.023),
                        (x,3.245,10.185),(-1,0,0),ALONG),(1,))
@@ -1383,18 +1438,24 @@ for x in (-0.55, 0.81):                                     # two seats seen fro
     put('panel_map_dark',stood(framed(rect(-.48,-.205,.48,.205),[],.14,.012),
                                (x,3.45,10.735),(-1,0,0),ALONG),(1,))
     put('panel_map_dark',stood(sheet(rect(-.48,-.205,.48,.205)),(x,3.45,10.735),(1,0,0),ALONG),(1,))
-    put('steel', bx(x-.15,x+.15,GANTRY+.02,3.46,10.68,10.85), (1,))
+    put('steel', against(bx(x-.15,x+.15,GANTRY+.02,3.46,10.68,10.85),1,-1), (1,))
     put('black', shoulder(.84,.62,.08,(x,3.90,10.82),2,-1,.009), (1,))
     put('lampRim',bx(x-.418,x+.418,4.207,4.233,10.77,10.81),(1,))
     put('trim',pad(x-.265,x+.265,3.655,4.125,10.766,10.78), (1,))
     for hand in (-1,1):
         extension = x+hand*.36
-        put('black',bx(extension-.069,extension+.069,3.625,4.165,10.761,10.79),(1,))
+        put('black',against(bx(extension-.069,extension+.069,3.625,4.165,10.761,10.79),2,1),(1,))
     put('trim',bx(x+.418,x+.49,3.56,4.15,10.721,10.81),(1,))
     put('screen', stood(sheet(rect(-.26,3.66,.26,4.12)), (x,0,10.765),(-1,0,0),(0,1,0)), (1,))
-    for row in range(6):
-        h = 3.71 + row*.06
-        put('screenInk', stood(sheet(rect(-.21,h,.21-row*.026,h+.013)), (x,0,10.76), (-1,0,0), (0,1,0)), (1,))
+    # Attitude readout with five status keys on each pilot's station.
+    monitor = ((x,0,10.765),(-1,0,0),(0,1,0))
+    put('screenPale',stood(stencil('OPS',-.215,4.028,.061,.003),*monitor),(1,))
+    put('screenPink',stood(sheet(rect(-.227,3.994,.227,4.009),.003),*monitor),(1,))
+    put('screenInk',stood(sheet(rect(-.21,3.815,.21,3.821),.003),*monitor),(1,))
+    put('screenOrange',stood(sheet([(-.097,3.768),(-.062,3.768),(.088,3.935),(.053,3.935)],.004),*monitor),(1,))
+    for j in range(5):
+        p = -.213+j*.088
+        put('screenInk',stood(sheet(rect(p,3.711,p+.063,3.739),.003),*monitor),(1,))
     for side in (-1,1):
         rail = x + side*.234
         put('chrome',pipe([(rail,3.32,10.3),(rail,3.68,9.95),
@@ -1402,8 +1463,8 @@ for x in (-0.55, 0.81):                                     # two seats seen fro
         put('trim', shoulder(.07,.06,.59,(rail,3.49,10.485),2,-1,.009), (1,))
         edge = x + side*.36
         put('screen', stood(sheet(rect(-.065,3.63,.065,4.16)), (edge,0,10.76), (-1,0,0), (0,1,0)), (1,))
-        for j in range(9):
-            h = 3.66 + j*.055
+        for j in range(7):
+            h = 3.66 + j*.074
             put(('lampBlue','screenPale','lampRed')[j%3], stood(sheet(rect(-.043,h,.043,h+.014)),(edge,0,10.75),(-1,0,0),(0,1,0)), (1,))
     put('trim', shoulder(.56,.042,.073,(x,3.569,10.5265),2,-1,.006), (1,))
     put('lampBar', bx(x-.25,x+.25,3.56,3.58,10.48,10.491), (1,))
@@ -1412,7 +1473,7 @@ for x in (-0.55, 0.81):                                     # two seats seen fro
         h = 3.62 + .104*j
         put('lampRim', stood(sheet(rect(-.478,h,-.448,h+.04)), (x,0,10.7215),(-1,0,0),(0,1,0)), (1,))
     # Folded brackets pick up the underside of the stepped return.
-    put('steel',bx(x-.073,x+.073,3.45,3.552,10.518,10.626),(1,))
+    put('steel',against(bx(x-.073,x+.073,3.45,3.552,10.518,10.626),1,-1),(1,))
     # Keyboard recessed between the two arm beams.
     put('panel_map_light',bx(x-.215,x+.215,3.584,3.607,10.532,10.732),(1,))
     for i in range(3):
@@ -1685,49 +1746,68 @@ for (side, z), node in names.items():
     model.node(node)
     here = lambda material, cells, off=0.006, nu=1: put(material, pane(cells, off, z, nu), (side,), node=node)
     here('screen', [(-1, 0, 1, 1)], 0.0, 8)
-    here('screenPink', [(-.97,.902,.97,.918)], nu=8)
+
     row = lambda u0, u1, v0, v1, n, fill=0.6: [(u0, v0 + (v1 - v0) * i / n, u1, v0 + (v1 - v0) * (i + fill) / n) for i in range(n)]
     col = lambda u0, u1, v0, v1, n, fill=0.6: [(u0 + (u1 - u0) * i / n, v0, u0 + (u1 - u0) * (i + fill) / n, v1) for i in range(n)]
-    if z > 6:                                               # 24 25: pink and violet instruments
-        here('screenPale', col(-.94,-.62,.794,.831,6,.4))
-        here('screenPink', row(-0.60, -0.05, 0.46, 0.74, 5) + row(0.00, 0.40, 0.46, 0.74, 3, 0.7))
-        here('screenOrange', row(-0.92, -0.68, 0.40, 0.74, 5, 0.4))
-        here('screenInk', col(0.50, 0.95, 0.56, 0.76, 6, 0.3) + row(-.90,-.70,.08,.34,4))
-        here('screenPink', col(0.50, 0.95, 0.36, 0.48, 4, 0.8) + col(0.50, 0.95, 0.08, 0.16, 4, 0.8))
-    else:                                                   # 24: blue lists and dials
-        here('screenInk', row(-0.30, 0.34, 0.32, 0.80, 8, 0.45))
-        here('screenPale', [(-0.92 + 0.0 * i, 0.30 + i * 0.12, -0.84, 0.36 + i * 0.12) for i in range(5)] + [(-0.66 + 0.16 * j, 0.32 + i * 0.09, -0.56 + 0.16 * j, 0.37 + i * 0.09) for i in range(4) for j in range(2)] + [(0.40, 0.08, 0.41, 0.90)])
-        here('screenOrange', [(0.45, 0.42 + i * 0.09, 0.53, 0.48 + i * 0.09) for i in range(5)])
-        here('screenPink', row(0.55, 0.94, 0.39, 0.84, 6, 0.24) + [(0.45, 0.33, 0.94, 0.36)])
-        here('screenPale', [(0.46 + 0.165 * i, 0.08 + 0.12 * j, 0.60 + 0.165 * i, 0.17 + 0.12 * j) for i in range(3) for j in range(2)], nu=1)
-        here('screenInk', col(-.95,-.74,.085,.203,4,.46))
-    # Broken traces, range scales and circular telemetry as drawn on the two glasses in 24.
-    def dial(u, v, radius):
-        circle=[glass_at(u+radius*math.cos(j*math.tau/24),
-                         v+2*radius*math.sin(j*math.tau/24),.011,z)
-                for j in range(24)]
-        # Graduated ticks on the curved glass.
+    # Instrument cards on both pairs of glass. The station faces remain
+    # separate so the two live instruments can be swapped by the game.
+    def trace(mat, points, width):
         bm=bmesh.new()
-        for j in range(24):
-            l,r = circle[j-1],circle[j]
-            centre=glass_at(u,v,.011,z)
-            bm.faces.new([bm.verts.new(p) for p in (l,r,centre.lerp(l,.82))])
+        for (a,b),(c,d) in zip(points,points[1:]):
+            dx,dy = Vector((b-d,c-a)).normalized()*width/2
+            bm.faces.new([bm.verts.new(glass_at(u,v,.008,z)) for u,v in
+                         ((a-dx,b-dy),(c-dx,d-dy),(c+dx,d+dy),(a+dx,b+dy))])
         bm.normal_update()
-        put('screenInk',bm,(side,),node=node)
+        put(mat,bm,(side,),node=node)
 
-    if z > 6:
-        for u in (-.45,-.12,.21):
-            dial(u,.822,.052)
-        here('screenPale', col(-.96,.91,.966,.98,18,.74),.008)
-        here('screenPink', col(-.63,-.14,.18,.355,6,.82))
-        for j in range(6):
-            here('screenPale',col(-.06,.39,.073+j*.052,.093+j*.052,6,.67),.009)
-        here('screenOrange',row(.47,.90,.80,.874,2))
-    else:
-        for j in range(3):
-            dial(-.55+.32*j,.14,.057)
-        here('screenPale',col(-.96,.92,.93,.958,14,.89),.008)
+    def legend(text, u, v, h, mat='screenPale'):
+        bm=stencil(text,0,0,h,heavy=.153)
+        for p in bm.verts:
+            offset = p.co.x if side > 0 else (3*len(text)-1)*h/4-p.co.x
+            p.co=glass_at(u+offset,v+p.co.y,.008,z)
+        if side < 0:
+            bmesh.ops.reverse_faces(bm,faces=bm.faces[:])
+        bm.normal_update()
+        put(mat,bm,(side,),node=node)
+
+    for i, title in enumerate(('RNG','VEL','T1')):
+        origin = -.930+.355*i
+        legend(title,origin,.804,.064)
+        here('screenInk',[(origin,.767,origin+.29,.778)])
+    legend('MCRN',.53,.81,.075)
+    legend('A'+node[-1],.819,.81,.075,'screenOrange')
+    here('screenPink', [(-.97,.902,.97,.918)], nu=8)
     here('screenInk', [(-.97,.88,.96,.893),(-.97,.032,.96,.046)],.013,8)
+    here('screenPale',col(-.966,.954,.94,.963,6,.75),.008)
+    for x in (-.61,.073,.455):
+        here('screenInk',[(x,.08,x+.006,.876)])
+    # Range fan and the time history use separate scales.
+    for r in (.062,.125):
+        trace('screenInk', [(-.784+r*math.cos(q*math.pi/12),.448+2*r*math.sin(q*math.pi/12))
+                            for q in range(25)],.008)
+    azimuth = .71*z+side
+    du,dv = .114*math.cos(azimuth), .228*math.sin(azimuth)
+    trace('screenOrange',[(-.784-du,.448-dv),(-.784,.448),(-.784+du,.448+dv)],.012)
+    here('screenPale',[(-.797,.425,-.771,.472),(-.705,.386,-.693,.411)])
+    here('screenInk',row(-.573,.036,.371,.743,5,.065),nu=2)
+    tone='screenPink' if z>6 else 'screenInk'
+    history = [.42,.49,.471,.61,.524,.548,.71,.648,.68]
+    if z < 6:
+        history = [.68,.62,.65,.49,.52,.47,.49,.397,.448]
+    trace(tone,list(zip(np.linspace(-.57,.024,9),history)),.014)
+    trace('screenPale',[(-.57,.54),(-.46,.55),(-.35,.59),(-.25,.58),(-.08,.625),(.024,.62)],.007)
+    for j in range(4):
+        v=.125+j*.051
+        here('screenInk',col(-.563,.03,v,v+.019,5,.65))
+    for i in range(8):
+        u=.116+.038*i
+        here('screenOrange' if i in (1,6) else tone,[(u,.38,u+.023,.46+.221*abs(math.cos(i*.74+z+side)))])
+    here('screenPale',row(.112,.407,.115,.30,4,.24))
+    for i in range(6):
+        v=.333+.07*i
+        here('screenOrange' if i in (0,3) else 'screenPale',[(.501,v,.541,v+.032)])
+        here('screenPink',[(.57,v,.93-.033*((i+side)%4),v+.019)])
+    here('screenPale',col(.50,.95,.107,.23,4,.76))
     for v, h in ((1.0, 0.022), (0.0, 0.014)):               # its bright top and bottom edges, the clamp, the arm to the wall
         line = [glass_at(u, v, 0.0, z) for u in np.linspace(-1, 1, 7)]
         # Continuous folded aluminium screen edge, with a single return at
@@ -1771,28 +1851,6 @@ def shell() -> bmesh.types.BMesh:
     return bm
 
 
-def ribbed(points: list, r: float, rings: int, segments: int = 24) -> bmesh.types.BMesh:
-    """A corrugated hose through points."""
-    smooth = [Vector(p) for p in points]
-    path = []
-    for i in range(rings + 1):                              # a Bezier through the four points given
-        t = i / rings
-        a, b, c, d = smooth
-        path.append((1 - t) ** 3 * a + 3 * t * (1 - t) ** 2 * b + 3 * t * t * (1 - t) * c + t ** 3 * d)
-    bm = bmesh.new()
-    rows = []
-    for i, p in enumerate(path):
-        f = (path[min(i + 1, rings)] - path[max(i - 1, 0)]).normalized()
-        s = f.cross(Vector((0, 0, 1))).normalized()
-        w = s.cross(f)
-        q = r * (1.0 if i % 2 else 0.86)
-        rows.append([bm.verts.new(p + (s * math.cos(k * math.tau / segments) + w * math.sin(k * math.tau / segments)) * q) for k in range(segments)])
-    for a, b in zip(rows, rows[1:]):
-        bridge(bm, a, b)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    return bm
-
-
 def bolster(tall, width):
     """Round the four exposed shoulders. The cushion back sits inside the trough."""
     bm = kit.box(tall, 0.064, width, bevel=0)
@@ -1813,10 +1871,8 @@ def couch(name: str, side: int, z: float, back: float) -> None:
     hand = 1 if side > 0 else -1
 
     def part(material: str, bm: bmesh.types.BMesh, node: str = name, smooth: float = 40.0) -> None:
-        if node == name and material in ('black', 'chrome', 'hose'):
-            # Fold the loose tape and the hose against the same game clearance plane.
-            for v in bm.verts:
-                v.co.x = max(v.co.x, -.28078)
+        if node == name:
+            assert min(v.co.x for v in bm.verts) >= -.28079, 'Couch intrudes into the aisle'
         put(material, kit.move(bm, back, DECK + 0.02, z), (side,), node=node, smooth=smooth)
     def strut(*args):
         # Cut the two square ends where the section disappears into the joint.
@@ -1862,8 +1918,6 @@ def couch(name: str, side: int, z: float, back: float) -> None:
                        (.55,.555,0),(1,0,0),(0,0,-1)))
     part('red',against(kit.box(.044,.012,.058,at=(.55,.561,0),bevel=0),1,-1))
     part('paper',stood(sheet(rect(-.012,-.002,.012,.002)),(.55,.5675,0),(1,0,0),(0,0,-1)))
-    return_hose = ribbed([(.02,.80,.05),(-.07,1.29,.05),(-.27,1.12,.02),(-.13,.34,0)], .036, 5, 24)
-    part('hose', return_hose, smooth=52)
     for sign in (-1, 1):
         def local(x, y, w):
             return (x, y, w * sign)
@@ -1881,38 +1935,66 @@ def couch(name: str, side: int, z: float, back: float) -> None:
         part('steel',bar(local(.285,.705,.171),local(.311,.663,.171),.011,.012))
         part('hazard',stood(sheet(rect(-.026,-.004,.026,.004)),local(.318,.653,.14),
                             (0,0,-1),(-.53,.848,0)))
-        part('black',webbing([local(-.06,.89,.10),local(-.22,.73,.24),
-                           local(-.16,.61,.23),local(-.06,.64,.13)],.011))
-        part('red',shoulder(.072,.07,.071,local(-.094,.57,.136),0,-1,.006))
-        part('chrome',stood(sheet(rect(-.043,-.018,.043,.018)),local(-.130,.57,.136),(0,0,1),(0,1,0)))
-        part('black', against(kit.box(.088,.102,.085, at=local(-.054,.885,.099),bevel=0),0,1))
-        part('chrome',shoulder(.046,.035,.046,local(-.06,.948,.099),0,-1,.004))
-        part('black', webbing([local(-.13,1.02,.09),local(-.2,.96,.14),
-                            local(-.245,.76,.235),local(-.21,.60,.225),local(-.10,.57,.16)],.011))
-        part('steel',against(kit.box(.034,.027,.034,at=local(-.128,1.022,.09),bevel=0),0,1))
-        part('chrome', strut(local(-.067,.963,.099),local(-.128,1.02,.09),.021,.021))
-    part('black', kit.box(0.15, 0.40, 0.27, at=(0.00, 0.66, 0), bevel=0))        # the works behind the back
-    # Fittings around the backplate. The large hose passes through the collar.
-    part('pipe',against(kit.box(.112,.114,.102,at=(-.126,.397,0),bevel=0),0,1))
-    part('black',against(kit.box(.094,.186,.169,at=(-.117,.756,0),bevel=0),0,1))
-    for level in (.698,.754,.81):
-        part('steel', stood(sheet(rect(-.0775,level-.005,.0775,level+.005)),
-                            (-.165,0,0), (0,0,1), (0,1,0)))
-    part('red',shoulder(.15,.15,.26,(-.04,.44,0),0,-1,.012))
-    part('steel',shoulder(.10,.10,.34,(.02,.92,0),0,-1,.01))
-    # Pairs of stamped connector blocks span the harness at each height.
-    for y in (.78,.60,.40):
-        part('steel',against(kit.box(.076,.042,.274,at=(-.103,y,0),bevel=0),0,1))
-    # Both ends of every loop fasten to the reclining frame.
+    # Form the removable spine cover on a series of changing sections. The
+    # wide rear land takes the service door, the turned edges meet the bucket.
+    stations = [(.315,-.108,.415,.09),(.419,-.184,.349,.146),
+                (.57,-.215,.163,.181),(.82,-.214,.087,.176),
+                (.954,-.164,.080,.147),(1.083,-.062,.071,.094)]
+    def fairing(start, end):
+        bm = bmesh.new()
+        rows=[]
+        for y,x,front,w in stations:
+            section=[(front,-w*.86),(x+.048,-w),(x,-w*.69),
+                     (x,w*.69),(x+.048,w),(front,w*.86)]
+            rows.append([bm.verts.new((a,y,b)) for a,b in section])
+        for a,b in zip(rows,rows[1:]):
+            for j in range(start,end):
+                bm.faces.new((a[j],a[j+1],b[j+1],b[j]))
+        if start==2:
+            # Close the lip into the carrier. Top and bottom caps face out.
+            for a,b in zip(rows,rows[1:]):
+                bm.faces.new((a[5],a[0],b[0],b[5]))
+            bm.faces.new(rows[0][::-1])
+            bm.faces.new(rows[-1])
+        bm.normal_update()
+        return bm
+    part('panel_map_light',fairing(0,2),smooth=38)
+    part('panel_map_dark',fairing(2,3),smooth=38)
+    part('panel_map_light',fairing(3,5),smooth=38)
+    # Belted coolant line. Its lower run is straight between the clips.
+    # Centre of the upper elbow follows the shoulder to a socket in the crossbeam.
+    line = [(-.24478,.43,0),(-.24478,.83,0),(-.234,.909,0),(-.212,.968,0),
+            (-.174,1.004,0),(-.124,1.010,0),(-.080,.983,0),(-.037,.933,0)]
+    part('hose',pipe(line,.036),smooth=64)
+    part('steel',shoulder(.122,.092,.236,(-.107,.938,0),0,-1,.014))
+    part('red',shoulder(.184,.124,.252,(-.183,.431,0),0,-1,.018))
+    # Tapered access door and the three brushed louvres inside the rebate.
+    cover = ((-.216,0,0),(0,0,1),(0,1,0))
+    part('trim',stood(framed(eased(rect(-.115,.594,.115,.798),.024),[],.008,.004,-.006),*cover))
+    part('shellBlack',stood(sheet(rect(-.103,.606,.103,.786),.009),*cover))
+    for y in (.632,.662,.692):
+        part('steel',stood(sheet(rect(.050,y,.091,y+.009),.010),*cover))
+    part('hazard',stood(sheet(rect(.052,.748,.092,.762),.010),*cover))
+    for u in (-.092,.092):
+        for h in (.615,.777):
+            part('chrome',stood(sheet(rect(u-.005,h-.005,u+.005,h+.005),.010),*cover))
+    for y in (.67,.718,.766):
+        part('steel',stood(sheet(rect(-.096,y,-.047,y+.011),.010),*cover))
+    for y in (.557,.836):
+        part('chrome',strut((-.273,y,-.054),(-.273,y,.054),.015,.034))
     for sign in (-1,1):
-        for j, (y0, y1, width) in enumerate(((.80,.64,.23),(.62,.46,.205))):
-            start = (-.127, y0, sign*(.13-.015*j))
-            end = (-.054, y1, sign*.11)
-            part(('chrome','black','hose')[j], webbing([start,(-.265,y0+.013,sign*width),
-                 (-.27525,y1-.08,sign*width),(-.16,y1-.10,sign*.18),end],.006),smooth=25)
-        part('trim',strut((-.075,.83,sign*.135),(-.079,.43,sign*.142),.015,.018))
+        # Raised stiffeners double as retaining channels for the flat loom.
+        for h in (.542,.821):
+            part('steel',strut((-.270,h+.015,sign*.051),(-.112,h+.015,sign*.165),.020,.030))
+        part('black',webbing([(-.113,.921,sign*.133),(-.138,.844,sign*.170),
+                              (-.144,.75,sign*.182),(-.144,.59,sign*.183),
+                              (-.123,.526,sign*.178),(-.079,.466,sign*.135)],.012))
+        # Terminal goes under the shoulder lip and back into the lower ferrule.
+        part('chrome',strut((-.119,.921,sign*.144),(-.094,.921,sign*.084),.018,.024))
+        # Folded keeper locks the lower loom into the release housing.
+        part('trim',strut((-.122,.496,sign*.176),(-.118,.456,sign*.108),.021,.026))
     # Three nested steps, a cross shaft and open trunnions on each side.
-    part('panel_map_dark',kit.box(.99,.034,.58,at=(.40,.018,0),bevel=0))
+    part('panel_map_dark',against(kit.box(.99,.034,.58,at=(.40,.018,0),bevel=0),1,-1))
     part('steel', against(kit.box(.85,.035,.48,at=(.40,.05,0),bevel=0),1,-1))
     part('black', against(kit.box(.66,.044,.42,at=(.40,.085,0),bevel=0),1,-1))
     part('black', rod(.101,.20,(.46,.197,0),capped=False))
@@ -1927,7 +2009,7 @@ def couch(name: str, side: int, z: float, back: float) -> None:
         part('trim',bar((.44,.213,s*.278),(.44,.447,s*.278),.026,.026,(0,0,1)))
         part('steel', strut((-.05,.06,s*.22),(.20,.43,s*.26),.042,.035))
         part('chrome', strut((.17,.11,s*.235),(.32,.33,s*.265),.023,.025))
-        part('pipe', bar((.30,.33,s*.26),(.11,.79,s*.238),.034,.048))
+        part('pipe', strut((.30,.33,s*.26),(.11,.79,s*.238),.034,.048))
         part('trim',strut((.18,.43,s*.26),(.13,.73,s*.242),.025,.029))
         part('steel',bar((.112,.714,s*.224),(.139,.714,s*.259),.024,.026))
         part('chrome',shoulder(.067,.064,.041,(.156,.68,s*.26),2,s,.006))
@@ -1993,6 +2075,55 @@ for i, (side, z) in enumerate(COUCHES):
 # Written out
 ###############
 
+def discard_buried(pieces):
+    """Omit faces wholly buried in a solid convex pressing on the same rigid node."""
+    limits = []
+    covers = []
+    for i, obj in enumerate(pieces):
+        mesh = obj.data
+        xyz = np.array([v.co[:] for v in mesh.vertices])
+        limits.append((xyz.min(0), xyz.max(0)))
+        if len(mesh.polygons) < 4 or len(mesh.polygons)>100:
+            continue
+        # Require a closed convex part, including all of its supporting planes.
+        if len(xyz)-len(mesh.edges)+len(mesh.polygons)!=2:
+            continue
+        normals = np.array([p.normal[:] for p in mesh.polygons])
+        if np.any(np.linalg.norm(normals,axis=1)<.99):
+            continue
+        offsets = np.array([p.center.dot(p.normal) for p in mesh.polygons])
+        if np.max(xyz @ normals.T - offsets)<.000003:
+            covers.append((i,normals,offsets))
+    low, high = np.array(limits).transpose(1,0,2)
+    for i,obj in enumerate(pieces):
+        mesh = obj.data
+        nearby = np.all(high>=low[i],axis=1) & np.all(low<=high[i],axis=1)
+        candidates = [c for c in covers if c[0]!=i and nearby[c[0]]]
+        if not candidates:
+            continue
+        bm=bmesh.new()
+        bm.from_mesh(mesh)
+        remove=[]
+        bm.normal_update()
+        for f in bm.faces:
+            points = [v.co + .00001*f.normal for v in f.verts]
+            for j,normals,offsets in candidates:
+                if all(low[j,0]-.000002 <= p.x <= high[j,0]+.000002 and
+                       low[j,1]-.000002 <= p.y <= high[j,1]+.000002 and
+                       low[j,2]-.000002 <= p.z <= high[j,2]+.000002 for p in points):
+                    if np.max(np.array(points) @ normals.T - offsets) < .000002:
+                        remove.append(f)
+                        break
+        if remove and len(remove)<len(bm.faces):
+            bmesh.ops.delete(bm,geom=remove,context='FACES')
+            bm.to_mesh(mesh)
+        bm.free()
+
+
+for key, group in model.nodes.items():
+    if key == 'ops' or key.startswith('couch_'):
+        discard_buried(group['pieces'])
+
 count = model.finish()
 for node, obj in model.made.items():
     if max(abs(c) for vert in obj.data.vertices for c in vert.co) > 12:
@@ -2044,7 +2175,7 @@ for ob in model.made.values():                              # what gives light k
                     wash = .20+.34*max(0,point.y-.40)
                 elif point.y < 1.76 and point.z < 8.34:
                     wash = .45+.35*math.exp(-6*abs(point.z-8.118))
-                light = wash*(.16+.84*t)*(.77+.23*grain)
+                light = wash*(.16+.84*t)*(.83+.17*grain)
                 if relief > .037:
                     data[k].color = (.91,1,1,1)
                     continue
@@ -2141,6 +2272,9 @@ for ob in model.made.values():                              # what gives light k
                     continue
                 if ob.name.startswith('couch_') or (height>3 and 9.78 < -neg_z < 10.45):
                     # Reflected cyan on the raised cushion shoulders, warmth on the release.
+                    if material.startswith('panel_'):
+                        data[k].color = (.58*s+.26,.78*s+.21,.82*s+.18,1)
+                        continue
                     if material == 'rubber':
                         s = .53+.36*s+.1*abs(p.normal.x)
                     if material in ('red','hazard'):
@@ -2165,6 +2299,11 @@ for ob in model.made.values():                              # what gives light k
                 if material == 'steel' and 7.1 < -neg_z < 7.9 and height > 2.4:
                     data[k].color = (.45,.62,.73,1)
                     continue
+                if 1.125 < lateral < 1.71 and 8.76 < -neg_z < 10.31 and .088 < height < 1.02:
+                    if material in ('panel_map','panel_map_light','trim','steel','chrome','paper','label'):
+                        s=.64+.35*s
+                        data[k].color = (.78*s,.92*s,s,1)
+                        continue
                 if material == 'case' and -neg_z > 7.3:
                     data[k].color = (.41*s,.29*s,.38*s,1)
                     continue
@@ -2184,6 +2323,13 @@ for ob in model.made.values():                              # what gives light k
                     data[k].color = (.84*s,.91*s,.98*s,1)
                     continue
                 if height > 2.95:
+                    if height < 2.98 and -neg_z > 8.61:
+                        if material in ('chrome','steel','trim'):
+                            data[k].color = (.54*s,.74*s,.91*s,1)
+                            continue
+                        if material == 'grate':
+                            data[k].color = (.35*s,.74*s,.86*s,1)
+                            continue
                     if material == 'steel':
                         data[k].color = (.22*s,.55*s,.78*s,1)
                         continue

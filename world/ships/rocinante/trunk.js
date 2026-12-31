@@ -22,8 +22,9 @@ function paintIn(parent, bins, name) {
   for (const [key, into] of Object.entries(bins)) if (into.position.length) mesh(parent, into, paints()[key], name && `${name}-${key}`);
 }
 
-// The recess's walls, deck and ceiling into `bins`: `side` either side, `high`, back to `back`.
-function recess(bins, side, high, back) {
+// The recess's walls, deck and ceiling into `bins`: `side` either side, `high`, back to `back`, its deck
+// from `front`.
+function recess(bins, side, high, back, front = 0) {
   const deep = -back;
   quad(bins.wall, [[-side, 0, back], [side, 0, back], [side, high, back], [-side, high, back]], [0, 0, 1]);
   for (const s of [-1, 1]) {
@@ -34,7 +35,7 @@ function recess(bins, side, high, back) {
     cube(bins.strip, 0.03, high * 0.72, 0.03, s * (side - 0.05), high * 0.5, back + 0.05);
     cube(bins.frame, 0.07, high, 0.07, s * (side - 0.035), high / 2, back + 0.02);
   }
-  quad(bins.dark, [[-side, 0, 0], [side, 0, 0], [side, 0, back], [-side, 0, back]], [0, 1, 0]);
+  quad(bins.dark, [[-side, 0, front], [side, 0, front], [side, 0, back], [-side, 0, back]], [0, 1, 0]);
   quad(bins.dark, [[-side, high, 0], [side, high, 0], [side, high, back], [-side, high, back]], [0, -1, 0]);
 }
 
@@ -88,15 +89,14 @@ export function tunnel(parent, sections, { floor, tread }) {
 }
 
 // The trunk behind an opening `half` either side of `at` [x, y, z] and `high` to its head, whose
-// back is `deep` off, facing `turn` (0 toward +z), in `zone`, named for `deck`; its floor runs on
-// `apron` out of the opening, to where the deck's own begins. Gives the lift's
+// back is `deep` off, facing `turn` (0 toward +z), in `zone`, named for `deck`; its floor begins
+// `apron` out of the opening, or within it, where the deck's own ends. Gives the lift's
 // leaves, as spine.js slides them.
 export function trunk(zone, deck, { at, turn = 0, half, high, deep = 1.15, apron = 0 }) {
   const root = stood(zone, at, turn);
   const bins = heaps();
   const [side, back] = [half + 0.12, -deep];
-  recess(bins, side, high, back);
-  quad(bins.dark, [[-side, 0, 0], [side, 0, 0], [side, 0, apron], [-side, 0, apron]], [0, 1, 0]);
+  recess(bins, side, high, back, apron);
   // The hatches round the ladder, and the ladder through them.
   const [w, z0, z1] = [0.36, back + 0.04, back + 0.72];
   for (const y of [0.012, high - 0.012]) {
