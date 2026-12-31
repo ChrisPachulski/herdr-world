@@ -37,7 +37,7 @@ const ROOM_LAMPS = [
   { at: [0, 4.7, 9.9], color: '#7CC8EC', power: 9.0, reach: 8 },
   { at: [-1.6, 2.0, 11.4], color: '#74C6EE', power: 6.0, reach: 5.5 },
   { at: [1.8, 2.0, 11.4], color: '#74C6EE', power: 6.0, reach: 5.5 },
-  { at: [0.1, 2.3, 10.9], color: '#E1EDFF', power: 1.6, reach: 3.4 },
+  { at: [0.1, 2.35, 9.85], color: '#E1EDFF', power: 1.9, reach: 2.7 },
 ];
 const WHITE = [0, 1, 2, 3, 9];                         // the bench's, the stores' and the machine's, which stay as they are at battle stations
 const BATTLE = /^lamp(Ice|Blue)/;

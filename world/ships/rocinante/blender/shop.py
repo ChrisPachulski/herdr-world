@@ -27,6 +27,10 @@ palette = dict(halo='bad7e6', bench='aa8194', padding='414d59', bulkhead='222833
                lampCove='6293be', lampLens='93c4ed', lampPearl='96caee', lampIce='6cdcff', lampWhite='e1edff', lampBlue='239aff', lampRed='ef0c33',
                screenGlass='07171b', screenData='5fdbcc', screenHot='fd4434',
                screenText='d0ffcf')
+# Service enamel and oxide red share the panel relief, with their own
+# minimum reflectance under the worktops and beside the stair.
+palette.update(panel_map_gunmetal_map='8191a4', panel_map_oxide_map='a84c57', enamel='738497',
+               joint='4c6071', lip='a2b5c5', lacquer='994251', panel_map_wall_map='5c6773')
 for column in range(9):
     palette['lampHex'+str(column)]=bytes((174-12*column,218-13*column,255-12*column)).hex()
 def linear(h):
@@ -42,7 +46,30 @@ def world(p):
     return (-z,y,2.55-x) if bay else (-x,y,z)
 
 lamps=[]
+def service_paint(m,centre):
+    x,y,z=centre
+    if bay:
+        service=(z<1.84 and x<0 and y<.99) or (z>3.22 and y<.855 and x>1.28)
+    else:
+        service=(10.03<z<11.56 and abs(x)<.62 and y<1) or (
+            11.7<z<13.37 and y<1.58) or (6.88<z<7.98 and x>1.95 and y<2.46)
+    if not bay and 10.03<z<11.1 and abs(x)<.62 and 1<=y<1.8 and m in ('iron','shadow'):
+        # The machine's spindle, clamps and display case stand against the dark hall.
+        return 'panel_map_gunmetal_map' if m=='iron' else 'joint'
+    if service:
+        if m=='night' and z>7 and y>1:
+            return 'joint'
+        # The seat's station and the stores by the end wall take the darker panel, as frame 44 has them.
+        if not bay and not 10.03<z<11.56 and m in ('iron','night'):
+            return 'panel_map_wall_map'
+        return {'red':'lacquer','graphite':'joint','iron':'panel_map_gunmetal_map','night':'panel_map_gunmetal_map','shadow':'joint',
+                'rubber':'joint','padding':'enamel','case':'panel_map_oxide_map',
+                'rib':'lip','pipe':'lip','wine':'lacquer'}.get(m,m)
+    return m
+
 def add(m,b,node='shop'):
+    if m in ('iron','night','shadow','rubber','padding','case','rib','pipe','wine','red','graphite'):
+        m=service_paint(m,sum((v.co for v in b.verts),Vector())/len(b.verts))
     # In both spaces the camera faces the back of the game coordinate frame.
     if bay:
         # Keep the reader assembly together when adjusting the screen registration.
@@ -58,7 +85,8 @@ def add(m,b,node='shop'):
         lo,hi=pts.min(axis=0),pts.max(axis=0)
         lamps.append(dict(material=m,rgb=palette[m],centre=((hi+lo)/2).round(5).tolist(),
                           size=(hi-lo).round(5).tolist()))
-    model.add(node,m,b)
+    # Blend narrow conduit runs. Keep the flats on hardware.
+    model.add(node,m,b,smooth=83 if m in ('pipe','iron','rubber','rib') and len(b.verts)>12 else 35)
 
 
 solids=[]
@@ -105,6 +133,13 @@ def rod(m,p,r,length,axis='y',n=8,node='shop'):
     if spindle or carrier or (node=='seat_F8' and r>=.15) or (bay and r>=.03 and axis in ('x','z')):
         sides=max(24,n)
 
+    # Raised six-sided clamping heads and the tray's hex sockets take a wrench.
+    if n==6 and (r==.032 or r==.022):
+        sides=6
+    # Turn the socket knobs, reel dock, burner tube and shaft journals.
+    if (bay and (p[2]==3.72 or p[1]==2.438 or 2.17<p[2]<2.59 and r>=.027 and n!=6)
+            or not bay and 10<p[2]<11.25 and r>=.024 and n!=6):
+        sides=max(24,n)
     bm=kit.cylinder(r,length,p,axis,sides,0)
     # The zero bevel leaves two coincident rings in each cap.
     bmesh.ops.remove_doubles(bm,verts=bm.verts[:],dist=.000001)
@@ -113,12 +148,18 @@ def rod(m,p,r,length,axis='y',n=8,node='shop'):
     # one exposed cap, at the smallest radius in each stack.
     collar = (axis=='x' and abs(p[2]-12.89)<.01) or (axis=='z' and 13.1<p[2]<13.31 and r>=.07)
     if bay:
+        collar |= axis=='x' and p[1]==2.438 and r==.086
+        collar |= axis=='y' and 2.17<p[2]<2.59 and r>=.027
         collar |= axis=='x' and p[2]==3.72 and r==.048
         collar |= axis=='y' and 2.18<p[2]<2.59 and 1.03<p[1]<1.06
     # The service panel screw shanks disappear in their panels.
     if not bay and p[2]>10 and axis=='z' and r<.015 and node=='shop':
         caps=[f for f in bm.faces if f.normal.z>.99]
         bmesh.ops.delete(bm,geom=caps,context='FACES_ONLY')
+    if bay and p[1]==2.438 and r>.037:
+        # The outer rim of the paired rollers seats against the wall.
+        back=[f for f in bm.faces if f.normal.x<-.99]
+        bmesh.ops.delete(bm,geom=back,context='FACES_ONLY')
     if spindle and r<.1981:
         collar=True
     if not bay and axis=='z' and abs(p[2]-11.683)<.001:
@@ -128,6 +169,33 @@ def rod(m,p,r,length,axis='y',n=8,node='shop'):
         # The rear side of the manifold is let into the bulkhead.
         caps=[f for f in bm.faces if f.normal.z>.99]
         bmesh.ops.delete(bm,geom=caps,context='FACES_ONLY')
+    if not bay and r==.022 and length==.054 and p[1]==1.11:
+        collar=True
+    if not bay and (r==.028 and length==.011 or r==.047 and length==.087 and axis=='z'):
+        # Coined brace fasteners and shutoff identification discs.
+        normal=Vector((0,0,-1) if axis=='z' else (math.copysign(1,p[0]),0,0))
+        tangent=Vector((0,1,0))
+        across=normal.cross(tangent)
+        face(m,[Vector(p)+normal*length*.5+r*(tangent*cos(a)+across*sin(a))
+                for a in np.arange(8)*pi/4],node)
+        bm.free()
+        return
+    if bay and r==.048 and p[2]==3.72:
+        # The grip flutes are through rings on the common shaft.
+        collar=True
+    if not bay and axis=='y' and p[2]==10.26 and r==.027:
+        bmesh.ops.delete(bm,geom=[f for f in bm.faces if f.normal.y<-.99],context='FACES_ONLY')
+    if not bay and axis=='y' and p[2]==10.42 and r==.068:
+        collar=True
+    if not bay and axis=='y' and p[2]==10.546:
+        # The adjacent shaft rings meet at the same height.
+        if p[1]<1.54:
+            bmesh.ops.delete(bm,geom=[f for f in bm.faces if abs(f.normal.y)>.99],context='FACES_ONLY')
+    if bay and axis=='z' and p[0]==-1.24 and .03<r<.049:
+        # Fluorescent pins and caps meet flush inside the diffuser channel.
+        end=1 if p[2]>3.58 or 2.6<p[2]<2.8 else -1
+        caps=[f for f in bm.faces if abs(f.normal.z)>.99 and (r!=.043 or f.normal.z*end<0)]
+        bmesh.ops.delete(bm,geom=caps,context='FACES_ONLY')
     if (length>r*4 or collar or (axis=='z' and abs(p[0])>3 and r<.12)) and m in ('pipe','rib','iron','rubber','alloy') and r>.004:
         caps=[f for f in bm.faces if abs(f.normal['xyz'.index(axis)])>.99]
         bmesh.ops.delete(bm,geom=caps,context='FACES_ONLY')
@@ -135,6 +203,9 @@ def rod(m,p,r,length,axis='y',n=8,node='shop'):
 
 def tube(m,ps,r,node='shop',n=8):
     sides=min(n,4 if r<.024 else 12 if node=='stair' else 7 if r<.1 else 12)
+    spoke=not bay and ps[0][2]==11.697 and r==.016
+    if n>=24 or spoke or (bay and r==.055):
+        sides=24
     if r>=.12 and not bay:
         sides=24
     if node=='stair' and r>=.024:
@@ -152,7 +223,8 @@ def tube(m,ps,r,node='shop',n=8):
     else:
         shape=kit.tube(ps,r,sides,1)
     # Harness ends terminate inside their ferrules.
-    if r<.026 and node=='shop' and len(ps)>2 and m=='rubber':
+    buried=(bay and r==.012 and n==24) or spoke or (ps[0][2]==11.67 and r==.0225)
+    if buried or (r<.026 and node=='shop' and len(ps)>2 and m=='rubber'):
         caps=[f for f in shape.faces if len(f.verts)>4]
         bmesh.ops.delete(shape,geom=caps,context='FACES_ONLY')
     add(m,shape,node)
@@ -207,7 +279,7 @@ def text(m,title,x,y,z,h,node='shop',stretch=1):
 def grip(x,y,z,w,m='red'):
     # Folded pull, deep return legs and rectangular mounting feet.
     for u in (x-w/2,x+w/2):
-        box('iron',u,y,z,.062,.055,.032)
+        front('pipe',u,y,z-.016,.062,.055)
         box(m,u,y,z-.038,.029,.024,.072)
     box(m,x,y,z-.075,w+.029,.030,.031)
 
@@ -526,11 +598,13 @@ for level in [0,upper]:
         # Roll the web over the shoulder before it flattens beneath the hub.
         p[1]=(outside,level+y0+.38,13.18)
         p[2]=(inside*.81,hub_y-.025,12.68)
-        path=[curve(p,t) for t in np.linspace(0,1,8 if not level else 7)]
+        path=[curve(p,t) for t in (0,.22,.48,.74,1)]
         tube('rib',path,.069,n=6)
         if not level or i in (0,2,4,6):
             line=[(x+.082,y+.012,z-.027) for x,y,z in path]
-            tube('pipe',line,.023,n=5)
+            for first,last in zip(line,line[1:]):
+                face('pipe',[(x+u,y-.02,z) for (x,y,z),u in
+                             ((first,-.022),(last,-.022),(last,.022),(first,.022))])
         a=Vector((outside,level+y0,12.83))
         b=Vector((inside,level+y1,11.86))
         for j,t in enumerate([0,1]):
@@ -542,11 +616,14 @@ for level in [0,upper]:
         if i in [0,1,4,5,6]:
             arch=[(outside,level+.38,12.84),(outside,level+1.44,12.84)]
             arch.extend((outside+(inside-outside)*(1-cos(t)),level+1.44+.58*sin(t),
-                         12.84-.51*(1-cos(t))) for t in np.linspace(.13,pi/2,5))
+                         12.84-.51*(1-cos(t))) for t in np.linspace(.15,pi/2,4))
             tube('pipe',arch,.04,n=6)
-            tube('iron',[(x+.068,y,z) for x,y,z in arch],.019,n=4)
+            # A square cable race sits inside the return of each arch.
+            for first,last in zip(arch,arch[1:]):
+                face('iron',[(x+u,y,z-.019) for (x,y,z),u in
+                             ((first,.05),(last,.05),(last,.086),(first,.086))])
             for h in [1.09,1.43]:
-                rod('alloy',(outside,level+h,12.84),.051,.041,'y',6)
+                box('alloy',outside,level+h,12.84,.091,.041,.091)
         inset=Vector((0,-.019,-.028))
         if i<6:
             start=a+inset
@@ -589,7 +666,7 @@ for level in [0,upper]:
                 start.z-=.037
                 end.z-=.037
                 for socket in (start,end):
-                    rod('rib',socket+Vector((0,.017,0)),.035,.022,'z',6)
+                    front('rib',socket.x,socket.y+.017,socket.z-.011,.070,.057,cut=.012)
             if not level and i in (4,5):
                 end+=Vector((.142,-.062,0))
                 start+=Vector((.145,-.006,0))
@@ -625,7 +702,11 @@ for level in [0,upper]:
         for h in [1.23,1.47,1.702]:
             rod('iron',(x,level+h,12.89),.081,.802,'x',8)
             for dx in [-.31,.31]:
-                box('shadow',x+dx,level+h,12.89,.032,.177,.183)
+                # Stamped saddle wraps the manifold and seats on the rear tab.
+                for offset in (-.0885,.0885):
+                    face('shadow',[(x+dx+u,level+h+offset,z) for u,z in
+                                  [(-.016,12.7985),(-.016,12.99),(.016,12.99),(.016,12.7985)]])
+                front('shadow',x+dx,level+h,12.7985,.032,.177)
                 box('rib',x+dx,level+h,13.056,.028,.041,.187)
         if x>0:
             box('iron',x,level+1.061,12.92,.303,.054,.12)
@@ -634,12 +715,12 @@ for level in [0,upper]:
         for dz,r,m in [(0,.06,'rib'),(.135,.04,'iron'),(.198,.023,'pipe')]:
             path=[(s*3.31,level+.12,12.67+dz),(s*2.89,level+1.316,12.67+dz)]
             path.extend((s*(2.22+.67*cos(t)),level+1.316+.88*sin(t),12.67+dz)
-                        for t in np.linspace(.18,pi/2,5))
+                        for t in np.linspace(.18,pi/2,4))
             tube(m,path,r,n=6)
     for x in [-1.334,1.031]:
         box('rib',x,level+.484,12.96,1.13,.92,.72)
         box('iron',x,level+.978,12.96,1.2,.07,.85)
-        box('iron',x,level+1.018,12.68,1.05,.018,.025)
+        front('iron',x,level+1.018,12.6675,1.05,.018)
         for j in [-1,0,1]:
             box('rib' if level else 'lampBlue',x+.348*j,level+.45,12.49,.052,.812,.032)
         light((x,level+.702,12.207),17,.48,(.019,.39,.96))
@@ -676,7 +757,29 @@ for level in [0,upper]:
                 face(m,[(x+dx+radius*cos(t),level+.911+radius*sin(t),z)
                         for t in -np.arange(24)*pi/12])
 box('alloy',-.071,.923,10.8,1.063,.13,1.46)
-box('iron',0,.47,10.8,.72,.94,1.1)
+box('iron',0,.47,10.8,.72,.94,1.1,bevel=.016)
+# Paired service drawers sit under the continuous alloy table.
+# Recessed task lamp under the table nose washes the drawer fronts.
+box('joint',0,.84,10.181,.606,.041,.09,bevel=.006)
+box('lampStrip',0,.821,10.164,.54,.009,.031)
+light((0,.759,10.075),1.65,.25,(.44,.67,.88))
+for y in (.24,.636):
+    front('joint',0,y,10.248,.65,.366,cut=.025)
+    front('panel_map_gunmetal_map',0,y,10.246,.626,.34,cut=.021)
+    front('lip',0,y+.162,10.244,.574,.006)
+    front('joint',0,y+.078,10.242,.234,.044)
+    box('lip',0,y+.081,10.232,.199,.019,.024,bevel=.004)
+    front('warning',.24,y+.117,10.241,.062,.017)
+    for side in (-1,1):
+        front('lip',side*.274,y-.138,10.243,.015,.012)
+    front('lip',-.179,y-.036,10.241,.187,.005)
+    for j in range(3):
+        front('joint',-.179,y-.058-.022*j,10.243,.18,.011)
+for side in (-1,1):
+    box('lip',side*.34,.454,10.248,.021,.793,.018)
+    box('joint',side*.362,.46,10.8,.008,.706,.922)
+    box('panel_map_gunmetal_map',side*.368,.46,10.8,.009,.678,.892)
+    box('lip',side*.373,.78,10.8,.004,.009,.868)
 rod('iron',(0,1.32,10.8),.23,.57)
 box('panel_map',.023,1.515,11.12,1.034,.62,.07,bevel=.012)
 for x in [-.46,.506]:
@@ -706,14 +809,29 @@ light((3.09,3.35,7.04),23,1)
 light((-.77,2.91,7.04),27,.72,(.06,.38,.94))
 light((.3,3.8,5.32),22,1.2,(.086,.41,.97))
 box('iron',3.43,1.74,7.47,.59,1.0,.51)
-box('iron',3.37,1.84,7.14,.61,1.22,.36)
+box('iron',3.37,1.84,7.14,.61,1.22,.36,bevel=.012)
+front('joint',3.37,1.84,6.957,.535,1.051,cut=.032)
+front('panel_map_wall_map',3.37,1.84,6.954,.511,1.024,cut=.024)
+front('lip',3.37,1.341,6.952,.449,.009)
+front('joint',3.365,1.941,6.952,.472,.011)
+front('lip',3.365,1.929,6.951,.472,.004)
+front('joint',3.34,2.229,6.951,.281,.051)
+for i in range(6):
+    front('joint',3.362,1.458+.027*i,6.951,.321,.015)
+    front('lip',3.362,1.466+.027*i,6.951,.321,.004)
+for y in (1.414,2.18):
+    box('lip',3.613,y,6.949,.026,.096,.032)
+
 box('padding',2.836,2.026,7.551,.56,1.36,.278,'seat_F8',.096)
 box('iron',2.94,1.57,7.17,.68,.15,.69,'seat_F8')
 
 
 # Repair station, local z increases into the wall
 bay=True
-box('graphite',-1.485,2.85,2.75,.1,5.7,5.5)
+# The end wall, which the approach stair runs beside: panelled, with a kick plate and a rail along it.
+box('panel_map_wall_map',-1.485,2.85,2.75,.1,5.7,5.5)
+box('joint',-1.429,.09,2.0,.012,.18,4.0)
+box('lip',-1.429,1.12,2.0,.012,.022,4.0)
 box('panel_map',2.55,2.85,1.858,.1,5.7,3.716)
 box('graphite',.47,3.255,3.985,4.1,1.85,.18)
 box('graphite',-.447,2.331,3.989,1.997,.020,.176)
@@ -813,7 +931,7 @@ for i in range(7):
         face('iron',[(x+.018*cos(t),1.054,z-.018*sin(t)) for t in np.arange(6)*pi/3])
     lean=.071*sin(i*4+1)
     drift=.027*sin(3*i)
-    bar('pipe',(x-lean,1.033,2.24+drift),(x+lean,1.033,2.44+drift),.024,.02)
+    tube('pipe',[(x-lean,1.033,2.24+drift),(x+lean,1.033,2.44+drift)],.012,n=24)
     if i in (1,3,5):
         # Fold the bail forward into the socket pocket.
         tube('rubber',[(x-.08,1.034,2.175),(x-.06,1.048,2.225),
@@ -856,20 +974,21 @@ for j in range(16):
         z=2.318+(i+.5*(j%2))*pitch*math.sqrt(3)
         y=1.069+j*1.5*pitch
         rim=cell(-1.318,y,z,pitch)
-        lens_ring=cell(-1.333,y,z,pitch*.97)
+        lens_ring=cell(-1.333,y,z,pitch)
         # The long reveal facing the lamp is lit, the opposite half is in shadow.
-        for k in range(6):
-            if k in (1,2,3) and i>0 and j<15:
-                continue
+        for k in (0,4,5):
             wall=('lampCove','recess','night','recess','lampCove','lampCove')[k]
             face(wall,[rim[k-1],lens_ring[k-1],lens_ring[k],rim[k]])
-        # Pressed diffuser cap. Six facets spread the light away from
-        # the exposed centre, with a dimmer return inside the right reveal.
-        shade=i*.93+.016*(j-7)**2+.43*sin(i*8.4+j*4.1)
 
-        for indices,offset in [((0,1,2,3),-.6),((3,4,5,0),1.3)]:
-            tone='lampHex'+str(max(0,min(8,round(shade+offset))))
-            face(tone,[lens_ring[k] for k in reversed(indices)])
+# A shared opal sheet seats against the back rims of the open cells.
+for i in range(8):
+    z=2.318+(i+.25)*pitch*math.sqrt(3)
+    w=pitch*math.sqrt(3)
+    for j in range(4):
+        y=1.069+(1.5+4*j)*1.5*pitch
+        shade=round(i*.99+.016*(4*j-5.5)**2+.81*sin(i*8.4+j*4.1))
+        face('lampHex'+str(max(0,min(8,shade))),[(-1.333,y+u*3*pitch,z+v*w*.5)
+             for u,v in [(-1,-1),(1,-1),(1,1),(-1,1)]])
 
 box('padding',-1.304,1.518,2.255,.054,.99,.065)
 box('pipe',-1.305,1.521,2.875,.016,.887,.009)
@@ -895,7 +1014,7 @@ for z in [2.247,3.327]:
     box('rubber',-1.256,2.257+lift,z,.015,.016,.781)
     for end in (-1,1):
         rod('pipe',(-1.251,2.179+lift,z+end*.389),.005,.008,'x',5)
-    rod('lampWhite',(-1.24,2.209+lift,z-.004),.031,.698,'z',20)
+    rod('lampWhite',(-1.24,2.209+lift,z-.004),.031,.698,'z',24)
     for d in [-1,1]:
         rod('pipe',(-1.24,2.209+lift,z-.004+d*.354),.048,.026,'z',12)
         rod('iron',(-1.24,2.209+lift,z-.004+d*.375),.043,.019,'z',12)
@@ -903,10 +1022,10 @@ for z in [2.247,3.327]:
 for z in [3.144,3.51]:
     rod('rib',(-1.301,2.438,z),.107,.046,'x',20)
     rod('pipe',(-1.262,2.438,z),.086,.047,'x',24)
-    rod('iron',(-1.215,2.438,z),.037,.065,'x',10)
+    rod('iron',(-1.215,2.438,z),.037,.065,'x',24)
 
 rod('pipe',(-1.185,2.438,3.327),.022,.389,'z',24)
-bar('iron',(-1.169,2.415,3.139),(-1.169,2.397,3.505),.013)
+bar('iron',(-1.169,2.415,3.139),(-1.169,2.412,3.505),.013)
 bar('alloy',(-1.172,2.421,3.496),(-1.172,2.342,3.529),.009)
 for z in (3.144,3.51):
     for i in range(8):
@@ -931,6 +1050,7 @@ for j in range(4):
         box('bulkhead',-1.368,1.17+.221*j,3.56+.081*side,.017,.194,.151)
     box('rubber',-1.349,1.17+.221*j,3.50,.034,.056,.133)
     box('iron',-1.36,1.165+.221*j,3.5,.062,.04,.105)
+box('enamel',-.99,.255,3.51,.398,.51,.455,bevel=.012)
 box('iron',-.99,.899,3.51,.42,.79,.5,bevel=.036)
 for i in range(7):
     box('pipe',-1.02,.97+i*.043,3.252,.37,.014,.026)
@@ -1029,8 +1149,8 @@ rod('pipe',(-.487,1.906,3.72),.034,.396,'x',24)
 rod('iron',(-.221,1.914,3.72),.021,.203,'x')
 for k in range(7):
     rod('alloy',(-.65+k*.051,1.906,3.72),.048,.011,'x',6)
-bar('pipe',(-.183,1.895,3.72),(-.132,2.031,3.72),.017)
-bar('alloy',(-.257,1.957,3.72),(-.147,1.947,3.72),.013)
+tube('pipe',[(-.183,1.895,3.72),(-.132,2.031,3.72)],.009,n=24)
+tube('alloy',[(-.257,1.914,3.72),(-.147,1.947,3.72)],.0065,n=24)
 
 # Store rack label plates and wire basket stops
 for j in range(5):
@@ -1089,7 +1209,7 @@ for j in range(2):
         twist=.004*sin(i*5.28+j*3)
         strip('lampGrow',(x-.015,level+twist,3.895),(x+.023,level-.7*twist,3.895),.020+.01*sin(i*3.51+j)+.006*cos(i*7))
         # Rosettes overlap in depth around the two white tubes.
-        for k in range(8):
+        for k in (0,2,4,6,7):
             sign=1 if k<4 else -1
             root=Vector((x+rng.uniform(-.026,.026),level+sign*rng.uniform(.017,.093),rng.uniform(3.761,3.808)))
             angle=sign*(.23+.81*(k%4)+rng.uniform(-.48,.48))
@@ -1110,17 +1230,24 @@ for i in range(7):
 for z in [4.2,4.48,4.77]:
     rod('rib',(1.7,1.86,z),.031,1.42,'x',8)
 box('pipe',1.343,1.874,4.21,.455,.14,.047)
-for i in range(11):
-    for j in range(4):
-        front('shadow',1.144+i*.038,1.829+j*.029,4.182,.014,.010)
+for j in range(4):
+    front('shadow',1.334,1.829+j*.029,4.182,.394,.010)
+    for i in range(5):
+        front('pipe',1.164+i*.085,1.829+j*.029,4.181,.009,.010)
 box('iron',1.758,.014,4.05,.54,.028,.548)
 box('rubber',1.758,.424,4.05,.462,.015,.503)
 for x,y,z,w,h in [(1.758,.223,4.05,.539,.39),(1.758,.625,4.05,.52,.39),
                   (2.206,.3,4.1,.635,.6),(-.53,.68,1.51,.607,.458)]:
     box('case',x,y,z,w,h,.55,bevel=.046)
+    front('joint',x,y,z-.277,w*.51,h*.47,cut=.021)
+    front('panel_map_oxide_map',x,y,z-.279,w*.48,h*.42,cut=.019)
+    for sign in (-1,1):
+        front('lip',x+sign*w*.31,y,z-.301,.049,.017)
+        front('joint',x+sign*w*.31,y,z-.302,.035,.008)
+        front('lip',x,y+sign*h*.31,z-.299,w*.84,.004)
     if x<0:
-        tube('case',[(-.329,.891,1.274),(-.223,.848,1.211),(-.173,.766,1.226),
-                     (-.089,.733,1.314),(-.012,.699,1.322),(.064,.641,1.31)],.018)
+        tube('case',[(-.329,.877,1.29),(-.223,.848,1.211),(-.173,.766,1.226),
+                     (-.089,.733,1.314),(-.012,.699,1.322),(-.191,.641,1.31),(-.256,.62,1.4)],.018)
         for i in range(3):
             a=-.758+.067*i
             z=1.581-.083*i
@@ -1132,7 +1259,7 @@ for x,y,z,w,h in [(1.758,.223,4.05,.539,.39),(1.758,.625,4.05,.52,.39),
             bar('iron',(-.67,.924,1.312+i*.03),(-.557,.924,1.313+i*.03),.01,.004)
         box('rubber',-.358,.913,1.335,.029,.018,.246)
         box('alloy',-.358,.926,1.334,.041,.008,.048)
-        tube('case',[(-.65,.925,1.211),(-.37,.937,1.274),(-.279,.912,1.36),
+        tube('case',[(-.65,.872,1.247),(-.37,.937,1.274),(-.279,.912,1.36),
                      (-.328,.919,1.54),(-.497,.925,1.447)],.013)
         for i in range(3):
             box('pipe',-.674+i*.112,.939,1.281+.035*i,.126,.006,.033)
@@ -1143,7 +1270,7 @@ for x,y,z,w,h in [(1.758,.223,4.05,.539,.39),(1.758,.625,4.05,.52,.39),
     grip(x,y,z-.28,w*.28,'iron')
 box('lampRed',1.909,.543,3.747,.094,.062,.039)
 tube('case',[(-.73,.826,1.231),(-.53,.681,1.122),(-.338,.612,1.11),
-             (-.264,.81,1.192),(-.205,.864,1.432)],.028)
+             (-.264,.81,1.192),(-.244,.864,1.432)],.028)
 box('rib',-.53,.423,1.51,.632,.064,.624)
 box('iron',-.53,.21,1.51,.514,.42,.429)
 light((-.26,.996,1.72),7,.55,(.89,.59,.65))
@@ -1319,7 +1446,10 @@ for rail in model.nodes['mesh_gate']['pieces']:
         vertex.co.y=min(2.25928,max(1.2455,vertex.co.y))
 # Recessed kick plate behind the bottom wire.
 face('iron',[(x,1.24,z) for x,z in [(1.859,7.305),(1.86,7.348),(2.69,6.976),(2.69,6.923)]])
-box('shadow',2.22,1.76,7.40,.43,.942,.027)
+box('joint',2.22,1.76,7.40,.43,.942,.027)
+for y in (1.322,1.667,2.188):
+    front('lip',2.22,y,7.385,.397,.008)
+    front('joint',2.22,y+.009,7.385,.397,.009)
 for i in range(8):
     x=1.89+i*.107
     z=7.30-.489*(x-1.89)
@@ -1373,7 +1503,7 @@ for level in [0,upper]:
     for x in [-1.334,1.031]:
         for j in [-1,0,1]:
             box('padding',x+.36*j,level+.483,12.548,.338,.856,.049)
-            box('iron',x+.36*j,level+.784,12.515,.172,.038,.021)
+            front('iron',x+.36*j,level+.784,12.5045,.172,.038)
             front('red',x+.36*j+.11,level+.84,12.509,.045,.022)
         box('lampLens',x,level+1.009,12.49,.942,.02,.088)
 
@@ -1389,9 +1519,9 @@ for level in [0,upper]:
         box('iron',0,level+y,12.052,1.22,.084,.506)
         for x in [-.37,0,.37]:
             box('green',x,level+y+.114,12.021,.32,.166,.341)
-            face('rib',[(x+.113*cos(t),level+y+.2245,12.012-.113*sin(t)) for t in np.arange(24)*pi/12])
-            for j in range(5):
-                a=2*pi*j/5
+            face('rib',[(x+.113*cos(t),level+y+.2245,12.012-.113*sin(t)) for t in np.arange(8)*pi/4])
+            for j in range(4):
+                a=2*pi*j/4
                 face('leaf',[(x,level+y+.219,12),(x+.12*cos(a),level+y+.245,12+.12*sin(a)),
                              (x+.18*cos(a+.46),level+y+.339,12+.18*sin(a+.46))])
 
@@ -1441,6 +1571,10 @@ for x in (-1.31,1.24):
                    (x-.224,1.117,12.67),(x-.103,1.239,12.732)],.012)
 for x in (1.655,-2.944):
     box('iron',x,1.256,11.976,.381,.495,.399,bevel=.028)
+    front('lip',x,1.461,11.775,.302,.006)
+    front('joint',x,1.407,11.775,.297,.011)
+    front('joint',x,1.086,11.775,.293,.011)
+    front('warning',x+.074,1.193,11.771,.062,.024)
     box('rib',x,.984,12.046,.435,.069,.36)
     bar('iron',(x,.957,12.143),(x,1.099,12.875),.088,.14)
     for i in range(5):
@@ -1448,14 +1582,17 @@ for x in (1.655,-2.944):
     front('pipe',x-.097,1.199,11.768,.096,.048)
     grip(x,1.446,11.774,.209,'rubber')
 for x in (-.312,.216):
+    # One through pin carries the jaw stack down to a table foot.
+    box('rib',x,1.101,10.546,.082,.226,.082)
     for k in range(3):
-        rod('pipe',(x,1.28+k*.134,10.546),.064,.116,'y',10)
+        rod('pipe',(x,1.28+k*.134,10.546),.064,.134,'y',24)
         box('iron',x,1.282+k*.134,10.451,.121,.055,.083)
     tube('rubber',[(x,1.582,10.547),(x*1.157,1.674,10.411),
                    (x*1.351,1.252,10.487),(x*1.418,1.048,10.296)],.016)
 light((1.514,1.51,11.463),4,.438,(.55,.685,.746))
 # Rotary mill, spindle stack, forearm and two independent readouts
 # A through spindle ties all six stepped rings to the drive motor.
+box('joint',0,1.013,10.8,.57,.054,.533,bevel=.009)
 rod('iron',(0,1.306,10.8),.198,.529,'y',24)
 for y,r,h,m in [(1.064,.335,.048,'iron'),(1.097,.276,.029,'alloy'),(1.167,.258,.087,'panel_map'),
                 (1.231,.283,.037,'pipe'),(1.372,.224,.041,'alloy'),(1.47,.242,.092,'rib')]:
@@ -1463,7 +1600,7 @@ for y,r,h,m in [(1.064,.335,.048,'iron'),(1.097,.276,.029,'alloy'),(1.167,.258,.
 for i in range(10):
     a=2*pi*i/10
     x,z=.3*cos(a),10.8+.3*sin(a)
-    rod('pipe',(x,1.101,z),.022,.082,'y',6)
+    rod('pipe',(x,1.11,z),.022,.054,'y',6)
     rod('iron',(x,1.159,z),.032,.047,'y',6)
     face('shadow',[(x+u,1.183,z+v) for u,v in [(-.017,-.004),(-.017,.004),(.017,.004),(.017,-.004)]])
 for s in [-1,1]:
@@ -1479,7 +1616,7 @@ rod('pipe',(-.301,1.013,10.358),.061,.701,'z',24)
 rod('alloy',(-.301,1.013,10.001),.055,.024,'z',24)
 for z in (10.136,10.271):
     box('iron',-.301,1.024,z,.139,.114,.021)
-tube('pipe',[(.331,1.061,10.371),(.331,1.374,10.371),(.448,1.53,10.269)],.028)
+tube('pipe',[(.331,1.061,10.371),(.331,1.374,10.371),(.339,1.53,10.269),(.29,1.53,10.16)],.028,n=24)
 def arm_point(x,y,z):
     # The outer red rails locate the swivelling display. Set the data
     # towards the top of the frame, within its original travel envelope.
@@ -1498,17 +1635,19 @@ for i in range(6):
     arm_line('screenText',(.338+i*.024,1.332+i*.065,10.122),(.421+i*.024,1.352+i*.065,10.122),.009,'screen_arm')
 light((.41,1.752,10.016),5,.245,(1,.095,.025))
 light((-.05,1.676,10.771),19,.29,(.23,.73,.85))
+box('rib',.289,1.025,10.42,.144,.079,.136)
 for i in range(3):
-    rod('pipe',(.289,1.121+i*.123,10.42),.068,.112,'y',12)
-    rod('iron',(.289,1.17+i*.123,10.42),.076,.026,'y',12)
+    rod('pipe',(.289,1.121+i*.123,10.42),.068,.123,'y',24)
+    rod('iron',(.289,1.17+i*.123,10.42),.076,.026,'y',24)
 for i in range(4):
     dx=.013*i
-    tube('rubber',[(.34+dx,1.252,10.215),(.377+dx,1.341,10.322),
-                   (.388+dx,1.623,10.604),(.232+dx,1.697,10.784)],.01)
+    tube('rubber',[(.311+dx,1.252,10.157),(.377+dx,1.341,10.322),
+                   (.388+dx,1.623,10.604),(.177+dx,1.53,10.784)],.01)
 for i in range(7):
     x=-.458+.146*i
-    box('iron',x,1.012,10.299,.085,.036,.18)
-    rod('alloy',(x,1.046,10.26),.027,.033,'y',8)
+    box('iron',x,1.009,10.299,.085,.042,.18)
+    # Raised round detents are let into the blocks. Retain the top faces.
+    rod('alloy',(x,1.045,10.26),.027,.035,'y',24)
 
 # Brushed control housing, threaded collars and panel screws
 for y in [2.701,2.874]:
@@ -1646,7 +1785,9 @@ for s in [-1,1]:
         for k in range(4):
             z=9.08+.236*k
             # A clamping dog bears on the carrier, retained by a hex key.
-            box('rubber',s*3.53,y,z,.169,.126,.12)
+            # The rubber key bed folds over the long carrier.
+            face('rubber',[(s*3.4455,y+dy,z+dz) for dy,dz in
+                           [(-.063,-.06),(-.063,.06),(.063,.06),(.063,-.06)][::s]])
             face('pipe',[(s*3.444,y+.042*cos(t),z+.042*sin(t)) for t in np.arange(6)*s*pi/3])
         tube('rubber',[(s*3.54,y,8.69),(s*3.434,y-.078,8.25),(s*3.419,y-.321,8.198),
                        (s*3.44,y-.449,8.534),(s*3.512,y-.396,9.38)],.035)
@@ -1686,17 +1827,22 @@ for s in [-1,1]:
                 return (x+(p[0]-x)*r/.223,y+(p[1]-y)*r/.223,z)
             face('pipe',[rim(a,.245,11.675),rim(b,.245,11.675),rim(b,.201,11.675),rim(a,.201,11.675)])
             face('iron',[rim(a,.245,11.675),rim(a,.245,11.719),rim(b,.245,11.719),rim(b,.245,11.675)])
+            face('rib',[rim(b,.201,11.675),rim(b,.201,11.719),rim(a,.201,11.719),rim(a,.201,11.675)])
         rod('iron',(x,y,11.683),.076,.16,'z',24)
         for i in range(3):
             a=i*2*pi/3
-            bar('alloy',(x,y,11.693),(x+.224*cos(a),y+.224*sin(a),11.693),.029)
-        bar('rib',(x,y-.196,11.67),(x-s*.237,y+.217,11.67),.045)
+            # Round spokes seat in both the boss and the 44 mm rim.
+            tube('alloy',[(x+.066*cos(a),y+.066*sin(a),11.697),
+                          (x+.219*cos(a),y+.219*sin(a),11.697)],.016,n=24)
+        tube('rib',[(x,y-.196,11.67),(x-s*.237,y+.217,11.67)],.0225,n=24)
+        # Offset pad takes the diagonal arm back to the gallery spine.
         box('rib',x-s*.223,y+.2,11.765,.065,.055,.217)
-        for j in range(6):
-            angle=j*pi/3
+        box('iron',x-s*.125,y+.2,11.84,.21,.047,.059)
+        for j in range(4):
+            angle=j*pi/2
             front('pipe',x+.052*cos(angle),y+.052*sin(angle),11.601,.012,.012)
     box('iron',x,5.392,11.861,1.036,.154,.411)
-    bar('rib',(x,5.294,11.651),(x+s*.501,4.593,11.651),.051)
+    tube('rib',[(x,5.322,11.68),(x+s*.501,4.593,11.68)],.0255,n=24)
     for i in range(6):
         front('shadow',x-.078+.03*i,5.372,11.641,.018,.018)
 # The unseen pressure shell and working access.
@@ -1779,6 +1925,19 @@ limits=[(min(v.co[axis] for n in model.nodes.values() for ob in n['pieces'] for 
         for axis in range(3)]
 assert np.allclose(limits,[(-5.5,4.02),(-.16,5.82),(-.05,13.56)],atol=.0001),limits
 count=model.finish()
+# Keep contact shade, but limit its range on painted service hardware.
+# The paint tint and the occlusion stream multiply in the packed file.
+for obj in model.made.values():
+    mesh=obj.data
+    if mesh is None:
+        continue
+    shade=mesh.color_attributes['shade']
+    for poly in mesh.polygons:
+        paint=mesh.materials[poly.material_index].name
+        if paint in ('panel_map_gunmetal_map','panel_map_oxide_map','panel_map_wall_map','joint','enamel','lip','lacquer'):
+            for idx in poly.loop_indices:
+                sample=shade.data[idx]
+                sample.color=(*(max(.68,v) for v in sample.color[:3]),1)
 print('TRIS',sum(count.values()),count,flush=True)
 sc=bpy.context.scene
 for m,mat in model.mats.items():
@@ -1793,7 +1952,7 @@ for m,mat in model.mats.items():
             'lampBlue':4,'screenData':1.23,'screenHot':.92,'screenText':.61,
         }.get(m,1.06 if m.startswith('lampHex') else 3.2 if m.startswith('lamp') else .7)
     if m.endswith('_map'):
-        tile=m[:-4]
+        tile='panel' if m.startswith('panel_map_') else m[:-4]
         for kind in ['color','normal']:
             tex=tree.nodes.new('ShaderNodeTexImage')
             tex.image=bpy.data.images.load(str(HERE/f'shop-{tile}-{kind}.jpg'))
