@@ -477,13 +477,18 @@ function station(name, room, [x, z], [dx, dz]) {
 // and Hermes before him, all looking inboard and a little forward; they are a little farther apart than
 // drawn. The owner walks by on their starboard side. Bender is before the engine room's switch plate, as in
 // still 34, a metre on from the valve so its wheel can be got at. The Professor is on the side of the board
-// that still 40 seats him, on his feet by the wall behind his bench, clear of the way round it.
+// that still 40 seats him, on his feet by the wall behind his bench, clear of the way round it. On the bridge
+// Leela and Fry are by the seats stills 21 and 23 have them in, on their feet: Leela at the port shoulder
+// of the captain's chair, which is the owner's to sit in, looking out over the helm; Fry against the port
+// wall behind his own seat, turned to his radar desk, off the place the owner stands up from that seat.
 export const STATIONS = {
   'amy.glb': station('hall', 'corridor', [-0.7, 4.5], [0.72, 0.69]),
   'zoidberg.glb': station('hall', 'corridor', [-0.2, 3.85], [0.8, 0.6]),
   'hermes.glb': station('hall', 'corridor', [0.2, 4.75], [0.82, 0.57]),
   'bender.glb': station('engine', 'engine', [3.05, 3.8], [0.72, -0.69]),
   'farnsworth.glb': station('blueroom', 'lounge', [-2.45, 4.25], [1, 0]),
+  'leela.glb': station('bridge', 'bridge', [-0.7, 2.85], [0, 1]),
+  'fry.glb': station('bridge', 'bridge', [1.92, 3.2], [0.35, 1]),
 };
 
 export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET, stations: STATIONS };

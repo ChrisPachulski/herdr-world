@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
 import { readFigure, envelopeOf } from './figure.js';
-import { REACH, STAND, BODY, APART, CLOSE, meet, withDoors, clearAt, clearWay, spotsOf, keptOf, gridOf, wayTo, nearDoorway, createAboard, prepareAboard, crewListed, figuresAboard, readAboard, homeOf, deckOf, HOME, fitOf, SETTLE, SWAY, TIGHT, STRIDE, MARGIN, PREP } from './aboard.js';
+import { REACH, STAND, BODY, APART, CLOSE, meet, withDoors, clearAt, clearWay, spotsOf, keptOf, gridOf, wayTo, nearDoorway, createAboard, twinsOf, prepareAboard, crewListed, figuresAboard, readAboard, homeOf, deckOf, HOME, fitOf, SETTLE, SWAY, TIGHT, STRIDE, MARGIN, PREP } from './aboard.js';
 import { solidOf, poseOf } from './solid.js';
 import { easeOf } from './pilots.js';
 import { SHIPS } from '../ships/index.js';
@@ -170,6 +170,21 @@ test('a crew\'s way made ready ahead is done before boarding, and only for a shi
   await Promise.resolve();
   assert.equal(unlisted.tick(0.05), true);
   assert.equal(asked, 0, 'no spots are worked out for a ship with nobody aboard');
+});
+
+// A ship's pilots may be among its crew aboard: the same file read twice. The crew say who is in the rooms by
+// their files' digests, and the pilots of those files are the ones the hangar puts out of sight meanwhile.
+test('the pilots who are aboard too are told from the rest by their figures\' files', async () => {
+  const figure = await standin();
+  const { scene, zones } = roomOf();
+  const crew = createAboard({ scene, zones, plan: { ...PLAN }, ship: 'test', figures: [{ ...figure, file: 'one.glb', digest: 'abc' }], now: paced() });
+  assert.deepEqual(crew.digests(), [], 'nobody is in the rooms yet');
+  for (let i = 0; i < 6000 && !crew.where().length; i += 1) crew.tick(0.05, i * 0.05, null);
+  assert.deepEqual(crew.digests(), ['abc']);
+  const pilots = [{ key: 'a', figure: { digest: 'abc' } }, { key: 'b', figure: { digest: 'other' } }, { key: 'c', figure: {} }];
+  assert.deepEqual(twinsOf(pilots, crew.digests()).map((pilot) => pilot.key), ['a']);
+  assert.deepEqual(twinsOf(pilots, []), []);
+  crew.dispose();
 });
 
 // The figures of a ship the manifest lists come over the network: its spots are begun meanwhile, not after.

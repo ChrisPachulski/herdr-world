@@ -9,6 +9,7 @@ import { createPodium } from './podium.js';
 import { createCrew } from './crew.js';
 import { loadFigure } from './people/figure.js';
 import { createPilots } from './people/pilots.js';
+import { twinsOf } from './people/aboard.js';
 import { createSorties } from './sorties.js';
 import { createFar } from './ships/far.js';
 import { createVoyage } from './voyage.js';
@@ -496,6 +497,10 @@ export function createHangar(hud, canvas) {
     if (!voyage.room()) readyFaced(now);               // it may draw on the page itself, so only where the whole frame is drawn after it
     readyHangar(now);
     const room = voyage.room();
+    // Nobody is in two places: a pilot of the hall whose figure is aboard with the owner is out of sight
+    // while the owner is inside. The pilots' own tick, which rests meanwhile, shows it again as the owner
+    // steps out.
+    if (pilots && room && voyage.scene() === room) for (const pilot of twinsOf(pilots.where(), voyage.aboard())) pilot.copy.root.visible = false;
     const holding = roomHeld(room, now, !!room && voyage.scene() === room);
     if (!room) readyPictures();                        // not from aboard: a room is drawn as fast as it goes, and what this waits for would hold its picture up
     if (holding) return;

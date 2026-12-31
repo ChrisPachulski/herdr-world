@@ -1816,6 +1816,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     scene: () => (ship?.inRoom ? ship.room.scene : null),
     // The boarded ship's room, whether the owner is in it yet or still on its porch or in its seat.
     roomScene: () => ship?.room?.scene ?? null,
+    // The crew now in the boarded ship's rooms, each by the digest of its figure's file (people/aboard.js digests).
+    aboard: () => ship?.crew?.digests() ?? [],
     // What the boarded ship's room shows of the world outside, through its windows or its open
     // doorway, to be compiled ahead: { scene, hull }, the hull being the one put out of sight
     // while it is drawn (null where the ship keeps it on show), or null for a room that shows none.

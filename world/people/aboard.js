@@ -509,6 +509,16 @@ export const PREP = 4;                              // milliseconds a sixtieth o
 const PREP_MOST = 3;                                // times PREP a tick at the most: a tick that stands for more time (the page ticks half as often while the owner rests) works as much longer
 const shareOf = (dt) => PREP * Math.min(PREP_MOST, Math.max(1, dt * 60));   // milliseconds of that work a tick of dt seconds
 
+// The hall's pilots who are aboard with the owner too: those whose figure is read from the same file as one
+// of the crew now in the rooms (digests, createAboard's). A ship's pilots may be among its crew, as Fry and
+// Leela are the Planet Express ship's, and nobody is in two places at once: the hangar puts these out of
+// sight while the owner is inside (hangar.js).
+export function twinsOf(pilots, digests) {
+  if (!digests.length) return [];
+  const aboard = new Set(digests);
+  return pilots.filter((pilot) => aboard.has(pilot.figure?.digest));
+}
+
 // A room's solid begun ahead of boarding (prepareAboard): the crew then made in that room goes on with it.
 const solidsAhead = new WeakMap();                  // a room's scene -> { builder, solid }
 const builderOf = (scene, zones, deck) => {
@@ -1005,6 +1015,8 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
     },
     spotsOf: () => new Map(crew.map((m) => [m.file, m.spots])),
     solid: () => solid,
+    // The figures now in the rooms, each by the digest of its file (figure.js): for twinsOf.
+    digests: () => crew.map((m) => m.figure.digest).filter(Boolean),
     spotsFound: () => !!candidates,                   // for probes and tests: whether the plan's spots are worked out yet
     dispose() {
       gone = true;
