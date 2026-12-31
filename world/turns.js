@@ -39,7 +39,10 @@ export function banked(dir, upright, roll = 0, toward = null, over = null) {
   const q = facing(dir, upright, over);
   if (!roll || !toward) return q;
   const top = new THREE.Vector3(0, upright ? 0 : 1, upright ? -1 : 0).applyQuaternion(q);
-  const side = Math.sign(toward.dot(new THREE.Vector3().crossVectors(dir, top))) || 1;
+  // In a steady orbit the middle of the turn is straight below, so this is rounding noise about nought:
+  // taken by its sign alone the lean flips from side to side every frame, and the ship shakes. It
+  // comes on over the first few degrees instead.
+  const side = Math.min(1, Math.max(-1, toward.dot(new THREE.Vector3().crossVectors(dir, top)) / 0.05));
   return new THREE.Quaternion().setFromAxisAngle(dir, roll * side).multiply(q);
 }
 

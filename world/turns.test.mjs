@@ -139,9 +139,14 @@ test('going round a body, the nose is exactly along the path', () => {
   const o = { path, angle: 0.3, focus: 0, shift: null, steer: {} };
   const bodies = { at: () => new THREE.Vector3(), ring: () => ({ far: 600, rate: 0.04, radius: 400 }) };
   orbitStep(o, bodies, 0);
+  let was = null;
   for (let t = 0; t < 20; t += 1 / 30) {
     orbitStep(o, bodies, 1 / 30);
     assert.ok(path.nose.dot(path.heading) > 0.99999, `off the path at ${t.toFixed(2)} s`);
     assert.ok(path.roll < 0.05, 'banks while going round');
+    // The lean must not flip from side to side: 0.04 radians a second is 0.0013 a frame.
+    const q = banked(path.nose, false, path.roll, path.toward, path.out);
+    if (was) assert.ok(was.angleTo(q) < 0.002, `the ship jumps ${was.angleTo(q).toFixed(4)} radians at ${t.toFixed(2)} s`);
+    was = q;
   }
 });
