@@ -176,8 +176,9 @@ def side_door(side):
     seat = flank_surf(side, (.04, 5.30))
 
     def plate(z, y, off):
-        # Recess the cap under the glass while clearing the leaf at its crown.
-        return seat(z, y, off - .018 * max(0., 1 - ((y - 5.30)/.22)**2))
+        # Dish the cap a little under the glass. Any deeper (it was 18 mm) and the green leaf beneath
+        # shows through it either side of the window.
+        return seat(z, y, off - .004 * max(0., 1 - ((y - 5.30)/.22)**2))
 
     def frame(extra):
         width = .286 + extra

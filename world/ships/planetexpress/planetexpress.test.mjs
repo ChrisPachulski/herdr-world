@@ -560,6 +560,27 @@ test('the skin is drawn smooth, in its flat tones alone', async () => {
   assert.equal(seen.size, 5);
 });
 
+// The side doors: a green leaf with a shorter cream plate over it, its window in the plate. Inside the plate's
+// own edge the leaf is nowhere what is seen: the plate lies over it all the way, either side of the window too.
+test('the side doors\' leaf nowhere shows through the cream plate over it', async () => {
+  const { buildShip } = await import('../index.js');
+  const craft = buildShip('planetexpress');
+  craft.updateMatrixWorld(true);
+  const parts = [];
+  craft.getObjectByName('pe-hull-body').traverseVisible((part) => part.isMesh && part.userData.surface?.paint && parts.push(part));
+  const ray = new THREE.Raycaster();
+  let plate = 0;
+  for (const side of [-1, 1]) {
+    for (let y = 4.75; y <= 5.5001; y += 0.05) for (let z = -0.45; z <= 0.0501; z += 0.05) {
+      ray.set(new THREE.Vector3(side * 4, y + 0.4, z), new THREE.Vector3(-side, -0.25, 0).normalize());
+      const paint = ray.intersectObjects(parts, false)[0]?.object.userData.surface.paint;
+      assert.notEqual(paint, 'door', `the leaf shows through the plate at ${side}, ${y.toFixed(2)}, ${z.toFixed(2)}`);
+      if (paint === 'cream') plate += 1;
+    }
+  }
+  assert.ok(plate > 200, `the plate is what is seen there (${plate} of 352 looks)`);
+});
+
 test('from outside, every porthole shows its own glass across, no skin before it', async () => {
   const { buildShip } = await import('../index.js');
   const craft = buildShip('planetexpress');
