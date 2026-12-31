@@ -52,7 +52,7 @@ const ROOM_LAMPS = [
   { at: [0.7, 2.4, 5.6], color: '#7CC8DE', power: 7.0, reach: 5.5 },
   { at: [-1.7, 2.4, 5.4], color: '#7CC8DE', power: 5.0, reach: 5 },
   { at: [-0.1, 1.2, 7.2], color: '#58C4EC', power: 3.0, reach: 3.5 },
-  { at: [-3.1, 1.7, 5.9], color: '#A8D4E8', power: 1.4, reach: 3 },
+  { at: [-3.1, 1.7, 5.9], color: '#A8D4E8', power: 2.2, reach: 3 },
 ];
 const CHAMBER = 0;                                  // the first is the lock's, which takes the cycle's colour
 const BAYS = [3, 4];                                // the suit bays' light, which stays white at battle stations
@@ -242,7 +242,7 @@ export function build({ zones, parts }) {
   hitBox(root, 'roci-cycle', 0.22, 0.34, 0.12, 1.915, 1.59, 3.85);
 
   // The recess on the keel side opens onto the ship's trunk.
-  parts.spine.lifts.airlock = trunk(root, 'airlock', { at: [-3.66, 0, 5.875], turn: Math.PI / 2, half: 0.74, high: 2.28, apron: 0.56 });
+  parts.spine.lifts.airlock = trunk(root, 'airlock', { at: [-3.66, 0, 5.875], turn: Math.PI / 2, half: 0.74, high: 2.28, apron: -0.048 });
   callPanel(root, [-3.36, 1.22, 5.135]);
   hitBox(root, 'roci-lift-airlock', 0.2, 0.36, 0.14, -3.36, 1.22, 5.18);
   return own;
