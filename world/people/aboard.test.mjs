@@ -25,9 +25,10 @@ const PLAN = {
 
 const standin = () => readFigure(new Uint8Array(readFileSync(new URL('./standin.glb', import.meta.url))).buffer);
 
-// The crew work out a room's spots for PREP milliseconds a tick, read off a clock. The clock here hands
-// every tick the same share, PACE steps of that work (a little under what four milliseconds manage on a
-// 2021 desktop with nothing else to do), so a busy machine has the crew in at the same tick as an idle one.
+// The crew work out a room's spots for PREP milliseconds to each sixtieth of a second a tick stands for, read
+// off a clock. The clock here lets PACE steps of that work through in every PREP milliseconds (a little under
+// what four milliseconds manage on a 2021 desktop with nothing else to do), so a busy machine has the crew in
+// at the same tick as an idle one.
 const PACE = 32;
 const paced = (steps = PACE) => { let at = 0; return () => (at += PREP / steps); };
 
@@ -98,24 +99,33 @@ function roomOf() {
   return { scene, zones: new Map([['a', a]]) };
 }
 
-// How many ticks a crew of one takes to be in the made-up room, its spots worked out `steps` a tick.
-async function ticksUntilIn(steps) {
+// How many ticks of dt seconds a crew of one takes to be in a room of the made-up plan (a copy of its own
+// unless one is given: the spots are kept for a plan), its spots worked out `steps` to each PREP milliseconds.
+async function ticksUntilIn(steps, plan = { ...PLAN }, dt = 0.05) {
   const figure = await standin();
   const { scene, zones } = roomOf();
-  const crew = createAboard({ scene, zones, plan: PLAN, ship: 'test', figures: [{ ...figure, file: 'one.glb' }], now: paced(steps) });
+  const crew = createAboard({ scene, zones, plan, ship: 'test', figures: [{ ...figure, file: 'one.glb' }], now: paced(steps) });
   let ticks = 0;
-  for (; ticks < 6000 && !crew.where().length; ticks += 1) crew.tick(0.05, ticks * 0.05, null);
+  for (; ticks < 6000 && !crew.where().length; ticks += 1) crew.tick(dt, ticks * dt, null);
   crew.dispose();
   return ticks;
 }
 
-// A tick's share of the spots is PREP milliseconds of the clock the crew is given, not of the machine's:
-// the same clock twice puts the figure in at the same tick, and a clock that lets less through, later.
-test('the crew work out their spots by the clock they are given, a share a tick', async () => {
-  const [once, again, slow] = [await ticksUntilIn(PACE), await ticksUntilIn(PACE), await ticksUntilIn(2)];
-  assert.equal(once, again, 'the same share a tick, the same tick');
+// A tick's share of the spots is read off the clock the crew is given, not the machine's: the same clock twice
+// puts the figure in at the same tick, and a clock that lets less through, later. The share goes with the time
+// the tick stands for, so a page that ticks less often is no longer about it. And the spots are kept for the
+// plan: boarded again, the figure is in sooner.
+test('the crew work out their spots by the clock they are given, a share a tick, and keep them for the plan', async () => {
+  const [once, same, slow] = [await ticksUntilIn(PACE), await ticksUntilIn(PACE), await ticksUntilIn(2)];
+  assert.equal(once, same, 'the same share a tick, the same tick');
   assert.ok(once < 6000 && slow < 6000, 'the figure is put in');
-  assert.ok(slow > once + 10, `a step a tick takes longer than ${PACE}: ${slow} ticks to ${once}`);
+  assert.ok(slow > once + 10, `fewer steps a tick take longer: ${slow} ticks to ${once}`);
+  const short = await ticksUntilIn(2, { ...PLAN }, 1 / 60);
+  assert.ok(short > slow + 10 && short * (1 / 60) < slow * 0.05 * 1.5, `ticks a third as long take more of them, and about as long: ${short} to ${slow}`);
+  const plan = { ...PLAN };
+  const [first, again] = [await ticksUntilIn(2, plan), await ticksUntilIn(2, plan)];
+  assert.equal(first, slow, 'a plan of its own, the same work');
+  assert.ok(again < first - 10, `boarded again, the spots are kept: ${again} ticks to ${first}`);
 });
 
 // Walks a crew for the given seconds of page time and checks every frame: each figure on floor

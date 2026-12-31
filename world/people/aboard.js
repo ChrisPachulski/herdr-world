@@ -144,12 +144,13 @@ export function* spotsSteps(plan, kept = keptOf(plan), deck = deckOf(plan)) {
         if (k % CELLS === 0) yield;
         const x = +(i * GRID).toFixed(3);
         const z = +(k * GRID).toFixed(3);
+        // the cheap tests first: off the room's walkable whole, in a doorway's way or by a kept place, no ring is tried
+        if (!grid.free[grid.at(x, z)]) continue;
+        if (nearDoorway(plan, x, z)) continue;
+        if (kept.some(([kx, kz]) => Math.hypot(x - kx, z - kz) < KEEP)) continue;
         const zone = clearAt(grid.shut, x, z, STAND, deck);
         if (!zone || zone !== area.zone) continue;
         const wide = clearAt(grid.shut, x, z, REACH, deck) === zone;
-        if (nearDoorway(plan, x, z)) continue;
-        if (kept.some(([kx, kz]) => Math.hypot(x - kx, z - kz) < KEEP)) continue;
-        if (!grid.free[grid.at(x, z)]) continue;
         if (!out.has(zone)) out.set(zone, []);
         out.get(zone).push({ x, z, zone, wide });
       }
@@ -222,12 +223,16 @@ export function* gridSteps(plan, deck = deckOf(plan)) {
   const leaf = new Uint8Array(cols * rows);
   const zone = new Array(cols * rows).fill(null);
   const [open, shut] = [withDoors(plan, false), withDoors(plan, true)];
+  // Shut, the plan differs from open only by its doors' leaves, and a leaf stops feet only where it is: a cell
+  // further from every leaf than the leaf's own reach and BODY stands shut as it does open, and is not asked.
+  const leaves = shut.areas.flatMap((area) => (area.blocks ?? []).filter(isLeaf)).map((block) => ({ at: block.at ?? [0, 0], reach: (block.half ? Math.hypot(...block.half) : block.r ?? Infinity) + BODY + 1e-6 }));
+  const byLeaf = (x, z) => leaves.some(({ at, reach }) => Math.hypot(x - at[0], z - at[1]) <= reach);
   for (let i = 0; i < cols; i += 1) {
     for (let k = 0; k < rows; k += 1) {
       const c = k * cols + i;
       zone[c] = clearAt(open, x0 + i * GRID, z0 + k * GRID, BODY, deck);
       free[c] = zone[c] ? 1 : 0;
-      leaf[c] = zone[c] && !clearAt(shut, x0 + i * GRID, z0 + k * GRID, BODY, deck) ? 1 : 0;
+      leaf[c] = zone[c] && byLeaf(x0 + i * GRID, z0 + k * GRID) && !clearAt(shut, x0 + i * GRID, z0 + k * GRID, BODY, deck) ? 1 : 0;
       if (k % CELLS === CELLS - 1) yield;
     }
     yield;
@@ -496,8 +501,10 @@ export const SETTLE = 0.15;                         // radians either side of it
 const SQUARE_UP = 0.05;                             // radians: a figure turns on the spot until it faces its way this nearly, and walks the way at its heading
 const POSES = 8;                                    // poses of the crew's clips worked out a tick (figure.js workOnFigure), as the hall's pilots
 const CELLS = 8;                                    // points of the grid worked out between hand-backs (spotsSteps, gridSteps)
-export const PREP = 4;                              // milliseconds a tick of working out the room's spots and grid (spotsSteps), until they are done
+export const PREP = 4;                              // milliseconds a sixtieth of a second of working out the room's spots and grid (spotsSteps), until they are done
+const PREP_MOST = 3;                                // times PREP a tick at the most: a tick that stands for more time (the page ticks half as often while the owner rests) works as much longer
 const clock = () => globalThis.performance?.now?.() ?? Date.now();
+const spotsKept = new WeakMap();                    // a plan -> its spots, by the places kept clear in it (createAboard): nothing changes them once made
 const MAP_SHARE = 3000;                             // triangles of the room's solid drawn a tick (solid.js solidBuilder), as the hall's pilots
 export function fitOf(solid, pose, figure) {
   const room = (name) => envelopeOf(figure, name, 1);
@@ -560,14 +567,22 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
   if (!plan?.areas) return { tick() {}, where: () => [], dispose() {}, ready: Promise.resolve([]) };
   const deck = deckOf(plan);
   // The spots and the deck's grid, worked out only once there is someone to place, and then
-  // PREP milliseconds a tick (spotsSteps), so boarding a big room is not held up by them. The
+  // PREP milliseconds a sixtieth of a second (spotsSteps), so boarding a big room is not held up by them. The
   // milliseconds are read off `now`: the machine's clock on the page; a test hands in its own, which
   // gives every tick the same share of the work however busy the machine is.
   let candidates = null;
   let grid = null;
   let preparing = null;
+  const kept = keptOf(plan, keep);
+  const keptAs = kept.map(([x, z]) => x.toFixed(2) + ',' + z.toFixed(2)).join(' ') + '|' + deck;
   const prepare = function* prepare() {
-    const found = yield* spotsSteps(plan, keptOf(plan, keep), deck);
+    // a ship boarded again has its spots at once: they are kept for the plan, by the places kept clear in it
+    let found = spotsKept.get(plan)?.get(keptAs);
+    if (!found) {
+      found = yield* spotsSteps(plan, kept, deck);
+      if (!spotsKept.has(plan)) spotsKept.set(plan, new Map());
+      spotsKept.get(plan).set(keptAs, found);
+    }
     grid = gridOf(plan, deck);
     candidates = found;
   };
@@ -861,7 +876,7 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
       if (!waiting.length && !crew.length) return;
       if (waiting.length && !candidates) {
         preparing ??= prepare();
-        const until = now() + PREP;
+        const until = now() + PREP * Math.min(PREP_MOST, Math.max(1, dt * 60));
         while (!candidates && now() < until) preparing.next();
       }
       if (!solid) solid = builder.build(MAP_SHARE);

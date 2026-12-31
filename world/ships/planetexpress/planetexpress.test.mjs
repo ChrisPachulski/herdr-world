@@ -971,8 +971,8 @@ test('each of the crew stands at its station on clear floor, out of the doorways
   const shut = withDoors(plan, true);
   const blocks = shut.areas.filter((area) => area.id !== 'hold').flatMap((area) => area.blocks);
   const zones = new Map(plan.areas.map(({ zone }) => [zone, scene.getObjectByName(`zone:${zone}`)]));
-  // The spots are worked out 32 steps a tick, off a clock of the test's own (people/aboard.test.mjs paced):
-  // a busy machine has the crew aboard at the same tick as an idle one.
+  // The spots are worked out off a clock of the test's own, 32 steps to each of the crew's shares
+  // (people/aboard.test.mjs paced): a busy machine has the crew aboard at the same tick as an idle one.
   let clock = 0;
   const crew = createAboard({ scene, zones, plan: shut, ship: ship.id, figures: files.map((file) => ({ ...figure, file })), now: () => (clock += PREP / 32) });
   let t = 0;
