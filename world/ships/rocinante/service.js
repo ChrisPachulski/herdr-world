@@ -1,10 +1,10 @@
-// The two stores off the decks: the crate store past the suit store, and the dorsal cargo access past
-// the galley, each a small room of its own. Floors and the ways in come from plan.js.
+// The dorsal cargo access past the galley, a small room of its own. Its floor and the way in come from plan.js.
 import { THREE, sign } from '../../../storyboard/rig.js';
 import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { bin, block, cube, deckLamps, hitBox, lamps, mesh, meshes, plate, quad, surfaces } from './kit.js';
-import { AREAS as PLAN, DOORWAYS as WAYS, REBUILD_LAYOUT as LAYOUT, GROW, GALLEY, LOCKERS, toRoom } from './plan.js';
+import { AREAS as PLAN, DOORWAYS as WAYS, REBUILD_LAYOUT as LAYOUT, GROW, GALLEY, toRoom } from './plan.js';
 import { caption, readings, redraw } from './faces.js';
+import { throughCargo } from './galley.js';
 import { CARGO_HATCH, CARGO_SWING } from './hull.js';
 
 export const AREAS = PLAN.service;
@@ -142,20 +142,6 @@ function painted(display, finish = {}) {
 // Fittings
 ///////////////
 
-// Two ranks of shallow, lit wall plates. Seams and screw heads are carried by the ship's lining.
-function panelWall(b, x0, x1, z, y, height, face) {
-  const count = Math.ceil((x1 - x0) / 0.9);
-  const width = (x1 - x0) / count;
-  cube(b.pressureShell, x1 - x0, height, 0.12, (x0 + x1) / 2, y + height / 2, z);
-  for (let i = 0; i < count; i += 1) {
-    const x = x0 + (i + 0.5) * width;
-    cube(b.lining, width - 0.05, height - 0.32, 0.024, x, y + height / 2 + 0.06, z + face * 0.07, [], true);
-    soft(b.paintedFrame, width - 0.18, 0.055, 0.03, x, y + height - 0.24, z + face * 0.085, 0.013);
-    if (i) soft(b.rib, 0.042, height - 0.34, 0.05, x - width / 2, y + height / 2 + 0.06, z + face * 0.068, 0.018);
-  }
-  cube(b.rib, x1 - x0, 0.08, 0.16, (x0 + x1) / 2, y + 0.09, z);
-}
-
 // A name plate: its words on an eased plate, which goes in `back`.
 function label(zone, back, words, detail, w, h, at, ry = 0) {
   const [x, y, z] = at;
@@ -217,32 +203,19 @@ function narrowShell(zone, b, area, entryWay, top) {
   cube(b.strip, x1 - x0 - 0.21, 0.033, 0.057, middle, y + top - 0.067, z1 - 0.15);
 }
 
-// The door a store is come in by, shut in its frame at `y`, to be pointed at as `part`.
-function backDoor(zone, b, { at: [x, , z], span: [wide, high] }, y, part) {
+// The door the room is come in by, in its frame at `y`, to be pointed at as `part`: given as a group,
+// which galley.js slides open with the leaf on its own side.
+function backDoor(zone, mats, { at: [x, , z], span: [wide, high] }, y, part) {
+  const b = bins();
   soft(b.pressureShell, wide, high, 0.05, x, y + high / 2, z - 0.035, 0.02, 2);
   for (const [up, tall] of [[0.62, 0.86], [1.6, 0.8]]) soft(b.paintedFrame, wide - 0.26, tall, 0.03, x, y + up, z - 0.005, 0.012, 2);
   soft(b.bareMetal, 0.05, 0.24, 0.05, x + wide / 2 - 0.07, y + 1.06, z + 0.01, 0.018, 2);
+  const leaf = new THREE.Group();
+  leaf.name = 'roci-cargo-door';
+  meshes(leaf, b, mats, 'cargo-door');
+  zone.add(leaf);
   hitBox(zone, part, wide, 1.9, 0.12, x, y + 1.05, z);
-}
-
-// The crate store past the suit store's far door: built in its own metres and stood beyond it.
-function store(zone, mats) {
-  const b = bins();
-  zone.position.set(...LAYOUT.store.shift);
-  const area = { shapes: [LAYOUT.store.floor] };
-  const way = LAYOUT.store.entry;
-  const [x, , sill] = way.at;
-  const [left, right, , back] = extents(area.shapes[0]);
-  narrowShell(zone, b, area, way, 2.37);
-  panelWall(b, left, right, back + 0.01, 0, 2.37, -1);
-  crate(zone, b, right - 0.19, 0, back - 0.20, 0.40, 0.35, 0.32, '04');
-  crate(zone, b, right - 0.19, 0.35, back - 0.20, 0.36, 0.30, 0.28, '06');
-  label(zone, b.dark, 'MCRN TACHI', 'LOCKER STORE / C3', 0.40, 0.17, [x, 2.25, sill - 0.078], PI);
-  consoleFace(zone, b, 'STORES', 'ACCESS READY', 0.12, 0.18, [x + 0.53, 1.36, sill - 0.093]);
-  backDoor(zone, b, way, 0, 'roci-store-out');
-  deckLamps(b.strip, { at: [x, 0.014, 2.36], rows: 4, columns: 5, pitch: 0.050, size: 0.018 });
-  lamp(zone, '#CCEAF0', 2.8, x, 1.9, 2.21);
-  meshes(zone, b, mats, 'crate-store');
+  return leaf;
 }
 
 // The dorsal cargo access: built in its own metres and stood past the door in the galley's crew
@@ -279,29 +252,25 @@ function cargo(zone, mats) {
     deckLamps(b.strip, { at: [cx + side * 0.28, y + 0.017, 1.98], rows: 5, columns: 4, pitch: 0.048, size: 0.017 });
   }
   crate(zone, b, 1.94, y, 2.18, 0.34, 0.49, 0.41, '05');
-  backDoor(zone, b, LAYOUT.cargo.entry, y, 'roci-cargo-out');
+  const door = backDoor(zone, mats, LAYOUT.cargo.entry, y, 'roci-cargo-out');
   const status = consoleFace(zone, b, 'HATCH 05', 'SEALED', 0.22, 0.29, [1.77, y + 1.31, 2.36]);
   hitBox(zone, 'roci-cargo-hatch', 0.27, 0.35, 0.12, 1.77, y + 1.31, 2.33);
-  lamp(zone, '#D4EEFF', 5.4, 0.70, y + 2.12, 1.74);
-  lamp(zone, '#55D4ED', 2.4, 1.32, y + 0.45, 2.21);
+  const lights = [lamp(zone, '#D4EEFF', 5.4, 0.70, y + 2.12, 1.74), lamp(zone, '#55D4ED', 2.4, 1.32, y + 0.45, 2.21)];
   meshes(zone, b, mats, 'cargo');
-  return { lid, status, progress: 0, target: 0, time: null };
+  return { door, lights, lid, status, progress: 0, target: 0, time: null };
 }
 
 
-export function build({ zones }) {
-  const mats = { ...surfaces(), ...lamps() };
-  store(zones['crate-store'], mats);
-  return {
-    cargo: cargo(zones.cargo, mats),
-  };
+export function build({ zones, parts }) {
+  const made = cargo(zones.cargo, { ...surfaces(), ...lamps() });
+  Object.assign(parts.galley, { cargoBack: made.door, cargoLamps: made.lights });
+  return { cargo: made, galley: parts.galley };
 }
 
 const smooth = (p) => p * p * (3 - 2 * p);
 
 export const controls = [
-  { id: 'store-out', part: 'roci-store-out', kind: 'door', act: 'go', label: 'Door: back to the suit store', to: LOCKERS.fromStore },
-  { id: 'cargo-out', part: 'roci-cargo-out', kind: 'door', act: 'go', label: 'Door: back to the galley', to: GALLEY.fromCargo },
+  { id: 'cargo-out', part: 'roci-cargo-out', kind: 'door', act: 'go', label: 'Door: back to the galley', seconds: GALLEY.fromCargo.seconds, to: GALLEY.fromCargo, move: (p, own) => throughCargo(p, own?.galley) },
   {
     id: 'cargo-hatch', part: 'roci-cargo-hatch', kind: 'door', label: 'Cargo access: open or shut the inner hatch',
     move(p, own, state) {

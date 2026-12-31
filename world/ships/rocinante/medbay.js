@@ -40,7 +40,7 @@ const ROOM_LAMPS = [
   { at: [-1.7, 1.1, 4.8], color: '#B5E2E6', power: 4.0, reach: 3.4 },
   { at: [1.75, 1.3, 2.35], color: '#B5E2E6', power: 0.7, reach: 3 },
   { at: [1.75, 1.3, 4.85], color: '#B5E2E6', power: 0.8, reach: 3 },
-  { at: [1.55, 1.75, 1.2], color: '#D6E8FA', power: 0.8, reach: 2.2 },
+  { at: [1.35, 1.8, 1.25], color: '#D6E8FA', power: 1.9, reach: 2.4 },
   { at: [1.45, 1.95, 3.45], color: '#D6E8FA', power: 1.0, reach: 2.2 },
   { at: [0, 2.0, -0.7], color: '#A9E3EC', power: 2.2, reach: 2.4 },
 ];

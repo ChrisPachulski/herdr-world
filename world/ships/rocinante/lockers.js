@@ -15,8 +15,7 @@
 // What this file gives, as every part of the inside does (stock.js, rooms):
 //   AREAS and DOORWAYS       from plan.js
 //   build({ zones, parts })  fills the airlock's zone and returns what idle moves
-//   controls                 the lock's panels, the suit bays, the gun locker, the deck's hatch and
-//                            the store's door
+//   controls                 the lock's panels, the suit bays, the gun locker and the deck's hatch
 //   idle(t, own, drive)      the status panel and the lock's lamps, and the lamps in battle
 //   doors(ajar, own, side)   a pair of the lock's doors, set by rocinante.js
 //   cockpit(g)               the lamps round the doorway outside while boarding
@@ -81,7 +80,7 @@ export function doors(ajar, own, side = 'outer') {
 // The part of the status panel that is live, between its two pairs of keys: whether the inner doors
 // are locked, and the air in the lock. In the model's own pinks, as the show has it.
 const PINK = { ground: '#0C2231', rim: '#D5548B', fill: '#7E2850', ice: '#B9F7FB', lime: '#A9D98A' };
-const LIVE = { v0: 0.285, v1: 0.765 };
+const LIVE = { v0: 0.268, v1: 0.733 };
 const statusFace = ({ inner, outer, pressure, equalizing }) => (pen, w, h) => {
   const words = (line, x, y, size, color, align = 'center') => text(pen, line, w * x, h * y,
     { font: `700 ${Math.round(h * size)}px ${FACE}`, color, align, base: 'middle', track: '1px' });
@@ -113,7 +112,7 @@ const statusFace = ({ inner, outer, pressure, equalizing }) => (pen, w, h) => {
   }
 };
 // The keys the model draws over and under it, each where it is on the panel's glass.
-const KEYS = [['inner', true, 0.21, 0.84], ['inner', false, 0.77, 0.84], ['outer', true, 0.21, 0.16], ['outer', false, 0.77, 0.16]];
+const KEYS = [['inner', true, 0.21, 0.807], ['inner', false, 0.77, 0.807], ['outer', true, 0.21, 0.148], ['outer', false, 0.77, 0.148]];
 
 ///////////////
 // The suit bays
@@ -206,7 +205,7 @@ function hangHatch(root, lid) {
 
 export function build({ zones, parts }) {
   const zone = zones.airlock;
-  const model = deckModel(zone, BYTES, { at: LOCKERS.at, turn: LOCKERS.turn, gain: { lamp_deck: 0.3, screen_status: 0.115 } });
+  const model = deckModel(zone, BYTES, { at: LOCKERS.at, turn: LOCKERS.turn, mirror: 1.3, gain: { lamp_deck: 0.3, screen_status: 0.115 } });
   const { root, nodes, materials } = model;
   // The way in from the hull's doorway, as tall as that is, to the model's docking collar: over it the
   // eye comes down from the hull's scale to the room's (floorplan.js).
@@ -219,7 +218,7 @@ export function build({ zones, parts }) {
     glows: glowing(materials, BATTLE),
     telltale: materials.screen_ink,
     bays: hangBays(root, nodes),
-    guns: gunLocker(root, LOCKERS.guns, Math.PI),
+    guns: gunLocker(root, LOCKERS.guns, Math.PI), gunsOpen: 0, gunSwing: null, lift: null,
     hatch: hangHatch(root, nodes.floor_hatch),
   };
   blank(nodes.screen_suits);
@@ -246,7 +245,6 @@ export function build({ zones, parts }) {
   parts.spine.lifts.airlock = trunk(root, 'airlock', { at: [-3.66, 0, 5.875], turn: Math.PI / 2, half: 0.74, high: 2.28, apron: 0.56 });
   callPanel(root, [-3.36, 1.22, 5.135]);
   hitBox(root, 'roci-lift-airlock', 0.2, 0.36, 0.14, -3.36, 1.22, 5.18);
-  hitBox(root, 'roci-crate-store', 0.9, 1.9, 0.16, -0.1, 1.05, 7.86);
   return own;
 }
 
@@ -271,6 +269,13 @@ export function cockpit(g) {
 ///////////////
 
 const swung = (p, state) => (state?.on ? smooth(p) : 1 - smooth(p));
+// The gun locker's leaves, `open` of their way. One of them, open, stands over the deck's hatch, so the
+// hatch shuts them before its lid lifts, and the next press opens them again whatever it last did.
+function swingGuns(own, open) {
+  own.gunsOpen = open;
+  for (const leaf of own.guns) leaf.rotation.y = leaf.userData.turn * open;
+}
+const CLEARING = 0.25;                              // the part of the way down in which they shut
 // Ask something of the lock once for each press.
 const pressed = (own, key, count, ask) => {
   if (!own?.lock || own.lock.counts[key] === count) return;
@@ -295,7 +300,10 @@ export const controls = [
   {
     id: 'airlock-guns', part: 'roci-gun-locker', kind: 'door', label: 'Gun locker: open or shut it', seconds: 1.0,
     move: (p, own, state) => {
-      for (const leaf of own?.guns ?? []) leaf.rotation.y = leaf.userData.turn * swung(p, state);
+      if (!own?.guns) return;
+      if (own.gunSwing?.count !== state?.count) own.gunSwing = { count: state?.count, from: own.gunsOpen, to: own.gunsOpen > 0.5 ? 0 : 1 };
+      const { from, to, stopped } = own.gunSwing;
+      if (!stopped) swingGuns(own, from + (to - from) * smooth(p));
     },
   },
   {
@@ -311,12 +319,19 @@ export const controls = [
   })),
   {
     id: 'shop-down', part: 'roci-shop-down', kind: 'ladder', act: 'go', label: 'Deck hatch: climb down to the machine shop', seconds: 1.4,
-    to: { ...SHOP.stand, seconds: 1.4, how: 'dip' },
-    move: (p, own) => {
-      if (own?.hatch) own.hatch.rotation.z = LID * lifted(p);
+    to: SHOP.foot,
+    move: (p, own, state) => {
+      if (!own?.hatch) return;
+      if (own.lift?.count !== state?.count) own.lift = { count: state?.count, guns: own.gunsOpen };
+      const { guns } = own.lift;
+      const wait = guns > 0 ? CLEARING : 0;
+      if (wait) {
+        if (own.gunSwing) own.gunSwing.stopped = true;
+        swingGuns(own, guns * (1 - smooth(Math.min(1, p / wait))));
+      }
+      own.hatch.rotation.z = p > wait ? LID * lifted((p - wait) / (1 - wait)) : 0;
     },
   },
-  { id: 'airlock-store', part: 'roci-crate-store', kind: 'door', act: 'go', label: 'Crate store: go in', to: LOCKERS.toStore },
 ];
 
 export function idle(t, own, drive = {}) {

@@ -19,7 +19,7 @@ import { THREE, basic, std, text } from '../../../storyboard/rig.js';
 import { roundedBox } from '../../../storyboard/shipkit.js';
 import { AREAS as ALL, DOORWAYS as WAYS, COCKPIT, inCockpit } from './plan.js';
 import { hitBox, FACE, SCREEN as INK, LAMPS } from './kit.js';
-import { read, deckModel, roomLamps, flatGlass, pane, livePane, shaft } from './model.js';
+import { read, deckModel, roomLamps, flatGlass, pane, livePane, shaft, pictureOn } from './model.js';
 import { redraw, ink } from './faces.js';
 import { glowing, castOf, lit } from './cast.js';
 
@@ -64,6 +64,15 @@ const PICTURES = {
   screen_4: { up: [0.47, 0.86], views: [[null, THIRDS[0]]] },
   screen_5: { up: [0.04, 0.68], views: [['landing', [0.048, 0.5]], ['port', [0.5, 0.952]]] },
 };
+
+// The hull pictures the model draws there in colour, for the hull cameras' display in ops: the sheet
+// they are all on, and where each lies on it, from the left and from the foot.
+const SHEET = { screen_1: [0, 0], screen_5: [0, 0.4] };   // each display's corner of the sheet, a quarter of it across and two fifths up
+export const hullSheet = () => pictureOn(BYTES, 'screen_glass');
+export const HULL_PICTURES = Object.fromEntries(['screen_5', 'screen_1'].flatMap((name) => {
+  const { up, views } = PICTURES[name];
+  return views.map(([view, across]) => [view, { u: across.map((k) => SHEET[name][0] + 0.25 * k), v: up.map((k) => SHEET[name][1] + 0.4 * k) }]);
+}));
 
 // The bracket the ship puts on the planet in orbit, over the telescope's picture.
 function bracketFace(pen, w, h) {
@@ -156,7 +165,7 @@ function buildThrottle(root) {
 
 export function build({ zones, parts }) {
   const zone = zones.cockpit;
-  const model = deckModel(zone, BYTES, { at: COCKPIT.at, tints: TINTS, paint: PAINT, gain: { lamp_blue: 0.75, screen_holo: 0.6, screen_glass: 0.8 } });
+  const model = deckModel(zone, BYTES, { at: COCKPIT.at, mirror: 1.5, tints: TINTS, paint: PAINT, gain: { lamp_blue: 0.75, screen_holo: 0.6, screen_glass: 0.8 } });
   const { root, nodes, materials } = model;
   const own = {
     model, couches: {}, sat: null, satAt: -Infinity, now: 0, burnAt: null, navLit: 0, g: 1, juice: false,

@@ -5,7 +5,7 @@
 //
 // What this file adds to the model is what moves, lights up or is written on: the lamps that light
 // the room; the live faces of the point defence and nav stations; the plot on its table with the
-// orbits over it; the lift behind door 36-A and the stores behind door 36-D.
+// orbits over it; and the lift behind door 36-A. Door 36-D is shut for good.
 //
 // What this file gives, as every part of the inside does (stock.js, rooms):
 //   AREAS and DOORWAYS       from plan.js
@@ -13,11 +13,12 @@
 //   controls                 the couches, the stations, the plot, the ladders and the doors
 //   idle(t, own, drive)      the plot, the stations, and the lamps in battle
 import { THREE, basic, sign, std, text } from '../../../storyboard/rig.js';
-import { AREAS as ALL, DOORWAYS as WAYS, OPS, inOps, ladderTo } from './plan.js';
+import { AREAS as ALL, DOORWAYS as WAYS, DECKS, OPS, inOps } from './plan.js';
 import { surfaces, lamps, bin, quad, pipe, mesh, meshes, hitBox, hash, screenFrame, SCREEN as INK, LAMPS } from './kit.js';
 import { read, deckModel, roomLamps, spill, spillLight, glassOf, pane, livePane, blank } from './model.js';
 import { frame, holder, redraw, ink, rings, readout, fittedText, hullCameras } from './faces.js';
 import { glowing, castOf, lit } from './cast.js';
+import { hullSheet, HULL_PICTURES } from './cockpit.js';
 
 export const AREAS = ALL.ops;
 export const DOORWAYS = WAYS.ops;
@@ -44,6 +45,9 @@ const ROOM_LAMPS = [
   { at: [0, 1.9, 3.2], color: '#34A2CE', power: 4.4, reach: 6 },
   { at: [0, 4.0, 5.7], color: '#2E9ED0', power: 9.5, reach: 11 },
 ];
+// The lamp in the head of the cockpit's hatch. Up on the gantry the first of the entry's, which is
+// under the deck there, burns in its place.
+const HATCH_LAMP = { at: [0, 4.75, 11.0], color: '#D6F0FA', power: 3.0, reach: 3.4 };
 const FROSTED = 4;                                  // the first of them, the frosted panels', which stay white at battle stations
 const LADDER = 8;                                   // the one before the companion ladder, whose steel is grey-pink at battle stations, not red (frame 29)
 const ROSE = new THREE.Color('#D49AB4');
@@ -298,7 +302,7 @@ function recess(bins, [x0, x1], [y0, y1], mouth, back) {
 export function build({ zones, parts }) {
   const zone = zones.ops;
   const mats = surfaces();
-  const model = deckModel(zone, BYTES, { at: OPS.at, maps: MAPS, falloff: FALLOFF, gain: GAIN, paint: PAINT });
+  const model = deckModel(zone, BYTES, { at: OPS.at, maps: MAPS, falloff: FALLOFF, gain: GAIN, paint: PAINT, mirror: 1.8 });
   const { nodes, materials } = model;
   const own = {
     model, couches: {}, sat: null, satAt: -Infinity, now: 0, burnAt: null, navLit: 0,
@@ -324,7 +328,8 @@ export function build({ zones, parts }) {
   }
 
   // The stations with a live face: point defence over the gunner's couch, and beside it nav on the
-  // left of its glass and the hull cameras on the right. The two to port keep the model's.
+  // left of its glass and the hull cameras on the right. The two to port keep the model's. On the
+  // berth the hull cameras' pictures are the colour ones on the cockpit's displays, away from it live.
   const guns = glassOf(nodes.screen_a3);
   blank(nodes.screen_a3);
   own.pdcFace = livePane(model.root, guns, (pen, w, h) => pdcFace(pen, w, h), { off: 0.010 });
@@ -336,10 +341,23 @@ export function build({ zones, parts }) {
   const [from, wide] = [0.43, 0.57];
   const cams = livePane(model.root, helm, hullCameras, { u0: from, off: 0.014, transparent: true, ppm: 640 });
   cams.name = 'roci-ops-hullcam';
+  const stills = basic('#C8C8C8', { fog: false });
+  stills.map = hullSheet();
+  own.away = [];
+  own.berthed = [];
   for (const [view, left, high, w, h] of [['landing', 0.049, 0.177, 0.75, 0.48], ['port', 0.056, 0.73, 0.27, 0.18], ['nadir', 0.354, 0.73, 0.27, 0.18], ['starboard', 0.652, 0.73, 0.27, 0.18]]) {
-    const picture = pane(model.root, helm, basic('#101C29', { fog: false }), { u0: from + wide * left, u1: from + wide * (left + w), v0: 1 - high - h, v1: 1 - high, off: 0.011 });
+    const where = { u0: from + wide * left, u1: from + wide * (left + w), v0: 1 - high - h, v1: 1 - high, off: 0.011 };
+    const picture = pane(model.root, helm, basic('#101C29', { fog: false }), where);
     picture.userData.outside = 'screen';
     picture.userData.view = view;
+    picture.visible = false;
+    own.away.push(picture);
+    const still = pane(model.root, helm, stills, where);
+    still.name = `roci-ops-still-${view}`;
+    const { u: [u0, u1], v: [v0, v1] } = HULL_PICTURES[view];
+    const { uv } = still.geometry.attributes;
+    for (let i = 0; i < uv.count; i += 1) uv.setXY(i, u0 + (u1 - u0) * uv.getX(i), v0 + (v1 - v0) * uv.getY(i));
+    own.berthed.push(still);
   }
   for (const [name, glass, u, across] of [['roci-pdc-panel', guns, 0.5, 1.0], ['roci-nav', helm, 0.5, 1.0]]) {
     hitBox(zone, name, 0.35, 0.62, across, ...inOps(glass.point(u, 0.5)));
@@ -347,10 +365,9 @@ export function build({ zones, parts }) {
 
   buildPlot(zone, own);
 
-  // The doors: 36-A's two leaves on the lift, 36-D's one on the stores.
+  // Door 36-A's two leaves, on the lift.
   const bins = { dark: bin(), bulkhead: bin(), strip: bin() };
   recess(bins, [-0.82, 0.82], [0.10, 2.22], -0.03, -1.15);
-  recess(bins, [0.20, 0.97], [0.10, 2.04], 11.15, 11.75);
   meshes(zone, bins, { ...mats, strip: lamps().strip }, 'ops-recess');
   const leaves = [[nodes.door_entry_l, 1], [nodes.door_entry_r, -1]].map(([leaf, side]) => {
     Object.assign(leaf.userData, { rest: 0, side, travel: 0.74 });
@@ -358,17 +375,14 @@ export function build({ zones, parts }) {
   });
   parts.spine.lifts.ops = leaves;                   // slid by the lift's own control (spine.js)
   hitBox(zone, 'roci-lift-ops', 1.6, 2.1, 0.12, ...inOps([0, 1.15, 0.04]));
-  own.stores = nodes.door_far;
-  hitBox(zone, 'roci-door-stores', 0.76, 1.95, 0.12, ...inOps([0.585, 1.06, 11.07]));
 
-  // The ladders' handles: the companion ladder, the two wells, and up on the gantry its head and
-  // the bulkhead the cockpit lies behind.
+  // The ladders' handles: the companion ladder, the entry well, and up on the gantry its head and
+  // the cockpit's hatch with the four rungs up to its sill.
   hitBox(zone, 'roci-ladder-up-ops', 0.8, 2.2, 0.5, ...inOps([0, 1.25, 5.35]));
-  const { entry, far } = OPS.wells;
-  hitBox(zone, 'roci-ladder-down-ops', 1.0, 0.6, 1.6, ...inOps([entry.at[0], 0.25, entry.at[1]]));
-  hitBox(zone, 'roci-ladder-aft-ops', 1.0, 0.6, 1.2, ...inOps([far.at[0], 0.25, far.at[1]]));
+  const [wellX, wellZ] = OPS.well.at;
+  hitBox(zone, 'roci-ladder-down-ops', 1.0, 0.6, 1.6, ...inOps([wellX, 0.25, wellZ]));
   hitBox(zone, 'roci-ladder-down-gantry', 0.8, 0.9, 0.4, ...inOps([0, 3.35, 6.35]));
-  hitBox(zone, 'roci-ladder-up-gantry', 2.4, 1.7, 0.2, ...inOps([0, 3.95, 11.6]));
+  hitBox(zone, 'roci-ladder-up-gantry', 1.0, 2.0, 0.28, ...inOps([0, 3.97, 11.55]));
   return own;
 }
 
@@ -426,17 +440,6 @@ export const controls = [
   { id: 'ops-up', part: 'roci-ladder-up-ops', kind: 'ladder', act: 'go', label: 'Ladder: climb up to the gantry', to: OPS.climb.up },
   { id: 'gantry-down', part: 'roci-ladder-down-gantry', kind: 'ladder', act: 'go', label: 'Ladder: climb down to ops', to: OPS.climb.down },
   { id: 'gantry-up', part: 'roci-ladder-up-gantry', kind: 'ladder', act: 'go', label: 'Forward hatch: up to the cockpit', to: OPS.climb.cockpit },
-  { id: 'ops-aft-down', part: 'roci-ladder-aft-ops', kind: 'ladder', act: 'go', label: 'Aft ladder: down to the medical bay', to: ladderTo('medbay') },
-  {
-    id: 'ops-stores',
-    part: 'roci-door-stores',
-    kind: 'button',
-    label: 'Door 36-D: the stores',
-    seconds: 0.7,
-    move: (p, own, state = {}) => {
-      if (own?.stores) own.stores.position.x = -0.70 * (state.on ? p : 1 - p);
-    },
-  },
 ];
 
 ///////////////
@@ -450,6 +453,15 @@ export const controls = [
 export function idle(t, own, drive = {}) {
   if (!own?.couches) return;
   own.now = t;
+  const aloft = !!drive.feet && drive.feet.y > (DECKS.ops + DECKS.gantry) / 2;
+  if (aloft !== own.aloft) {
+    own.aloft = aloft;
+    const [light, { at, color, power, reach }] = [own.lights[0], aloft ? HATCH_LAMP : ROOM_LAMPS[0]];
+    light.position.set(...inOps(at));
+    light.distance = reach;
+    light.userData.rest.set(color);
+    light.userData.power = power;
+  }
   const cast = castOf(t, own, drive);
   const { phase, shudder } = cast;
   if (own.sat && !drive.seated && t - own.satAt > 0.8) own.sat = null;
@@ -463,6 +475,9 @@ export function idle(t, own, drive = {}) {
   if (cast.battle) own.lights[LADDER].color.copy(ROSE);
   own.sweep.position.x = (PLOT_SIZE[0] / 2 - 0.03) * (1 - 2 * ((t / 3.5) % 1));
   own.berth.visible = phase === 'docked';
+  const away = (drive.outside ?? 'hangar') !== 'hangar';
+  for (const picture of own.away) picture.visible = away;
+  for (const still of own.berthed) still.visible = !away;
   own.projection.visible = phase !== 'lift' && phase !== 'land';
   own.projection.rotation.y = 0.16 * Math.sin(t * 0.28);
   const flight = phase !== 'docked';
