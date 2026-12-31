@@ -167,13 +167,14 @@ export function build({ zones, parts }) {
 
   // The ladder up through the deck, its upper part to point at going up and its lower going down;
   // and the lift behind the door at the end. The door at the other end is shut for good.
-  hitBox(zone, 'roci-ladder-up-cabins', 0.5, 1.2, 0.5, ...inCabins([0, 1.75, 8.1]));
-  hitBox(zone, 'roci-ladder-down-cabins', 0.5, 1.1, 0.5, ...inCabins([0, 0.58, 8.1]));
+  hitBox(zone, 'roci-ladder-up-cabins', 0.36, 1.2, 0.3, ...inCabins([0, 1.75, 8.1]));
+  hitBox(zone, 'roci-ladder-down-cabins', 0.36, 1.1, 0.3, ...inCabins([0, 0.58, 8.1]));
   Object.assign(nodes.door_end.userData, { rest: 0, side: 1, travel: SLIDE });
   parts.spine.lifts.cabins = [nodes.door_end];
   alcove(root, { at: [0, 0, 12.69], turn: Math.PI, half: 0.47, high: 2.11, deep: 1.1 });
-  callPanel(root, [-0.68, 1.22, 12.55], Math.PI);
-  hitBox(zone, 'roci-lift-cabins', 0.2, 0.36, 0.14, ...inCabins([-0.68, 1.22, 12.52]));
+  // Its call plate is under its board of decks, clear of the wall's grab handle.
+  callPanel(root, [-0.96, 1.063, 12.55], Math.PI);
+  hitBox(zone, 'roci-lift-cabins', 0.2, 0.23, 0.14, ...inCabins([-0.96, 1.063, 12.52]));
 
   const [x, y, z] = CABINS.berth.eye;
   own.berth = hitBox(zone, 'roci-bunk', 1.0, 0.5, 2.0, x, y - 0.25, z - 0.4);

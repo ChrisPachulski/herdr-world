@@ -772,6 +772,19 @@ test("Rocinante's cabin doors slide open on one click and back shut on the next"
   assert.ok(allows(room, ...sill));
 });
 
+test("Rocinante's corridor doors show a green lamp where a control opens them and a red one where they are shut for good", () => {
+  const room = rocinante.interior.build(new THREE.Scene(), {});
+  const { nodes } = room.cabins.model;
+  const lampsOn = (leaf) => nodes[leaf].children.map((mesh) => mesh.material?.name).filter((name) => /^lamp(Ready|Locked)$/.test(name));
+  const opened = Object.entries(CABINS.rooms).map(([name, { leaf }]) => {
+    assert.ok(controls.some((c) => c.id === `cabins-${name}`), `${name} has a control`);
+    return leaf;
+  });
+  const leaves = ['door_entry', ...Array.from({ length: 8 }, (_, i) => `door_cabin_${i + 1}`)];
+  for (const leaf of leaves) assert.deepEqual(lampsOn(leaf), [opened.includes(leaf) ? 'lampReady' : 'lampLocked'], leaf);
+  assert.deepEqual(lampsOn('door_end'), [], "the lift's says neither");
+});
+
 test("Rocinante's coffee machine pours into the cup and leaves it full, the stream run dry", () => {
   const room = rocinante.interior.build(new THREE.Scene(), {});
   const pour = controls.find((c) => c.id === 'galley-coffee');
