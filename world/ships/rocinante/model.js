@@ -7,7 +7,7 @@
 //              carries, or for one that carries none (ops) blender/<deck>-*.jpg, a metre of surface
 //              to a metre
 //   the rest   the material's own colour, in one of the finishes below, or, laid with a picture the
-//              .glb carries, as rough and as much a metal as the file says
+//              .glb carries, as rough and as much a metal as the file says and its relief as deep
 // They all shine a little with the room round them (surroundings), so an edge or a rail that no lamp
 // stands over still shows its shape and its relief.
 // All but the lamps and screens carry the shade Blender baked onto their corners, and so do the lamps a
@@ -139,7 +139,10 @@ function painted(gltf, { maps, gain, tints, falloff, emits, paint }, inside) {
       made.normalMap = picture(`${file}-normal`, tile, false);
     } else if (pbr.baseColorTexture) {
       made.map = inside(pbr.baseColorTexture, true);
-      if (normalTexture) made.normalMap = inside(normalTexture, false);
+      if (normalTexture) {
+        made.normalMap = inside(normalTexture, false);
+        made.normalScale.setScalar(coat?.relief ?? normalTexture.scale ?? 1);
+      }
     }
     made.userData.laid = !!laid || !!pbr.baseColorTexture;
     made.userData.own = !!coat?.finish;
@@ -202,9 +205,10 @@ function join(node, plains) {
 // `least` and no further: some files shade a tucked corner to nothing, which is black in any light.
 // `gain` makes a lamp brighter or dimmer than its own colour, by name; `tints` colours a pictured
 // surface the file gives no colour of its own; `paint` gives a surface or a lamp another
-// colour than the file's, by name, and with `finish` its own [roughness, metalness]. The lamps whose
-// names `falloff` matches take their light at each corner from the file; those `emits` matches shine
-// with the light the file has them give off, where the rest shine in their surface's colour.
+// colour than the file's, by name, and with `finish` its own [roughness, metalness], with `relief` the
+// depth of its picture's relief, where 1 is all of it. The lamps whose names `falloff` matches take
+// their light at each corner from the file; those `emits` matches shine with the light the file has
+// them give off, where the rest shine in their surface's colour.
 export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {}, falloff = null, emits = null, paint = {}, mirror = 2.5, least = 0.08 }) {
   const root = new THREE.Group();
   root.position.set(...at);
