@@ -47,8 +47,9 @@ const ROOM_LAMPS = [
   ...both(1.72, 1.1, 3.3, { color: '#FF1A48', power: 1.6, reach: 2.8 }),
 ];
 const WHITE = 2;                                    // the first of them, the white glass overhead and the displays' own light, which stay as they are at battle stations
-// The fittings that turn red at battle stations; the white glass stays as it is.
+// The fittings that turn red at battle stations; the white glass stays white, turned down.
 const BATTLE = /^lamp_(blue|ice|green)/;
+const DIMMED = { lamp_white: 0.3, lamp_opal: 0.5 };  // and how much of its light it keeps then: the ribbed panes let less through
 
 ///////////////
 // Live faces
@@ -165,13 +166,13 @@ function buildThrottle(root) {
 
 export function build({ zones, parts }) {
   const zone = zones.cockpit;
-  const model = deckModel(zone, BYTES, { at: COCKPIT.at, mirror: 1.5, tints: TINTS, paint: PAINT, gain: { lamp_blue: 0.75, screen_holo: 0.6, screen_glass: 0.8 } });
+  const model = deckModel(zone, BYTES, { at: COCKPIT.at, mirror: 1.5, tints: TINTS, paint: PAINT, gain: { lamp_blue: 0.75, lamp_opal: 1.25, screen_holo: 0.6, screen_glass: 0.8 } });
   const { root, nodes, materials } = model;
   const own = {
     model, couches: {}, sat: null, satAt: -Infinity, now: 0, burnAt: null, navLit: 0, g: 1, juice: false,
     lights: roomLamps(zone, COCKPIT.at, ROOM_LAMPS),
     glows: glowing(materials, BATTLE),
-    glass: glowing(materials, /^lamp_white$/)[0],
+    glass: glowing(materials, /^lamp_(white|opal)$/),
   };
   parts.spine.lights.cockpit = own.lights;          // spine.js's idle gives them the ship's cast with every other deck's
 
@@ -335,7 +336,7 @@ export function idle(t, own, drive = {}) {
     box.visible = !(drive.seated && own.sat === key);
   }
   lit(own, cast, (i) => i < WHITE);
-  own.glass.material.color.copy(own.glass.rest).multiplyScalar(cast.battle ? 0.3 : 1);
+  for (const { material, rest } of own.glass) material.color.copy(rest).multiplyScalar(cast.battle ? DIMMED[material.name] : 1);
   if (phase === 'jump' || phase === 'lift') own.pivot.rotation.x = -0.5 + 0.9 * Math.max(now.push, phase === 'lift' ? 0.4 : 0);
   const g = gravities(cast);
   const juice = now.push > 0.2 && Math.floor(t * 4) % 2 === 0;
