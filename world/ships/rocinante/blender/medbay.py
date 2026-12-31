@@ -1,6 +1,6 @@
 """Rocinante treatment bay, frames 39 and 43. Kit space = game metres.
 Blender --background --factory-startup --python medbay.py [-- round-number [export]]
-A bare run rebuilds three tiles and packs the room. A numbered run also shoots both cameras.
+A bare run rebuilds four tiles and packs the room. A numbered run also shoots both cameras.
 """
 from pathlib import Path
 
@@ -198,6 +198,10 @@ def swept(path: list, z0: float, z1: float, off: float, proud: float) -> bmesh.t
     ways = [(b - a).normalized() for a, b in zip(pts, pts[1:])]
     c = min(0.012, proud * 0.4, (z1 - z0) * 0.3)
     profile = [(z0, off), (z0, off + proud - c), (z0 + c, off + proud), (z1 - c, off + proud), (z1, off + proud - c), (z1, off)]
+    # The flange on the back of a stacked reveal beds on the wider
+    # casting. Its buried return never faces the aisle.
+    if z1-z0 < .04:
+        profile=profile[1:]
     bm = bmesh.new()
     rows = []
     for i, p in enumerate(pts):
@@ -316,7 +320,12 @@ def maps() -> None:
     wear=lip*np.clip(.45+.3*rub+.15*fine,0,1)
     keys=(abs(up-.863)<.008)&(abs(abs(x-.5)-.196)<.011)
     h+=.00014*wear-.00009*ticks
-    tone+=.16*wear+.22*keys
+    # Slotted latch outline and diagonal witness marks.
+    keyway=np.maximum(abs(x-.5)-.075,abs(up-.802)-.014)
+    liner=np.exp(-(keyway/.0022)**2)
+    stamps=(abs(up-.802)<.004)&(abs(x-.5)<.061)&(((x+up)*90)%1<.55)
+    h-=.00031*liner+.00010*stamps
+    tone+=.16*wear+.22*keys-.27*liner+.32*stamps
     tone[ticks]*=1.48
     tile('panel', h, PANEL_TILE, tone[..., None] * np.array([0.98, 1.0, 1.01], np.float32))
     k = 6                                                   # bars across the tile, each its cell's long way, by turns
@@ -396,11 +405,30 @@ def plate(m,p,u,v,w,h,r=.025,d=.024):
 
 def disc(m,p,r,h,axis='z',n=8):
     # The inspection covers carry flush screw heads.
+    if axis=='x' and r<.01 and n==6:
+        sign=1 if p[0]<0 else -1
+        add(m,stood(sheet([(cos(j*pi/3)*r,sin(j*pi/3)*r) for j in range(6)]),
+                    (p[0]+sign*h/2,p[1],p[2]),(0,0,-sign),Y))
+        return
     if axis=='z' and r<.01 and p[2]<1:
         cap=sheet([(p[0]+r*cos(j*pi/4),p[1]+r*sin(j*pi/4)) for j in range(8)],p[2]+h/2)
         add(m,cap)
         return
-    add(m,rod(r,h,p,axis,24 if r>=.029 else n),60)
+    cylinder=rod(r,h,p,axis,24 if r>=.018 else n)
+    # Wheel backs terminate inside the mounting rail. Reservoirs are
+    # sealed by the manifold above and the metering block below.
+    if axis=='x' and p[0]>1.9 and p[1]<1.8 and m in ('black','edge') and h>.025:
+        bmesh.ops.delete(cylinder,geom=[f for f in cylinder.faces if f.normal.x>.99],context='FACES')
+    if axis=='y' and p[0]>2 and r>=.018 and m in ('pearl','steel') and h>.20:
+        bmesh.ops.delete(cylinder,geom=[f for f in cylinder.faces if abs(f.normal.y)>.99],context='FACES')
+    if axis=='x' and m=='pearl' and p[1]>1.37 and p[0]>=2.18:
+        # Pivot shoulders are covered on the wall side. The aisle face
+        # keeps its circular cap and socket.
+        bmesh.ops.delete(cylinder,geom=[f for f in cylinder.faces if f.normal.x>.99],context='FACES')
+    if axis=='x' and m=='steel' and abs(p[0])==2.22:
+        # The rib stud is pressed into the wall. Only its aisle end is open to view.
+        bmesh.ops.delete(cylinder,geom=[f for f in cylinder.faces if f.normal.x*p[0]>2],context='FACES')
+    add(m,cylinder,60)
 
 def label(m,t,p,u,v,h):
     add(m,stood(stencil(t,-(len(t)*3-1)*h/8,-h/2,h,0,.19),p,u,v))
@@ -436,7 +464,9 @@ for side in [-1,1]:
     for a,b in zip(RIBS,RIBS[1:]):
         mid=(a+b)/2
         for j in [-1,1]:
-            plate('panel_map',(side*W,1,mid+j*(b-a)*.235), (0,0,side),Y,(b-a)*.465,1.95,.055)
+            # The service doors and tall rails hide the lining returns.
+            add('panel_map',stood(sheet(eased(rect(-(b-a)*.2325,-.975,(b-a)*.2325,.975),.055)),
+                                  (side*(W-.024),1,mid+j*(b-a)*.235),(0,0,side),Y))
         bar_top=Vector((-side*.57,.42,0))
         gap=.226 if a==RIBS[0] else 0
         face('panel_map',(side*(W-.285),2.19,mid+gap/2),(0,0,side),bar_top,b-a-gap,bar_top.length,.085)
@@ -494,9 +524,9 @@ box('lampWell',(0,2.354,-1.029),(.838,.062,.023))
 node='ladder'
 model.node(node)
 for x in [-.14,.38]:
-    box('dark' if x<0 else 'edge',(x,1.29,-.57),(.035,2.55,.052),.008)
+    box('edge',(x,1.29,-.57),(.035,2.55,.052),.008)
 for i in range(9):
-    box('edge',(.13,.213+i*.27,-.57),(.53,.023,.055),.005)
+    casting('edge',(.13,.213+i*.27,-.57),(.53,.023,.055),.005)
     # The steel return wraps back into the tread.
     box('steel',(.13,.222+i*.27,-.543),(.49,.004,.006))
     add('dark',stood(sheet(rect(-.245,-.0145,.245,.0145)),(.13,.225+i*.27,-.57),X,(0,0,-1)))
@@ -612,7 +642,8 @@ for z in RIBS:
         add('dark',ring(eased(rect(-.855,2.473,.855,2.593),.065),.01,z+.172))
 for a,b in zip(RIBS,RIBS[1:]):
     for x in [-1.762,-1.064,-.355,.355,1.064,1.762]:
-        box('arch',(x,H+.029,(a+b)/2),(.047,.051,b-a-.311))
+        add('arch',stood(pad(-.0235,.0235,-(b-a-.311)/2,(b-a-.311)/2,0,.051),
+                         (x,H+.0545,(a+b)/2),X,Z))
     box('arch',(0,H+.026,(a+b)/2),(3.53,.049,.044))
     for j in [0,1]:
         for i in [-2,-1,0,1,2]:
@@ -620,6 +651,29 @@ for a,b in zip(RIBS,RIBS[1:]):
             dz=(b-a)*.25-.045
             grille=pad(-.316,.316,-dz,dz,-.0055,.0055)
             add('grille_map',stood(grille,(.71*i,H+.006,a+(b-a)*(.25+.5*j)),X,Z))
+# Bolt-on steel scuff shoes. A folded return guards the end of the casting.
+for station in RIBS+[3.3955]:
+    for side in (-1,1):
+        if (station==RIBS[1] or station==3.3955) and side<0:
+            continue
+        narrow=station==3.3955
+        cheek=.12 if narrow else .169
+        toe=1.912 if narrow else 1.939
+        box('steel',(side*(toe-.004),.075,station),(.010,.124,2*cheek-.018))
+        for slot in (-1,1):
+            add('rubber',stood(sheet(rect(-.024,-.004,.024,.004)),
+                              (side*(toe+.024),.1554 if not narrow else .1384,station+slot*.062),X,(0,0,-1)))
+        box('edge',(side*(toe+.023),.149 if not narrow else .132,station),(.064,.012,2*cheek-.015))
+        for end in (-1,1):
+            add('edge',stood(framed(rect(-.123,-.058,.123,.058),[],.008,.003),
+                             (side*2.071,.077,station+end*(cheek-.001)),(end,0,0),Y))
+            for x in (1.981,2.158):
+                add('dark',stood(sheet([(cos(t*pi/3)*.009,sin(t*pi/3)*.009) for t in range(6)]),
+                                   (side*x,.076,station+end*(cheek+.0075)),(end,0,0),Y))
+            for height in (.044,.105):
+                add('ink',stood(sheet([(cos(t*pi/3)*.009,sin(t*pi/3)*.009) for t in range(6)]),
+                                (side*(toe-.0095),height,station+end*(cheek-.046)),(0,0,side),Y))
+
 # Wall service gallery on the left, low shelf, adjacent red case, utility panel and pipes.
 for a,b in zip(RIBS,RIBS[1:]):
     for side in [-1,1]:
@@ -629,33 +683,39 @@ for a,b in zip(RIBS,RIBS[1:]):
             u=(0,0,side)
             p=(side*2.37,0,z)
             outline=eased(rect(-w/2,.118,w/2,1.707),.079)
+            # Separate raised bevel over the pressed locker blank.
             add('panel_map',stood(framed(outline,[],.037,.007),p,u,Y))
             add('garnet',stood(ring(inset(outline,.031),.005,.038),p,u,Y))
-            box('rubber',(side*2.323,1.35,z),(.02,.052,.147))
+            add('rubber',stood(pad(-.0735,.0735,-.026,.026,0,.02),
+                               (side*2.333,1.35,z),u,Y))
             for v in [-1,1]:
-                box('edge',(side*2.308,1.35,z+v*.06),(.036,.047,.018))
-            box('steel',(side*2.291,1.35,z),(.026,.023,.127),.008)
+                add('edge',stood(pad(-.009,.009,-.0235,.0235,0,.048),
+                                 (side*2.326,1.35,z+v*.06),u,Y))
+            # Turned grip. Both ends enter the two mounting ferrules.
+            add('steel',kit.move(kit.turn(kit.lathe([(.011,-.060),(.011,.060)],24),'x',90),
+                                 side*2.291,1.35,z),45)
             for k in range(5):
-                box('dark',(side*2.327,.222+k*.028,z),(.018,.011,.182))
+                add('dark',stood(sheet(rect(-.091,-.0055,.091,.0055)),
+                                 (side*2.332,.222+k*.028,z),u,Y))
         box('dark',(side*2.335,1.926,(a+b)/2),(.081,.033,b-a))
-    box('dark',(-2.34,.239,(a+b)/2),(.105,.045,b-a),.007)
+    casting('dark',(-2.34,.239,(a+b)/2),(.105,.045,b-a),.007)
     for h in [.052,.109]:
         line('dark',(-2.299,h,a),(-2.299,h,b),.017,24)
 box('arch',(-2.186,.857,3.635),(.419,.051,1.018),.009)
 box('pearl',(-2.18,.883,3.635),(.44,.026,1.023),.011)
-label('ink','TRAY 3',(-1.958,.882,3.215),(0,0,-1),Y,.022)
-box('dark',(-2.22,.404,3.708),(.334,.804,.826),.01)
+label('ink','TRAY 3',(-1.961,.882,3.215),(0,0,-1),Y,.022)
+casting('arch',(-2.22,.417,3.708),(.334,.834,.826),.014)
+add('panel_map',stood(framed(rect(-.3965,-.391,.3965,.391),[],.01,.003),(-2.055,.418,3.708),(0,0,-1),Y))
 for k in range(3):
-    box('dark',(-2.041,.16+k*.147,3.708),(.04,.022,.668))
-box('dark',(-2.307,.4,.88),(.124,.736,.176))
-line('steel',(-2.238,.113,.882),(-2.238,.61,.882),.015)
+    add('edge',stood(pad(-.334,.334,-.011,.011,0,.024),(-2.046,.16+k*.147,3.708),(0,0,-1),Y))
+
 # Fastener pairs secure the tray and the clipped inspection covers.
 for zz in (3.184,4.086):
-    disc('edge',(-1.958,.882,zz),.008,.006,'x',6)
+    disc('edge',(-1.962,.882,zz),.008,.006,'x',6)
 for sign in (-1,1):
     for station in (1.61,3.63):
         for height in (.197,1.633):
-            disc('edge',(2.318*sign,height,station),.009,.013,'x',6)
+            disc('edge',(2.338*sign,height,station),.009,.013,'x',6)
 # Frame 43, caddy at the end of the row. Double syringe block, feed manifold and hanging lines.
 for z in [5.393,6.79]:
     casting('edge',(2.241,1.31,z),(.1,.418,.194),.007)
@@ -679,7 +739,7 @@ for z in [5.393,6.79]:
                          (2.079,.764,z+.183),(2.141,.783,z+.293),(2.308,1.21,z+.285)],.011,5,.075))
     box('dark',(2.186,.22,z+.128),(.346,.093,.7))
     for j in range(3):
-        box('ink',(2.087,.29+j*.081,z+.19),(.20,.065,.309))
+        add('ink',stood(pad(-.1545,.1545,-.0325,.0325,0,.20),(2.187,.29+j*.081,z+.19),Z,Y))
         casting('rubber',(1.978,.29+j*.081,z+.19),(.018,.014,.19),.003)
 
 
@@ -750,18 +810,20 @@ for s in [-1,1]:
     box('arch',(s*2.388,.052,L/2),(.053,.104,L))
     for j in range(4):
         x=s*(.268+.506*j)
-        plate('panel_map',(x,1.1,L),(-1,0,0),Y,.497,2.076,.066)
-        box('dark',(x,1.46,L-.038),(.187,.055,.03))
+        add('panel_map',stood(framed(rect(-.2485,-1.038,.2485,1.038),[],.024,.004),(x,1.1,L),(-1,0,0),Y))
+        box('dark',(x,1.46,L-.038),(.187,.055,.03),.006)
     box('black',(s*2.35,1.21,.113),(.10,2.42,.22))
 box('dark',(0,2.588,.119),(4.8,.127,.245))
 box('dark',(0,2.587,L-.029),(4.8,.126,.197))
 # Deck edge hardware, access buttons, and the centre console under the scan monitor.
-box('dark',(-2.278,1.27,2.662),(.035,.068,.067))
+box('dark',(-2.278,1.27,2.662),(.035,.068,.067),.005)
 disc('steel',(-2.255,1.27,2.662),.019,.02,'x')
-box('arch',(-2.305,.345,2.74),(.162,.64,.137))
+box('dark',(-2.311,1.27,2.662),(.058,.054,.051))
+casting('arch',(-2.305,.345,2.74),(.162,.64,.137),.012)
+plate('panel_map',(-2.224,.345,2.74),(0,0,-1),Y,.125,.596,.01,.009)
 for h in [.369,.418,.467,.516]:
-    box('black',(-2.186,h,2.74),(.138,.016,.089),.004)
-box('panel_map',(-2.216,.146,3.537),(.384,.291,.279))
+    add('black',stood(pad(-.0445,.0445,-.0075,.0075,0,.005),(-2.215,h,2.74),(0,0,-1),Y))
+
 for s in [-1,1]:
     add('dark',bar((s*.84,.11,.062),(s*.84,.147,.062),.045,.022,Z))
 
@@ -815,16 +877,31 @@ def screen(name,p,u,v,w,h):
         add(m,stood(sheet(rect(x-dx/2,y-dy/2,x+dx/2,y+dy/2),d),p,u,v))
     for j in range(8):
         block('screenLine' if j==0 else 'screenData',-.451*w,(.405-.108*j)*h,.056*w,.016*h)
-        block('screenData',-.279*w,(.389-.102*j)*h,.025*w,.013*h)
-        block('screenData',.432*w,(.4-.102*j)*h,.032*w,.01*h)
-    for j in range(13):
-        block('screenData',(-.45+.075*j)*w,-.45*h,.052*w,.018*h)
+        if j%2==0:
+            block('screenData',-.279*w,(.389-.102*j)*h,.025*w,.013*h)
+            block('screenData',.432*w,(.4-.102*j)*h,.032*w,.01*h)
+    for j in range(7):
+        block('screenData',(-.45+.15*j)*w,-.45*h,.084*w,.018*h)
     block('screenLine',0,-.397*h,.98*w,.018*h)
     if name=='scan':
-        for j in range(5):
+        # Smooth closed isolines sampled at 64 points apiece.
+        for j in range(3):
             curve=[(.082+.129*cos(a)*(.81+.068*sin(a*5)+.074*j+.075*cos(a*3+j)),
-                    .132*sin(a)*(.92+.03*j)+.013*cos(3*a)+.006*sin(a*7+j)) for a in [pi*k/12 for k in range(24)]]
+                    .132*sin(a)*(.92+.03*j)+.013*cos(3*a)+.006*sin(a*7+j)) for a in [pi*k/32 for k in range(64)]]
             add('screenData',stood(ring(curve,.002,.05+j*.0002),p,u,v))
+        # The medial fissure fans into two shaded lobes on the axial view.
+        for side in (-1,1):
+            lobe=[]
+            for k in range(32):
+                t=k*pi/16
+                lobe.append((.082+side*(.050+.045*cos(t))*(1+.09*sin(t*3)),
+                            .096*sin(t)+.007*cos(3*t)))
+            if side<0:
+                lobe.reverse()
+            add('screenGrid',stood(sheet(lobe,.0496),p,u,v))
+            add('screenData',stood(ring(lobe,.0016,.051),p,u,v))
+            for k in range(4):
+                block('screenData',.082+side*(.029+.003*k),.064-k*.039,.011,.004,.0515)
         # A recessed indicator with an opaque backing up to the red face.
         add('screenData',stood(kit.box(.012,.016,.005,bevel=0),Vector(p)+Vector(u)*.067+
                               Vector(v)*.086+Vector(u).cross(Vector(v))*.0505,u,v))
@@ -841,6 +918,14 @@ def screen(name,p,u,v,w,h):
             block('screenData' if j%4 else 'screenLine',(-.24+j*.04)*w,(a-.326)*h,.008,.009,.051)
     node='medbay'
 
+# The scan column carries a recessed service cover and paired ventilation slots.
+casting('dark',(-2.295,.92,2.064),(.144,1.341,.206),.012)
+plate('panel_map',(-2.223,.842,2.064),(0,0,-1),Y,.179,1.036,.019,.01)
+for height in (.404,1.282):
+    for j in range(4):
+        box('dark',(-2.211,height+.018*j,2.064),(.006,.009,.115))
+plate('edge',(-2.211,.949,2.064),(0,0,-1),Y,.112,.154,.011,.009)
+label('ink','MD',(-2.201,.948,2.064),(0,0,-1),Y,.038)
 screen('scan',(-2.261,1.61,2.064),(0,0,-1),Y,.742,.390)
 def cushion(m,centre,angle,length,width,depth,flare=0,crown=0,n=16):
     """Contoured upholstery. A waisted stack of superellipses rolls into a raised bolster at the edges."""
@@ -855,8 +940,7 @@ def cushion(m,centre,angle,length,width,depth,flare=0,crown=0,n=16):
         profile=[(-.5,.56),(-.45,.78),(-.32,.93),(0,1),(.21,.98),(.37,.89),(.47,.69),(.5,.42)]
     if not foam:
         profile=[(-.5,.74),(-.24,1),(.41,.94),(.5,.69)]
-    if m=='rubber':
-        profile=[(-.5,.94),(.5,.97)]
+
     # The lower foam return is compressed against its carrier. Roll the
     # exposed upper shoulder and leave the contact face broad.
     if head:
@@ -864,22 +948,22 @@ def cushion(m,centre,angle,length,width,depth,flare=0,crown=0,n=16):
         profile=profile[:1]+profile[2:5]+profile[6:]
     if foam and not head and length>.26 and node!='chair_3':
         profile=[(-.5,.87)]+profile[2:]
-    if not foam and m!='rubber' and length>.26 and node!='chair_3':
+    if not foam and length>.26 and node!='chair_3':
         profile=[(-.5,.79),(-.18,1),(.5,.91)]
     sections=[dict(y=t*depth,rx=length/2-(1-w)*radius*1.6,
                    rz=width/2-(1-w)*min(width*.42,radius),n=3.2 if head else 5.2)
               for t,w in profile]
     # Use the full toe perimeter even on the parked couch.
     toe=length<.27 and width>.36
-    divisions=24 if toe else (max(8,n-6) if node=='chair_3' else n)
-    if m=='rubber' and not toe:
-        divisions=8
+    divisions=24 if toe or head else (max(8,n-6) if node=='chair_3' else n)
+
     mesh=kit.loft(sections, divisions)
-    # Keep the underside closed. The top of the two-ring piping is
-    # covered by the upholstered pad.
-    if m=='rubber':
-        mesh.normal_update()
-        bmesh.ops.delete(mesh,geom=[f for f in mesh.faces if f.normal.y>.99],context='FACES')
+    if foam:
+        # Compress the bearing face into the carrier. Keep the crown and
+        # outside silhouette fixed, including the two side bolsters.
+        for pt in mesh.verts:
+            if pt.co.y < 0:
+                pt.co.y += min(1., -pt.co.y/(depth*.32)) * (-.012 if head else -.047 if width>.3 else -.006)
     for v in mesh.verts:
         x,y,z=v.co
         along=2*x/length
@@ -889,7 +973,7 @@ def cushion(m,centre,angle,length,width,depth,flare=0,crown=0,n=16):
             v.co.z*=1-.24*along**2-.09*along
             v.co.x-=.022*edge**2
             v.co.y+=.025*edge**2-.041*math.exp(-11*edge**2-2.8*along**2)
-        if foam:
+        if foam and y>=0:
             v.co.y+=crown*edge**4+.011*(1-along**2)*(1-edge**2)
     add(m,kit.move(kit.turn(mesh,'z',angle),*centre),65)
 
@@ -996,17 +1080,18 @@ def chair(index,z):
             a=73
             l=.336
             w=.45
+        if j==4 and index==3:
+            # Offset the newly sampled top arc to retain the parked stop.
+            y-=.003883
         normal=Vector((-sin(radians(a)),cos(radians(a)),0))
         c=Vector((x,y,z+.018 if j==4 else z))
         thick=.111 if index==2 else .127
         if j==4:
             # The inset neck pad nests in a shallow moulding.
             cushion('steel',c,a,l-.019,w-.048,.049,flare,0,16)
-            cushion('rubber',c+normal*.031,a,l-.011,w-.015,.017,flare,.006,10)
             cushion('seat',c+normal*.078,a,l-.008,w-.012,.128,flare,crown,20)
             continue
         cushion('pearl',c,a,l+.018,w+.018,.100,flare,0,14)
-        cushion('rubber',c+normal*.054,a,l-.009,w-.015,.033,flare,.006,8)
         if j==3:
             # Split at the lumbar flexure with a narrow dark welt.
             f=Vector((cos(radians(a)),sin(radians(a)),0))
@@ -1016,11 +1101,8 @@ def chair(index,z):
                 cushion('seat',c-f*.033+normal*.136+Vector((0,0,(w/2-.035)*side)),a,.535,.094,.103,.11,.008,12)
         else:
             cushion('seat',c+normal*(.073+thick/2),a,l-.012,w-.026,thick,flare,crown,16)
-        for side in [-1,1]:
-            center=c+normal*(.065+thick*.52+crown)
-            f=Vector((cos(radians(a)),sin(radians(a)),0))
-            path=[center+f*(l*q)+Vector((0,0,side*(w-.027)*(.497+q*flare*.5))) for q in [-.37,.37]]
-            line('ink',*path,.002,4)
+        # The rounded foam return is continuous through the side seam.
+        # No straight piece of wire crosses the varying side radius.
         if index==2 and j==2:
             # Roll the moulded toe shell tightly under the thin pad.
             for piece in model.nodes[node]['pieces'][section_start:]:
@@ -1045,8 +1127,6 @@ def chair(index,z):
         add('steel',bar((1.59,.702 if index!=2 else .755,z+dz),(1.12,.754 if index!=2 else .823,z+dz),.083,.023))
         cushion('pearl',(1.476,.778 if index==2 else .689,z+dz),-14,.74,.164,.058,n=14)
         cushion('seat',(1.476,.825 if index==2 else .754,z+dz),-14,.733,.156,.078,n=16)
-        for j in range(3):
-            box('steel',(1.248+j*.045,.456-j*.009,z+s*.307),(.035,.04,.055))
         if (s<0 and index in (1,2)) or (s>0 and index==3):
             cuff(1.591 if index==2 else 1.342,.978 if index==2 else .802,z+dz+.008,s)
         elif index!=1:
@@ -1056,7 +1136,12 @@ def chair(index,z):
                 p=Vector((1.31,.869,z+dz))
             up=Vector((.94,.514 if index==2 else .271,0)).normalized()
             out=Vector(Z).cross(up)
-            box('steel',(p.x+.018,p.y-.068,p.z),(.087,.080,.112))
+            # On the parked chair the tablet shoe sits behind the pad.
+            # The working chair uses an offset bridge around its inside edge.
+            if index==3:
+                casting('steel',(p.x+.018,p.y-.064,p.z-.017),(.083,.077,.089),.007)
+            else:
+                casting('steel',(p.x+.018,p.y-.069,p.z),(.087,.082,.112),.007)
             face('edge',p,Z,up,.188,.115,.071,.013)
             face('edge',p+out*.036,Z,up,.151,.082,.006)
             face('steel',p+out*.032-up*.05,Z,up,.132,.015,.012)
@@ -1149,6 +1234,7 @@ def surgical(index,z):
     plate('dark',(2.352,1.456,a),Z,Y,.143,.40,.023,.048)
     casting('steel',(2.248,1.42,a),(.248,.067,.082),.006)
     casting('dark',(2.309,1.42,a),(.051,.114,.126),.006)
+    box('rubber',(2.319,1.324,a),(.051,.076,.065))
     add('pearl',bar((2.18,1.42,a),p,.045,.051,Z))
     add('steel',bar((2.153,1.391,a),(x-.026,k-.027,a),.019,.032,Z))
     # Parallel link, pivot journals and two recessed dark insulating joints.
@@ -1252,9 +1338,15 @@ for i,z in enumerate(STATIONS):
         if i!=1:
             add('steel',bar((1.031,.248,z+s*.195),(.46,.089,z+s*.167),.041,.04))
         disc('steel',(1.016,.498+rise,z+s*.274),.051,.055,'z')
-        add('pearl',bar((1.39,.754 if i==1 else .666,z+s*.383),(1.39,.844 if i==1 else .752,z+s*.383),.093,.059,X))
+        # The shell socket ends at the lower face of the arm pad.
+        add('pearl',bar((1.39,.727 if i==1 else .636,z+s*.383),
+                        (1.39,.799 if i==1 else .713,z+s*.383),.093,.059,X))
         disc('rubber',(1.69,.493,z+s*.301),.038,.044,'z')
     if i!=1:
+        # Keep the release keys on the stationary pan as the arms fold.
+        for side in (-1,1):
+            for k in range(3):
+                box('steel',(1.248+k*.045,.456-k*.009,z+side*.307),(.035,.04,.055))
         for x in [1.089,1.139,1.189]:
             box('edge',(x,.417+rise-(x-1.089)*.34,z+.361),(.025,.021,.016))
     box('steel',(1.49,.271+rise,z),(.207,.072,.448))
@@ -1367,7 +1459,7 @@ for side in [-1,1]:
 box('dark',(-2.309,1.61,2.064),(.12,.19,.31))
 for z in (1.61,3.63):
     for height in (.197,1.633):
-        box('dark',(-2.348,height,z),(.052,.025,.025))
+        box('dark',(-2.36,height,z),(.061,.025,.025))
 box('steel',(2.33,1.694,3.389),(.12,.056,.102))
 for i,z in enumerate(STATIONS):
     node='medbay'
@@ -1386,7 +1478,7 @@ for i,z in enumerate(STATIONS):
         add('steel',bar((1.07,.438-i*.026,z+.322),(1.208,.395-i*.026,z+.322),.071,.024,Y))
     if i==1:
         # Rail carries the diagnostic tablet above the armrest.
-        add('pearl',bar((1.44,.796,z+.411),(1.434,.908,z+.178),.064,.049,X))
+        add('pearl',bar((1.461,.805,z+.408),(1.463,.885,z+.248),.064,.049,X))
         box('edge',(1.558,.987,z-.446),(.099,.079,.145),.008)
         box('rubber',(1.613,.327,z+.026),(.083,.074,.542))
 node='medbay'
@@ -1470,25 +1562,33 @@ for key,ob in model.made.items():
                     factor=.69
                 data[k].color=(v*factor,v*factor,v*factor,1)
             if key=='medbay' and surface in ('ivory','pearl','steel','arch','edge','cord','print','reveal','dark'):
-                tone=.074 if x>1.8 and z>1.9 else .167
+                tone=.074 if x>1.8 and z>1.9 else .095 if x<-2 else .167
                 data[k].color=(v*tone,v*tone,v*tone,1)
             if surface=='garnet' and z>1:
                 data[k].color=(v*.047,v*.047,v*.047,1)
             if surface=='panel_map':
-                tone=.008 if x<-2.25 else .365 if z<.22 else .062
+                tone=.031 if x<-1.95 else .365 if z<.22 else .062
                 data[k].color=(v*tone,v*tone,v*tone,1)
             if key=='medbay' and surface=='arch' and (z<.85 or x<-2):
                 data[k].color=(v*.082,v*.082,v*.082,1)
             if key=='medbay' and surface in ('garnet','ivory','edge') and x<-1.98:
                 data[k].color=(v*.108,v*.108,v*.108,1)
+            if key=='ladder':
+                value=v*(.66+.32*y/2.6)
+                data[k].color=(value*.86,value,value,1)
             if surface=='seat':
                 # The exam light grazes the top roll of the treatment cushion.
                 rim=math.exp(-((z-3.934)/.106)**2-((x-1.29)/.42)**4-((y-.68)/.185)**2)
-                side=.081 if key=='chair_1' else .81
+                side=.101 if key=='chair_1' else .65
                 if key=='chair_2' and z<3.55:
                     side=.29
                 elif key=='chair_2' and z>3.69 and y<.87:
-                    side=.82+.17*max(0,1-abs(x-1.23)/.44)
+                    side=.88+.11*max(0,1-abs(x-1.23)/.44)
+                if key=='chair_2' and y>1:
+                    side=.44
+                # A soft reflected rim from the pearl carrier returns into
+                # the underside, where the compressed edge faces away.
+                v=max(.78,v)
                 data[k].color=tuple(min(1,v*(side+rim*c)) for c in (1.08,1.15,1.16))+(1,)
             if surface=='plate_map' and abs(y)<.0001 and z>=0:
                 # Diffuse strip return with a tighter core, in linear RGB.
@@ -1592,7 +1692,7 @@ def preview():
         light(p,(1.35,.615,p[2]+.3),1.55,.23,.14,(.56,.92,1))
     light((1.27,1.099,4.219),(1.31,.57,3.883),.45,.34,.087,(1,.99,.95))
     light((1.25,1.25,4.24),(1.42,.64,4),.94,.72,.18,(.85,.99,1))
-    light((1.22,1.68,3.56),(1.26,.57,3.79),.85,.71,.13,(.75,.98,1))
+    light((1.22,1.68,3.56),(1.26,.57,3.79),2.2,.71,.21,(.75,.98,1))
     light((-.1,2.16,2.445),(-.19,0,2.641),11,2.56,1.63)
     light((1.32,.64,4.13),(1.24,.57,3.92),1,.56,.26,(.65,.96,1))
     light((1.151,1.069,3.209),(1.24,.63,3.67),.6,.39,.11,(.82,1,1))
@@ -1601,6 +1701,7 @@ def preview():
     light((1.45,1.782,1.82),(1.96,1.06,1.705),.75,.56,.15)
     light((1.42,1.951,3.64),(1.91,.95,3.26),.38,.61,.15)
     # Light returned from the ladder well and the long diffusers across the deck.
+    light((.055,2.317,-.934),(.134,1.028,-.55),3.9,.79,.1,(.72,.91,1))
     light((0,1.32,-.37),(0,.0,.97),14,.68,1.52,(.8,.98,1))
     light((1.07,1.01,3.75),(1.22,.68,3.71),.88,.36,.099,(.98,1,1))
     light((-.43,2.31,1.06),(-.38,0,2.75),9,2.4,1.82,(.24,.67,.75))
@@ -1650,10 +1751,15 @@ def preview():
     light((1.484,1.766,4.19),(1.37,.615,3.79),1.2,.6,.115,(.82,1,1)).diffuse_factor=.12
     light((1.59,1.53,4.552),(1.23,.66,3.91),2.55,.85,.152,(.91,1,1)).diffuse_factor=.28
     light((1.62,1.518,4.16),(1.42,.59,3.96),2.7,.84,.264,(.75,.97,1)).diffuse_factor=.15
+    # Spread the reflection over the centre of the sloping pan.
+    softbox=light((.972,1.255,3.686),(1.196,.679,3.852),7.1,.613,.251,(.81,.95,1))
+    softbox.specular_factor=1.7
+    softbox.diffuse_factor=.14
+    softbox.use_shadow=False
     # Long side of the exam diffuser facing the sloped pan.
     pad_light=light((1.535,1.364,4.298),(1.206,.643,3.93),23,.53,.214,(.89,1,1))
-    pad_light.specular_factor=4.25
-    pad_light.diffuse_factor=.042
+    pad_light.specular_factor=5.3
+    pad_light.diffuse_factor=.079
     pad_light.use_shadow=False
     for m in model.mats.values():
         tree=m.node_tree
@@ -1673,6 +1779,7 @@ def preview():
         if m.name=='panel_map':
             bs.inputs['Specular IOR Level'].default_value=.004
         if m.name=='seat':
+            bs.inputs['Roughness'].default_value=.42
             bs.inputs['Specular IOR Level'].default_value=.22
             bs.inputs['Coat Weight'].default_value=.122
             bs.inputs['Coat Roughness'].default_value=.16
