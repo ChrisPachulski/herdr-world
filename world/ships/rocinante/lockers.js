@@ -80,7 +80,7 @@ export function doors(ajar, own, side = 'outer') {
 // The part of the status panel that is live, between its two pairs of keys: whether the inner doors
 // are locked, and the air in the lock. In the model's own pinks, as the show has it.
 const PINK = { ground: '#0C2231', rim: '#D5548B', fill: '#7E2850', ice: '#B9F7FB', lime: '#A9D98A' };
-const LIVE = { v0: 0.285, v1: 0.765 };
+const LIVE = { v0: 0.268, v1: 0.733 };
 const statusFace = ({ inner, outer, pressure, equalizing }) => (pen, w, h) => {
   const words = (line, x, y, size, color, align = 'center') => text(pen, line, w * x, h * y,
     { font: `700 ${Math.round(h * size)}px ${FACE}`, color, align, base: 'middle', track: '1px' });
@@ -112,7 +112,7 @@ const statusFace = ({ inner, outer, pressure, equalizing }) => (pen, w, h) => {
   }
 };
 // The keys the model draws over and under it, each where it is on the panel's glass.
-const KEYS = [['inner', true, 0.21, 0.84], ['inner', false, 0.77, 0.84], ['outer', true, 0.21, 0.16], ['outer', false, 0.77, 0.16]];
+const KEYS = [['inner', true, 0.21, 0.807], ['inner', false, 0.77, 0.807], ['outer', true, 0.21, 0.148], ['outer', false, 0.77, 0.148]];
 
 ///////////////
 // The suit bays
