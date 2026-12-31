@@ -576,12 +576,12 @@ for x, y in [(1.913, 0.453), (3.384, 0.448)]:
             (x - 0.23, y - 0.114, 0.048),
             (x - 0.23, y - 0.04, 0.01),
         ],
-        0.016, 24, 2,
+        0.016, 24, 1,
     )
     front.line(
         "ink",
         [(x, y + 0.06, 0.08), (x, y + 0.13, 0.10), (x + 0.073, y + 0.204, 0.082), (x + 0.019, y + 0.252, 0.021)],
-        0.023, 24, 2,
+        0.023, 24, 1,
     )
     for t in (0.12, 0.20):
         front.box("amber",x+(t-.12)*.75,y+t,.026,.024,.115,.095,0)
@@ -594,7 +594,7 @@ for i in range(6):
 # One painted turn of each flexible casing. The narrow groove repeats by
 # developed length, including under the tie and on the inside of the U.
 def flex(mat, path, r):
-    bm = kit.tube(path, r, 24, 4)
+    bm = kit.tube(path, r, 24, 1)
     verts = list(bm.verts)
     centres = [sum((v.co for v in verts[i:i+24]), Vector()) / 24
                for i in range(0,len(verts),24)]
@@ -604,48 +604,72 @@ def flex(mat, path, r):
     front.put(mat,bm,smooth=55)
     mesh = model.nodes["hatch"]["pieces"][-1].data
     uv = mesh.uv_layers.active.data
-    for loop in mesh.loops:
-        uv[loop.index].uv = (.5, distance[loop.vertex_index//24] / .048)
+    for face in mesh.polygons:
+        seam = any(i % 24 == 23 for i in face.vertices)
+        for j in face.loop_indices:
+            row, col = divmod(mesh.loops[j].vertex_index,24)
+            uv[j].uv = (1 if seam and col == 0 else col/24, distance[row]/.048)
 
 
-flex(
-    "violet",
-    [
-        (2.23, 2.56, 0.09),
-        (2.116, 1.97, 0.09),
-        (2.115, 1.38, 0.09),
-        (2.087, 0.75, 0.09),
-        (2.054, 0.447, 0.108),
-        (2.046, 0.396, 0.12),
-        (2.017, 0.449, 0.015),
-    ],
-    0.058,
-)
-flex(
-    "bellows",
-    [
-        (1.581, 2.56, 0.155),
-        (1.783, 1.96, 0.155),
-        (2.005, 1.35, 0.155),
-        (1.885, 0.965, 0.165),
-        (1.851, 0.61, 0.156),
-        (1.823, 0.453, 0.139),
-        (1.752, 0.514, 0.135),
-        (1.724, 0.684, 0.098),
-        (1.697, 0.719, 0.015),
-    ],
-    0.072,
-)
-for x,y,r in [(1.697,.719,.072),(2.017,.449,.058)]:
-    front.ring("joint",x,y,[(r+.017,.005),(r+.017,.027),(r+.012,.033),(r-.01,.033)],24)
-front.line(
-    "tie",
-    [(1.958, 1.368, 0.202), (2.012, 1.356, 0.238), (2.098, 1.349, 0.19), (2.126, 1.36, 0.129)],
-    0.011,
-    24,
-    2,
-)
-front.line("ink", [(1.988, 1.35, 0.224), (1.77, 1.19, 0.13), (1.68, 1.094, 0.048), (1.649,1.036,0.006)], 0.006, 24, 2)
+# The two lower bends use circular centrelines. Straight tangents land
+# square in the gland faces and share the same pitch as the hanging runs.
+purple_path = [(2.23,2.56,.09),(2.126,1.97,.090),(2.126,1.41,.09),(2.126,1.30,.09),
+               (2.105,.92,.164),(2.098,.734,.19)]
+purple_path += [(2.098,.673-.078*sin(t),.112+.078*cos(t))
+                for t in (i*tau/32 for i in range(9))]
+purple_path.append((2.098,.595,.046))
+red_path = [(1.581,2.56,.155),(1.783,1.96,.155),(1.976,1.51,.155),(2.005,1.40,.155),(2.005,1.30,.155),
+            (1.911,.964,.197),(1.869,.78,.204)]
+red_path += [(1.768+.101*cos(t),.657-.101*sin(t),.204)
+             for t in (i*tau/32 for i in range(17))]
+red_path += [(1.655,.714,.192),(1.611,.794,.145),(1.598,.809,.051)]
+flex("violet", purple_path, .058)
+flex("bellows", red_path, .072)
+# Paired overhead feed-throughs and their rolled ceiling escutcheons.
+for x,z,r in [(1.581,.155,.072),(2.23,.09,.058)]:
+    sky.ring("steel",x,z,[(r+.008,-.44),(r+.008,.012),(r+.004,.018),(r-.003,.018)],24)
+    sky.ring("joint",x,z,[(r+.021,.007),(r+.008,.007)],24)
+
+for x,y,r in [(1.598,.809,.072),(2.098,.595,.058)]:
+    front.ring("joint",x,y,[(r+.026,.005),(r+.026,.032),(r+.021,.038),
+                            (r-.004,.038)],24)
+    front.ring("steel",x,y,[(r+.011,.037),(r+.011,.064),(r+.007,.069),
+                            (r-.002,.069)],24)
+    front.ring("ink",x,y,[(r+.007,.0693),(r-.001,.0694)],24)
+
+# A closed clamp around the common tangents of two unequal circles.
+# The rolled edges bed into the jacket under tension.
+def hose_clamp():
+    bm = bmesh.new()
+    previous = None
+    turn = math.atan2(.090-.155, 2.126-2.005)
+    span = math.acos((.072-.058)/math.hypot(.121,.065))
+    for height, lip in [(-.011,-.004),(-.011,.004),(-.009,.006),
+                        (.009,.006),(.011,.004),(.011,-.004)]:
+        outline = []
+        for x,z,r,a,b in [(2.126,.090,.058,-span,span),
+                          (2.005,.155,.072,span,tau-span)]:
+            for i in range(13):
+                t = turn+a+(b-a)*i/12
+                outline.append(bm.verts.new((x+(r+lip)*cos(t),1.35+height,z+(r+lip)*sin(t))))
+        if previous is None:
+            first = outline
+        else:
+            bridge(bm,previous,outline)
+        previous = outline
+    bridge(bm,previous,first)
+    bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+    assert all(e.is_manifold for e in bm.edges)
+    front.put("tie",bm)
+
+hose_clamp()
+# Folded catch across the flat between the lobes. The free lead
+# behind the clamp is captured in the crimp and the wall grommet.
+front.box("brass",2.057,1.35,.022,.031,.208,.193,.003)
+front.bar("ink",2.057,1.35,.012,.017,.2085)
+front.bar("tie",2.057,1.35,.007,.021,.209)
+front.ring("joint",1.649,1.036,[(.015,.003),(.015,.015),(.006,.015)],24)
+front.line("ink", [(1.956,1.35,.211),(1.77,1.19,.13),(1.68,1.094,.048),(1.649,1.036,.010)], .006,24,2)
 front.plate("bottom", [(2.443, 1.15), (2.471, 1.36), (2.547, 1.487), (2.513, 1.313), (2.48, 1.219)], 0.021)
 front.line("gap", [(2.51, 1.42, 0.023), (2.5, 1.52, 0.024), (2.54, 1.565, 0.007)], 0.005, 6, 1)
 front.bar("slot", 2.443, 1.755, 0.125, 0.065, 0.014)
@@ -668,7 +692,12 @@ for j in range(4):
 for a in (2.89, 4.21):
     side.box("trim", a, 1.16, 0.06, 2.32, 0.041, -0.09)
 side.box("trim", PASSAGE, 2.36, 1.38, 0.086, 0.05, -0.09)
-side.box("steel", PASSAGE - 0.50, 1.14, 0.066, 0.26, 0.019, -0.018, node="door_passage")
+side.box("steel", PASSAGE - 0.50, 1.14, 0.066, 0.26, 0.018, -0.018, node="door_passage")
+side.slab("ink",rect(3.026,1.034,3.074,1.246,.011),.0187,.018,.0002,node="door_passage")
+side.bar("joint",3.05,1.14,.035,.172,.019,node="door_passage")
+for y in (1.022,1.258):
+    side.disk("ink",3.05,y,.006,.0185,24,node="door_passage")
+    side.bar("steel",3.05,y,.008,.0015,.019,node="door_passage")
 
 # Recessed passage pull, end mouldings carried by the moving panel.
 for y in (1.04,1.24):
@@ -692,13 +721,15 @@ lock.ring("lock", 0, cy, [(1.295, -0.02), (1.295, 0.021), (1.28, 0.047),
                              (1.10, 0.053), (1.08, -0.035)], 96)
 # The dark lining continues around the two ends of the sliding pocket.
 # The left cheek is the same colour as the coaming, with a single edge.
-lock.ring("lock", 0, cy, [(1.08, -0.035), (1.08, -0.047)], 96)
-for start, paint in [(0, "boreLight"), (math.pi, "lock")]:
-    # Clear the handle sweep behind the room-side cheek. The glazing
-    # never projects beyond -.298, so the opposite cheek retains full depth.
-    shell = kit.lathe([(1.08, -.047), (1.08, -.29 if start else -.155)],
-                      48, start=start, sweep=math.pi)
-    lock.put(paint, kit.move(kit.turn(shell, "x", 90), 0, cy, 0))
+lock.ring("lock", 0, cy, [(1.08, -0.035), (1.08, -0.155)], 96)
+# Put the split above the heel. The grip-side relief needs the full
+# depth from .81 m up. Below this, carry the lining around in one sweep.
+split_angle = math.pi * 16/48
+# Fade the inside cheek into shadow as it turns under the leaf.
+# Matching 3.75 degree steps line up the cheek, return and throat.
+cheek = kit.lathe([(1.08,-.155),(1.08,-.290)],64,
+                  start=math.pi,sweep=math.pi+split_angle)
+lock.put("lock",kit.move(kit.turn(cheek,"x",90),0,cy,0))
 lock.ring("boreLight", 0, cy, [(1.08, -0.436), (1.08, -1.65)], 96)
 lock.ring("lock", 0, cy, [(1.08, -1.65), (1.09, -1.66), (1.16, -1.66), (1.16, -1.60)], 88)
 leaf = "door_airlock"
@@ -725,9 +756,9 @@ lock.disk("glass", dx + 0.185, py, 0.207, dz - 0.012, 56, leaf)
 for i in range(12):
     u, v = dx + 0.185 + 0.309 * cos((i-0.11) * tau / 12), py + 0.309 * sin((i-0.11) * tau / 12)
 
-    lock.ring("ring", u, v, [(.013,dz+.017),(.012,dz+.022),(0,dz+.022)],24,leaf)
+    lock.ring("ring",u,v,[(.013,dz+.017),(.012,dz+.021),(0,dz+.021)],24,leaf)
     lock.ring("ink", u, v, [(0.019, dz + 0.0175), (0.013, dz + 0.0175)], 12, leaf)
-    lock.bar("ink",u,v,.014,.002,dz+.0225,node=leaf)
+    lock.bar("ink",u,v,.014,.002,dz+.0215,node=leaf)
 
 for y in (0.916, 1.437):
     lock.ring("ring", dx + 0.813, y, [(0.046, dz - 0.033), (0.046, dz - 0.011), (0, dz - 0.011)], 20, leaf)
@@ -742,7 +773,7 @@ lock.line(
     ],
     0.024,
     24,
-    10,
+    8,
     leaf,
 )
 
@@ -872,18 +903,19 @@ def cove(w, a, b):
          (2.99,2.424,d), (3.14,2.437,d), (3.209,2.452,d), (3.4,2.46,d)],
         .057, 24, 1,
     )
-    for x, r, length in [
-        (-1.145, 0.063, 0.023),
-        (-0.982, 0.063, 0.022),
-        (0.185, 0.061, 0.021),
-        (1.126, 0.065, 0.218),
-        (2.846, 0.060, 0.025),
+    for x, radius, width in [
+        (-1.145,.063,.023), (-.982,.063,.022), (.185,.061,.021),
+        (1.126,.065,.218), (2.846,.060,.025),
     ]:
-        w.line("enamel", [(x - length / 2, y, d), (x + length / 2, y, d)], r, 24, 1)
-        for end in (x - length / 2, x + length / 2):
-            w.line("ink", [(end - 0.0035, y, d), (end + 0.0035, y, d)], r + 0.001, 20, 1)
+        # Turn each seam into a radial shoulder. The old open shells
+        # showed daylight between the tube and both edges of the cuff.
+        l, r = x-width/2, x+width/2
+        w.line("enamel", [(l,y,d),(r,y,d)], radius,24,1)
+        for end, direction in [(l,-1),(r,1)]:
+            tube = kit.lathe([(radius+.001,-.003),(radius+.001,.003),(.056,.003)],24)
+            w.put("ink",kit.move(kit.turn(tube,"y",90*direction),end,y,d))
     for x in (-0.082, 0.085):
-        w.line("pipe", [(x, y, d), (x, HIGH, d)], 0.031, 20, 1)
+        w.line("pipe", [(x, y, d), (x, HIGH, d)], 0.031, 24, 1)
 
 
     # The enamel edge belongs to the cylinder. A flat stripe offset
@@ -931,27 +963,15 @@ sky.plate("ceiling", rect(LEFT, 0, RIGHT, LENGTH), -0.103)
 
 # Drawing weight on the airlock. The tunnel has a gap for the moving leaf.
 lock.ring("ink", 0, cy, [(1.297, 0.022), (1.288, 0.022)], 96)
-lock.put(
-    "boreLight",
-    kit.move(
-        kit.turn(
-            kit.lathe(
-                [(1.08,-.436),(1.71,-.436),(1.71,-.155),(1.08,-.155)], 48, start=math.pi, sweep=math.pi
-            ),
-            "x",
-            90,
-        ),
-        0,
-        cy,
-        0,
-    ),
-)
-lock.put(
-    "boreLight",
-    kit.move(
-        kit.turn(kit.lathe([(1.08, -0.436), (1.08, -0.29)], 48, start=0, sweep=math.pi), "x", 90), 0, cy, 0
-    ),
-)
+# Return the lower half to a shadowed track underneath the leaf.
+# The running radius clears the 1.12 m heel, even at full stroke.
+tray = kit.lathe([(1.08,-.436),(1.131,-.436),(1.131,-.290),(1.08,-.290)],
+                 64,start=math.pi,sweep=math.pi+split_angle)
+lock.put("boreLight",kit.move(kit.turn(tray,"x",90),0,cy,0))
+# Upper pocket extends back to the glazing cheek.
+lid = kit.lathe([(1.08,-.436),(1.131,-.436),(1.131,-.29),(1.08,-.29)],
+                32,start=split_angle,sweep=math.pi-split_angle)
+lock.put("boreLight",kit.move(kit.turn(lid,"x",90),0,cy,0))
 
 lock.ring("ink", dx + 0.185, py, [(0.226, dz + 0.0072), (0.213, dz - 0.0047)], 56, leaf)
 lock.plate(
@@ -1021,39 +1041,12 @@ for y, rise in ((0.439, -0.439), (2.075, HIGH - 2.075)):
         model.add("hatch", mat, bm)
 
     if rise < 0:
-        # Keep the toe clear of the deck. The fold opens up slightly
-        # towards its lower end to follow the flare of the cove.
-        def fold(depth):
-            return [(-3.375 + 0.89 * depth, y, LENGTH - depth),
-                    (-2.777 + 0.89 * depth, 0.106, LENGTH - 0.206 - depth)]
-
-        # A single closed triangular extrusion. The long face carries
-        # the inlay. The folded return occludes its back from the aft bay.
-        wedge = bmesh.new()
-        rails = [[wedge.verts.new(pt) for pt in fold(d)] for d in (0.003, 0.017, 0.177, 0.192)]
-        rails.append([wedge.verts.new((p.co.x, p.co.y, q.co.z))
-                      for p, q in zip(rails[0], rails[-1])])
-        for i, (a, b) in enumerate(zip(rails, rails[1:] + rails[:1])):
-            face = wedge.faces.new((a[0], a[1], b[1], b[0]))
-            face.material_index = (1, 2, 1, 0, 0)[i]
-        for j in (0, 1):
-            wedge.faces.new([rail[j] for rail in rails])
-        bmesh.ops.recalc_face_normals(wedge, faces=list(wedge.faces))
-        assert all(e.is_manifold for e in wedge.edges)
-        model.add("hatch", "slope", wedge)
-        seats = model.nodes["hatch"]["pieces"][-1].data.materials
-        seats.append(model.mats["ink"])
-        seats.append(model.mats["blue"])
-        joint_strip("joint", 3.005, 2.929, 0.009, 0.008)
-        joint_strip("slope", 2.997, 2.921, 0.007, 0.009)
-        # Continue the vertical seam over the folded back.
-        points = []
-        for x, t in [(2.893, 0.45), (2.904, 0.45), (2.877, 1), (2.866, 1)]:
-            points.append((-x, y-0.333*t, LENGTH-0.194-0.206*t))
-        bm = bmesh.new()
-        bm.faces.new([bm.verts.new(p) for p in points])
-        bm.normal_update()
-        model.add("hatch", "joint", bm)
+        # Share one slope across the foot of the return. Run the stripe
+        # down the surface all the way to the deck, with a mitred edge.
+        joint_strip("ink", 3.314, 3.054, .061, .008)
+        joint_strip("blue", 3.322, 3.062, .045, .009)
+        joint_strip("joint", 2.89, 2.905, .008, .005)
+        joint_strip("slope", 2.882, 2.897, .006, .006)
     else:
         joint_strip("ink", 3.321, 3.154, 0.055, 0.008)
         joint_strip("blue", 3.329, 3.162, 0.04, 0.011)
@@ -1151,7 +1144,7 @@ front.bar("frame", 3.61, 1.76, 0.04, 0.27, 0.015)
 front.disk("amber", 3.37, 0.052, 0.025, 0.03, 10)
 for y in (1.91, 1.39):
     front.line(
-        "purple", [(1.20, y - 0.085, 0.034), (1.31, y - 0.091, 0.034), (1.39, y - 0.055, 0.034)], 0.005, 6, 3
+        "purple", [(1.20, y - 0.085, 0.034), (1.31, y - 0.091, 0.034), (1.39, y - 0.055, 0.034)], 0.005, 6, 2
     )
 for x in (0.83, -0.83):
     front.box("steel", x, 2.015, 0.049, 0.048, -0.005, -0.731, 0)
@@ -1395,13 +1388,7 @@ for x in (-1.042, -1.331):
         front.disk("ink", x, y, 0.007, 0.0345, 24)
 for k in range(4):
     front.bar("joint", 3.167 + k * 0.071, 1.707, 0.018, 0.008, 0.046, node="screen_status")
-# Painted seams follow the sleeve OD. Keep both edge strokes on the cylinder.
-# The pipe collars have separate bottom and upper contact rails.
-for station, width, r in [(-1.145, .023, .063), (-.982, .022, .063), (.185, .021, .059),
-                          (1.126, .218, .064), (2.846, .025, .060)]:
-    aft.bar("joint", station, 2.394 - r * .72, width, .007, .392 + .73*r)
-    aft.bar("pipeLight", station, 2.394 + r * .52, width, .006, .392 + .875*r)
-
+# The turned unions carry their colour around the full circumference.
 # Dark edges and short reflected strips on the grips.
 for height in (0.916, 1.437):
     lock.disk("ink", dx + 0.813, height, 0.026, dz - 0.0105, 24, leaf)
@@ -1455,9 +1442,9 @@ for k in range(5):
     shutter_web("ink", 0.762 + 0.063*k, -0.225, 0.004, 0.006)
 
 # A shallow curved seam on the exposed side of the shutter.
-for i in range(36):
-    a = -0.740 + i * 0.041
-    b = a + 0.041
+for i in range(24):
+    a = -0.740 + i * 0.0615
+    b = a + 0.0615
     lock.plate("ink", [(0.469 + 0.233*t*t+offset, cy+t)
                        for t,offset in ((a,0),(b,0),(b,-0.007),(a,-0.007))],
                rear+0.005, node=leaf)
@@ -1481,7 +1468,7 @@ for mat, half, radius in (("ink", 0.091, 1.062), ("gasket", 0.082, 1.054)):
         prior = pair
     strip.normal_update()
     lock.put(mat, strip)
-    bore_beam(-1.025, half, radius, mat, -.047, -.155)
+
 
 # Fine beads on the inlet and two rolled edges on the sleeve.
 for end in (1.017, 1.235):
@@ -1583,7 +1570,37 @@ def corrugated_enamel():
         enamel_maps(paint, rgba, tangent)
 
 
+def sliding_enamel():
+    """Narrow pressed reveals and paired enamel returns on the two leaves."""
+    import numpy as np
+    for key, span, height in (("door_passage",1.29,2.32),("door_hall",1.68,2.04)):
+        mesh = model.made[key].data
+        uv = mesh.uv_layers.active.data
+        for face in mesh.polygons:
+            if mesh.materials[face.material_index] != model.mats["leaf"]:
+                continue
+            for loop in face.loop_indices:
+                x, back, y = mesh.vertices[mesh.loops[loop].vertex_index].co
+                u = (-back-PASSAGE)/span if key=="door_passage" else (x+.831)/span
+                uv[loop].uv = (u+.5,y/height)
+    y,x = (np.indices((512,256))+.5)/np.array([512,256])[:,None,None]
+    edge = np.minimum(np.minimum(x,1-x)*256,np.minimum(y,1-y)*512)
+    # Ink, narrow exposed primer, shaded reveal and reflected edge.
+    band = np.minimum(abs(edge-13),abs(y*512-87))
+    tone = np.select([band<.75,band<1.6,band<2.7,edge<4,edge<9],
+                     [.39,.81,1.42,.62,1.15],1.)
+    height = np.clip(band-1,0,2)*.32
+    gy,gx = np.gradient(height)
+    n = np.stack((-gx,-gy,np.ones_like(gx)),axis=-1)
+    normal = np.ones((512,256,4))
+    normal[:,:,:3] = .5+.5*n/np.linalg.norm(n,axis=-1,keepdims=True)
+    color = np.ones_like(normal)
+    color[:,:,:3] = tone[:,:,None]*np.array([int(HEX["leaf"][i:i+2],16) for i in (0,2,4)])/255
+    enamel_maps("leaf",color,normal)
+
+
 counts = model.finish()
+sliding_enamel()
 corrugated_enamel()
 pipe_enamel()
 key_enamel()
@@ -1595,5 +1612,23 @@ for ob in model.made.values():
     for each in ob.data.color_attributes["shade"].data:
         s = min(1.0, 0.62 + 0.38 * (each.color[0] - 0.3) / 0.7)
         each.color = (s, s, s, 1.0)
+# Fade the paint at the bottom of the fixed throat to the dark lining.
+# Positions here are in Blender axes after joining the fixed hardware.
+static = model.made["hatch"].data
+shade_data = static.color_attributes["shade"].data
+for polygon in static.polygons:
+    if static.materials[polygon.material_index] != model.mats["lock"]:
+        continue
+    if not -.291 < polygon.center.x - LEFT < -.155:
+        continue
+    for loop_id in polygon.loop_indices:
+        x, back, y = static.vertices[static.loops[loop_id].vertex_index].co
+        if abs(math.hypot(back+LOCK, y-cy)-1.08) > .0001:
+            continue
+        t = max(0.,min(1.,(.85-y)/.40))
+        factor = t*t*(3-2*t)
+        value = shade_data[loop_id].color[0]
+        shade_data[loop_id].color = tuple(value*(1-factor*amount)
+                                          for amount in (.89,.63,.6))+(1.,)
 if __name__ != "preview":
     model.write(OUT)
