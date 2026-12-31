@@ -28,7 +28,7 @@ const BYTES = await read(new URL('./shop.glb', import.meta.url));
 // own light and the honeycomb, the red over the stores, the grow lights among their plants, the wash on the
 // platform from either side, the fans of lamps over the machine hall and the mezzanine, and the spot over the milling machine.
 const ROOM_LAMPS = [
-  { at: [-2.9, 2.0, 3.3], color: '#DCE8FF', power: 2.1, reach: 4.5 },
+  { at: [-2.9, 2.0, 3.3], color: '#DCE8FF', power: 1.9, reach: 4.5 },
   { at: [-2.1, 1.35, 2.4], color: '#CFE0FF', power: 1.5, reach: 2.6 },
   { at: [-3.4, 1.9, 0.95], color: '#FF2A48', power: 2.1, reach: 4.2 },
   { at: [-3.5, 1.5, 0.75], color: '#C4E8F4', power: 0.45, reach: 2.2 },
@@ -43,7 +43,7 @@ const WHITE = [0, 1, 2, 3, 9];                         // the bench's, the store
 const BATTLE = /^lamp(Ice|Blue)/;
 // The wall's upper liner takes no shine from the lamps. It and the panelled wall by the steps, which few
 // of them reach, are paler greys than the file's, which came out black.
-const PAINT = { graphite: { color: '#38434D', finish: [0.97, 0] }, panel_map_wall_map: { color: '#8593A0' } };
+const PAINT = { graphite: { color: '#38434D', finish: [0.97, 0] }, panel_map_wall_map: { color: '#808D9A' } };
 // The honeycomb over the bench, from its middle out.
 const HEX = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`lampHex${i}`, 3.2]));
 

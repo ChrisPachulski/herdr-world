@@ -33,11 +33,11 @@ const ease = (a, b, x) => {
 // uprights at the arches, the exam lamps over the chairs and the light behind the hatch; those by the
 // ceiling and the chairs' wall stand a little out from it, so the light falls on the pads.
 const ROOM_LAMPS = [
-  { at: [-0.4, 1.75, 0.75], color: '#A8D9E4', power: 3.2, reach: 5 },
-  { at: [0, 1.75, 3.4], color: '#A8D9E4', power: 1.8, reach: 5 },
-  { at: [0.75, 1.8, 5.75], color: '#CDE8EA', power: 7.0, reach: 5 },
-  { at: [-1.9, 1.3, 0.75], color: '#B5E2E6', power: 2.2, reach: 3 },
-  { at: [-1.7, 1.1, 4.8], color: '#B5E2E6', power: 4.0, reach: 3.4 },
+  { at: [-0.4, 1.75, 0.75], color: '#A8D9E4', power: 2.8, reach: 5 },
+  { at: [0, 1.75, 3.4], color: '#A8D9E4', power: 1.6, reach: 5 },
+  { at: [0.75, 1.8, 5.75], color: '#CDE8EA', power: 4.2, reach: 5 },
+  { at: [-1.5, 1.35, 1.7], color: '#B5E2E6', power: 2.5, reach: 3.4 },
+  { at: [-1.35, 1.2, 4.1], color: '#B5E2E6', power: 3.9, reach: 3.6 },
   { at: [1.75, 1.3, 2.35], color: '#B5E2E6', power: 0.7, reach: 3 },
   { at: [1.75, 1.3, 4.85], color: '#B5E2E6', power: 0.8, reach: 3 },
   { at: [1.35, 1.8, 1.25], color: '#D6E8FA', power: 1.9, reach: 2.4 },
@@ -46,9 +46,9 @@ const ROOM_LAMPS = [
 ];
 const EXAM = [7, 8];                                // the exam lamps, which stay white at battle stations
 const BATTLE = /^lamp(Strip|Well)/;
-// The chairs' pads are pale grey vinyl with a shine to it, which shows little of the brushed grain their
-// picture has, and the deck's plate is as pale as its picture.
-const PAINT = { seat: { color: '#8C9C9E', finish: [0.25, 0.1], relief: 0.3 }, plate_map: { color: '#FFFFFF' } };
+// The chairs' pads are plain grey vinyl with a shine to it, without the brushed metal their picture is of,
+// the shells they lie in show little of it, and the deck's plate is as pale as its picture.
+const PAINT = { seat: { color: '#7F8F91', finish: [0.32, 0.05], bare: true }, pearl: { relief: 0.25 }, ivory: { relief: 0.25 }, plate_map: { color: '#FFFFFF' } };
 
 ///////////////
 // The scan
@@ -69,12 +69,13 @@ function scanFace(pen, w, h, { along = -1, read = 0, done = false } = {}) {
   const [cx, top, tall] = [w * 0.27, h * 0.1, h * 0.74];
   pen.strokeStyle = '#8EC4E4';
   pen.lineWidth = Math.max(2, h * 0.008);
+  pen.lineJoin = 'round';
   pen.beginPath();
   pen.ellipse(cx, top + tall * 0.08, tall * 0.055, tall * 0.075, 0, 0, Math.PI * 2);
   for (const side of [-1, 1]) {
-    [[0.03, 0.155], [0.13, 0.19], [0.17, 0.33], [0.2, 0.55], [0.165, 0.56], [0.115, 0.36], [0.095, 0.52], [0.105, 0.76], [0.08, 0.99], [0.03, 0.99], [0.015, 0.6]].forEach(([x, y], i) => {
-      const at = [cx + side * x * tall, top + y * tall];
-      if (i) pen.lineTo(...at);
+    [[0.03, 0.155], [0.13, 0.19], [0.17, 0.33], [0.2, 0.55], [0.165, 0.56], [0.115, 0.36], [0.095, 0.52], [0.105, 0.76], [0.08, 0.99], [0.03, 0.99], [0.015, 0.6]].map(([x, y]) => [cx + side * x * tall, top + y * tall]).forEach((at, i, run) => {
+      const [x, y] = run[i + 1] ?? at;                // each point bends the line on its way to the middle of the next stretch
+      if (i) pen.quadraticCurveTo(...at, (at[0] + x) / 2, (at[1] + y) / 2);
       else pen.moveTo(...at);
     });
   }
@@ -126,15 +127,13 @@ function scan(p, own) {
 
 export function build({ zones, parts }) {
   const zone = zones.medbay;
-  const model = deckModel(zone, BYTES, { at: MEDBAY.at, gain: { lampStrip: 1.5 }, paint: PAINT });
+  const model = deckModel(zone, BYTES, { at: MEDBAY.at, gain: { lampStrip: 1.5 }, paint: PAINT, mirror: 2 });
   const { root, nodes, materials } = model;
   const own = {
     model, now: 0, burnAt: null,
     lights: roomLamps(zone, MEDBAY.at, ROOM_LAMPS),
     glows: glowing(materials, BATTLE),
   };
-  // At the hatch and its sill the plates lie in one plane with the dark frame, which is what shows.
-  for (const name of ['panel_map', 'plate_map']) Object.assign(materials[name], { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 });
   parts.spine.lights.medbay = own.lights;           // spine.js's idle gives them the ship's cast with every other deck's
   shaft(root, MEDBAY.overhead, 2.5, 3.4);
 

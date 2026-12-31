@@ -85,6 +85,10 @@ def tiles():
             slot=np.hypot(np.maximum(abs((y+.0625)%.125-.0625)-.003,0),u-.012)
             albedo-=.165*cut((.003-slot)*940)
             value-=.0006*cut((.003-slot)*940)
+            # Wiped returns on the pressed borders with a burnished outer arris.
+            land=abs(seam-.009)
+            albedo+=.05*np.exp(-land*860)+.004*grain(8,1000)
+            value+=.00028*cut((.0019-land)*710)
         if name=='plate':
             # Brushed stainless access plates with paired rolled butt joints,
             # interrupted edge polish and recessed slotted fasteners.
@@ -127,7 +131,7 @@ def tiles():
                     cx=(start+end)/2
                     width=end-start
                     across=(u-cx)/width
-                    long=v-cy-(.056 if cy>.6 and col>1 else 0)
+                    long=v-cy+.068*math.exp(-(cy/.35)**2)-(.056 if cy>.6 and col>1 else 0)
                     # Each cassette has its own pressed pitch and a stepped blank
                     # at its plug end. The centre course is wired in two banks.
                     pitch=.043 if cy<-.2 else .0445
@@ -517,7 +521,7 @@ def path(m,pts,r,n=6,k=1):
     # The oxygen feed is turned hose. The narrow visor and breast bead
     # use an angular pressed section with a flat seat against the armour.
     body=kit.tube(pts,r,24 if m in ('chrome','rubber') else n,k)
-    if node.startswith('suit_'):
+    if node.startswith('suit_') or m=='chrome':
         for face in list(body.faces):
             if len(face.verts)>4:body.faces.remove(face)
     add(m,body)
@@ -689,12 +693,12 @@ def plate_group(side):
             # The single tread-to-boot boundary is shared. Close the sole only.
             for f in list(bm.faces):
                 if len(f.verts)==n and f.calc_center_median().y>.12:bm.faces.remove(f)
-        if sections[0][0]>.135:
+        if sections[0][0]>.12:
             for face in list(bm.faces):
                 if len(face.verts)!=n:continue
                 # Keep the crown, palm tips, and the underside of the pelvis.
                 h=face.calc_center_median().y
-                if min(abs(h-cap) for cap in (2.051,.846,.97))>.0001:
+                if min(abs(h-cap) for cap in (2.051,.906,.97))>.0001:
                     bm.faces.remove(face)
         # Only the outward half of the applied abdominal and breast
         # pressings sits above the undersuit. Let their ends return into it.
@@ -751,6 +755,24 @@ def plate_group(side):
         skin('rubber',[hip,(1.062,x,0,.071,.094)])
         skin('rubber',[(.131,x,.065,.088,.155),(.186,x,.03,.075,.125),shin],16,3.2)
         skin('armor',[(.101,x,.065,.087,.154),(.131,x,.065,.088,.155)],16,3.2)
+        # Matched pressings over the outer thigh. Darts return under
+        # the fabric at each end. The inboard rail follows the flex seam.
+        with local((x,0,0),i*39):
+            panel=kit.extrude(octo(0,.796,.111,.203,.022),.043,0,'xy',(0,0,.108))
+            for face in list(panel.faces):
+                if face.calc_center_median().z<.088:panel.faces.remove(face)
+            add('armor',panel)
+            rect('gap',i*.035,.795,.130,.005,.148)
+            rect('steel',i*.027,.814,.130,.006,.092)
+            rect('steel',-i*.004,.872,.130,.042,.008)
+        with local((x,0,0),-i*4):
+            box('gun',0,.788,.123,.101,.128,.05,.013)
+            rect('rubber',0,.812,.1486,.089,.009)
+            poly('trim',[(-.045,.85),(-.045,.827),(-.022,.811),(.034,.811),
+                         (.045,.822),(.045,.85)],.15,.004)
+            rect('steel',0,.83,.1525,.025,.009)
+            rect('gap',0,.749,.1485,.077,.006)
+            rect('steel',0,.757,.1485,.057,.004)
         # Angular retainers pressed over the calf and hip plates.
         for y,z in ((.222,.096),(.471,.102),(1.134,.117)):
             rect('gun',x,y,z,.104,.023)
@@ -760,7 +782,38 @@ def plate_group(side):
         cuff=(.997,hand,.041,.064,.071)
         wrist=(1.045,hand,.041,.065,.071)
         joint=(1.215,elbow,.01,.066,.071)
-        skin('rubber',[(.846,hand,.052,.024,.028),(.91,hand,.052,.054,.066),cuff])
+        # Recessed palm web and five pressed leather stalls.
+        # Flat gussets between the knuckle pads; the tips curl inboard.
+        skin('rubber',[(.906,hand,.055,.042,.051),(.934,hand,.053,.053,.064),cuff])
+        def digit(roots):
+            # A folded gusset under each finger pad. The pressure seam is
+            # pinched on the edge facing the next stall, not a surface stripe.
+            body=bmesh.new()
+            loops=[]
+            for y,u,z,w,d in roots:
+                loop=[]
+                for a,b in ((-w,-d*.55),(0,-d),(w,-d*.55),(w,d*.58),(0,d),(-w,d*.58)):
+                    curl=i*u+a
+                    spread=z+b-.054
+                    loop.append(body.verts.new((hand+.544*curl-i*.839*spread,y,
+                                                 .054+i*.839*curl+.544*spread)))
+                loops.append(loop)
+            body.faces.new(loops[0])
+            for lower,upper in zip(loops,loops[1:]):
+                for j in range(6):
+                    body.faces.new((lower[j-1],lower[j],upper[j],upper[j-1]))
+            bmesh.ops.recalc_face_normals(body,faces=body.faces[:])
+            if next(f for f in body.faces if len(f.verts)==6).normal.y>0:
+                bmesh.ops.reverse_faces(body,faces=body.faces[:])
+            add('shell',body)
+        for j,length in enumerate((.077,.084,.077,.061)):
+            reach=.93-length
+            z=.054+(1.5-j)*.023
+            digit([(reach,.008,z,.011,.008),
+                   (reach+.021,-.006,z,.019,.0105),
+                   (.93,-.009,z,.036,.011)])
+        digit([(.879,-.019,.103,.011,.009),(.901,-.041,.107,.017,.016),
+               (.958,-.013,.068,.018,.018)])
         # Form both halves of the elbow around a common rolled bearing.
         skin('shell',[wrist,(1.18,elbow,.019,.077,.08),joint])
         # A continuous sleeve under the shoulder. Its own turned crown
@@ -770,10 +823,6 @@ def plate_group(side):
         skin('armor',[(1.448,i*.238,.003,.085,.096),(1.49,i*.225,.012,.094,.115),
                       (1.55,i*.215,.012,.098,.125),(1.61,i*.215,.012,.09,.114),
                       (1.676,i*.215,.012,.046,.059)])
-        # Return into the glove along a short saddle at the thumb.
-        # Bulb of the thumb rolls back into the palm at the web.
-        skin('shell',[(.888,hand-i*.029,.07,.012,.012),
-                      (.932,hand-i*.037,.088,.023,.024),(.969,hand-i*.026,.064,.011,.011)])
         skin('gun',[cuff,wrist],16,2.5)
         box('gun',i*.149,1.153,.111,.055,.087,.068,.006)
         bar('black',(i*.167,1.604,.097),(i*.108,1.368,.161),.041,.021)
@@ -797,8 +846,6 @@ def plate_group(side):
         rect('rubber',i*.149,1.158,.147,.029,.009)
         # Compound knee shell with a rolled rim and an embedded back.
         shield('gun',(x,.592,.108),(.065,.067,.048))
-        for j in range(3):
-            rect('gap',hand+i*(j-1)*.02,.915,.113-.006*abs(j-1),.006,.039)
 
     pin('chrome',0,1.692,0,.128,.041,'y',24)
     pin('rubber',0,1.725,0,.093,.098,'y',24)
@@ -887,6 +934,7 @@ def lockers():
                 box('trim',x,.997,.094,.018,.318,.019,.004)
                 for y in (.85,1.144):
                     box('gun',x,y,.073,.032,.034,.065,.003)
+                    for side in (-1,1):dial(x+side*.011,y,.106,.004,3)
                 for y in (1.997,):
                     box('black',x,y,-.085,.046,.137,.16)
                     box('steel',x,y,-.011,.019,.114,.019)
@@ -1009,7 +1057,7 @@ def store_room():
             for x in (-.255,0,.255):
                 box('rubber',x,.335,.066,.146,.059,.108)
                 box('rubber',x,.842,.066,.146,.059,.108)
-                profile=[(.056,.096),(.092,.108),(.913,.108),(.975,.103),
+                profile=[(.056,.108),(.975,.108),
                          (1.028,.067),(1.044,.039)]
                 tank=kit.loft([dict(y=y,cx=x,cz=.155,rx=r,rz=r) for y,r in profile],24,False)
                 add('steel',tank)
@@ -1141,14 +1189,47 @@ def store_room():
             rect('lamp_pin',cx-.34,1.172,.166,.039,.098)
             for x in (cx-.757,cx+.689):
                 box('gun',x,1.12,.108,.114,1.802,.108)
-                rect('lamp_strip',x,1.316,.166,.059 if x>cx else .04,1.51)
+                box('black',x,1.316,.163,.078,1.548,.002)
+                rect('lamp_strip',x,1.316,.1643,.059 if x>cx else .04,1.51)
             for x in (cx-.757,cx+.689):
                 for h in (.332,2.12):
                     box('edge',x,h,.136,.124,.031,.074)
                     for i in (-1,1):pin('gun',x+.044*i,h,.177,.007,.008)
+                # Twin folded channels capture each luminous length.
+                for sign in (-1,1):
+                    u=x+sign*(.041 if x>cx else .032)
+                    box('edge',u,1.316,.163,.013,1.568,.019,.002)
+                for h in (.548,2.084):
+                    box('black',x,h,.164,.11,.032,.018)
+                    rect('steel',x,h,.174,.082,.009)
+                for y in (.408,1.916):
+                    for sign in (-1,1):
+                        dial(x+sign*.046,y,.1626,.006,3)
+                for y in (.718,1.254,1.79):
+                    box('edge',x,y,.168,.114,.017,.014,.002)
+                    for u in (-.046,.046):dial(x+u,y,.1755,.006,3)
+                # Split toe casting and narrow service cap under the lamp.
+                box('panel_map',x,.178,.106,.143,.163,.13,.012)
+                rect('gap',x,.181,.1714,.094,.113)
+                for h in (.15,.18,.21):rect('steel',x,h,.1719,.071,.009)
             # Outboard rebate carries a second wide blade facing the bench.
             box('gun',cx-.961,1.211,.106,.234,2.206,.132)
-            rect('chrome',cx-.961,1.358,.176,.091,1.152)
+            for h in (.43,2.108):
+                rect('rubber',cx-.961,h,.1724,.187,.133)
+                rect('edge',cx-.961,h,.1729,.163,.108)
+                for sign in (-1,1):
+                    dial(cx-.961+sign*.064,h,.1734,.011,3)
+                rect('gap',cx-.961,h,.1736,.08,.069)
+                for j in (-1,0,1):rect('steel',cx-.961,h+j*.018,.174,.067,.006)
+            for side in (-1,1):
+                u=cx-.961+side*.055
+                box('edge',u,1.358,.174,.014,1.196,.012,.002)
+                for h in (.818,1.358,1.898):
+                    dial(u,h,.1804,.006,3)
+            for h in (.769,1.947):
+                box('black',cx-.961,h,.174,.122,.024,.015,.003)
+                rect('steel',cx-.961,h,.182,.089,.006)
+            rect('chrome',cx-.961,1.358,.173,.091,1.152)
             rect('steel',cx-.869,1.23,.173,.011,2.103)
             rect('gap',cx+.082,1.198,.119,.031,2.366)
             box('gun',cx,2.147,.088,.143,.059,.131)
@@ -1208,20 +1289,48 @@ def store_room():
                 for t in (-.176,.176):
                     dial(.668*side,t,.002,.016,3)
         for u in (.016,1.434):
+            # Fit a replaceable heel cap to the top of the diagonal.
+            # The plate normal points into the opening and upwards. It
+            # shares the mitre angle, with a 1 mm seat inside the web.
+            slope=1 if u<.7 else -1
+            centre=.725-slope*(.826-.22+.11)
+            with local((centre,.11,5.8),-45*slope,axis='Z'):
+                with local((0,.084,0),-90,axis='X'):
+                    box('gun',0,0,-.003,.224,.186,.009,.014)
+                    rect('steel',0,0,.002,.209,.166)
+                    rect('gap',0,0,.0026,.186,.14)
+                    for sign in (-1,1):
+                        dial(sign*.072,0,.003,.021,3)
+                        rect('yellow',sign*.032,0,.003,.011,.097)
+                    for t in (-.056,.056):
+                        rect('edge',0,t,.003,.134,.007)
             # The flanges sit on the solid sides of the closed landing.
             with local((u,0,5.80)):
                 box('gun',0,.014,.006,.211,.028,.306,.019)
                 box('steel',0,.032,.006,.195,.016,.29,.014)
-                box('panel_map',0,.094,.0,.164,.116,.225,.015)
+                # Raised side cheeks bearing on a tapered, cast-in web.
+                box('panel_map',0,.094,0,.164,.116,.225,.015)
                 box('edge',0,.148,.003,.174,.028,.239,.009)
+                for sign in (-1,1):
+                    with local((sign*.081,0,0),90*sign):
+                        poly('steel',[(-.096,.041),(.093,.041),(.055,.137),(-.053,.137)],.005,.012)
+                        rect('gap',0,.082,.012,.098,.052)
+                        for t in (-.029,.029):
+                            dial(t,.082,.014,.012,3)
+                    # Triangular reinforcing rib under the overhang.
+                    with local((sign*.052,0,0),90):
+                        poly('edge',[(.1,.039),(.14,.039),(.11,.134)],0,.014)
                 with local((0,.041,.006),-90,axis='X'):
                     for j in (-1,1):
                         for k in (-1,1):
-                            box('chrome',j*.075,k*.123,.003,.029,.031,.008)
-                            dial(j*.075,k*.123,.0075,.013,3)
-                with local((0,0,-.115),180):
-                    rect('steel',0,.094,0,.108,.055)
-                    for j in (-1,1):dial(.035*j,.094,.001,.012,3)
+                            rect('chrome',j*.075,k*.123,0,.029,.031)
+                            dial(j*.075,k*.123,.0007,.013,3)
+                with local((0,0,-.113),180):
+                    rect('gap',0,.094,0,.089,.084)
+                    rect('steel',0,.094,.001,.077,.062)
+                    for j in (-1,1):dial(.022*j,.094,.002,.013,3)
+                    rect('yellow',0,.065,.002,.046,.006)
+
 
 def door_face(outer,s):
     # Canted viewport in the inner leaf and a matching blind recess in the outer.
@@ -1514,11 +1623,12 @@ def station():
                 (.151,1.973),(.151,1.434),(.061,1.244),(.061,.026),(-.171,.026)]
         poly('gun',throat,0,.064)
         for a,b in [((.089,2.107),(.089,1.5)),((.089,1.5),(-.016,1.28)),((-.016,1.28),(-.016,.342))]:
-            bar('red',(*a,.039),(*b,.039),.046,.021)
-            bar('lamp_red',(*a,.052),(*b,.052),.016,.009)
+            bar('red',(*a,.039),(*b,.039),.068,.021)
+            bar('lamp_red',(*a,.054),(*b,.054),.027,.012)
+            bar('wine',(a[0]-.025,a[1],.05),(b[0]-.025,b[1],.05),.024,.012)
         # Rubber lands on the narrow shoulder beside the live strip.
         for a,b in [((.049,2.094),(.049,1.511)),((.049,1.511),(-.056,1.29)),((-.056,1.29),(-.056,.342))]:
-            bar('rubber',(*a,.035),(*b,.035),.021,.014)
+            bar('rubber',(*a,.035),(*b,.035),.031,.017)
         for height in (.396,1.108,1.605,2.034):
             u=.121 if height>1.4 else .019
             dial(u,height,.033,.009,3)
@@ -1705,10 +1815,10 @@ def shell():
         for z,x in ((.979,.965),(2.313,1.327)):
             box('black',s*x,2.656,z,.232,.166,.804)
             with local((s*x,2.576 if z>1.5 else 2.568,z),9*s):
-                box('gun',0,0,0,.173,.089,.796)
+                box('gun',0,0,0,.173,.089 if z<1.5 else .068,.796)
                 for end in (-1,1):
                     box('edge',0,-.017,.394*end,.184,.062,.027)
-            with local((s*x,2.495 if z<1.5 else 2.531,z),9*s):
+            with local((s*x,2.495 if z<1.5 else 2.534,z),9*s):
                 box('rubber',0,.018,0,.149,.038,.784)
                 for sign in (-1,1):
                     box('gap',sign*.043,-.002,0,.006,.018,.703)
@@ -1856,22 +1966,25 @@ def collar():
     with local((0,0,-1.158),180):
         for s in (-1,1):
             for y,ye in [(1.663,1.739),(.877,.243)]:
-                a,b=(s*1.348,y,.018),(s*2.81,ye,.018)
-                box('gap',s*1.348,y,.029,.146,.152,.076)
+                # Shift the inner saddle along its return, keeping the
+                # runner, the screws and the diagonal socket on one datum.
+                root_x=1.411 if y>1 else 1.315
+                a,b=(s*root_x,y,.018),(s*2.81,ye,.018)
+                box('gap',s*root_x,y,.029,.146,.152,.076)
                 for dy in (-.051,.051):
-                    rect('steel',s*1.348,y+dy,.068,.104,.008)
-                    for dd in (-1,1):pin('gun',s*1.345+.038*dd,y+dy,.069,.008,.004)
+                    rect('steel',s*root_x,y+dy,.068,.104,.008)
+                    for dd in (-1,1):pin('gun',s*(root_x-.003)+.038*dd,y+dy,.069,.008,.004)
                 bar('steel',a,b,.111,.105)
                 # Back each docking bar at the folded sheet return.
                 for step in (.11,.88):
-                    u=s*(1.348+(2.81-1.348)*step)
+                    u=s*(root_x+(2.81-root_x)*step)
                     height=y+(ye-y)*step
                     box('gun',u,height,-.046,.122,.134,.048,.007)
 
                 # Retaining straps across the socket and its replaceable runner.
                 for step in (0,.38,.81):
                     h=y+(ye-y)*step
-                    u=s*(1.348+(2.81-1.348)*step)
+                    u=s*(root_x+(2.81-root_x)*step)
                     # A spring clip folds around the full width of the runner.
                     box('edge',u,h,.072,.037,.122,.014)
                     rect('chrome',u,h,.0795,.019,.107)
@@ -1883,7 +1996,7 @@ def collar():
                 bar('gap',(a[0],y+.036,.074),(b[0],ye+.036,.074),.009,.007)
                 for k in range(4):
                     for offset in (-.043,.043):
-                        pin('gap',s*(1.544+.212*k),y+offset+(ye-y)*(.08+.15*k),.08,.009,.009)
+                        pin('gap',s*(root_x+(2.81-root_x)*(.134+.145*k)),y+offset+(ye-y)*(.08+.15*k),.08,.009,.009)
     arch(-1.04,1.66,2.843,.814,.761,.021,.142,.09,'steel')
     arch(-1.119,1.66,2.843,.814,.761,.022,.032,.069,'edge')
     for t in (-1,1):
@@ -2117,13 +2230,13 @@ def remove_boxed_faces():
             for pt in [centre]+[v.co.lerp(centre,.03) for v in face.verts]:
                 start=pt+offset
                 for d in directions:
-                    if d.dot(n)>.02 and tree.ray_cast(start,d,.285)[0] is None:
+                    if d.dot(n)>.02 and tree.ray_cast(start,d,.65 if owner=='lockers' else .35)[0] is None:
                         return True
             return False
         for body in surfaces:
             # Collect before removal so a cut does not mask its neighbours.
             hidden=[f for f in body.faces if not all(len(e.link_faces)==1 for e in f.edges)
-                    and f.calc_area()<.11 and not exposed(f)]
+                    and not exposed(f)]
             for f in hidden:body.faces.remove(f)
 
 remove_boxed_faces()
@@ -2253,6 +2366,11 @@ for ob in model.made.values():
                 high=mesh.vertices[mesh.loops[k].vertex_index].co.z
                 rim=max(0,normal.z)*max(0,min(1,(high-1.22)*3))
                 color=(s*(.14+.53*rim),s*(.29+.71*rim),s*(.32+.65*rim),1.)
+            if ob.name.startswith('suit_') and m.name in ('shell','armor','gun','trim','steel'):
+                # Cold bounce from each light tray down to the knee.
+                h=mesh.vertices[mesh.loops[k].vertex_index].co.z
+                gain=1+.68*math.exp(-((h-.885)/.198)**2)
+                color=(color[0]*gain,color[1]*gain,color[2]*gain,1.)
             data[k].color=color
             if m.name=='fitting_map':
                 x,d,y=mesh.vertices[mesh.loops[k].vertex_index].co
@@ -2281,7 +2399,7 @@ for ob in model.made.values():
                 pos=mesh.vertices[mesh.loops[k].vertex_index].co
                 v=(pos.z-1.192)/.848
                 u=float(pos.x<(left+right)*.5)
-                uv[k].uv=(.5*(.021+.955*u-.019*(1-v)**2),.012+.984*v+.006*math.sin(pi*v))
+                uv[k].uv=(.5*(.021+.955*u-.044*(1-v)**2),.012+.984*v-.008*math.sin(pi*v))
 
 if 'round' not in args or 'pack' in args:
     # Keep the paint swatch available to the game's untextured material path.
@@ -2449,7 +2567,7 @@ if 'round' in args:
         json.dump(cameras,out)
     for frame,(eye,y,p,r,f) in cameras.items():
         model.mats['screen_status'].node_tree.nodes.get('Principled BSDF').inputs['Emission Strength'].default_value=6.14 if frame==18 else .39
-        model.mats['lamp_red'].node_tree.nodes.get('Principled BSDF').inputs['Emission Strength'].default_value=1.7
+        model.mats['lamp_red'].node_tree.nodes.get('Principled BSDF').inputs['Emission Strength'].default_value=4.3 if frame==18 else 1.7
         # Local interlock cuts the white indicators on the stationary leaf.
         model.mats['lamp_strip'].node_tree.nodes.get('Principled BSDF').inputs['Emission Strength'].default_value=0 if frame==18 else (2.59 if frame==22 else 1.54)
         for s,k in [(-1,'door_outer_R'),(1,'door_outer')]:

@@ -269,7 +269,7 @@ export function build({ zones, parts }) {
     model, now: 0, burnAt: null, relayAt: 0, news: false,
     lights: roomLamps(zone, GALLEY.at, ROOM_LAMPS),
     glows: glowing(materials, BATTLE),
-    coffee: { ...buildCup(root), glass: materials.screenCoffee, rest: materials.screenCoffee.color.clone() },
+    coffee: { ...buildCup(root), glass: materials.screenCoffee1, rest: materials.screenCoffee1.color.clone() },
   };
   parts.spine.lights.galley = own.lights;           // spine.js's idle gives them the ship's cast with every other deck's
   hitBox(zone, 'roci-coffee', 0.5, 0.42, 0.5, ...inGalley([-1.8, 1.13, 8.48]));
@@ -306,8 +306,8 @@ export function build({ zones, parts }) {
 ///////////////
 
 // The coffee machine pouring a cup, at p of the pour: the cup drops onto the tray, the stream runs
-// and the cup fills, and the steam rises off it and fades. The machine's displays are amber while
-// it brews and green for a while when it is done.
+// and the cup fills, and the steam rises off it and fades. That machine's display is amber while
+// it brews and green for a while when it is done; the other's stays as it is.
 function pour(p, own) {
   const c = own?.coffee;
   if (!c) return;

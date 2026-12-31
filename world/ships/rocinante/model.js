@@ -21,10 +21,12 @@ export { read } from '../hullglb.js';
 const ONDISK = new URL(import.meta.url).protocol === 'file:';  // under node there is nothing to load a picture with
 
 // How each surface takes the light: [roughness, metalness].
-const FINISH = { metal: [0.38, 0.55], enamel: [0.42, 0.1], dull: [0.72, 0.05] };
+const FINISH = { metal: [0.38, 0.55], enamel: [0.42, 0.1], glaze: [0.3, 0], cloth: [0.91, 0], dull: [0.72, 0.05] };
 const FINISHES = {
   metal: ['steel', 'chrome', 'trim', 'grate', 'alloy', 'silver'],
   enamel: ['shellBlack', 'doorEntry', 'doorFar', 'red', 'case', 'pearl', 'porcelain', 'armor', 'glass'],
+  glaze: ['ceramicGlaze', 'foodEnamel', 'tinIvory', 'tinGraphite', 'tinRed'],
+  cloth: ['clothWeave', 'clothThread'],
 };
 const finishOf = (name) => Object.keys(FINISHES).find((finish) => FINISHES[finish].includes(name)) ?? 'dull';
 
@@ -116,7 +118,7 @@ function painted(gltf, { maps, gain, tints, falloff, emits, paint }, inside) {
   const { name = '', pbrMetallicRoughness: pbr = {}, normalTexture, emissiveTexture, emissiveFactor = [1, 1, 1], extensions, alphaMode } = gltf;
   const [r, g, b, opacity] = pbr.baseColorFactor ?? [1, 1, 1, 1];
   const coat = paint[name];
-  const color = coat ? new THREE.Color(coat.color) : pbr.baseColorFactor ? new THREE.Color(r, g, b) : new THREE.Color(tints[name] ?? '#FFFFFF');
+  const color = coat?.color ? new THREE.Color(coat.color) : pbr.baseColorFactor ? new THREE.Color(r, g, b) : new THREE.Color(tints[name] ?? '#FFFFFF');
   const clear = alphaMode === 'BLEND';
   let made;
   if (/^(lamp|screen)/.test(name)) {
@@ -124,7 +126,7 @@ function painted(gltf, { maps, gain, tints, falloff, emits, paint }, inside) {
     if (emissiveTexture) {
       made.map = inside(emissiveTexture, true);
       color.setRGB(...emissiveFactor).multiplyScalar(extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1);
-    } else if (!coat && emits?.test(name)) {
+    } else if (!coat?.color && emits?.test(name)) {
       color.setRGB(...emissiveFactor);
     }
     made.color.copy(color).multiplyScalar(gain[name] ?? 1);
@@ -137,7 +139,7 @@ function painted(gltf, { maps, gain, tints, falloff, emits, paint }, inside) {
       const [file, tile] = maps[laid];
       made.map = picture(`${file}-color`, tile, true);
       made.normalMap = picture(`${file}-normal`, tile, false);
-    } else if (pbr.baseColorTexture) {
+    } else if (pbr.baseColorTexture && !coat?.bare) {
       made.map = inside(pbr.baseColorTexture, true);
       if (normalTexture) {
         made.normalMap = inside(normalTexture, false);
@@ -206,7 +208,7 @@ function join(node, plains) {
 // `gain` makes a lamp brighter or dimmer than its own colour, by name; `tints` colours a pictured
 // surface the file gives no colour of its own; `paint` gives a surface or a lamp another
 // colour than the file's, by name, and with `finish` its own [roughness, metalness], with `relief` the
-// depth of its picture's relief, where 1 is all of it. The lamps whose names `falloff` matches take
+// depth of its picture's relief, where 1 is all of it, or `bare` with no picture at all. The lamps whose names `falloff` matches take
 // their light at each corner from the file; those `emits` matches shine with the light the file has
 // them give off, where the rest shine in their surface's colour.
 export function deckModel(parent, bytes, { at, turn = 0, maps = {}, gain = {}, tints = {}, falloff = null, emits = null, paint = {}, mirror = 2.5, least = 0.08 }) {
