@@ -210,6 +210,16 @@ export const TIPS = [[-3.65, -7.515], [3.65, -7.515]];
 export const SKI = { half: 0.356, z0: 6.33, z1: 7.19 };
 export const PADS = [[-3.41, -3.14], [3.41, -3.14]];
 export const PAD = { r: 0.557, top: 0.68 };
+// The ski's toe, turned up before the stair's foot: a step `high` over the deck, `half` either side of the
+// middle, from the stair's foot forward to `z1`.
+export const TOE = { half: 0.39, z1: 7.9, high: 0.17 };
+// The deck the hull hangs lower than a head over (1.9 m), as rectangles [x, z, half across, half along]: the
+// belly from the stair's shaft back to the cradle, narrowing aft, and each lower fin from its root to its tip.
+// Measured off the model (planetexpress.test.mjs holds them to it).
+export const UNDER = [
+  [0, 6.275, 1.45, 0.125], [0, 2.375, 2.15, 3.775], [0, -2.025, 1.7, 0.625], [0, -3.4, 1.4, 0.75], [0, -4.4, 0.9, 0.25],
+  [-3.425, -3.85, 0.575, 3.5], [3.425, -3.85, 0.575, 3.5],
+];
 
 // Where the hull pivots as it tips nose up to take off (42): under the engine, on the deck below the fins' tips.
 export const PIVOT = [0, 0, -7.7];

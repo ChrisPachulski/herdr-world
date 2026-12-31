@@ -519,7 +519,10 @@ function walkPeStair(points) {
 test('walk from where boarding leaves the owner up the Planet Express nose stair to its doors and back', () => {
   const [sx, , sz] = PE_PORCH.stand;
   const [dx, , dz] = PE_DOOR.ship;
-  const up = [[sx, 0, sz], [0, 0, PE_STAIR.foot + 0.3], [0, PE_LOW, PE_STAIR.head + 0.1], [dx, PE_LOW, dz - 0.1]];
+  // Before the stair's foot the feet are on the ski's toe, a step up from the deck.
+  const toe = PE_PORCH.floor(0, PE_STAIR.foot + 0.3, 1);
+  assert.ok(toe > 0.1 && toe < 0.25, 'the toe is a low step: ' + toe);
+  const up = [[sx, 0, sz], [0, toe, PE_STAIR.foot + 0.3], [0, PE_LOW, PE_STAIR.head + 0.1], [dx, PE_LOW, dz - 0.1]];
   walkPeStair(up);
   walkPeStair([...up].reverse());
   assert.equal(PE_PORCH.floor(0, PE_STAIR.head - 0.1, 0), null, 'shut, the doors stop the feet');

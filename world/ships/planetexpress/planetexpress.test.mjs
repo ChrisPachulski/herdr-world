@@ -911,6 +911,49 @@ test('the Planet Express ship stands on its gear alone: with it up, nothing of t
   assert.ok(landed.stray && landed.stray.y < 0.05 && landed.stray.at[1] > 4, `and off the pads, the ski and the stair (${JSON.stringify(landed.stray)})`);
 });
 
+// On the porch nobody walks into the hull: wherever it hangs lower than a head over the deck, belly or fin, the
+// deck is fenced for feet on it (shape.js UNDER, the pads, the tips, the stair's own fence), and a pace clear of
+// the ship the deck is open. The ski's toe before the stair's foot is a step, where the model has it.
+test('the deck under the hull is fenced wherever it hangs lower than a head, and the ski\'s toe is a step', async () => {
+  const { buildShip } = await import('../index.js');
+  const { porchAt } = await import('../../floorplan.js');
+  const { TOE, STAIR } = P;
+  const craft = buildShip('planetexpress');
+  craft.updateMatrixWorld(true);
+  const solid = [];
+  craft.getObjectByName('pe-hull-body').traverseVisible((part) => part.isMesh && solid.push(part));
+  const ray = new THREE.Raycaster();
+  ray.far = 1.9;                                                   // a head
+  const up = new THREE.Vector3(0, 1, 0);
+  let low = 0;
+  const open = [];
+  for (let x = -4.5; x <= 4.5; x += 0.25) for (let z = -9; z <= 10.5; z += 0.25) {
+    if (plan.porch.floor(x, z, 1) !== 0) continue;                 // the stair, the toe, the doors' strip: not the deck
+    ray.set(new THREE.Vector3(x, 0.02, z), up);
+    if (!ray.intersectObjects(solid, false).length) continue;
+    low += 1;
+    if (porchAt(plan, x, z, 0, true, 1)) open.push([x, z]);
+  }
+  assert.ok(low > 300, `the hull hangs low over ${low} places`);
+  assert.deepEqual(open, [], 'no deck under the low hull is open');
+  for (const [x, z] of [[0, 9.4], [4.8, -3], [-4.8, -3], [2.5, -3], [0, -6.5], [3, 3]]) assert.ok(porchAt(plan, x, z, 0, true, 1), `the deck at ${x}, ${z} is open`);
+  assert.equal(porchAt(plan, 0, STAIR.foot + 0.3, 0, true, 1)?.y, TOE.high, 'the toe is a step up from the deck');
+  assert.ok(porchAt(plan, 0, STAIR.foot - 0.1, TOE.high, true, 1)?.y > TOE.high, 'and from it the first tread');
+  const point = new THREE.Vector3();
+  const reach = { x: 0, y: 0, z: 0 };
+  craft.userData.parts.gear.find((gear) => gear.name === 'leg:lips').traverse((part) => {
+    const position = part.isMesh && part.geometry.attributes.position;
+    for (let i = 0; i < (position?.count ?? 0); i += 1) {
+      part.localToWorld(point.fromBufferAttribute(position, i));
+      if (point.z <= STAIR.foot) continue;
+      reach.x = Math.max(reach.x, Math.abs(point.x));
+      reach.y = Math.max(reach.y, point.y);
+      reach.z = Math.max(reach.z, point.z);
+    }
+  });
+  assert.ok(Math.abs(reach.x - TOE.half) < 0.03 && Math.abs(reach.z - TOE.z1) < 0.03 && Math.abs(reach.y - TOE.high) < 0.05, `the toe is where the model has it (${JSON.stringify(reach)})`);
+});
+
 // The crew at their stations (plan.js STATIONS), in the rooms as built with every door shut: for ten minutes
 // each keeps to floor with a body's room round it, out of every block, doorway and shut door, within the
 // half metre it may stray, in its own room and off the others. The figures themselves are not in the
