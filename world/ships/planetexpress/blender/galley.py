@@ -106,8 +106,6 @@ def framed(outline: list, windows: list, depth: float = 0.035, bevel: float = 0.
     bm.normal_update()
     return bm
 
-
-
 kit.reset()
 model = kit.Model('galley', {key: (linear(value), .8, 0.) for key, value in HEX.items()},
                   {'rays': 24, 'reach': .35, 'floor': 0.})
@@ -123,18 +121,25 @@ def put(mat, bm, node='galley', smooth=35):
 def box(mat, at, size, bevel=.003, node='galley'):
     put(mat, kit.box(*size, at, bevel), node)
 
+def painted_part(mat,bm,marks,smooth=35):
+    """Assign ink to existing faces rather than stacking separate decals."""
+    put(mat,bm,smooth=smooth)
+    mesh = model.nodes['galley']['pieces'][-1].data
+    for mark in marks:
+        mesh.materials.append(model.mats[mark])
+
 def line(mat, path, r, n=8, steps=2):
-    if mat in ('lime','glint') and r<=.0016:
-        # A painted glint lies flat against the stem. It has no tube caps.
-        sides = []
-        for i,p in enumerate(path):
-            tangent = Vector(path[min(i+1,len(path)-1)])-Vector(path[max(i-1,0)])
-            cross = Vector((0,.3,-1)).cross(tangent).normalized()*r
-            sides.append([Vector(p)-cross,Vector(p)+cross])
-        for a,b in zip(sides,sides[1:]):
-            face(mat,[a[0],b[0],b[1],a[1]])
-        return
-    put(mat, kit.tube(path, r, n, steps))
+    if mat=='greens' and r<=.0054:
+        n = 6
+    tube = kit.tube(path,r,n,steps)
+    if mat in ('greens','beans') and r>.002:
+        tube.normal_update()
+        for f in tube.faces:
+            if f.normal.z < -.86 and f.normal.y > -.15:
+                f.material_index = 1
+        painted_part(mat,tube,['lime' if mat=='greens' else 'beansLow'],80)
+    else:
+        put(mat,tube,smooth=80)
 
 def round_rect(x0, y0, x1, y1, r, count=6):
     corners = [(x1-r,y1-r), (x0+r,y1-r), (x0+r,y0+r), (x1-r,y0+r)]
@@ -246,19 +251,22 @@ def strip(mat, a,b,r):
     line(mat,[a,b],r,8,1)
 
 ceiling_panel('bay',(-1.146,-.12,2.75,1.80),0,.012)
-for h,radius,mat in [(.003,.0026,'ink'),(.012,.003,'cream')]:
-    strip(mat,canopy(-1.063,0,h),canopy(2.60,0,h),radius)
-for pad,h,mat in [(.014,.007,'rail'),(.0035,.010,'ink'),(0,.013,'lamp_mint'),(-.004,.014,'lamp_trim'),(-.010,.015,'lamp_mint')]:
-    # The drawing tapers the rim. The outboard end sits closer to its edge.
+for h,radius,mat in [(.0015,.0026,'ink'),(.0016,.003,'cream')]:
+    strip(mat,canopy(-1.063,.005 if mat=='cream' else 0,h),canopy(2.60,.005 if mat=='cream' else 0,h),radius)
+def light_ring(pad,h):
     loop = round_rect(-.984-pad,.130-pad,2.28+pad,1.48+pad,.066+pad,8)
-    face(mat,[canopy(x,d+.046*(x+.85)+.004,h-.0015) for x,d in reversed(loop)])
-strip('lamp_split',canopy(-.199,.166,.0180),canopy(-.277,1.48,.0180),.0016)
-strip('lamp_trim',canopy(-.195,.166,.0180),canopy(-.273,1.48,.0180),.0015)
-# Short ends close the diffuser stack against the sloped housing.
-lens_edge = round_rect(-.998,.116,2.294,1.494,.080,8)
-def lens_loop(h):
-    return [canopy(x,d+.046*(x+.85)+.004,h) for x,d in reversed(lens_edge)]
-band('rail',[lens_loop(0),lens_loop(.0055)])
+    return [canopy(x,d+.046*(x+.85)+.004,h) for x,d in reversed(loop)]
+
+# Stepped lens and gasket share each profile edge right into the housing.
+prev = light_ring(.014,0)
+for pad,h,mat in [(.014,.00544,'rail'),(.0035,.00844,'rail'),
+                  (0,.01144,'ink'),(-.004,.01244,'lamp_mint'),(-.010,.01344,'lamp_trim')]:
+    loop = light_ring(pad,h)
+    band(mat,[prev,loop])
+    prev = loop
+face('lamp_mint',prev)
+for x,mat,r in [(-.199,'lamp_split',.0016),(-.195,'lamp_trim',.0015)]:
+    strip(mat,canopy(x,.156,.014),canopy(x-.078,1.48,.014),r)
 # Mitred edge of the return. The cream face meets the two upright strokes.
 def return_point(x,d):
     return (x-.059*d,head(x)+.096+.326*d,L-.054-d)
@@ -269,16 +277,16 @@ def edge(x,d):
 # Carry the underside of the return between its two ink rails.
 band('cream',[[edge(-1.133,d),edge(-1.061,d),
                return_point(-1.061,d),return_point(-1.133,d)]
-              for d in (0,1.77)],True)
+              for d in (0,1.80)],True)
 for x in (-1.133,-1.061):
-    strip('ink',edge(x,0),edge(x,1.77),.002)
+    strip('ink',edge(x,0),edge(x,1.80),.002)
 
 # Mess table. A continuous rolled perimeter and two pedestal feet.
 T = .76
 def slab(mat,w,d,y,h,r):
-    loop = round_rect(-w/2,3.21-d/2,w/2,3.21+d/2,r,9)
+    loop = round_rect(-w/2,3.21-d/2,w/2,3.21+d/2,r,12)
     if mat=='enamel':
-        rim = round_rect(-w/2+.004,3.21-d/2+.004,w/2-.004,3.21+d/2-.004,r-.004,9)
+        rim = round_rect(-w/2+.004,3.21-d/2+.004,w/2-.004,3.21+d/2-.004,r-.004,12)
         band(mat,[[(x,v,z) for x,z in path] for path,v in
                   [(rim,y+h),(loop,y+h-.004),(loop,y)]],True)
     else:
@@ -287,14 +295,15 @@ slab('skirt',2.20,1.74,T-.095,.06,.17)
 slab('tableEdge',2.26,1.80,T-.047,.045,.19)
 slab('enamel',2.25,1.79,T-.011,.011,.19)
 for x in (-.72,.72):
-    put('seatEdge',kit.cylinder(.22,.045,(x,.0225,3.21),segments=24))
-    put('seat',kit.cylinder(.095,.64,(x,.350,3.21),segments=24))
-    flange = [(.094,.579),(.105,.579),(.113,.587),(.113,.614),
-              (.164,.652),(.168,.658),(.168,.668),(.094,.668)]
-    put('seatEdge',kit.move(kit.lathe(flange,24,closed=True),x,0,3.21))
-    foot_ring = [(.095,.045),(.118,.045),(.123,.049),(.123,.059),
+    shoe = [(.22,0),(.22,.035),(.216,.043),(.211,.045),(.118,.045)]
+    put('seatEdge',kit.move(kit.lathe(shoe,24),x,0,3.21))
+    put('seat',kit.move(kit.lathe([(.095,.045),(.095,.665)],24),x,0,3.21))
+    flange = [(.095,.579),(.105,.579),(.113,.587),(.113,.614),
+              (.164,.652),(.168,.665)]
+    put('seatEdge',kit.move(kit.lathe(flange,24),x,0,3.21))
+    foot_ring = [(.118,.045),(.123,.049),(.123,.059),
                  (.117,.063),(.117,.069),(.122,.073),(.095,.073)]
-    put('seatEdge',kit.move(kit.lathe(foot_ring,24,closed=True),x,0,3.21))
+    put('seatEdge',kit.move(kit.lathe(foot_ring,24),x,0,3.21))
 
 # Two shallow white dishes with graphite outlines and porcelain feet.
 DRAWN_TOP = .80
@@ -304,9 +313,12 @@ def spun(mat,x,z,profile,n=36,closed=False,depth=1.):
     put(mat,kit.move(kit.scale(shape,1,1,depth),x,DRAWN_TOP,z))
 
 def dish(x,z,r):
-    spun('foot',x,z,[(0,0),(.54*r,0),(.632*r,.003),(.734*r,.013),(.953*r,.026),(.71*r,.018),(0,.014)],n=32,depth=1.03)
-    spun('ink',x,z,[(.53*r,.0001),(.577*r,.0001),(.608*r,.002),(.578*r,.002)],n=24,closed=True,depth=1.03)
-    spun('ink',x,z,[(.87*r,.023),(r+.001,.028),(r+.001,.030),(.87*r,.025)],closed=True)
+    base = kit.lathe([(0,0),(.54*r,0),(.632*r,.003),(.734*r,.013),(.953*r,.026),(.71*r,.018),(0,.015)],32)
+    for f in base.faces:
+        if .001 < f.calc_center_median().y < .002:
+            f.material_index = 1
+    painted_part('foot',kit.move(kit.scale(base,1,1,1.03),x,DRAWN_TOP,z),['ink'])
+    spun('ink',x,z,[(.87*r,.023),(r+.001,.028),(r+.001,.030),(.993*r,.030)])
     spun('china',x,z,[(0,.015),(.66*r,.015),(r,.030),(r,.034),(.98*r,.035),(.67*r,.022),(0,.022)])
 
 dish(.322,3.785,.196)
@@ -314,61 +326,50 @@ dish(-.263,3.743,.170)
 
 # Tapered tumblers, separate water, meniscus, bright rim and foot rings.
 def tumbler(x,z,r,h):
-    # Fit the foot at the tabletop first. The lip and waterline then
-    # determine height and fill independently for the two settings.
-    wall = kit.lathe([(0,0),(.72*r,0),(.763*r,.003),(r,h-.002),(r,h),
-                      (.957*r,h),(.737*r,.006),(0,.004)],32)
-    # The right rim in the drawing is nearly level against the jamb.
+    # A single turned surface runs from the foot over the rolled lip
+    # and down the bore. Paint the glints into the profile itself.
     tilt = -.034 if x < 0 else -.011 if z > 3 else .031
+    level = .077 if z < 3 else .069
+    foot = .003 if z<3 else .0032
+    samples = 44
+    def radius(y):
+        return .763*r+.237*r*(y-.003)/(h-.003)
+    roll = .00155
+    profile = [(0,0),(.716*r,0),(.747*r,.0009),(.763*r,.0021),
+               (radius(foot),foot),(radius(foot+.0026),foot+.0026)]
+    for j in range(7):
+        a = math.pi*j/6
+        profile.append((r-roll+roll*math.cos(a),h-roll+roll*math.sin(a)))
+    profile.extend([(.737*r,.006),(0,.006)])
+    wall = kit.lathe(profile,samples)
     for v in wall.verts:
-        v.co.y += tilt*v.co.x*v.co.y/h
-    put('aqua',kit.move(wall,x,DRAWN_TOP,z))
-    level = .080 if z < 3 else .071
-    spun('water',x,z,[(0,.006),(.737*r,.006),((.737+.22*level/h)*r,level)],32,depth=1.)
-    spun('surface',x,z,[((.737+.22*level/h)*r,level),(.76*r,level+.0013),(0,level+.0005)],32,depth=1.)
-    for y,w in [(h,.977),(level,.737+.22*level/h)]:
-        ring = [(w*r-.0010,y-.0011),(w*r+.0018,y-.0011),
-                (w*r+.0018,y+.0011),(w*r-.0010,y+.0011)]
-        lip_mesh = kit.lathe(ring,24,closed=True)
-        for v in lip_mesh.verts:
-            if y == h:
-                v.co.y += tilt*v.co.x
-        put('glint',kit.move(lip_mesh,x,DRAWN_TOP,z))
-    foot_y = .0046 if z<3 else .0065
-    # Flat mint reflection around the outer contour of the wall.
-    for side in (-1,1):
-        edge=[]
-        for y in (.004,level,h-.002):
-            radius = (.763+.237*y/h)*r+.00048
-            edge.append([(x+side*radius*math.sin(a),DRAWN_TOP+y+tilt*side*radius*math.sin(a)*y/h,
-                          z-radius*math.cos(a)) for a in (1.22,1.42,1.65,1.91)])
-        shine = bmesh.new()
-        rows = [[shine.verts.new(p) for p in section] for section in edge]
-        for a,b in zip(rows, rows[1:]):
-            for i in range(3):
-                quad = [a[i],a[i+1],b[i+1],b[i]]
-                shine.faces.new(quad if side < 0 else quad[::-1])
-        put('glint',shine)
-    for angle in (-1.49,1.49):
-        stroke=[]
-        for y in (foot_y,level+.001,h-.002):
-            w = (.762+.226*y/h)*r
-            dx = w*math.sin(angle)
-            stroke.append((x+dx,DRAWN_TOP+y+tilt*dx*y/h,z-w*math.cos(angle)))
-        line('glint',stroke,.00168,7,1)
+        v.co.y += tilt*v.co.x*max(0.,(v.co.y-level)/(h-level))
+    # Keep the curved mint bead continuous around the mouth. The
+    # vertical strokes share the wall vertices, including the rolled foot.
+    wall.normal_update()
+    for f in wall.faces:
+        c = f.calc_center_median()
+        angle = abs(math.atan2(c.x,-c.z))
+        height = c.y-tilt*c.x*max(0.,(c.y-level)/(h-level+tilt*c.x))
+        if height>h-.0013 or (height<h-.002 and height>foot-.0001 and (
+                1.27<angle<1.75 or (angle<1.54 and foot<height<foot+.0026))):
+            f.material_index = 1
+    painted_part('aqua',kit.move(wall,x,DRAWN_TOP,z),['glint'],55)
 
-    # The lower reflection follows the glass foot back to the side strokes.
-    arc=[]
-    for j in range(25):
-        a=(j/12-1)*1.49
-        arc.append((x+.780*r*math.sin(a),DRAWN_TOP+foot_y,z-.780*r*math.cos(a)))
-    line('glint',arc,.00162,7,1)
-    line('glint',[(x-.61*r,DRAWN_TOP+level-.008,z-.63*r),
-                  (x-.38*r,DRAWN_TOP+level-.013,z-.77*r)],.0008,6,1)
+    # Seat a closed fill on the inside floor. Leave a quarter millimetre
+    # between the sloping surfaces so the glass stays clear at grazing angles.
+    wet = .737*r+(r-2*roll-.737*r)*(level-.006)/(h-roll-.006)
+    liquid = kit.lathe([(0,.006),(.737*r-.00025,.006),(wet-.00025,level),
+                        (wet-.001,level+.0013),(0,level+.0005)],samples)
+    for f in liquid.faces:
+        c = f.calc_center_median()
+        if c.y>level:
+            f.material_index = 2 if c.y<level+.00078 and f.normal.y<.90 else 1
+    painted_part('water',kit.move(liquid,x,DRAWN_TOP,z),['surface','glint'],55)
 
-tumbler(.313,2.663,.0346,.0975)
-tumbler(.046,3.219,.0432,.1138)
-tumbler(-.455,3.219,.0366,.1064)
+tumbler(.313,2.663,.0346,.0987)
+tumbler(.046,3.219,.0432,.1151)
+tumbler(-.455,3.219,.0366,.10795)
 
 # Silverware, drawn in plan. The two spoon handles sweep up at the tip.
 def spoon(x,z,dx,dz,mat):
@@ -387,52 +388,67 @@ def spoon(x,z,dx,dz,mat):
                  (.56,.15),(.91,.50),(1,1)]
         return [point(t,w*u,y+v*rise) for u,v in cross]+[
             point(t,w*u,y+.003+v*rise) for u,v in reversed(cross)]
-    band(mat,[section(t,w,y) for t,w,y in sections],True)
-    # Follow the front of the bowl with a short rolled shadow.
-    line('ink',[point(t,w*.93,y+.001+max(0.,w-.009)*.21)
-                for t,w,y in sections[10:]],.0011,7,1)
-    line('china',[point(t,-w*.67,y+.0043) for t,w,y in sections[:8]],.0012,8,1)
-    line('ink',[point(t,w*.99,y+.0004+max(0.,w-.009)*.22) for t,w,y in sections[:11]],.0014,7,1)
+    # Use actual sections for the pale stroke and ink return so the
+    # decoration stays on the handle even from the reverse side.
+    rows = [section(t,w,y) for t,w,y in sections]
+    bm = bmesh.new()
+    loops = [[bm.verts.new(p) for p in row] for row in rows]
+    for index,(a,b) in enumerate(zip(loops,loops[1:])):
+        for j in range(len(a)):
+            k = (j+1)%len(a)
+            f = bm.faces.new((a[j],b[j],b[k],a[k]))
+            f.material_index = 1 if j==6 else 2 if j==11 and index<8 else 0
+    # Bridge opposing edges at each end to avoid zero-area ears on the flat handle.
+    for cap in [loops[0],loops[-1]]:
+        for j in range(6):
+            bm.faces.new((cap[j],cap[j+1],cap[-2-j],cap[-1-j]))
+    bmesh.ops.recalc_face_normals(bm,faces=bm.faces)
+    painted_part(mat,bm,['ink','china'])
 spoon(.103,3.855,-.121,-.249,'handle')
 spoon(-.022,3.80,-.113,-.287,'silver')
 # The fork handle ducks under the plate. A single swept shoulder
 # flares into the four tines and turns up from the enamel.
-line('silver',[(-.466,.804,3.726),(-.436,.804,3.682),(-.414,.809,3.644),
-               (-.401,.819,3.627),(-.398,.824,3.615)],.004,8)
+line('silver',[(-.466,.80432,3.726),(-.436,.80432,3.682),(-.414,.809,3.644),
+               (-.406,.817,3.626),(-.406,.820,3.613)],.004,8)
 fork = [(-.394,.826,3.618),(-.404,.819,3.612),(-.421,.817,3.609),
-        (-.428,.816,3.610),(-.431,.813,3.597),(-.404,.811,3.596)]
+        (-.441,.816,3.610),(-.444,.813,3.597),(-.404,.811,3.596)]
 band('silver',[fork,[(x,y+.003,z) for x,y,z in fork]],True)
-line('ink',[(-.399,.826,3.616),(-.412,.819,3.610),(-.426,.818,3.609)],.00135,7)
-line('ink',[(-.406,.810,3.595),(-.420,.810,3.595),(-.431,.811,3.597)],.00115,7)
+
+
 for j in range(4):
-    x=-.415-.0056*j
+    x=-.414-.0064*j
     # A flattened root tapers as it curls upward into a rounded point.
-    tip=x-.031+.00258*j
+    tip=x-.0298+.00230*j
     tines=[]
     for u,y,z,r in [(x,.812,3.601,.0022),(x-.010,.815,3.612,.00185),
-                    (tip+.004,.823,3.627,.00138),(tip,.826,3.631,.0010)]:
+                    (tip+.004,.823,3.627,.00138),(tip,.827,3.631,.00096)]:
         tines.append([(u+r*math.cos(a)-.55*r*math.sin(a),y+r*math.sin(a),z-.78*r*math.sin(a))
                       for a in (i*math.pi/4 for i in range(8))])
-    band('silver',tines,True)
-    line('ink',[(x,.8105,3.599),(x-.010,.813,3.610),(tip+.003,.8215,3.626)],.00070,6,1)
-    line('ink',[(tip+.004,.824,3.627),(tip-.0006,.827,3.631)],.00089,6,1)
+    tine = bmesh.new()
+    rows = [[tine.verts.new(p) for p in loop] for loop in tines]
+    for a,b in zip(rows,rows[1:]):
+        bridge(tine,a,b)
+    tine.faces.new(rows[0][::-1])
+    tine.faces.new(rows[-1])
+    bmesh.ops.recalc_face_normals(tine,faces=tine.faces)
+    for f in tine.faces:
+        if f.normal.y<-.73:
+            f.material_index = 1
+    painted_part('silver',tine,['ink'],70)
 
 def mound(mat,at,radii,n=16,k=8):
     x,y,z = at
     rx,ry,rz = radii
-    if mat == 'greens':
+    if mat=='greens':
+        # Two lobes taper back to the stalk. Turn the continuous
+        # 24-point silhouette towards the diner at the near rim.
         if max(rx,ry,rz)<.008:
-            # 24 around the exposed, round ends of the little curled stems.
-            n,k = 24, 3
-        else:
-            k = min(k, 3)
-            n = min(n, 8)
-    if mat=='greens' and ry<.007 and n==24:
-        # Two continuous bands between poles, avoiding flattened UV caps.
-        rx0 = .86*rx
-        lobe = kit.lathe([(0,-ry),(rx0,-.45*ry),(rx0,.45*ry),(0,ry)],24)
-        put(mat,kit.move(kit.scale(lobe,1,1,rz/rx),x,y,z),smooth=84)
-        return
+            lobe = kit.lathe([(0,-rz),(rx,0),(0,rz)],24)
+            kit.turn(kit.scale(lobe,1,1,ry/rx),'x',90)
+            put(mat,kit.move(lobe,x,y,z),smooth=118)
+            return
+        k = min(k,3)
+        n = min(n,8)
     if y-ry >= DRAWN_TOP+.022-.00001:
         put(mat,kit.ball(1,at,n,k,radii),smooth=58)
         return
@@ -463,7 +479,7 @@ for x,w in [(.300,.002),(.236,.0066),(.226,.0013)]:
         bm.faces.new((a[0],b[0],b[1],a[1]))
     put('stripe',bm)
 for x in (.246,.235,.226):
-    line('ink',[tin(x-.012*math.cos(a),a) for a in (.25,.49,.72,.96,1.20,1.44)],.00062,7)
+    line('ink',[tin(x-.012*math.cos(a),a) for a in (.25,.49,.72,.96,1.20,1.44)],.00104,7,1)
 mound('label',(.267,.856,3.785),(.028,.016,.018),24,6)
 # Fit the ink to the red face. A stroke centred on a chord of the
 # ellipsoid stays embedded as the player looks across it from either side.
@@ -475,13 +491,13 @@ line('ink',[label_point(.267+.0274*math.cos(a),.856+.0156*math.sin(a))
             for a in (i*math.pi/12 for i in range(25))],.00105,7,1)
 for j in range(4):
     u = .267+(.0135-.009*j)
-    line('ink',[label_point(u+t*.006,.856+t*.009) for t in (-1.,-.5,0.,.5,1.)],.00079,7,1)
-mound('label',(.345,.857,3.818),(.009,.008,.012),24,4)
-mound('cap',(.349,.864,3.812),(.007,.003,.008),24,4)
+    line('ink',[label_point(u+t*.006,.856+t*.009) for t in (-1.,-.5,0.,.5,1.)], .00115,7,1)
+mound('label',(.345,.856,3.820),(.009,.008,.012),24,4)
+mound('cap',(.348,.861,3.814),(.007,.003,.008),24,4)
 # Roast and bone on the other dish.
 mound('crust',(-.313,.824,3.80),(.092,.042,.072),24,7)
 mound('roast',(-.284,.823,3.77),(.054,.044,.068),24,7)
-mound('crust',(-.278,.850,3.708),(.010,.012,.006),12,6)
+mound('crust',(-.278,.850,3.708),(.010,.012,.006),24,4)
 mound('bone',(-.278,.851,3.702),(.005,.007,.004),24,4)
 for x,y in [(-.290,.866),(-.304,.868),(-.316,.864),(-.328,.867),(-.341,.864)]:
     mound('crust',(x,y,3.798),(.011,.005,.012),10,5)
@@ -507,18 +523,12 @@ for i in range(5):
               (-.143,.835+i*.002,z+.011),(-.175,.843+i*.001,z+.013),
               (-.205,.832+i*.001,z+.025)],.0056,8,2)
 
-# Catch the olive edge of the outer bean above its darker neighbour.
-for cut in [
-    [(.166,.837,3.644),(.186,.847,3.637),(.214,.844,3.635),(.250,.835,3.630)],
-    [(-.113,.847,3.727),(-.124,.850,3.731),(-.143,.840,3.737),(-.179,.848,3.738)],
-]:
-    line('beans',cut,.0017,7,2)
-
 # Sprigs on the front slopes of the dishes. The measured tips define
 # the fan of stems. Depth varies with distance from the dish centre.
 def sprig(u,v,z,ends):
     def at(px,py,depth):
         return ((800-px)*depth/2700,1.08+(450-py)*depth/2700,1.08+depth)
+    start = len(model.nodes['galley']['pieces'])
     root=at(u,v,z-1.08)
     root=(root[0],max(.839,root[1]),z)
     mound('greens',root,(.013,.012,.016),9,5)
@@ -527,12 +537,15 @@ def sprig(u,v,z,ends):
         tip=at(px,py,depth)
         mid=at(.58*u+.42*px, v*.56+py*.44-1, depth-.002)
         # Keep short tips clear of the near rim, with a hook at the end.
-        curl = min(2., math.hypot(u-px,v-py)*.08)
+        curl = min(4.5, math.hypot(u-px,v-py)*.16)
         bend=at(.26*u+.74*px, v*.26+py*.74-curl, depth+.0005)
-        line('greens',[root,mid,bend,tip],.0051,7,1)
-        mound('greens',tip,(.006,.0065,.006),24,3)
-        face('lime',[(x+dx,y+.001,z0-.0048) for dx,points in
-                     [(-.003,(root,mid,tip)),(-.001,(tip,mid,root))] for x,y,z0 in points])
+        line('greens',[root,mid,bend,tip],.0049,7,1)
+        mound('greens',tip,(.0056,.0060,.0054),24,3)
+    # Seat this fan as one piece. Moving each stalk to the plate separately
+    # would disconnect the curled tips from the stems.
+    for obj in model.nodes['galley']['pieces'][start:]:
+        obj['sprig'] = True
+
 
 for x,z,w in [(.360,3.635,.086),(.268,3.625,.030)]:
     mound('greens',(x,.835,z),(w,.014,.037),16,5)
@@ -555,7 +568,7 @@ for u,v,z,ends in [
 # A drooping branch follows the near lip and comes up under the bone.
 line('greens',[(-.203,.84,3.658),(-.211,.830,3.623),(-.229,.829,3.601),
                (-.244,.833,3.596),(-.250,.845,3.612)],.0067,9,3)
-line('lime',[(-.208,.843,3.609),(-.218,.838,3.602),(-.233,.836,3.595)],.0013,6)
+
 # Smaller forks in the garnish break up the long edge against the roast.
 for path in [
     [(-.264,.836,3.602),(-.262,.849,3.601),(-.254,.854,3.604)],
@@ -564,7 +577,7 @@ for path in [
     [(.376,.838,3.607),(.371,.851,3.606),(.372,.858,3.606)],
 ]:
     line('greens',path,.004,7,2)
-    line('lime',[(x,y+.002,z-.004) for x,y,z in path],.0012,5,2)
+
 
 # A fan of broad leaves links the scalloped edge to the centre of the dish.
 # The overlapping ends sit in the well and the raised lobes fold over the lip.
@@ -577,13 +590,12 @@ for cx,cz,radius in [(.322,3.785,.196),(-.263,3.743,.170)]:
         if i%2==0:
             mound('greens',(x,.826,z+.033),(.027,.007,.026),8,3)
 # Underside clumps join the sprigs as they spill across the china.
-for x,y,z,w in [(.357,.834,3.604,.038),(.326,.835,3.602,.028),
-                (-.246,.831,3.600,.036),(-.338,.832,3.621,.027),
+for x,y,z,w in [(.357,.834,3.602,.038),(.326,.835,3.602,.028),
+                (-.246,.831,3.589,.036),(-.338,.832,3.607,.027),
                 (-.266,.833,3.594,.022),(-.297,.834,3.592,.017),
                 (.422,.837,3.645,.023)]:
     mound('greens',(x,y,z),(w,.011,.019),13,4)
-line('lime',[(.288,.840,3.588),(.282,.844,3.588),(.280,.850,3.592),
-             (.274,.848,3.596),(.270,.841,3.597)],.00145,6,2)
+
 # Connected bunches at the rolled edges. The stems hang over the
 # slope of each plate and turn back in to meet the sprigs above.
 for cluster in [
@@ -594,8 +606,7 @@ for cluster in [
     [(-.307,.840,3.620),(-.325,.828,3.610),(-.339,.828,3.619),
      (-.352,.835,3.635),(-.367,.841,3.655)]]:
     line('greens',cluster,.0061,8,3)
-line('lime',[(.355,.839,3.579),(.344,.844,3.578),(.336,.855,3.580),
-             (.328,.849,3.581),(.320,.840,3.582)],.0014,7,3)
+
 # Low curled leaves across the rim. A few jut over the bevel.
 for u,v,z0 in [(373,706,3.602),(395,709,3.600),(450,703,3.6),
                (493,682,3.646),(476,670,3.646),(1135,714,3.594),(1175,717,3.6),
@@ -603,13 +614,14 @@ for u,v,z0 in [(373,706,3.602),(395,709,3.600),(450,703,3.6),
                (414,695,3.699),(459,676,3.715),(431,695,3.66),(494,699,3.659),
                (969,704,3.715),(1031,709,3.65),(1065,701,3.663),(1090,709,3.635),
                (1105,715,3.595),(1130,716,3.601),(1167,715,3.634),(1182,711,3.647)]:
+    if u>910:
+        z0 -= .008
     x=(800-u)*(z0-1.08)/2700
     y=max(.839,1.08+(450-v)*(z0-1.08)/2700)
     # Set the loose curls on the china or on the bed beneath them.
     y = min(y,.844)
     mound('greens',(x,y,z0),(.009,.009,.012),9,4)
-    face('lime',[(x-.008,y,z0-.009),(x-.006,y-.0005,z0-.010),
-                 (x+.006,y+.005,z0-.007),(x,y+.006,z0-.008)])
+
 
 for x,z in [(.484,3.788),(.44,3.705),(-.365,3.661)]:
     mound('greens',(x,.835,z),(.016,.013,.012),10,5)
@@ -619,9 +631,8 @@ for x,z in [(.484,3.788),(.44,3.705),(-.365,3.661)]:
 # these at each setting's centre after lowering the surface by 40 mm.
 for piece in model.nodes['galley']['pieces'][setting_start:]:
     verts = piece.data.vertices
-    centre = sum(v.co.z for v in verts)/len(verts)
     pigment = piece.data.materials[0].name
-    if pigment in ('greens','beansLow'):
+    if pigment in ('greens','beansLow') and not piece.get('sprig'):
         # Tuck each clipping against its own dish, including the pitched
         # bit of china between the well and the rolled edge.
         def bed(v):
@@ -631,19 +642,25 @@ for piece in model.nodes['galley']['pieces'][setting_start:]:
             return .822+.013*min(1.,max(0.,(fraction-.67)/.31))
 
         gap = min(v.co.y-bed(v) for v in verts)
-        if gap>.0005 and min(v.co.y for v in verts)<.844:
+        if gap>.00005:
             for v in verts:
-                v.co.y -= gap
+                v.co.y -= gap+.0002
         # The illustrator lets the green overlap the white stroke. Lift
         # the underside over that lip instead of intersecting its face.
         for v in verts:
             if v.co.y < bed(v)-.0006:
-                v.co.y = bed(v)-.0006+.26*(v.co.y-bed(v)+.0006)
+                v.co.y = bed(v)-.0006+.08*(v.co.y-bed(v)+.0006)
+        # Turn a couple of the upper faces into the little lime stroke.
+        if pigment=='greens' and len(piece.data.materials)==1:
+            piece.data.materials.append(model.mats['lime'])
+            for poly in piece.data.polygons:
+                if poly.normal.z<-.56 and poly.normal.y>.37 and poly.normal.x>.16:
+                    poly.material_index = 1
     # Keep plate feet and glass bases on the enamel.
     for v in verts:
         v.co.y += T-DRAWN_TOP
-        if centre > 3.45 and v.co.y > T+.002:
-            v.co.y += .016*(centre-4.104)*min(1.,(v.co.y-T-.002)/.014)
+        if v.co.z > 3.45 and v.co.y > T+.002:
+            v.co.y += .016*(v.co.z-4.104)*min(1.,(v.co.y-T-.003)/.010)
 
 # Only the rear bay above the tabletop is visible. Inferred beyond that crop:
 # four swivel seats, a tiled deck, plain framed side bays and one sliding door.
@@ -654,22 +671,48 @@ for i,(x,z,way) in enumerate([(.36,4.40,1),(-.36,4.40,1),(.36,2.02,-1),(-.36,2.0
         if upper:
             kit.move(bm,0,-.0525,0)
         put(mat,kit.move(kit.turn(bm,'y',180 if way < 0 else 0),x,0,z),name)
-    chair('seatEdge',kit.cylinder(.19,.038,(0,.019,0),segments=24))
-    chair('seat',kit.cylinder(.072,.306,(0,.19,0),segments=24))
+    shoe = [(.19,0),(.19,.029),(.185,.036),(.175,.038),(.072,.038)]
+    chair('seatEdge',kit.lathe(shoe,24))
+    chair('seat',kit.lathe([(.072,.038),(.072,.3015)],24))
     # A flared socket joins the column to the underside of the pan.
-    socket = [(.071,.276),(.084,.276),(.087,.280),(.087,.293),
-              (.122,.303),(.122,.308),(.071,.308)]
-    chair('seatEdge',kit.lathe(socket,24,closed=True))
-    # Thin welt follows the curved front and sides of the upholstered pan.
-    welt = round_rect(-.2725,-.272,.2725,.198,.025)
-    if way<0:
-        welt = [(-a,-b) for a,b in welt]
-    band('seatEdge',[[(x+a,h,z+b) for a,b in welt] for h in (.428,.423)],node=name)
-    chair('seatEdge',kit.box(.56,.112,.55,(0,.41,0),.024,2),upper=True)
-    chair('seatPad',kit.box(.544,.071,.469,(0,.477,-.037),.024,2),upper=True)
+    socket = [(.072,.276),(.084,.276),(.087,.280),(.087,.293),(.119,.3015)]
+    chair('seatEdge',kit.lathe(socket,24))
+    pan = []
+    for delta,h in [(.018,.3015),(0,.394),(.015,.4135)]:
+        loop = round_rect(-.28+delta,-.275+delta,.28-delta,.275-delta,.054-delta,12)
+        pan.append([(x+way*a,h,z+way*b) for a,b in loop])
+    band('seatEdge',pan,True,name)
+    # Carry the welt up from the pan to the pad's bottom ring.
+    edge = round_rect(-.261,-.2605,.261,.1865,.037,12)
+    stitched = [[(x+way*a,h,z+way*b) for a,b in edge] for h in (.4135,.4185)]
+    band('seatEdge',stitched[::-1],node=name)
+    cushion = []
+    for delta,h in [(.011,.4185),(0,.448),(.022,.460)]:
+        loop = round_rect(-.272+delta,-.2715+delta,.272-delta,.1975-delta,.048-delta,12)
+        cushion.append([(x+way*a,h,z+way*b) for a,b in loop])
+    band('seatPad',cushion[::-1],node=name)
+    face('seatPad',cushion[-1][::-1],name)
     for mat,width,y,z0,depth in [('seatEdge',.56,.555,.252,.095),('seatPad',.496,.58,.204,.048)]:
-        chair(mat,kit.turn(kit.box(width,.322 if mat=='seatEdge' else .220,depth,
-                                   (0,y,z0),.023,1),'x',10,(0,.44,.24)),upper=True)
+        # A rounded back in the reclined local plane. The two tangent
+        # points at the crown preserve the original raked seat envelope.
+        half = .161 if mat=='seatEdge' else .110
+        radius = .056 if mat=='seatEdge' else .046
+        rings = []
+        for side in (-1,1):
+            for inset,drop in [(0,.023),(.005,.005),(.023,0)]:
+                loop = round_rect(-width/2+inset,-half+inset,width/2-inset,half-inset,
+                                  radius-inset,12)
+                rings.append([(a,y+b,z0+side*(depth/2-drop)) for a,b in loop])
+            if side < 0:
+                rings.reverse()
+        back = bmesh.new()
+        rows = [[back.verts.new(p) for p in ring] for ring in rings]
+        for a,b in zip(rows,rows[1:]):
+            bridge(back,a,b)
+        back.faces.new(rows[0][::-1])
+        back.faces.new(rows[-1])
+        bmesh.ops.recalc_face_normals(back,faces=back.faces)
+        chair(mat,kit.turn(back,'x',10,(0,.44,.24)),upper=True)
 
 # Deck, ceiling, paired strokes on seams. The bay drops to a raking lintel.
 box('deck',(0,-.048,L/2),(2*W+.24,.096,L+.28),0)
@@ -713,12 +756,19 @@ for side in (-1,1):
         for y in (.55,2.29):
             for end in (-.605,.605):
                 # Flush fastener, a slotted head in an ink washer.
-                c = Vector((side*(W-.0225),y,z+end))
+                c = Vector((side*(W-.022),y,z+end))
                 disc = [c+Vector((0,.019*math.cos(t),.019*math.sin(t)))
                         for t in (j*math.pi/12 for j in range(24))]
-                face('gasket',disc[::-side])
-                face('cream',[(c.x-side*.0006,y+dy,z+end+dz) for dy,dz in
-                              [(-.002,-.010),(.002,-.010),(.002,.010),(-.002,.010)]][::side])
+                bm=bmesh.new()
+                rim=[bm.verts.new((side*(W-.02195),p.y,p.z)) for p in disc[::side]]
+                hub=bm.verts.new((side*(W-.0229),y,z+end))
+                for a,b in zip(rim,rim[1:]+rim[:1]):
+                    bm.faces.new((a,b,hub))
+                put('gasket',bm)
+                slot = [(-.002,-.010),(.002,-.010),(.002,0),(-.002,0)]
+                for flip in (-1,1):
+                    face('cream',[(side*(W-.0229+.05*abs(dz)),y+dy,z+end+flip*dz)
+                                  for dy,dz in slot][::side*flip])
     box('rail',(side*(W-.045),2.65,5.775),(.090,.30,1.65),.008)
     box('seam',(side*(W-.085),2.506,L/2),(.022,.014,L),.003)
     box('cream',(side*(W-.085),2.519,L/2),(.022,.009,L),.002)
@@ -744,7 +794,7 @@ for z in (1.05,3.05):
 # A central 1.40 x 2.40 clear opening, slab travelling in the wall pocket.
 # Recessed floor track, clear of the moving leaf.
 for z,mat in ((.028,'seatEdge'),(.052,'kick'),(.068,'cream')):
-    box(mat,(0,.002,z),(1.396,.003,.011),.001)
+    box(mat,(0,.0015,z),(1.396,.003,.011),.001)
 for side in (-1,1):
     # Behind the fascia a pocket receives the leaf on the +X side.
     if side > 0:
@@ -778,20 +828,23 @@ for y in (1.078,1.166,1.254,1.342):
                       (.475+.028,y+.033*direction,-.00248),(.457,y,-.00245)][::direction],'door_galley')
 # Raised bezels, inset lenses and their printed up, stop and down icons.
 for y in (1.18,1.28,1.38):
-    put('seatEdge',kit.cylinder(.040,.008,(-1.038,y,.083),'z',24,.0015))
+    # The mounting plate seals the bezel back and the lens fills its bore.
+    collar = kit.lathe([(.040,0),(.040,.004),(.038,.006),(.030,.006)],24)
+    put('seatEdge',kit.move(kit.turn(collar,'x',90),-1.038,y,.08145))
     if y==1.28:
-        box('cream',(-1.038,y,.093),(.022,.022,.002),.0006)
+        box('cream',(-1.038,y,.093),(.022,.022,.0022),.0006)
     else:
         dy = .014 if y>1.28 else -.014
-        face('cream',[(-1.038+dx,y+v,.0932) for dx,v in
+        face('cream',[(-1.038+dx,y+v,.09304) for dx,v in
               [(-.017,-dy*.65),(.017,-dy*.65),(0,dy)]][::1 if dy>0 else -1])
     put('lamp_mint' if y>1.30 else 'label',kit.cylinder(.031,.014,(-1.038,y,.086),'z',24,.002))
 
 for dx in (-.056,.056):
     for y in (1.139,1.421):
-        disc = [(-1.037+dx+.006*math.cos(a),y+.006*math.sin(a),.0818)
-                for a in (j*math.pi/12 for j in range(24))]
-        face('gasket',disc)
+        # Press each 24-sided screw skirt into the fascia, with a
+        # shallow crown above the silver face so it survives packing.
+        stud = kit.lathe([(.006,0),(.006,.0012),(0,.0018)],24)
+        put('gasket',kit.move(kit.turn(stud,'x',90),-1.037+dx,y,.0813))
 # Paired guide cheeks, with the shoes on the fixed side of the jamb.
 for sign in (-1,1):
     for y in (.31,2.17):
@@ -825,6 +878,14 @@ for ob in model.made.values():
     for each in ob.data.color_attributes['shade'].data:
         s = min(1.,.70+.30*(each.color[0]-.3)/.7)
         each.color = (s,s,s,1.)
+    if ob.name.startswith('seat_'):
+        # Cel bounce grazes the top of the dark shell and the raised pad.
+        mesh = ob.data
+        for loop in mesh.loops:
+            y = mesh.vertices[loop.vertex_index].co.z
+            colour = mesh.color_attributes['shade'].data[loop.index]
+            gain = 1.+.42*max(0.,(y-.55)/.112)
+            colour.color = tuple(c*gain for c in colour.color[:3])+(1.,)
 # One gentle colour ramp across the green enamel, sampled at the back and front.
 mesh = model.made['galley'].data
 for poly in mesh.polygons:
@@ -874,6 +935,12 @@ def paint_panels():
     for d in (0,7):
         slot = (abs(u-62)<21)&(abs(v-24-d)<2)
         stroke(slot,'seam',-1)
+    # Slot screws sit in a recessed ink ring at each folded shoulder.
+    rivet = (u-26)**2+(v-23)**2
+    stroke(rivet<53,'seam',-.85)
+    stroke(rivet<34,'rail',.22)
+    stroke((rivet<34)&(v>25),'cream',.26)
+    stroke((rivet<18)&(abs(u-v-3)<1.25),'seam',-.4)
     dy,dx = np.gradient(relief)
     n = np.stack((-dx,-dy,np.ones_like(dx)),axis=-1)
     n /= np.linalg.norm(n,axis=-1,keepdims=True)
@@ -916,4 +983,17 @@ for obj in model.made.values():
         raise ValueError('Invalid mesh: '+obj.name)
 if '--preview-only' not in sys.argv:
     model.write(OUT)
+
+
+
+
+
+
+
+
+
+
+
+
+
 
