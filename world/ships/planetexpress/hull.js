@@ -327,7 +327,7 @@ function shaft(g) {
   // The doorway's frame: jambs, a header and the sill's edge.
   const frame = std(PAL.trim, { rough: 0.6 });
   for (const side of [-1, 1]) box(g, 0.05, DOOR.high, 0.06, frame, side * (DOOR.half + 0.025), LOW + DOOR.high / 2, z0 + 0.03, false);
-  box(g, 2 * DOOR.half + 0.1, 0.05, 0.06, frame, 0, LOW + DOOR.high + 0.025, z0 + 0.03, false);
+  box(g, 2 * DOOR.half + 0.1, 0.05, 0.12, frame, 0, LOW + DOOR.high + 0.025, z0 + 0.06, false);   // out over the top tread, so whoever jumps in passes under it
   // behind the header, over the open doorway: dark, where the inside of the hull would show from the stair's foot
   box(g, 2 * DOOR.half + 0.1, 0.24, 0.01, basic('#1B2B25'), 0, LOW + DOOR.high + 0.125, z0 - 0.055, false);
   box(g, 2 * DOOR.half + 0.035, 0.065, 0.435, std('#9AA0A4', { rough: 0.7 }), 0, LOW - 0.0325, z0 - 0.0875, false);
