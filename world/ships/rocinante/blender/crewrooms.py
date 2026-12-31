@@ -477,6 +477,19 @@ def open_trim(trim):
     return trim
 
 
+def gasket():
+    """The seal round the doorway and the face that closes it toward the passage."""
+    band = framed(hole, [inset(hole, 0.035)], 0.018, 0, -0.054)
+    # Its outer wall is bedded in the trim: left in, it lies in the trim's own plane and flickers.
+    bedded = [f for f in band.faces if abs(f.normal.z) < 0.01 and f.normal.dot(f.calc_center_median() - Vector((0, 1, 0))) > 0]
+    bmesh.ops.delete(band, geom=bedded, context="FACES")
+    back = bmesh.new()
+    flat(back, [wound(hole), inset(wound(hole), 0.035)], -0.054)
+    bmesh.ops.reverse_faces(back, faces=back.faces)
+    back.normal_update()
+    return band, back
+
+
 def handle(f, x, y=1.16, h=0.48, depth=0.104, radius=0.015):
     for s in (-1, 1):
         panel(
@@ -532,7 +545,8 @@ def shell():
         panel(entry, "panel_map", (a + b) / 2, 1.14, b - a - 0.018, 2.26, 0.018, 0.028)
     patch(entry, "seal", 0, 2.2, 0.93, 0.2, 0)
     entry("panel_map_light", open_trim(framed(inset(hole, -0.081), [hole], 0.06, 0.011, -0.013)))
-    entry("seal", open_trim(framed(hole, [inset(hole, 0.035)], 0.018, 0, -0.054)))
+    for part in gasket():
+        entry("seal", open_trim(part))
     for sign in (-1, 1):
         handle(entry, sign * 0.63, 1.18, 0.41, 0.082)
         for y in (0.4, 1.75):

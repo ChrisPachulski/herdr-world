@@ -277,7 +277,8 @@ def badges():
     h = grain * 0.0005
     rgb = np.zeros((*x.shape, 3), np.float32)
     rgb[:] = (0.17, 0.206, 0.24)
-    rgb[(v < 69) & (u < 200)] = (0.67, 0.108, 0.095)
+    double = (x >= 512) & (y >= 192) & (y < 384)
+    rgb[(v < 69) & (u < 200) & ~double] = (0.67, 0.108, 0.095)
 
     def paint(mask, colour, relief=0.00012):
         rgb[mask] = colour
@@ -299,15 +300,22 @@ def badges():
 
     for i, label in enumerate(IDS):
         cx, cy = 256 + i % 2 * 512, 192 * (i // 2)
-        letters(label, cx, cy + 125, min(18, 142 / len(label)))
-        letters("SEALED", cx - 160, cy + 34, 7)
+        if i == 3:
+            # Both names at C6's pitch, clear of the plate's edges. This leaf has no seal tape.
+            letters(label.split(" / ")[0], cx, cy + 138, 142 / 9)
+            letters("/ " + label.split(" / ")[1], cx, cy + 54, 142 / 9)
+        else:
+            letters(label, cx, cy + 125, min(18, 142 / len(label)))
+        if i != 3:
+            letters("SEALED", cx - 160, cy + 34, 7)
     for px in (35, 477):
         for py in (89, 161):
             d = np.hypot(u - px, v - py)
             paint(d < 7, (0.06, 0.08, 0.12), -0.0003)
             paint(d < 5, (0.58, 0.65, 0.69))
             paint((d < 4) & (abs(u - px + v - py) < 1.3), (0.08, 0.10, 0.13))
-    paint((abs(v-125) > 49) & (abs(v-125) < 52) & (abs(u-256) < 234),
+    margin = abs(v - np.where(double, 96, 125)) - np.where(double, 83, 49)
+    paint((margin > 0) & (margin < 3) & (abs(u-256) < 234),
           (0.47, 0.55, 0.58))
     tile("sign", h, 1, rgb + grain[..., None])
 
@@ -390,6 +398,44 @@ def diffuser():
         save("cabins-" + name, np.sqrt(tint * strength[..., None]), 96)
 
 
+def kick_tile():
+    # One replaceable tread per face. Paired wire-drawn margins flank the
+    # traction ribs. Slots, screw seats and shallow grooves share the relief.
+    n = 1024
+    v, u = np.mgrid[:n, :n].astype(np.float32) / n
+    edge = np.minimum(abs(u - 0.5) * -1 + 0.5, 0.65 * (0.5 - abs(v - 0.5)))
+    brush = noise(n, 0.648, 0.0015, 0.014, 45)
+    brush = sum(np.roll(brush, i, 1) for i in range(13)) / 3.7
+    height = 0.000025 * brush
+    tone = 0.61 + 0.037 * brush
+    def stamp(field, depth, value):
+        height[field] += depth
+        tone[field] = value + brush[field] * 0.025
+
+    stamp(edge < 0.017, -0.0006, 0.21)
+    stamp(abs(edge - 0.021) < 0.002, 0.0003, 1.0)
+    stamp(abs(edge - 0.034) < 0.003, -0.0005, 0.32)
+    # Five individually edged vents with dipped ends and a rolled bright lip.
+    for i in range(5):
+        dy = v - (0.32 + i * 0.09)
+        dx = np.maximum(abs(u - 0.5) - 0.292, 0)
+        r = np.hypot(dx, dy * 0.65)
+        stamp(r < 0.019, -0.0007, 0.29)
+        stamp(r < 0.014, 0.0014, 0.73)
+        stamp((r < 0.013) & (dy > 0.011), 0.0004, 1.03)
+        stamp((r < 0.012) & (dy < -0.004), -0.0016, 0.11)
+    a, b = abs(u - 0.5) - 0.419, (abs(v - 0.5) - 0.374) * 0.65
+    r = np.hypot(a, b)
+    stamp(r < 0.024, -0.0007, 0.15)
+    stamp(r < 0.018, 0.0011, 1.22)
+    stamp((r < 0.012) & (abs(a+b) < 0.003), -0.0008, 0.09)
+    color = tone[..., None] * np.array([0.92, 0.99, 1.0], np.float32)
+    for i in range(3):
+        mark = (abs(u - 0.47 - i * 0.034 - (v - 0.15) * 0.37) < 0.009) & (abs(v - 0.15) < 0.041)
+        color[mark] = (1.69, 0.48, 0.34)
+    tile("kick", height, 0.648, color)
+
+
 def maps() -> None:
     """panel: sprayed metal, a little orange peel, rubbed pale in places, fine scratches. plate: raised bars laid by turns, their tops worn bright."""
     n = 1024
@@ -435,6 +481,14 @@ def maps() -> None:
     burnish = np.exp(-((lip - 0.0035) / 0.0013)**2) * np.clip(rub + 0.42, 0, 1)
     h += 0.00006 * burnish - 0.00022 * score
     tone += 0.105 * burnish - 0.112 * score
+    # Satin rubbed fastener tracks on the drawn panel seams.
+    pilot = np.minimum(abs(x - 0.484), abs(up - 0.484))
+    station = np.maximum(abs(x - 0.5), abs(up - 0.5))
+    heads = np.hypot(pilot, abs(station - 0.348))
+    h += 0.00015 * (heads < 0.005) - 0.00018 * (heads < 0.007)
+    tone[heads < 0.007] *= 0.48
+    tone[heads < 0.005] += 0.58
+    tone[(heads < 0.004) & (pilot < 0.001)] *= 0.35
     tile("panel", h, PANEL_TILE, tone[..., None] * np.array([0.98, 1.0, 1.01], np.float32))
     # Alternating warp and weft with a fine paired stitch at the binding.
     row = np.arange(n, dtype=np.float32)[:, None] / n
@@ -474,11 +528,13 @@ def maps() -> None:
 
 kit.reset()
 diffuser()
-if "maps" in ARGS or not ARGS or not os.path.exists(os.path.join(HERE, "cabins-cloth-color.jpg")) or not os.path.exists(os.path.join(HERE, "cabins-deck-color.jpg")) or not os.path.exists(os.path.join(HERE, "cabins-sign-color.jpg")):
+if "maps" in ARGS or not ARGS or not os.path.exists(os.path.join(HERE, "cabins-cloth-color.jpg")) or not os.path.exists(os.path.join(HERE, "cabins-deck-color.jpg")) or not os.path.exists(os.path.join(HERE, "cabins-kick-color.jpg")) or not os.path.exists(os.path.join(HERE, "cabins-sign-color.jpg")):
     maps()
     badges()
+    kick_tile()
     kit.reset()
 paints = dict(
+    kick_map="9CABBC",
     sign_map="FFFFFF",
     panel_map="485465",
     panel_map_dark="252E3A",
@@ -581,22 +637,19 @@ def panel(f, m, x, y, w, h, top=0.02, r=0.025, base=0, b=0.004, n=1):
 
 
 def lamp(f, m, x, y, w, h, d, r):
-    panel(f, "seal", x, y, w + 0.026, h + 0.026, d - 0.003, r + 0.01, 0, 0.004, 1)
+    # A pressed housing runs from the wall to the lens seat in one rake.
+    # Retain the original seat outline and full height of every diffuser.
+    seat = framed(shape(x, y, w + 0.026, h + 0.026, r + 0.01), [], d - 0.003, 0.004, d - 0.007)
+    for vertex in seat.verts:
+        if abs(vertex.co.z - (d - 0.007)) < 1e-6:
+            vertex.co.z = 0
+    seat.normal_update()
+    f("seal", seat)
     # Embed the opal body into the backing and keep its optical surface well
     # clear of the metal after quantisation over the 12.7 m room.
     # Six chords per quadrant on cyan tubes. The other lenses use clipped corners.
     corners = 6 if m == "lampCyan" and w > 0.03 else 2
     f(m, framed(shape(x, y, w, h, r, corners), [], d, 0, d - 0.004))
-
-
-def open_trim(trim):
-    # Remove the bottom run from both frame and gasket, including the reverse face.
-    bottom = [f for f in trim.faces if max(v.co.y for v in f.verts) < 0]
-    bmesh.ops.delete(trim, geom=bottom, context="FACES")
-    for v in trim.verts:
-        if v.co.y < 0:
-            v.co.y = 0
-    return trim
 
 
 def door(at, u, i, reverse=False):
@@ -606,17 +659,30 @@ def door(at, u, i, reverse=False):
     name = {None: "door_entry", 0: "door_end"}.get(i, f"door_cabin_{i}")
     leaf = face(centre, u, Y, name)
     hole = shape(0, 1.049, 0.93, 2.102, 0.109, 3)
-    # Keep the upper radius. Below it the vertical sides run straight to the deck.
+    # Keep the upper radius and run the vertical sides straight down to the deck.
     hole = [(-0.465, -0.12), (0.465, -0.12)] + [(x, y) for x, y in hole if y > 1]
-    f("panel_map_light", open_trim(framed(inset(hole, -0.081), [hole], 0.061, 0.014, -0.057)))
-    # The outside of the gasket is already the bore of the metal frame.
-    rubber = open_trim(framed(hole, [inset(hole, 0.035)], 0.018, 0, -0.057))
-    for poly in list(rubber.faces):
-        mid = poly.calc_center_median()
-        radial = Vector((mid.x, max(0, mid.y - 1.98), 0))
-        if poly.normal.dot(radial) > 0.001:
-            rubber.faces.remove(poly)
-    f("seal", rubber)
+    # Use one continuous reveal from the shoulder to the back lip. No
+    # coincident gasket and casing walls, even with the moving slab hidden.
+    def reveal(m, path):
+        # Walk the profile from the back of the casing over the head and down
+        # the bore. Skip the horizontal threshold shared with the deck.
+        bm = bmesh.new()
+        last = None
+        for offset, depth in path:
+            outline = inset(hole, offset)
+            row = [bm.verts.new((x, max(y, 0), depth)) for x, y in outline]
+            if last:
+                for j in range(1, len(row)):
+                    k = (j + 1) % len(row)
+                    bm.faces.new((last[j], last[k], row[k], row[j]))
+            last = row
+        bm.normal_update()
+        f(m, bm)
+
+    reveal("panel_map_light", [(-0.081, -0.057), (-0.081, 0.047), (-0.067, 0.061),
+                               (-0.014, 0.061), (0, 0.047)])
+    reveal("seal", [(0, 0.047), (0, 0.018), (0.031, 0.018), (0.035, 0.014),
+                    (0.035, -0.057)])
     if not reverse:
         # The lower sweep travels on the slab, over the newly flat threshold.
         panel(leaf, "seal", 0, 0.045, 0.91, 0.086, -0.028, 0, -0.062, b=0)
@@ -631,7 +697,13 @@ def door(at, u, i, reverse=False):
              y + 0.062 + (0.05 + 0.015 * x if y < 1 else 0))
             for x, y in a
         ]
-    leaf("edge", framed(a, [inset(a, 0.032)], 0.002, 0.008, -0.038))
+    # One pitched extrusion instead of a second vertical skirt below the bevel.
+    bead = framed(a, [inset(a, 0.032)], 0.002, 0.008, -0.006)
+    for vertex in bead.verts:
+        if vertex.co.z < 0:
+            vertex.co.z = -0.038
+    bead.normal_update()
+    leaf("edge", bead)
     leaf("panel_map", sheet(inset(a, 0.03), -0.034))
     leaf("red", ring(inset(a, 0.044), 0.012, -0.033))
     leaf("edge", ring(inset(a, 0.034), 0.009, -0.033))
@@ -657,8 +729,9 @@ def door(at, u, i, reverse=False):
             leaf("ink", stencil(letter, 0.061, y, 0.074, -0.025))
     else:
         slot = 9 if i is None else i
-        panel(leaf, "seal", 0, 1.492, 0.488, 0.126, -0.021, 0.016, -0.035, 0.014)
-        leaf("sign_map", sheet(rect(-0.239, 1.434, 0.239, 1.55), -0.020))
+        height = 0.196 if slot == 3 else 0.126
+        panel(leaf, "seal", 0, 1.492, 0.488, height, -0.021, 0.016, -0.035, 0.014)
+        leaf("sign_map", sheet(shape(0, 1.492, 0.478, height - 0.010), -0.020))
         if slot:
             panel(leaf, "seal", -0.125, 1.065, 0.091, 0.049, -0.027, 0.014, -0.035, 0.008)
             leaf("edge", ring(shape(-0.125, 1.065, 0.08, 0.038, 0.01), 0.004, -0.026))
@@ -709,8 +782,18 @@ def handle(f, x, y=1.16, h=0.48, depth=0.104, radius=0.015, foot=0.026):
     for s in (-1, 1):
         cy = y + s * h / 2
         panel(f, "edge", x, cy, 0.094, 0.072, foot + 0.007, 0.021, foot - 0.001, 0.008)
-        panel(f, "edge", x, cy, 0.046, 0.048, depth + radius + 0.002,
-              0.009, foot + 0.006, 0.005)
+        # Forged rectangular tang. Run four flats from the socket to
+        # the clipped end and break each corner with a triangular shoulder.
+        boss = bmesh.new()
+        end = depth + radius + 0.002
+        low = [boss.verts.new((*p, foot + 0.006)) for p in shape(x, cy, 0.046, 0.048)]
+        cap = flat(boss, [shape(x, cy, 0.036, 0.038, 0.004)], end)[0]
+        for i, v in enumerate(low):
+            j = (i + 1) % 4
+            boss.faces.new((v, low[j], cap[2*j], cap[2*i+1]))
+            boss.faces.new((v, cap[2*i+1], cap[2*i]))
+        boss.normal_update()
+        f("edge", boss)
         for side in (-1, 1):
             # Square-drive flush retainers with the slot parallel to the grip.
             bolt = x + side * 0.033
@@ -727,6 +810,21 @@ def wall(f, start, end, h=2.48, opening=None):
         for a, b in [(start, x - 0.465), (x + 0.465, end)]:
             f("seal", sheet(rect(a, 0, b, h)))
         f("seal", sheet(rect(x - 0.465, 2.1, x + 0.465, h)))
+
+
+def kick(f, centre, width, height, top, back):
+    # Replaceable tread stock over a black gasket. The texture is a full
+    # pressing with a captive screw pattern and an embossed lower reveal.
+    panel(f, "panel_map_dark", centre, 0, width, height, top, 0.017, back)
+    skin = shape(centre, 0, width - 0.027, height - 0.029, 0.019)
+    f("kick_map", sheet(inset(skin, 0.008), top + 0.009))
+    lip = bmesh.new()
+    bridge(lip, [lip.verts.new((*point, top)) for point in skin],
+           [lip.verts.new((*point, top + 0.009)) for point in inset(skin, 0.008)])
+    lip.normal_update()
+    f("steel", lip)
+    for sign in (-1, 1):
+        f("edge", sheet(shape(centre, sign * (height * 0.5 - 0.042), width - 0.119, 0.007), top + 0.01))
 
 
 def arch(z):
@@ -756,6 +854,8 @@ def arch(z):
     # Solid plinths under the flared feet.
     for s in (-1, 1):
         box("panel_map_dark", (s * 1.317, 0.076, z + 0.08), (0.286, 0.152, 0.208))
+        shoe = face((s * 1.317, 0.076, z - 0.024), NX)
+        shoe("kick_map", sheet(shape(0, 0, 0.258, 0.126, 0.012), 0.001))
     # Offset to the left follows the inside of the coaming.
     add("panel_map_dark", swept(path, z, z + 0.17, -0.228, 0.228))
     add("panel_map", swept(path, z - 0.012, z + 0.185, -0.105, 0.115))
@@ -780,10 +880,12 @@ def arch(z):
                 arch_face("edge", sheet(shape(sign * (x + 0.042), y + 0.045, 0.014, 0.014, 0.004), 0.022))
                 arch_face("seal", sheet(shape(sign * (x + 0.042), y + 0.045, 0.007, 0.003), 0.023))
         if z <= 6.2:
-            add("panel_map_dark", swept([(sign * x, y) for x,y in path[5:11]], z - 0.019, z, -0.059, 0.014))
+            add("panel_map_dark", swept([(sign * x, y) for x, y in path[5:11]], z - 0.019, z, -0.059, 0.014))
 
     f = face((0, 0, z), NX)
     if 5 < z < 7:
+        f("seal", framed([(-1.067, 1.733), (-1.009, 1.711), (-1.027, 1.878),
+                          (-1.067, 1.874)], [], 0.019, 0.004, -0.033))
         f("lampWhite", sheet([(-1.041, 1.744), (-1.016, 1.732), (-1.03, 1.834)], 0.02))
         # Corner tie and turned-down slotted cover beside the third cove.
         f("edge", sheet([(0.828, 1.829), (0.966, 1.925), (0.999, 1.89), (0.856, 1.789)], 0.02))
@@ -802,22 +904,47 @@ def arch(z):
                 cheek = [(0.723, 1.906), (0.962, 2.135), (1.127, 1.974),
                          (0.901, 1.724)]
             f("panel_map_dark", framed(cheek, [], 0.008, 0.012, -0.16))
+            f("edge", ring(inset(wound(cheek), 0.016), 0.005, 0.009))
+            for px, py in ([(0.877, 0.05), (1.205, 0.072)] if y < 1 else [(0.824, 1.915), (1.037, 1.976)]):
+                f("steel", sheet(shape(px, py, 0.017, 0.017, 0.005), 0.010))
+                f("seal", sheet(shape(px, py, 0.009, 0.003), 0.011))
             mount = face((-x, y, z), (-0.77, 0.638, 0), (0.638, 0.77, 0))
             panel(mount, "panel_map_dark", 0, 0, width + 0.088, height + 0.084,
                   0.022, 0.019, -0.015, 0.009)
             lamp(mount, mat, 0, 0, width, height, 0.038, 0.017)
+            # Two recessed screws either side of the opal lens.
+            for sign in (-1, 1):
+                for row in (-1, 1):
+                    cx, cy = sign * (width / 2 + 0.027), row * height * 0.42
+                    mount("steel", sheet(shape(cx, cy, 0.013, 0.013, 0.003), 0.023))
+                    mount("seal", sheet(shape(cx, cy, 0.008, 0.002), 0.024))
     if 3 < z < 4:
         f("seal", sheet([(-0.847, 2.067), (-0.731, 2.188), (-0.711, 2.204), (-0.838, 2.064)], 0.019))
         # Sloping lamp under the return, immediately inboard of the right strip.
         wedge = [(-1.008, 1.499), (-0.938, 1.528), (-0.982, 1.705), (-1.005, 1.711)]
         f("seal", framed(wedge, [], 0.018, 0.005, -0.016))
         f("lampWhite", sheet(inset(wedge, 0.006), 0.02))
-    # Wedges under the two rear sills and at the right-hand arch shoulder.
-    if 5 < z < 10:
-        for side in (-1, 1):
-            for row in (0.218, 0.262):
-                f("edge", sheet([(side * x, row + dy) for x, dy in
-                                 [(1.107, 0), (1.175, -0.047), (1.206, -0.047), (1.132, 0)]], 0.018))
+        for v in (1.518, 1.684):
+            f("steel", sheet(shape(-1.00, v, 0.006, 0.006), 0.019))
+    # Back the lower front of each arch with a replaceable scuff plate.
+    for hand in (-1, 1):
+        outline = [(1.044, 0.307), (1.124, 0.306), (1.246, 0.178),
+                   (1.208, 0.160), (1.121, 0.212)]
+        loop = wound([(hand * x, y) for x, y in outline])
+        f("seal", framed(loop, [], 0.026, 0.004, -0.029))
+        f("steel", sheet(inset(loop, 0.011), 0.027))
+        # Heel return folds over the other side of the arch for the reverse walk.
+        back = face((0, 0, z + 0.185), X)
+        back("edge", framed(loop, [], 0.017, 0.006, -0.026))
+        back("seal", sheet(inset(loop, 0.009), 0.018))
+        if 5 < z < 10:
+            for row in (0.218, 0.253):
+                f("edge", sheet([(hand * x, row + dy) for x, dy in
+                                 [(1.111, 0), (1.144, -0.033), (1.168, -0.033), (1.135, 0)]], 0.028))
+        for x, y in ((1.091, 0.282), (1.202, 0.188)):
+            back("steel", sheet(shape(hand * x, y, 0.014, 0.014), 0.019))
+            f("steel", sheet(shape(hand * x, y, 0.012, 0.012), 0.028))
+            f("seal", sheet(shape(hand * x, y, 0.008, 0.002), 0.029))
     for s in [-1, 1]:
         if z > 10:
             continue
@@ -868,9 +995,29 @@ def arch(z):
     f("panel_map", sheet([(-0.285, 2.348), (-0.221, 2.401), (0.221, 2.401), (0.285, 2.348)], 0.008))
     lamp(f, "lampWhite", 0, 2.302, 0.87, 0.036, 0.025, 0.017)
     for s in (-1, 1):
-        add("seal", kit.tube(
-            [(s * 1.172, 0.235, z + 0.174), (s * 1.131, 0.292, z + 0.174),
-             (s * 1.123, 1.815, z + 0.174)], 0.013, 24, 1))
+        # The rear face of the rib is the flat back of the D-section seal.
+        # Keep the 24-pitch exposed arc. Terminate both ends in ferrules.
+        boot = bmesh.new()
+        previous = None
+        for x, y, angle in [(1.172, 0.235, 0.62), (1.131, 0.292, 0.32), (1.123, 1.815, 0)]:
+            row = []
+            for j in range(13):
+                t = j * math.pi / 12
+                w = 0.013 * math.cos(t)
+                row.append(boot.verts.new((s * (x + w * math.cos(angle)), y + w * math.sin(angle),
+                                           z + 0.169 + 0.018 * math.sin(t))))
+            if previous:
+                for j in range(12):
+                    boot.faces.new((previous[j], previous[j+1], row[j+1], row[j]))
+            previous = row
+        boot.normal_update()
+        if s > 0:
+            bmesh.ops.reverse_faces(boot, faces=list(boot.faces))
+        add("seal", boot)
+        for x, y in [(1.172, 0.235), (1.123, 1.815)]:
+            panel(face((0, 0, z + 0.17), X), "edge", s * x, y, 0.048, 0.045,
+                  0.023, 0.006, 0, b=0.003)
+
 
 
 RIBS = [0.994, 3.6, 6.2, 8.81, 11.45]
@@ -886,8 +1033,9 @@ LZ = 8.1
 for y, m, u in [(0, "deck_map", NX), (H, "seal", X)]:
     liner = face((0, y, LZ), u, Z)
     liner(m, framed(rect(-W, -LZ, W, END - LZ), [shape(0, 0, 1.045, 0.96, 0.245)], 0.0, 0.001, -0.083))
-    cap = face((0, -0.08 if not y else H + 0.098, LZ), u, Z, "ladder")
-    cap("recess", sheet(shape(0, 0, 1.06, 0.98, 0.245)))
+    if y:
+        cap = face((0, H + 0.098, LZ), X, Z, "ladder")
+        cap("recess", sheet(shape(0, 0, 1.06, 0.98, 0.245)))
 for z in RIBS:
     arch(z)
 for i, (a, b) in enumerate(zip(RIBS, RIBS[1:])):
@@ -941,13 +1089,21 @@ for i, (a, b) in enumerate(zip(RIBS, RIBS[1:])):
                     # Both returns stop outside the 1.092 m wide casing.
                     outer, inner = (b - a - 0.153) / 2, 0.55
                     for side in (-1, 1):
-                        panel(lens, "panel_map_dark", side * (outer + inner) / 2, 0,
-                              outer - inner, 0.448, 0.023, 0.017, -0.226)
+                        kick(lens, side * (outer + inner) / 2, outer - inner, 0.448, 0.023, -0.226)
                 else:
                     panel(lens, "panel_map_dark", 0, 0, b - a - 0.153, 0.448, 0.023, 0.017, -0.226)
 # The near kick light falls between the cabin jamb and the second arch.
 toe = face((-1.315, 0.154, 3.071), NZ, (-0.72, 0.694, 0))
-panel(toe, "panel_map_dark", 0, 0, 0.612, 0.476, 0.026, 0.02, -0.248)
+panel(toe, "panel_map_dark", 0, 0, 0.658, 0.444, 0.026, 0.02, -0.248)
+for side in (-1, 1):
+    toe("edge", sheet(shape(0, 0.126 * side, 0.532, 0.006), 0.027))
+    for x in (-0.27, 0.27):
+        toe("steel", sheet(shape(x, 0.145 * side, 0.022, 0.022, 0.006), 0.027))
+        toe("seal", sheet(shape(x, 0.145 * side, 0.013, 0.003), 0.028))
+# Two latching tabs tie the opal strip into the shell at either end.
+for sign in (-1, 1):
+    panel(toe, "edge", sign * 0.217, 0.192, 0.073, 0.045, 0.034, 0.009, 0.026, 0.008)
+    toe("seal", sheet(shape(sign * 0.217, 0.192, 0.047, 0.012), 0.035))
 lamp(toe, "lampDiffuser", 0, 0, 0.602, 0.171, 0.043, 0.026)
 for a, b in [(0, 0.994), (11.45, END)]:
     for s in (-1, 1):
@@ -956,7 +1112,16 @@ for a, b in [(0, 0.994), (11.45, END)]:
         for j in range(5):
             panel(f, "panel_map", 0, 0.39 + j * 0.405, b - a - 0.021, 0.393, 0.058, 0.028, b=0)
         lens = face((s * 1.195, 0.141, (a + b) / 2), Z if s > 0 else NZ, (s * 0.65, 0.76, 0))
-        panel(lens, "panel_map_dark", 0, 0, b - a - 0.01, 0.431, 0.017, 0.019, -0.257)
+        if a == 0:
+            panel(lens, "panel_map_dark", 0, 0, b - a - 0.01, 0.431, 0.017, 0.019, -0.257)
+            for side in (-1, 1):
+                lens("edge", sheet(shape(0, side * 0.154, b - a - 0.123, 0.007), 0.018))
+                for sign in (-1, 1):
+                    at = sign * ((b - a) / 2 - 0.065)
+                    lens("steel", sheet(shape(at, side * 0.124, 0.016, 0.016), 0.018))
+                    lens("seal", sheet(shape(at, side * 0.124, 0.009, 0.003), 0.019))
+        else:
+            kick(lens, 0, b - a - 0.01, 0.431, 0.017, -0.257)
         if a == 0:
             lamp(lens, "lampDiffuser", 0, 0, b - a - 0.046, 0.151, 0.035, 0.025)
         high = face((s * 1.193, 2.273, (a + b) / 2), Z if s > 0 else NZ, (-s * 0.707, 0.707, 0))
@@ -1043,7 +1208,7 @@ def ladder():
                 outer, [inset(outer, 0.09)], 0.03, 0.008, -0.018 if y < 1 else (-0.09 if y == 2.354 else -0.077)
             ),
         )
-        if y != 2.354:
+        if y == 2.484:
             f("seal", sheet(inset(outer, 0.09), -0.009))
         f("edge", ring(inset(outer, 0.038), 0.017, 0.0303))
         if y > 1:
@@ -1106,6 +1271,45 @@ def ladder():
         reveal("seal", sheet(rect(0, 2.329, span, 2.337), 0.009))
         for u in (0.02, span - 0.02):
             reveal("steel", sheet(shape(u, 2.346, 0.012, 0.012, 0.004), 0.011))
+    # Recessed pressure cover. Keep its bottom at the original blind
+    # closure and its tread just below the deck. Both travel on ladder.
+    cover = face((0, 0.012, LZ), NX, Z, "ladder")
+    rim = shape(0, 0, 1.039, 0.954, 0.243)
+    cover("edge", framed(rim, [inset(rim, 0.058)], -0.004, 0.006, -0.092))
+    cover("seal", ring(shape(0, 0, 1.047, 0.962, 0.245), 0.011, -0.014))
+    cover("steel", ring(inset(rim, 0.013), 0.006, -0.003))
+    cover("plate_map", sheet(inset(rim, 0.058), -0.010))
+    cover("seal", ring(inset(rim, 0.063), 0.009, -0.009))
+    for x in (-0.106, 0.106):
+        panel(cover, "seal", x, 0, 0.156, 0.18, 0.002, 0.018, -0.010, 0.007)
+        for side in (-1, 1):
+            cover("steel", sheet(shape(x, side * 0.08, 0.016, 0.009), 0.003))
+        # Rear posts meet the tread at the back of each shoe.
+        cover("seal", ring(shape(x, 0.138, 0.098, 0.099, 0.015), 0.009, -0.009))
+    for x in (-0.307, 0.307):
+        for side in (-1, 1):
+            cover("edge", sheet(shape(x, side * 0.175, 0.215, 0.224, 0.021), -0.009))
+            cover("plate_map", sheet(shape(x, side * 0.175, 0.201, 0.21, 0.016), -0.008))
+            # Paired pressed chevrons. Their tips point away from the shaft.
+            for lane in range(5):
+                v = side * (0.09 + lane * 0.035)
+                cover("steel", sheet([(x + dx, v + side * dy) for dx, dy in
+                                      [(-0.084, 0), (0, 0.014), (0.084, 0), (0.084, 0.009),
+                                       (0, 0.023), (-0.084, 0.009)]], -0.007))
+            for j in range(4):
+                u = x + 0.036 * j - 0.07
+                cover("amber", sheet([(u, side * 0.309), (u + 0.015, side * 0.309),
+                                      (u + 0.033, side * 0.345), (u + 0.018, side * 0.345)], -0.008))
+
+    cover("recess", sheet(shape(0, 0, 1.06, 0.98, 0.245), -0.092))
+    for side in (-1, 1):
+        # Two more drive heads in the narrow flat of each side rail.
+        for along in (-0.112, 0.112):
+            cover("seal", sheet(shape(0.487 * side, along, 0.027, 0.027, 0.007), -0.002))
+            cover("steel", sheet(shape(0.487 * side, along, 0.012, 0.003), -0.001))
+        for x in (-0.24, 0, 0.24):
+            cover("seal", sheet(shape(x, side * 0.444, 0.026, 0.026, 0.008), -0.002))
+            cover("pipe", sheet(shape(x, side * 0.444, 0.013, 0.003), -0.001))
     # Twin continuous stiles, keyed into the blind sockets on each deck.
     for side in (-1, 1):
         x = side * 0.106
@@ -1143,7 +1347,7 @@ def ladder():
     for side in (-1, 1):
         x = 0.106 * side
         part("pipe", rod(0.016, 0.724, (x, 0.359, LZ + 0.138), "y", 24))
-        part("edge", kit.box(0.074, 0.041, 0.076, at=(x, 0.019, LZ + 0.138), bevel=0.005))
+        part("edge", kit.box(0.074, 0.041, 0.076, at=(x, 0.0225, LZ + 0.138), bevel=0.005))
         part("edge", kit.box(0.042, 0.046, 0.171, at=(x, 0.723, LZ + 0.065), bevel=0.005))
         # Drop the return into the third tread socket.
         part("steel", kit.box(0.041, 0.081, 0.041, at=(x, 0.753, LZ), bevel=0.005))
@@ -1224,7 +1428,10 @@ f("lampEdge", framed(lens, [], 0.2, 0.001, 0.196))
 # Cover fastening heads and a split lower shroud around the recessed worklight.
 for height in (0.257, 1.966):
     panel(f, "edge", 0.488, height, 0.088, 0.074, 0.191, 0.014, 0.09, b=0.003)
-    f("steel", sheet(shape(0.488, height, 0.012, 0.012, 0.004), 0.1915))
+    f("steel", sheet(shape(0.488, height, 0.012, 0.012, 0.004), 0.192))
+    f("seal", sheet(shape(0.488, height, 0.008, 0.002), 0.193))
+    for k in (-1, 1):
+        f("edge", sheet(shape(0.488 + k * 0.031, height, 0.004, 0.048), 0.192))
 # The end clips wrap round the passage side of the opal strip.
 # The berth side exposes the diffuser right to the last screw.
 for h in (0.355, 1.897):
@@ -1675,6 +1882,31 @@ for obj in model.made.values():
     uv = obj.data.uv_layers.active.data
     for p in obj.data.polygons:
         m = obj.data.materials[p.material_index].name
+        if m == "kick_map":
+            points = [obj.data.vertices[obj.data.loops[k].vertex_index].co for k in p.loop_indices]
+            # Project in metres before normalising to a single atlas field.
+            # Each triangle uses its parent pressing's datum, not its own bounds.
+            mid = p.center
+            if abs(p.normal.y) > 0.95:
+                centre, width, height = 1.317, 0.258, 0.126
+                slope, axis = 1.0, 0
+            else:
+                axis = 1
+                slope = 0.707 if -11.45 < mid.y < -0.994 else 0.76
+                if slope == 0.707:
+                    bay = min(BAY_Z, key=lambda z: abs(z + mid.y))
+                    i = BAY_Z.index(bay)
+                    outer = (RIBS[i+1] - RIBS[i] - 0.153) / 2
+                    centre = bay + math.copysign((outer + 0.55) / 2, -mid.y - bay)
+                    width, height = outer - 0.595, 0.401
+                else:
+                    first = mid.y > -1
+                    centre = 0.497 if first else (11.45 + END) / 2
+                    width, height = (0.994 if first else END - 11.45) - 0.055, 0.384
+            for k, v in zip(p.loop_indices, points):
+                uv[k].uv = ((abs(v[axis]) - centre) / width + 0.5, (v.z - 0.076) / height + 0.5
+                            if not axis else (v.z - (0.148 if slope == 0.707 else 0.141)
+                                              + (0.032 if slope == 0.707 else 0.026) * (1 - slope*slope)**0.5) / slope / height + 0.5)
         if m == "sign_map":
             slot = {"door_entry": 9, "door_end": 0}.get(obj.name)
             if slot is None:
@@ -1689,7 +1921,7 @@ for obj in model.made.values():
                     station = BAY_Z[(slot - 1) % 4]
                     across = (-y - station) if slot <= 4 else (y + station)
                 if z > 1.3:
-                    px, py = 256 + across * 1000, 125 + (z - 1.492) * 1000
+                    px, py = 256 + across * 1000, (96 if slot == 3 else 125) + (z - 1.492) * 1000
                 else:
                     px, py = 96 + (across - 0.177) * 1000, 34 + (z - 1.207) * 1000
                 uv[k].uv = ((px + 512 * (slot % 2)) / 1024, (py + 192 * (slot // 2)) / 1024)
