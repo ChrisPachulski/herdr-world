@@ -162,7 +162,7 @@ def disk(mat, at, r, h, axis='y', n=16, b=0, node='engine'):
         c += direction * (h * .5)
         u = Vector((0,1,0))
         v = direction.cross(u)
-        face(mat, [c + r * (cos(t) * u + sin(t) * v) for t in (i * TAU / 10 for i in range(10))], direction)
+        face(mat, [c + r * (cos(t) * u + sin(t) * v) for t in (i * TAU / 24 for i in range(24))], direction)
         return
     # Densify lever caps in multiples of the original angular pitch.
     n = 3 * n if node.startswith('lever_') else max(n, 24)
@@ -174,6 +174,19 @@ def disk(mat, at, r, h, axis='y', n=16, b=0, node='engine'):
     if node == 'switch_engine' and r == .036:
         for v in bm.verts:
             v.co.x = at[0] + (v.co.x - at[0]) * cos(math.pi / 14)
+    # The crown stack enters a blind socket and exits through the lining.
+    # Its top and the ceiling-side faces of the collars are buried.
+    above = axis == 'y' and at[1] + h/2 >= H - .0001
+    below = axis == 'y' and (at[1] - h/2 < .001 or at[1] == 3.622 or (above and r == .158))
+    if above and not b:
+        cap = [f for f in bm.faces if len(f.verts) == n and f.calc_center_median().y > at[1]]
+        bmesh.ops.delete(bm, geom=cap, context='FACES')
+    if below and not b:
+        rear = [f for f in bm.faces if len(f.verts) == n and f.calc_center_median().y < at[1]]
+        bmesh.ops.delete(bm, geom=rear, context='FACES')
+    if axis == 'x' and at[0] < -3.7 and not b:
+        rear = [f for f in bm.faces if len(f.verts) == n and f.calc_center_median().x < at[0]]
+        bmesh.ops.delete(bm, geom=rear, context='FACES')
     if node == 'engine' and ((axis == 'z' and h > .45) or
                              (axis == 'x' and at[0] > 3.7)):
         # Inboard end is visible. The other end seats against a plate.
@@ -200,8 +213,9 @@ def elbow(material, path, radius):
 
 def loop(mat, at, radius, wire, axis='z', n=24, node='engine'):
     n = max(24, n)
+    steps = 24 if node == 'wheel_engine' else 6
     bm = kit.lathe(
-        [(radius + wire * cos(t * TAU / 6), wire * sin(t * TAU / 6)) for t in range(6)], n, closed=True
+        [(radius + wire * cos(t * TAU / steps), wire * sin(t * TAU / steps) * (cos(math.pi / 6) if steps == 24 else 1)) for t in range(steps)], n, closed=True
     )
     if axis != 'y':
         kit.turn(bm, 'x' if axis == 'z' else 'z', 90)
@@ -246,7 +260,11 @@ def furnace(x):
             )
 
     def radial(mat, a, y, r, radius, depth, n=12, bevel=0):
-        bm = turned(radius, depth, axis='z', segments=n, bevel=bevel)
+        bm = turned(radius, depth, axis='z', segments=max(n, 24), bevel=bevel)
+        if not bevel:
+            # Flush sockets and cover layers have a concealed back.
+            rear = [f for f in bm.faces if len(f.verts) > 4 and f.calc_center_median().z > 0]
+            bmesh.ops.delete(bm, geom=rear, context='FACES')
         add(mat, kit.move(kit.turn(bm, 'y', -math.degrees(a - 0.067 * x / S)), *point(a, y, r)), 45)
 
     band('shell', x, [(R, 0), (R, 3.48), (1.22, 3.54), (0.67, 3.65), (0.16, 3.69), (0, 3.69)])
@@ -254,16 +272,8 @@ def furnace(x):
     band('ring', x, [(1.365, 0.21), (1.37, 0.223), (1.36, 0.24), (1.32, 0.24)])
     band('flange', x, [(1.33, 3.285), (1.4, 3.305), (1.4, 3.515), (1.38, 3.535), (1.23, 3.545)])
     band('ring', x, [(1.337, 3.271), (1.363, 3.285), (1.363, 3.31)])
-    # Centres from the forward view. The two rows drift out of phase near the sides.
-    for i in range(16):
-        a = i * TAU / 16 + 0.214
-        if i in (2, 14, 15):
-            a += {2: 0.03, 14: 0.023, 15: -0.013}[i]
-        for y, r in ((0.109, 1.400), (3.41, 1.40)):
-            # Bolt shanks are inside the ring. Only the domed heads show.
-            for mat, radius, depth in [('ink', .049, .002), ('stud', .036, .003)]:
-                face(mat, [point(a + radius * cos(t) / r, y + radius * sin(t), r + depth)
-                           for t in (j * TAU / 10 for j in range(10))], (sin(a-.067*x/S),0,-cos(a-.067*x/S)))
+    # The upper and lower stud rows are pressed into the paint and
+    # relief sheets below. Their UVs follow the castings around the rim.
     for a in (-1.09, 0.183, 0.97, 1.89, 3.0, 4.1):
         wrap('ink', a, a + 0.011, 0.23, 3.14, R + 0.003, 1)
     for y in (0.717, 1.673, 2.368):
@@ -271,16 +281,6 @@ def furnace(x):
     for s in (-1, 1):
         a = s * 1.101
         wrap('skirt', a - 0.1, a + 0.1, 1.02, 1.18, R + 0.009, 3)
-        for y in [0.33 + i * 0.258 for i in range(11)]:
-            face(
-                'skirt',
-                [
-                    point(a + 0.021 * cos(t * TAU / 8), y + 0.029 * sin(t * TAU / 8), R + 0.008)
-                    for t in range(8)
-                ],
-                (sin(a), 0, -cos(a)),
-            )
-
     # Placard, two rows of diagonal warning tape, and the inspection patch.
     # Follow the bowed edges in 55. Each stripe uses the same edge equation
     # as its backing, including the cropped diagonals at the ends.
@@ -308,7 +308,7 @@ def furnace(x):
             face('ink', [point(t, h - .023 - .072 * (t / .46)**2 + .006 * t / .46, r)
                          for t,r in ((a,1.324),(a,1.352),(a+.0385,1.352),(a+.0385,1.324))], (0,normal,0))
     placard('ink', -0.462, 0.462, 1.95, 2.648, 1.352, 34)
-    placard('red', -0.45, 0.45, 2.08, 2.524, 1.362, 34)
+    placard('red', -0.45, 0.45, 2.08, 2.524, 1.353, 34)
     wrap('skirt', -0.79, -0.57, 1.67, 1.976, 1.35, 5)
     for a, sign in [(-.79,-1),(-.57,1)]:
         face('ink', [point(a,y,r) for y,r in ((1.67,1.32),(1.67,1.35),(1.976,1.35),(1.976,1.32))],
@@ -319,12 +319,14 @@ def furnace(x):
             face('ink', [point(t,h,r) for t,r in ((a,1.32),(a,1.35),(a+.044,1.35),(a+.044,1.32))], (0,sign,0))
     for a in (-.426, .426):
         for y in (2.13, 2.472):
-            face('ink', [point(a + .011 * cos(t), y - .08 + .014 * sin(t), 1.364)
-                         for t in (i * TAU / 10 for i in range(10))], (sin(a),0,-cos(a)))
-    for h in (1.958, 2.515):
+            face('ink', [point(a + .011 * cos(t), y - .08 + .014 * sin(t), 1.354)
+                         for t in (i * TAU / 24 for i in range(24))], (sin(a),0,-cos(a)))
+    # The top row starts at the end of the red field. The two paints
+    # share a radius, so their height intervals must be disjoint.
+    for h in (1.958, 2.526):
         for i in range(5):
             a = -0.411 + i * 0.187 - (0.05 if h < 2 and x > 0 else 0.032 if h < 2 else 0.005)
-            placard('hazard', a, a + 0.083, h, h + 0.113, 1.369, 5, -0.071)
+            placard('hazard', a, a + 0.083, h, h + 0.113, 1.353, 5, -0.071)
 
     # The lip is deeper on the gauge side of the casting. The bank on
     # that side sits proud, with the other bank inset against the shell.
@@ -386,7 +388,7 @@ def furnace(x):
                 outline = [
                     (w * 0.5 * cos(t), sign * (half - w / 2) + w * 0.5 * sin(t))
                     for sign in (1, -1)
-                    for t in ((j + (7 if sign < 0 else 0)) * math.pi / 7 for j in range(8))
+                    for t in ((j + (12 if sign < 0 else 0)) * math.pi / 12 for j in range(13))
                 ]
                 bm = kit.extrude(outline, 0.012, 0, 'xy')
                 # The rear of the inset meets its seat.
@@ -402,22 +404,32 @@ def furnace(x):
                 kit.turn(bm, 'y', -math.degrees(a - 0.067 * x / S))
                 add(mat, kit.move(bm, *firebox(a, y, r)))
         a = side * 0.071
-        # The pivot boss, inset pin and handle rotate as one piece.
-        for mat, radius, d, depth in [
-            ('ink', 0.065, 1.45, 0.09),
-            ('ring', 0.055, 1.49, 0.04),
-            ('skirt', 0.028, 1.535, 0.025),
-            ('stud', 0.017, 1.55, 0.012),
+        # The bearing follows the casting. The washer and head bear on
+        # the flat grip, so both shoulders must be parallel to its face.
+        angle = a - 0.067 * x / S
+        pivot = x - 0.098 * x / S + side * 0.105
+        tip = 1.556 * cos(angle) + .017 * abs(sin(angle))
+        for mat, radius, back, front in [
+            ('ink', .065, 1.405, 1.488),
+            ('skirt', .028, 1.527, tip - .008),
+            ('stud', .017, tip - .010, tip),
         ]:
-            bm = turned(radius, depth, axis='z', segments=24)
-            add(
-                mat,
-                kit.move(kit.turn(bm, 'y', -math.degrees(a - 0.067 * x / S)), *point(a, 1.423, d)),
-                48,
-                pull,
-            )
+            depth = (front + back) / 2
+            bm = turned(radius, front - back, axis='z', segments=24)
+            if radius == .017:
+                # Relieve the edge of the peened head inside the old tip plane.
+                rim = [e for e in bm.edges if all(v.co.z < 0 for v in e.verts)]
+                bmesh.ops.bevel(bm, geom=rim, offset=.002, segments=1, affect='EDGES')
+            # The rear cap of each pin is inside the washer or grip.
+            if radius < .03:
+                rear = [f for f in bm.faces if len(f.verts) == 24 and f.calc_center_median().z > 0]
+                bmesh.ops.delete(bm, geom=rear, context='FACES')
+                kit.move(bm, pivot, 1.423, Z - depth)
+            else:
+                kit.turn(bm, 'y', -math.degrees(angle))
+                kit.move(bm, *point(a, 1.423, depth))
+            add(mat, bm, 48, pull)
         for mat, pad, front in [('ink', 0.009, 1.502), ('ring', 0, 1.512)]:
-            pivot = x - 0.098 * x / S + side * 0.105
             grip = [
                 (
                     pivot + side * (0.049 + pad) * cos(i * math.pi / 12),
@@ -432,7 +444,11 @@ def furnace(x):
                 )
                 for i in range(12, 25)
             ]
-            slab(mat, grip, Z - front, 0.038, node=pull)
+            bm = kit.extrude(grip, .038, .003 if not pad else 0, 'xy', (0, 0, Z - front))
+            if not pad:
+                buried = [f for f in bm.faces if len(f.verts) > 8 and f.calc_center_median().z > Z - front]
+                bmesh.ops.delete(bm, geom=buried, context='FACES')
+            add(mat, bm, 40, pull)
 
     # Stagger the return pipes so their rims clear one another.
     for a, y, r in ((0.664, 2.310, 0.12), (0.483, 2.155, 0.09)):
@@ -452,7 +468,7 @@ def furnace(x):
         # Short ink graduations on the green half of the dial.
         for j in range(1, 8):
             t = j * math.pi / 8
-            face('ink', [dial(r * k * cos(q), r * k * sin(q), .087)
+            face('ink', [dial(r * k * cos(q), r * k * sin(q), .0842)
                          for k,q in ((.56,t-.026),(.73,t-.026),(.73,t+.026),(.56,t+.026))],
                  (sin(lean), 0, -cos(lean)))
         # The long capillaries return at different levels so the elbows clear.
@@ -466,13 +482,17 @@ def furnace(x):
             ('iron', r * 0.76, 0.079, 0.009, 18),
         ]:
             bm = turned(radius, h, axis='z', segments=24)
+            if d > 0:
+                # The backs of the inset dial rings sit under the glass.
+                rear = [f for f in bm.faces if len(f.verts) == 24 and f.calc_center_median().z > 0]
+                bmesh.ops.delete(bm, geom=rear, context='FACES')
             add(mat, kit.move(kit.turn(bm, 'y', -math.degrees(lean)), *dial(0, 0, d)), 45)
         glass = [
-            dial(r * 0.736 * cos(i * math.pi / 12), r * 0.736 * sin(i * math.pi / 12), 0.086)
+            dial(r * 0.736 * cos(i * math.pi / 12), r * 0.736 * sin(i * math.pi / 12), 0.0838)
             for i in range(13)
         ]
         face('gauge', glass, (sin(lean), 0, -cos(lean)))
-        face('ink', [dial(u * r, v * r, .087) for u, v in
+        face('ink', [dial(u * r, v * r, .0842) for u, v in
                      ((-.064, 0), (.064, 0), (-.30, .70), (-.34, .70))], (sin(lean), 0, -cos(lean)))
 
     # Circular maintenance cover, crown stack and paired branches.
@@ -484,7 +504,11 @@ def furnace(x):
         radial(mat, 0.067 * x / S, 3.407, d, r, h, 32)
     for i in range(8):
         t = TAU * i / 8
-        disk('stud', (x + 0.371 * sin(t), 3.407 + 0.371 * cos(t), Z - 1.464), 0.026, 0.021, 'z', 8)
+        # Leave the bolt tails under the lip. The front is 14 mm proud.
+        bolt = turned(.026, .019, axis='z', segments=24)
+        back = [f for f in bolt.faces if len(f.verts) == 24 and f.calc_center_median().z > 0]
+        bmesh.ops.delete(bolt, geom=back, context='FACES')
+        add('stud', kit.move(bolt, x+.371*sin(t), 3.407+.371*cos(t), Z-1.465), 45)
     # Dark gasket and a turned lip on the removable cover.
     radial('ink', .067 * x / S, 3.407, 1.451, .403, .008, 32)
     radial('flange', .067 * x / S, 3.407, 1.456, .389, .009, 32)
@@ -652,7 +676,7 @@ def shoulder_lift(z):
     return max(0, 0.14 * (1 - z / 3.12))
 
 
-def lining(origin, u, v, across, high, tint='wall', joints=True):
+def lining(origin, u, v, across, high, tint='wall'):
     """Plating in a wall's local coordinates, including the inclined ceiling."""
     u, v = Vector(u), Vector(v)
     normal = u.cross(v)
@@ -674,15 +698,6 @@ def lining(origin, u, v, across, high, tint='wall', joints=True):
     for i, (a, b) in enumerate(zip(across, across[1:])):
         for j, (y, h) in enumerate(zip(high, high[1:])):
             panel(tint if (i + j) % 3 else 'plate', a, b, y, h, 0)
-            if joints:
-                for t in (a + 0.048, b - 0.048):
-                    for k in (y + 0.055, h - 0.055):
-                        c = p(t, k, 0.006)
-                        face(
-                            'seam',
-                            [c + 0.018 * (cos(q * TAU / 4) * u + sin(q * TAU / 4) * v) for q in range(4)],
-                            normal,
-                        )
     for mat, d, off in [('seam', 0.002, -0.008), ('edge', 0.003, 0.005)]:
         for t in across[1:-1]:
             panel(mat, t + off, t + off + 0.012, high[0], high[-1], d)
@@ -708,8 +723,8 @@ for side in (1, -1):
         box('seam', (x - side * 0.034, 3.025, z), (0.01, 0.4, 0.018))
         for y in (2.86, 3.19):
             for dz in (-0.043, 0.043):
-                face('rivet', [(x - side * .041, y + .015 * cos(t), z + dz + .015 * sin(t))
-                               for t in (i * TAU / 8 for i in range(8))], (-side, 0, 0))
+                face('rivet', [(x - side * .0315, y + .015 * cos(t), z + dz + .015 * sin(t))
+                               for t in (i * TAU / 24 for i in range(24))], (-side, 0, 0))
     # The front shoulder is steeper in the oblique view.
     slope = Vector((-side * 1.16, 1.16, 0))
     zs = [0, 1.26, 2.95, 4.42, 5.637, 7.19, 7.74, L]
@@ -729,7 +744,6 @@ lining(
     [-W + 1.16, -2, -0.38, 1.33, W - 1.16],
     [0, 1.45, 2.54, 3.58, 4.67, 5.77, 6.88, 7.97, L],
     'crown',
-    False,
 )
 for y in (2.17, 2.326):
     line('feed', [(-W, y, L - 0.067), (W, y, L - 0.067)], 0.04, 12)
@@ -758,7 +772,7 @@ for sign in (-1, 1):
         box('steel', (sign*.652,level,.055), (.056,.065,.009), .004)
     for level in (.12,.89,1.65,2.28):
         face('steel', [(sign*.655 + .016*cos(t),level+.016*sin(t),.055)
-                       for t in (i*TAU/12 for i in range(12))], (0,0,1))
+                       for t in (i*TAU/24 for i in range(24))], (0,0,1))
 for level in (.07,.36,2.20,2.35):
     box('ink', (0,level,-.011), (1.094,.012,.004), node='door_engine')
 box('steel', (0,.212,-.011), (1.08,.267,.004), node='door_engine')
@@ -769,7 +783,7 @@ for side in (-1,1):
     for x in (.735,2.45,4.183):
         for y in (1.063,1.19,2.4):
             face('seam', [(x*side+.017*cos(t),y+.017*sin(t),.002)
-                          for t in (i*TAU/8 for i in range(8))], (0,0,1))
+                          for t in (i*TAU/24 for i in range(24))], (0,0,1))
 box('steel', (0,.002,.057), (1.233,.004,.103))
 for i in range(11):
     x = (i - 5) * .099
@@ -796,7 +810,7 @@ line('pipe', [(1.365, 0, P), (1.365, 2.81, P)], 0.021)
 disk('coupling', (1.365, 2.702, P), 0.033, 0.092)
 elbow('pipe', [(0.45, H, P), (0.45, 2.91, P), (-0.036, 2.186, P), (-2.04, 2.186, P)], 0.039)
 # Diagonal ferrule across the top bend and rims around the smooth elbows.
-sleeve = turned(0.056, 0.04, segments=16)
+sleeve = turned(0.056, 0.04, segments=24)
 add('coupling', kit.move(kit.turn(sleeve, 'z', -34), 0.424, 2.859, P), 48)
 disk('coupling', (1.49, 2.81, P), 0.083, 0.062, 'x', 18)
 disk('iron', (1.523, 2.81, P), 0.085, 0.014, 'x', 18)
@@ -832,7 +846,7 @@ elbow('coupling', [(-1.015, 2.927, P), (-1.015, 2.795, P), (-1.124, 2.795, P)], 
 # Narrow highlights, joint shadows and dark drips are drawn onto the tubing.
 def streak(x, z, radius, bottom, top, a, width, mat):
     def pos(t, h):
-        return (x + (radius + 0.002) * sin(t), h, z - (radius + 0.002) * cos(t))
+        return (x + (radius + 0.0004) * sin(t), h, z - (radius + 0.0004) * cos(t))
 
     face(mat, [pos(a, bottom), pos(a + width, bottom), pos(a + width, top), pos(a, top)], (sin(a), 0, -cos(a)))
 
@@ -851,92 +865,57 @@ for x0, x1, y, r in [
 ]:
     face(
         'pipeShine',
-        [(x, y + d, P - r - 0.0007) for x, d in ((x0, 0.016), (x1, 0.016), (x1, 0.032), (x0, 0.032))],
+        [(x, y + d, P - math.sqrt(r*r - d*d) - .0004) for x, d in ((x0, 0.016), (x1, 0.016), (x1, 0.032), (x0, 0.032))],
         (0, 0, -1),
     )
 
 
-def drip(x, y, z, w, h):
-    outline = [
-        (-0.52, 0),
-        (-0.46, -0.27),
-        (-0.28, -0.31),
-        (-0.23, -0.88),
-        (-0.17, -0.98),
-        (-0.03, -1),
-        (0.05, -0.94),
-        (0.12, -0.54),
-        (0.37, -0.44),
-        (0.32, -0.23),
-        (0.46, 0),
-    ]
-    slab('oil', [(x + u * w, y + v * h) for u, v in outline], z, 0.003)
+def drip(x, y, w, h, cx, cy, axis_z, radius):
+    # Lay the ink on the front arc of the pipe. Each strip follows the
+    # curvature, including the oil under the union on the main riser.
+    rows = [(0, -.49, .46), (-.26, -.44, .35), (-.39, -.28, .36),
+            (-.53, -.24, .09), (-.91, -.20, .05), (-1, -.09, -.04)]
+
+    def skin(t, u):
+        px, py = x + u*w, y + t*h
+        if cx is None:
+            a = (py - cy) / radius
+            return px, cy + radius*sin(a), axis_z - (radius+.001)*cos(a)
+        a = (px - cx) / radius
+        return cx + radius*sin(a), py, axis_z - (radius+.001)*cos(a)
+
+    for (a, l, r), (b, u, v) in zip(rows, rows[1:]):
+        for i in range(2):
+            s, t = i / 2, (i + 1) / 2
+            face('oil', [skin(a,l+(r-l)*s), skin(b,u+(v-u)*s),
+                         skin(b,u+(v-u)*t), skin(a,l+(r-l)*t)], (0,0,-1))
 
 
-drip(-1.982, 2.688, 1.847, 0.096, 0.128)
-drip(-2.074, 2.416, 1.856, 0.065, 0.23)
-drip(2.944, 2.593, P - 0.102, 0.048, 0.171)
-drip(3.013, 2.573, P - 0.1, 0.045, 0.146)
-drip(1.789, 2.868, P - 0.062, 0.075, 0.05)
-drip(1.326, 2.895, P - 0.088, 0.055, 0.09)
-drip(0.186, 2.535, P - 0.043, 0.068, 0.101)
-line('oil', [(1.113, 3.164, P - 0.054), (1.108, 3.130, P - 0.058), (1.095, 3.098, P - 0.061)], 0.0035, 5)
+drip(-1.982, 2.688, 0.096, 0.128, -2, None, 1.995, .141)
+drip(-2.074, 2.416, 0.065, 0.23, -2, None, 1.995, .119)
+drip(2.944, 2.593, 0.048, 0.171, 2.969, None, P, .098)
+drip(3.013, 2.573, 0.045, 0.146, 2.969, None, P, .098)
+drip(1.789, 2.868, 0.075, 0.05, None, 2.81, P, .058)
+drip(1.326, 2.895, 0.055, 0.09, None, 2.81, P, .084)
+drip(-1.95, 2.652, 0.047, 0.12, -2, None, 1.995, .119)
+drip(-2.034, 2.326, 0.066, 0.1, -2, None, 1.995, .119)
+drip(-2.039, 1.194, 0.041, 0.09, -2, None, 1.995, .119)
+drip(-2.147, 2.815, 0.032, 0.09, -2, None, 1.995, .141)
+drip(2.992, 2.575, 0.054, 0.125, 2.969, None, P, .098)
+drip(1.35, 2.897, 0.037, 0.06, None, 2.81, P, .084)
+drip(-2.064, 2.366, 0.059, 0.073, -2, None, 1.995, .119)
+drip(-2.07, 2.88, 0.026, 0.075, -2, None, 1.995, .141)
+drip(1.801, 2.877, 0.086, 0.054, None, 2.81, P, .058)
+drip(1.359, 2.891, 0.041, 0.061, None, 2.81, P, .084)
+# Scalloped stain along the horizontal return and the diagonal feed.
+for x, y, w in [(-2.73, 2.21, .32), (0.0, 2.211, .055)]:
+    drip(x, y, w, .035, None, 2.186, P, .039)
+for fraction in (.22, .7):
+    a = .45 - .486*fraction
+    b = 2.91 - .724*fraction
+    face('oil', [(a + t, b - u, P - .0395) for t,u in
+                 ((0,.003),(.004,-.002),(-.01,-.019),(-.014,-.014))], (0,0,-1))
 
-# Raised ferrules and casting seams on the foreground tees.
-for x, y, r, half in [
-    (1.365, 2.81, 0.084, 0.078),
-    (-0.784, 2.186, 0.059, 0.058),
-    (-2.073, 2.186, 0.059, 0.058),
-    (-1.855, 2.795, 0.068, 0.072),
-]:
-    for end in (x - half, x + half):
-        disk('iron', (end, y, 2.01 if x == -1.855 else P), r + 0.004, 0.012, 'x', 16)
-for y in (2.674, 2.912):
-    disk('iron', (-2.0, y, 1.995), 0.143, 0.015, n=32)
-disk('iron', (-1.93, 2.795, 2.01), 0.071, 0.014, 'x', 18)
-disk('coupling', (-1.855, 2.795, 2.01), 0.068, 0.144, 'x', 18)
-disk('iron', (0.45, 2.848, P), 0.059, 0.014, n=20)
-disk('iron', (1.081, 3.088, P), 0.084, 0.016, n=24)
-disk('iron', (1.081, 3.186, P), 0.084, 0.016, n=24)
-drip(-1.95, 2.652, 1.907, 0.047, 0.12)
-drip(-2.034, 2.326, 1.867, 0.066, 0.1)
-drip(-2.039, 1.194, 1.865, 0.041, 0.09)
-drip(-2.147, 2.815, 1.873, 0.032, 0.09)
-drip(2.992, 2.575, P - 0.102, 0.054, 0.125)
-drip(1.35, 2.897, P - 0.085, 0.037, 0.06)
-
-disk('coupling', (2.969, 2.579, P), 0.138, 0.012, n=24)
-disk('coupling', (3.177, 2.81, P), 0.103, 0.017, 'x', 20)
-disk('coupling', (-1.902, 2.795, 2.01), 0.074, 0.046, 'x', 20)
-disk('iron', (0.45, 3.003, P), 0.055, 0.018, n=20)
-line('oil', [(-2.001, 2.886, 1.851), (-1.986, 2.853, 1.854), (-1.98, 2.811, 1.854)], 0.011, 7)
-line('oil', [(1.093, 3.164, P - 0.058), (1.097, 3.152, P - 0.058), (1.104, 3.135, P - 0.058)], 0.005, 6)
-line('oil', [(1.929, 2.752, P - 0.043), (1.964, 2.772, P - 0.057), (1.99, 2.812, P - 0.061)], 0.014, 6)
-line(
-    'oil',
-    [
-        (-2.532, 2.194, P - 0.043),
-        (-2.626, 2.209, P - 0.042),
-        (-2.659, 2.206, P - 0.042),
-        (-2.711, 2.183, P - 0.043),
-        (-2.839, 2.195, P - 0.042),
-        (-2.96, 2.177, P - 0.043),
-    ],
-    0.004,
-    5,
-)
-
-# Worn deposits on the long riser, just ahead of the cast seams.
-drip(-2.064, 2.366, 1.861, 0.059, 0.073)
-drip(-2.07, 2.88, 1.846, 0.026, 0.075)
-drip(1.801, 2.877, P - 0.064, 0.086, 0.054)
-drip(1.359, 2.891, P - 0.091, 0.041, 0.061)
-# Two iron retaining beads straddle the broad riser union.
-for level in (2.674, 2.912):
-    disk('ink', (-2.0, level, 1.995), .144, .012, n=18)
-# Wear on the bend and the thin highlight on its lower throat.
-for t in (.22, .7):
-    line('oil', [(0.45 - .483 * (t + u), 2.91 - .72 * (t + u), P - .041) for u in (0, .022)], .006, 5)
 for x in (-.784, -2.073):
     disk('iron', (x, 2.29, P), .034, .01, n=12)
     disk('iron', (x, H - .018, P), .047, .036, n=12)
@@ -948,6 +927,8 @@ for x in (-S, S):
             offset = (0.263 if side > 0 else -0.024)
             p = (x + 1.411 * sin(a), h - .054, Z - 1.411 * cos(a) - offset)
             bm = turned(0.027, 0.032, axis='z', segments=24)
+            rear = [f for f in bm.faces if len(f.verts) == 24 and f.calc_center_median().z > 0]
+            bmesh.ops.delete(bm, geom=rear, context='FACES')
             add('skirt', kit.move(kit.turn(bm, 'y', -math.degrees(a)), *p), 45)
 for x in (-4.094, 4.094):
     for y in (2.17, 2.326):
@@ -991,7 +972,7 @@ for mat, r, d in [('flange', 0.455, 0.02), ('glass', 0.369, 0.046)]:
 box('beam', (W - 0.47, 2.186, 1.51), (0.25, 4.372, 0.325))
 box('iron', (W - 0.47, 0.02, 1.51), (0.29, 0.036, 0.399))
 box('controls', (W - 0.08, 1.474, 3.56), (0.16, 1.125, 1.04), 0.015)
-box('steel', (W - 0.04, 1.858, 2.707), (0.082, 0.352, 0.23))
+box('steel', (W - 0.04, 1.858, 2.707), (0.082, 0.352, 0.23), .006)
 loop('bronze', (W - 0.17, 1.165, 2.538), 0.14, 0.018, 'x', 36, 'wheel_engine')
 
 
@@ -1000,7 +981,7 @@ for i in range(8):
     t = TAU * i / 8
     c = Vector((W - .970, 4.114, 3.53)) + Vector((-.275,.275,0)) * cos(t) + Vector((0,0,.389)) * sin(t)
     face('rivet', [c + Vector((-.012*cos(q),.012*cos(q),.017*sin(q)))
-                   for q in (i * TAU / 10 for i in range(10))], (-1,-1,0))
+                   for q in (i * TAU / 24 for i in range(24))], (-1,-1,0))
 for y, z, end in [(4.03, 3.35, 3.672), (3.958, 3.35, 3.581)]:
     line(
         'glint',
@@ -1030,11 +1011,11 @@ for i in range(4):
     box('brass', (W - 0.602, 2.186, 1.51 - 0.116 + i * 0.074), (0.016, 4.372, 0.024))
 box('iron', (W - 0.47, 3.85, 1.51), (0.278, 0.039, 0.37), 0.006)
 for z in (1.39, 1.51, 1.63):
-    disk('stud', (W - 0.619, 3.85, z), 0.012, 0.013, 'x', 8)
+    disk('stud', (W - 0.610, 3.85, z), 0.012, 0.013, 'x', 8)
 for y in (0.714, 2.36, 3.88):
     box('iron', (W - 0.47, y, 1.51), (0.275, 0.021, 0.37))
     for z in (1.39, 1.51, 1.63):
-        disk('stud', (W - 0.615, y, z), 0.012, 0.009, 'x', 6)
+        disk('stud', (W - 0.6075, y, z), 0.012, 0.009, 'x', 6)
 elbow(
     'iron',
     [(W - 0.47, 3.47, 1.51), (W - 0.47, 3.47, 1.814), (W - 0.47, 3.912, 1.814), (W - 0.19, 3.912, 1.814)],
@@ -1057,8 +1038,8 @@ for i in range(6):
         node='wheel_engine',
     )
 disk('iron', (W - 0.08, 1.165, 2.538), 0.05, 0.17, 'x', 12)
-disk('bronze', (W - 0.185, 1.165, 2.538), 0.039, 0.043, 'x', 12, node='wheel_engine')
-box('recess', (W - 0.17, 1.233, 3.46), (0.03, 0.46, 0.64))
+disk('bronze', (W - 0.185, 1.165, 2.538), 0.039, 0.043, 'x', 12, .003, node='wheel_engine')
+box('recess', (W - 0.17, 1.233, 3.46), (0.03, 0.46, 0.64), .004)
 for y, z, h, w in (
     (1.72, 3.147, 0.13, 0.171),
     (1.56, 3.147, 0.081, 0.171),
@@ -1073,16 +1054,16 @@ disk('bronze', (W - .197, 1.728, 3.238), .045, .019, 'x')
 disk('lampButton', (W - 0.211, 1.728, 3.238), 0.036, 0.055, 'x')
 disk('bronze', (W - 0.216, 1.314, 3.402), 0.041, 0.07, 'x')
 for z in (3.195, 3.269, 3.339):
-    box('lampButton', (W - 0.190, 1.19, z + 0.109), (0.012, 0.149, 0.021))
+    box('lampButton', (W - 0.190, 1.19, z + 0.109), (0.015, 0.149, 0.021))
 slab('switch', [(3.537, 1.079), (3.662, 1.079), (3.599, 1.280)], W - 0.192, 0.016, 'zy')
-box('controls', (W - 0.076, 1.299, 4.252), (0.15, 0.452, 0.473))
+box('controls', (W - 0.076, 1.299, 4.252), (0.152, 0.452, 0.473), .008)
 box('recess', (W - 0.16, 1.299, 4.252), (0.03, 0.365, 0.33))
 box('bronze', (W - 0.18, 1.299, 4.252), (0.012, 0.306, 0.26))
 for z in (2.657, 2.757):
     box('recess', (W - 0.088, 1.837, z), (0.014, 0.15, 0.026))
-disk('handle', (W - 0.127, 1.904, 2.707), 0.03, 0.203, 'z', 12, node='switch_engine')
+disk('handle', (W - 0.127, 1.904, 2.707), 0.03, 0.203, 'z', 12, .004, node='switch_engine')
 for z in (2.657, 2.757):
-    box('iron', (W - 0.106, 1.884, z), (0.064, 0.015, 0.016), node='switch_engine')
+    box('iron', (W - 0.106, 1.884, z), (0.064, 0.015, 0.016), .002, node='switch_engine')
 for z in (3.766, 3.987, 4.2):
     disk('iron', (W - 0.174, 1.793, z), 0.108, 0.316, 'x', 22)
     disk('feed', (W - 0.328, 1.793, z), 0.102, 0.03, 'x', 20)
@@ -1094,14 +1075,15 @@ for node, sign in [('lever_top', 1), ('lever_bottom', -1)]:
     bm = kit.tube(
         [(W - 0.397, 1.793 + 0.142 * sign, 4.177), (W - 0.397, 1.793 + 0.33 * sign, 4.253)], 0.021, 24, 1
     )
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if len(f.verts) == 24], context='FACES')
     add('handle', bm, 55, node)
-    disk('switch', (W - 0.397, 1.793 + 0.33 * sign, 4.253), 0.03, 0.042, 'x', 10, node=node)
+    disk('switch', (W - 0.397, 1.793 + 0.33 * sign, 4.253), 0.03, 0.042, 'x', 10, .004, node=node)
 
 
 # Slotted toggle plate, screw heads, inset glass and valve union.
 for y in (1.731, 1.978):
     for z in (2.635, 2.779):
-        disk('iron', (W - 0.078, y, z), 0.011, 0.012, 'x', 8)
+        disk('iron', (W - 0.076, y, z), 0.011, 0.012, 'x', 8)
 for z in (2.657, 2.757):
     # Two short bosses tie the lower pivots to the end of each slot.
     disk('iron', (W - .104, 1.758, z), .020, .046, 'x')
@@ -1113,7 +1095,7 @@ for z in (3.766, 3.987, 4.2):
     # Face ring and index marks drawn on the end of each control.
     for i in range(9):
         t = (i - 4) * math.pi / 12
-        face('bronze', [(W - .4147, 1.793 + d * cos(a), z + d * sin(a))
+        face('bronze', [(W - .4205, 1.793 + d * cos(a), z + d * sin(a))
                         for d, a in ((.054, t-.026), (.070, t-.026), (.070, t+.026), (.054, t+.026))], (-1,0,0))
 for y in (1.94, 1.85, 1.76):
     box('bronze', (W - 0.164, y, 3.67), (0.011, 0.038, 0.166))
@@ -1129,13 +1111,13 @@ for z in (3.766, 3.987, 4.2):
     disk('feed', (W - 0.408, 1.793, z), 0.073, 0.012, 'x', 20)
     disk('iron', (W - 0.418, 1.793, z), 0.045, 0.032, 'x', 14)
 for z in (2.657, 2.757):
-    box('iron', (W - 0.117, 1.846, z), (0.02, 0.072, 0.018), node='switch_engine')
+    box('iron', (W - 0.117, 1.837, z), (0.02, 0.100, 0.018), .002, node='switch_engine')
 for y in (1.206, 1.306, 1.406):
     box('bronze', (W - 0.19, y, 4.23), (0.018, 0.009, 0.225))
 
 # Slats on the lower grille and the shadow edge of the recessed switchboard.
 for h in (1.875, 1.964, 2.053):
-    box('iron', (W - .197, h - .576, 4.246), (.016, .012, .182))
+    box('iron', (W - .193, h - .576, 4.246), (.021, .012, .182))
 for z in (3.068, 4.052):
     box('iron', (W - .163, 1.474, z), (.009, 1.085, .013))
 for h in (.932, 2.012):
@@ -1153,20 +1135,20 @@ def mark(mat, depth, path):
     face(mat, [(W - depth, y, z) for z, y in path], (-1,0,0))
 
 for y in (1.755, 1.595, 1.395):
-    mark('recess', .190, [(3.081,y-.012),(3.207,y-.012),(3.207,y+.012),(3.081,y+.012)])
+    mark('recess', .1895, [(3.081,y-.012),(3.207,y-.012),(3.207,y+.012),(3.081,y+.012)])
 for z in (3.04, 4.08):
     for y in (1.014, 1.958):
-        mark('steel', .162, [(z+.009*cos(t),y+.009*sin(t)) for t in (j*TAU/8 for j in range(8))])
+        mark('steel', .1603, [(z+.009*cos(t),y+.009*sin(t)) for t in (j*TAU/24 for j in range(24))])
 for i in range(3):
     z = 3.304 + .072*i
-    mark('bronze', .188, [(z-.018,1.083),(z+.018,1.083),(z+.018,1.096),(z-.018,1.096)])
-mark('ink', .202, [(3.591,1.135),(3.606,1.135),(3.604,1.225),(3.594,1.225)])
-mark('ink', .202, [(3.592,1.105),(3.606,1.105),(3.606,1.119),(3.592,1.119)])
+    mark('bronze', .1855, [(z-.018,1.083),(z+.018,1.083),(z+.018,1.096),(z-.018,1.096)])
+mark('ink', .2005, [(3.591,1.135),(3.606,1.135),(3.604,1.225),(3.594,1.225)])
+mark('ink', .2005, [(3.592,1.105),(3.606,1.105),(3.606,1.119),(3.592,1.119)])
 for z in (2.657, 2.757):
     box('iron', (W-.109,1.762,z), (.054,.015,.014), node='switch_engine')
 for z in (3.766, 3.987, 4.2):
-    mark('brass', .436, [(z-.004,1.763),(z+.004,1.763),(z+.004,1.823),(z-.004,1.823)])
-    mark('brass', .436, [(z-.03,1.789),(z+.03,1.789),(z+.03,1.797),(z-.03,1.797)])
+    mark('brass', .4344, [(z-.004,1.763),(z+.004,1.763),(z+.004,1.823),(z-.004,1.823)])
+    mark('brass', .4344, [(z-.03,1.789),(z+.03,1.789),(z+.03,1.797),(z-.03,1.797)])
 
 # Rolled throats at the copper elbow and the upper branch.
 for level in (2.592, 2.607):
@@ -1180,17 +1162,19 @@ for level in (2.81, 3.371):
     disk('iron', (W - .026, level, P), .093, .052, 'x', 16)
 disk('iron', (-W + .026, 2.186, P), .073, .052, 'x', 16)
 
-# Keep each rounded pivot inside the previous pull's lateral travel.
-# The grip outline stays fixed. Only the top two bosses set this dimension.
+# Fit the dark bearing and backing to the original animation envelope. The grip,
+# head and washer stay concentric on the grip centreline.
 for (paint, _, node), mesh in pending.items():
-    if node.startswith('pull_'):
-        lo = min(v.co.x for v in mesh.verts)
-        hi = max(v.co.x for v in mesh.verts)
-        span = .127136 if abs((lo + hi) / 2) > S else .137878
-        if hi - lo > span:
-            centre = (lo + hi) * .5
-            for v in mesh.verts:
-                v.co.x = centre + (v.co.x - centre) * span / (hi - lo)
+    if not node.startswith('pull_') or paint != 'ink':
+        continue
+    lo = min(v.co.x for v in mesh.verts)
+    hi = max(v.co.x for v in mesh.verts)
+    outer = abs((lo + hi) * .5) > S
+    low, high = (1.847229, 1.974365) if outer else (1.636597, 1.774475)
+    if hi < 0:
+        low, high = -high, -low
+    for v in mesh.verts:
+        v.co.x = low + (v.co.x - lo) * (high - low) / (hi - lo)
 
 for (mat, smooth, node), bm in pending.items():
     bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=0.00001)
@@ -1246,5 +1230,149 @@ def shade_room(mesh):
 
 for ob in model.made.values():
     shade_room(ob.data)
+
+def enamel():
+    """Bake the drawn plate returns and pressed fasteners into the GLB.
+    Each panel takes one sheet. Continuous metal uses the kit's metre UVs.
+    """
+    import bpy
+    import numpy as np
+
+    sheets = {'plate', 'wall', 'crown'}
+    size = 512
+    y, x = (np.indices((size, size), dtype=np.float32) + .5) / size
+    u, v = np.minimum(x, 1-x), np.minimum(y, 1-y)
+    edge = np.minimum(u, v)
+    bolt = np.hypot(u - .037, v - .052)
+    brush = np.sin(TAU * (y*67 + .11*np.sin(TAU*x*2)))
+    sheen = .985 + .008*brush + .007*np.cos(TAU*(2*x+y))
+    coat = sheen.copy()
+    coat[edge < .013] *= 1.21
+    coat[edge < .007] *= .46
+    coat[bolt < .015] *= .32
+    coat[bolt < .011] *= 2.7
+    coat[(bolt < .009) & (v > .054)] *= 1.55
+    height = np.clip(edge/.012, 0, 1) * 1.3 + np.clip(1-bolt/.015, 0, 1)**.65 * 2
+    height += .012*brush
+
+    def image(name, data, raw=False):
+        rows, cols = data.shape[:2]
+        im = bpy.data.images.new(name, cols, rows, alpha=False)
+        if raw:
+            im.colorspace_settings.name = 'Non-Color'
+        rgba = np.ones((rows, cols, 4), dtype=np.float32)
+        # Generated byte images store encoded channel values.
+        rgba[:,:,:3] = data if raw else np.where(data < .0031308, 12.92*data, 1.055*data**(1/2.4)-.055)
+        im.pixels.foreach_set(rgba.ravel())
+        im.update()
+        im.pack()
+        return im
+
+    def relief(name, field):
+        dy, dx = np.gradient(field)
+        vec = np.stack((-dx, -dy, np.ones_like(dx)), axis=2)
+        vec /= np.linalg.norm(vec, axis=2, keepdims=True)
+        return image(name, vec*.5+.5, True)
+
+    embossed = relief('pressed corners', height)
+    rolled = relief('painted steel', .017*brush)
+    # The flange tile wraps once around a casting. The two dark rows
+    # on the side plates are the drawn vertical rivet lines in frame 55.
+    def hardware(kind):
+        # Separate texel pitches for the long shell and the short rims.
+        dims = (64, 2048) if kind == 'flange' else (512, 1024)
+        v, u = (np.indices(dims, dtype=np.float32) + .5) / np.array(dims)[:,None,None]
+        grain = np.sin(TAU * (v*23 + .1*np.sin(TAU*u*2)))
+        pigment = .99 + .01*grain
+        bump = .017*grain
+        if kind == 'flange':
+            # Preserve the irregular stud pitch measured in the front view.
+            dist = np.ones_like(u)
+            for i in range(16):
+                phase = .214 + {2: .03, 14: .023, 15: -.013}.get(i, 0)
+                delta = ((u-i/16-phase/TAU+.5) % 1 - .5)*TAU*1.4
+                dist = np.minimum(dist, np.hypot(delta, (v-.5)*.24))
+            pigment[dist < .049] = .29
+            pigment[dist < .036] = 1.19
+            pigment[(dist < .030) & (v > .535)] = 1.46
+            bump += np.clip(1-(dist/.04)**2, 0, 1)*2
+        else:
+            arc = np.abs((u-.5)*TAU)
+            dy = ((v*3.48-.33+.129) % .258) - .129
+            dist = np.hypot((arc-1.101)*R, dy)
+            holes = (dist < .029) & (v > .085) & (v < .85)
+            pigment[holes] = .48
+            bump[holes] -= (1-dist[holes]/.029)*1.8
+        return image(kind+' ironwork', np.repeat((pigment/1.5)[:,:,None],3,axis=2)), relief(kind+' press', bump)
+
+    drums = {name: hardware(name) for name in ('flange', 'shell')}
+    for obj in model.made.values():
+        mesh = obj.data
+        uv = mesh.uv_layers.active.data
+        for poly in mesh.polygons:
+            name = mesh.materials[poly.material_index].name
+            if name in drums:
+                # Isolate just the vertical lands of the lathed bands.
+                px, back, h = poly.center
+                axis = math.copysign(S, px)
+                rad = math.hypot(px-axis, Z+back)
+                barrel = name == 'shell' and h < 3.48
+                belt = (name == 'flange' and 1.39 < rad < 1.401 and abs(poly.normal.z) < .01 and
+                        (.018 < h < .186 or 3.305 < h < 3.515))
+                mid = math.atan2(px-axis, Z+back) + math.copysign(.067, px)
+                for i in poly.loop_indices:
+                    if not (belt or barrel):
+                        # A neutral patch for the covers sharing this red.
+                        uv[i].uv = (.5, .05)
+                        continue
+                    x0, b0, level = mesh.vertices[mesh.loops[i].vertex_index].co
+                    theta = math.atan2(x0-axis, Z+b0) + math.copysign(.067, x0)
+                    unwrapped = mid + math.remainder(theta-mid, TAU)
+                    if barrel:
+                        uv[i].uv = .5 + unwrapped/TAU, level/3.48
+                    else:
+                        uv[i].uv = unwrapped/TAU, .5+(level-(.109 if h < 1 else 3.41))/.24
+                continue
+            if name not in sheets:
+                continue
+            if poly.area < .08 or len(poly.vertices) != 4:
+                for i in poly.loop_indices:
+                    uv[i].uv = .5 + uv[i].uv.x*.04, .5 + uv[i].uv.y*.04
+                continue
+            for i, tex in zip(poly.loop_indices, [(0,0), (1,0), (1,1), (0,1)]):
+                uv[i].uv = tex
+
+    # Keep the palette on the material factor. Share the same pigment
+    # modulation across the three colours of the riveted plates.
+    press = image('plate edge and stud', np.repeat((coat / 1.3)[:,:,None], 3, axis=2))
+    paint = image('satin enamel', np.repeat(sheen[:,:,None], 3, axis=2))
+    for mat in model.mats.values():
+        if mat.name not in sheets | {'shell', 'flange', 'flagstone', 'controls', 'door', 'red', 'pipe'}:
+            continue
+        tree = mat.node_tree
+        shader = next(n for n in tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        color = shader.inputs['Base Color']
+        texture = tree.nodes.new('ShaderNodeTexImage')
+        texture.image = press if mat.name in sheets else paint
+        if mat.name in drums:
+            texture.image = drums[mat.name][0]
+        pigment = tree.nodes.new('ShaderNodeMix')
+        pigment.data_type = 'RGBA'
+        pigment.blend_type = 'MULTIPLY'
+        pigment.inputs[0].default_value = 1
+        scale = 1.5 if mat.name in drums else 1.3 if mat.name in sheets else 1
+        pigment.inputs[6].default_value = tuple(k * scale for k in color.default_value[:3]) + (1,)
+        tree.links.new(texture.outputs[0], pigment.inputs[7])
+        tree.links.new(pigment.outputs[2], color)
+        bump = tree.nodes.new('ShaderNodeTexImage')
+        bump.image = embossed if mat.name in sheets else rolled
+        if mat.name in drums:
+            bump.image = drums[mat.name][1]
+        normal = tree.nodes.new('ShaderNodeNormalMap')
+        tree.links.new(bump.outputs[0], normal.inputs['Color'])
+        tree.links.new(normal.outputs[0], shader.inputs['Normal'])
+
+
+enamel()
 if __name__ == '__main__':
     model.write(OUT)
