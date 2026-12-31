@@ -20,6 +20,7 @@ export { create, shine } from './darkmatter.js';
 export * from './shape.js';
 import { LOW, STAIR, OPENING, SHAFT, DOOR, SLOT, lipAt, skinAt, stripeY } from './shape.js';
 
+const BERTHED = 8.71;                               // the height it is given a berth by (build)
 const LEAF = { travel: 0.58, open: [0, 0.55] };
 const TAU = 2 * Math.PI;
 
@@ -470,6 +471,13 @@ export function build(g, m) {
   for (const group of Object.values(grounded(made, ['ground']))) g.add(group);
   const hatch = made.nodes.hatch;
   hatch.name = 'pe-bubble-hatch';
+  // The hall seats each bay's shorter ships on its floor and the taller on its terrace, by the height of their
+  // boxes at rest (world/bowl.js). Tipped up on its cradle this one is 16 m tall and swings its tail 4 m
+  // aft, which strikes the terrace's rail from a floor berth: it goes on being berthed by the height it
+  // always has been, 34 cm over its fin, by a mark nothing draws.
+  const mark = box(g, 0.02, 0.02, 0.02, paints.dark, 0, BERTHED - 0.01, -5.2, false);
+  mark.name = 'pe-berthed-height';
+  mark.visible = false;
   const { burn, pilot, plumes, jets, glow: flare } = engineLight(piece.engine, mouthsOf(made.root, paints.nozzle_bore));
 
   // The gear: each leg the model's own node on its pivot, folding into the belly as the ship lifts.
