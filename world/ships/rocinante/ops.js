@@ -13,7 +13,7 @@
 //   controls                 the couches, the stations, the plot, the ladders and the doors
 //   idle(t, own, drive)      the plot, the stations, and the lamps in battle
 import { THREE, basic, sign, std, text } from '../../../storyboard/rig.js';
-import { AREAS as ALL, DOORWAYS as WAYS, OPS, inOps } from './plan.js';
+import { AREAS as ALL, DOORWAYS as WAYS, DECKS, OPS, inOps } from './plan.js';
 import { surfaces, lamps, bin, quad, pipe, mesh, meshes, hitBox, hash, screenFrame, SCREEN as INK, LAMPS } from './kit.js';
 import { read, deckModel, roomLamps, spill, spillLight, glassOf, pane, livePane, blank } from './model.js';
 import { frame, holder, redraw, ink, rings, readout, fittedText, hullCameras } from './faces.js';
@@ -45,6 +45,9 @@ const ROOM_LAMPS = [
   { at: [0, 1.9, 3.2], color: '#34A2CE', power: 4.4, reach: 6 },
   { at: [0, 4.0, 5.7], color: '#2E9ED0', power: 9.5, reach: 11 },
 ];
+// The lamp in the head of the cockpit's hatch. Up on the gantry the first of the entry's, which is
+// under the deck there, burns in its place.
+const HATCH_LAMP = { at: [0, 4.75, 11.0], color: '#D6F0FA', power: 3.0, reach: 3.4 };
 const FROSTED = 4;                                  // the first of them, the frosted panels', which stay white at battle stations
 const LADDER = 8;                                   // the one before the companion ladder, whose steel is grey-pink at battle stations, not red (frame 29)
 const ROSE = new THREE.Color('#D49AB4');
@@ -374,12 +377,12 @@ export function build({ zones, parts }) {
   hitBox(zone, 'roci-lift-ops', 1.6, 2.1, 0.12, ...inOps([0, 1.15, 0.04]));
 
   // The ladders' handles: the companion ladder, the entry well, and up on the gantry its head and
-  // the bulkhead the cockpit lies behind.
+  // the cockpit's hatch with the four rungs up to its sill.
   hitBox(zone, 'roci-ladder-up-ops', 0.8, 2.2, 0.5, ...inOps([0, 1.25, 5.35]));
   const [wellX, wellZ] = OPS.well.at;
   hitBox(zone, 'roci-ladder-down-ops', 1.0, 0.6, 1.6, ...inOps([wellX, 0.25, wellZ]));
   hitBox(zone, 'roci-ladder-down-gantry', 0.8, 0.9, 0.4, ...inOps([0, 3.35, 6.35]));
-  hitBox(zone, 'roci-ladder-up-gantry', 2.4, 1.7, 0.2, ...inOps([0, 3.95, 11.6]));
+  hitBox(zone, 'roci-ladder-up-gantry', 1.0, 2.0, 0.28, ...inOps([0, 3.97, 11.55]));
   return own;
 }
 
@@ -450,6 +453,15 @@ export const controls = [
 export function idle(t, own, drive = {}) {
   if (!own?.couches) return;
   own.now = t;
+  const aloft = !!drive.feet && drive.feet.y > (DECKS.ops + DECKS.gantry) / 2;
+  if (aloft !== own.aloft) {
+    own.aloft = aloft;
+    const [light, { at, color, power, reach }] = [own.lights[0], aloft ? HATCH_LAMP : ROOM_LAMPS[0]];
+    light.position.set(...inOps(at));
+    light.distance = reach;
+    light.userData.rest.set(color);
+    light.userData.power = power;
+  }
   const cast = castOf(t, own, drive);
   const { phase, shudder } = cast;
   if (own.sat && !drive.seated && t - own.satAt > 0.8) own.sat = null;

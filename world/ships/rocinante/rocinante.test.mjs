@@ -828,6 +828,9 @@ test("Rocinante's ops is its Blender model: four couches to sit in, each over it
     assert.ok(mesh.material.isMeshBasicMaterial, `${mesh.material.name} glows`);
     assert.equal(mesh.material.vertexColors, /^lamp(Frost|Lens)/.test(mesh.material.name), `${mesh.material.name} takes the light its corners carry only where that dies away`);
   });
+  const boxOf = (name) => new THREE.Box3().setFromObject(zone.getObjectByName(name));
+  const forward = boxOf(controls.find((c) => c.id === 'gantry-up').part);
+  for (const name of ['hatch_cockpit', 'ladder_cockpit']) assert.ok(forward.containsPoint(boxOf(name).getCenter(new THREE.Vector3())), `the way up to the cockpit is worked on ${name}`);
   const [left, right] = ['door_entry_l', 'door_entry_r'].map((name) => zone.getObjectByName(name));
   let widest = 0;
   rideLift(room, 'ops-lift', ({ p }) => { if (p < 0.4) widest = Math.max(widest, Math.min(left.position.x, -right.position.x)); });
