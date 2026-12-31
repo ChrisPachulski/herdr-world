@@ -14,6 +14,25 @@ export function lunge(her, dx, dz) {
   return her.turned;
 }
 export const stance = () => ({ gone: 0, last: 0, seenAt: 0, turned: null, looks: 0, away: false });
+// Whether any of her is in the picture. three.js draws whatever a ball round her touches, and the ball is a metre
+// wider than she is: turned from, she was still drawn, and so still stone, for ten degrees after the last of her
+// had left. m: the picture's matrix times her own, sixteen numbers; ends: her box, low corner then high; place: her
+// corners, three numbers each. The box is asked first, then the corners, which are a centimetre apart.
+export function sighted(m, ends, place) {
+  const at = (x, y, z) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[3] * x + m[7] * y + m[11] * z + m[15]];
+  const past = [0, 0, 0, 0, 0];                       // how many of the box's corners lie left, right, below, above, behind
+  for (let k = 0; k < 8; k += 1) {
+    const [x, y, w] = at(ends[k & 1 ? 3 : 0], ends[k & 2 ? 4 : 1], ends[k & 4 ? 5 : 2]);
+    [x < -w, x > w, y < -w, y > w, w <= 0].forEach((out, side) => { if (out) past[side] += 1; });
+  }
+  if (past.includes(8)) return false;
+  for (let i = 0; i < place.length; i += 3) {
+    const [x, y, z] = [place[i], place[i + 1], place[i + 2]];
+    const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+    if (w > 0 && abs(m[0] * x + m[4] * y + m[8] * z + m[12]) <= w && abs(m[1] * x + m[5] * y + m[9] * z + m[13]) <= w) return true;
+  }
+  return false;
+}
 // One picture later: t the time, drawn whether any of it was in the last one, (dx, dz) the way to who is there.
 // Returns the bearing it now faces and its pose (weeping, watching or reaching), or null while it stands as it did.
 export function restand(her, t, drawn, dx, dz, ready = true) {

@@ -3,7 +3,7 @@
 // her eyes, her hands come down, and her hands out. She is only ever found standing still.
 import { THREE } from './kit.js';
 import { read } from '../../../hullglb.js';
-import { lunge, restand, stance, touched } from './art-stance.js';
+import { lunge, restand, sighted, stance, touched } from './art-stance.js';
 
 const NEAR = 7;                                       // within this many metres every feather is drawn
 const DARK = 0.22;                                    // seconds after the lamps begin to fail until they are at their lowest
@@ -56,6 +56,7 @@ export function weeper({ room, at, stone, later, night, plain, falter = () => {}
   group.rotation.y = 0.16;
   room.add(group);
   let fresh = false;
+  const eye = new THREE.Matrix4();                    // the picture's matrix times hers, for whoever is drawing her
   const levels = plain ? ['far'] : ['far', 'near'];
   const drawn = [];                                   // { mesh, level, pose }: pose null is always there
   const shade = {};
@@ -76,7 +77,11 @@ export function weeper({ room, at, stone, later, night, plain, falter = () => {}
     const nothing = new THREE.MeshBasicMaterial();
     const stand = (of, name) => {
       const mesh = new THREE.Mesh(shape(file, of, name), stone);
-      mesh.onBeforeRender = () => { fresh = true; };
+      mesh.geometry.computeBoundingBox();
+      const ends = [...mesh.geometry.boundingBox.min.toArray(), ...mesh.geometry.boundingBox.max.toArray()];
+      const place = mesh.geometry.attributes.position.array;
+      // Drawn is not yet seen: three.js draws her while the ball round her is in the picture, so her corners are asked.
+      mesh.onBeforeRender = (renderer, scene, camera) => { fresh ||= sighted(eye.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld).elements, ends, place); };
       mesh.visible = false;
       group.add(mesh);
       drawn.push({ mesh, level: of, pose: name });
