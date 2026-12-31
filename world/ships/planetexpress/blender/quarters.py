@@ -66,11 +66,44 @@ def box(m,x,y,z,w,h,d,b=0,node=None):
 
 
 def cyl(m,x,y,z,r,h,axis='y',n=16,node=None,b=0):
-    add(m,kit.cylinder(r,h,(x,y,z),axis,n,b),node)
+    if r<=.014 and h<=.006 and axis in ('x','z'):
+        # Flat inked rivet centres in recessed stations.
+        disc=bmesh.new()
+        def point(a):
+            if axis=='z':
+                return (x+r*cos(a),y+r*sin(a),z+h*.5)
+            sign=1 if x<1 else -1
+            return (x+sign*h*.5,y+r*cos(a),z+sign*r*sin(a))
+        disc.faces.new([disc.verts.new(point(i*tau/24)) for i in range(24)])
+        add(m,disc,node)
+        return
+    shape=kit.cylinder(r,h,(x,y,z),axis,max(24,n),b)
+    if room=='closet' and axis=='y' and not b and (r>=.032 or m in ('cap','label','gun','rose','mint','wine','copper','roll')):
+        shape.normal_update()
+        bmesh.ops.delete(shape,geom=[f for f in shape.faces if f.normal.y<-.999],context='FACES')
+    if m=='rung' or (m=='rail' and axis=='z'):
+        # End faces inside solid sockets.
+        shape.normal_update()
+        idx='xyz'.index(axis)
+        bmesh.ops.delete(shape,geom=[face for face in shape.faces
+                         if abs(face.normal[idx]) > .999],context='FACES')
+    add(m,shape,node)
 
 
 def path(m,points,r,n=6,node=None,steps=1):
-    add(m,kit.tube(points,r,n,steps),node,65)
+    if (m in ('ink','lilac','crease','steel','copper') and r<=.0065
+            and min(p[1] for p in points)>1.98 and max(p[2] for p in points)<.08
+            and min(p[0] for p in points)>1):
+        stroke(points,2*r,m)
+        return
+    if room=='closet' and m in ('ink','grain','fold','bay','deep') and r<=.0031 and steps==1:
+        stroke(points,2*r,m)
+        return
+    tube=kit.tube(points,r,n,steps)
+    if m=='twine':
+        # Both cut ends terminate inside the bound edge.
+        bmesh.ops.delete(tube,geom=tube.faces[:][-2:],context='FACES_ONLY')
+    add(m,tube,node,85)
 
 
 def slab(m,points,z,d=.004,node=None,plane='xy',b=0):
@@ -96,6 +129,53 @@ def portal(c,width,height,v,node):
         box('casing',x,height/2,v-.012,.047,height,.092,.004)
         box('edge',x,height/2,v-.060,.012,height,.005)
     box('casing',c,height+.03,v,width+.11,.06,.10,.005)
+
+
+def writing_desk():
+    # The cabinet narrows towards the wall. Apply the same shear to all
+    # the parts on the long face, including the mounting feet of the handles.
+    def tapered(mat,centre,size,radius,slope=.174):
+        mesh=kit.box(*size,centre,bevel=radius)
+        for v in mesh.verts:
+            v.co.x-=slope*(v.co.z-2.3535)
+        add(mat,mesh)
+
+    tapered('rail',(.224,.045,2.612),(.329,.090,.365),.006,.074)
+    body=kit.box(.481,.677,.523,(.2485,.4215,2.615),bevel=.010)
+    for point in body.verts:
+        # The rear relief clears the existing 104 mm skirting return.
+        if point.co.z>2.803 and point.co.y<.100:
+            point.co.y+=.027
+        point.co.x-=.090*(point.co.z-2.3535)/.523*point.co.x/.475
+    add('desk',body)
+    # Green rubber bullnose with a black gasket under the overhang.
+    for m,y,h in (('lip',.784,.036),('ink',.764,.008)):
+        top=kit.box(.522,h,.555,(.261,y,2.601),bevel=min(.012,h*.38),segments=2)
+        for point in top.verts:
+            point.co.x-=.13*(point.co.z-2.3235)/.555*point.co.x/.522
+        add(m,top)
+    path('ink',[(.5228-.13*t,.778,2.3235+.555*t) for t in (.017,.972)],.0025,5)
+    box('ink',.26,.778,2.323,.493,.005,.002)
+    # Stamped fronts and bridge pulls, with a matching bank of shallow
+    # card drawers under the short edge visible beside the doorway.
+    for y in (.204,.421,.638):
+        tapered('rail',(.490,y,2.615),(.009,.212,.476),0)
+        tapered('desk',(.497,y,2.615),(.014,.203,.465),.005)
+        for z in (2.533,2.697):
+            tapered('trim',(.527,y+.021,z),(.052,.022,.019),.004)
+        tapered('edge',(.553,y+.021,2.615),(.025,.026,.192),.006)
+        box('rail',.245,y,2.351,.435,.212,.009)
+        box('desk',.245,y,2.343,.427,.203,.016,.005)
+        for x in (.172,.318):
+            box('trim',x,y+.021,2.315,.018,.022,.044,.004)
+        box('edge',.245,y+.021,2.292,.178,.025,.023,.006)
+        box('ink',.245,y-.035,2.333,.109,.037,.005)
+        box('steel',.245,y-.035,2.330,.094,.024,.002)
+    # Binding strip under the worktop and shadow line over the toe space.
+    for y in (.091,.747):
+        tapered('steel',(.491,y,2.615),(.012,.009,.506),.002)
+        box('steel',.247,y,2.351,.46,.009,.008,.002)
+
 
 
 def quarters():
@@ -126,19 +206,23 @@ def quarters():
     slab('jamb',[(a,2.05),(a+.071,2.065),(a,1.99)],-.034,.012,plane='zy')
     slab('jamb',[(b,2.065),(b-.064,2.062),(b,2.013)],-.034,.012,plane='zy')
     # The corner stops sit inside the reveal behind the panel.
-    slab('jamb',[(.316,.605),(.425,.63),(.463,1.995),(1.483,1.742),
+    slab('jamb',[(.316,.605),(.425,.63),(.463,1.994),(1.483,1.741),
                  (1.483,2.075),(.316,2.075)],-.038,.0014,plane='zy',node='door_quarters')
-    slab('steel',[(.316,2.061),(.448,2.035),(1.369,1.936),(1.425,1.935),
+    slab('steel',[(.316,2.061),(.448,2.002),(1.369,1.921),(1.425,1.920),
                   (1.46,1.929),(1.48,1.912),(1.483,2.074),(.316,2.074)],
          -.037,.001,plane='zy',node='door_quarters')
     path('ink',[(-.039,1.93,1.470),(-.039,1.948,1.451),(-.039,1.952,1.409),
                 (-.039,1.973,1.26),(-.039,2.035,.45)],.002,5,'door_quarters',2)
     for v in (1.207,1.290):
-        box('trim',-.037,1.791,v,.0016,.090,.028,0,'door_quarters')
+        box('trim',-.037,1.873,v,.0016,.074,.028,0,'door_quarters')
+    # Return of the steel brow into the sliding track.
+    slab('jamb',[(.316,2.070),(.454,2.018),(1.41,1.924),(1.48,1.886),
+                 (1.48,1.859),(1.405,1.898),(.454,1.994),(.316,2.049)],
+         -.013,.043,plane='zy')
     # Paired reveal rules around the rounded steel head.
-    path('jamb',[(.009,2.016,.365),(.009,1.989,.47),(.009,1.939,1.306),
-                 (.009,1.927,1.410),(.009,1.902,1.468),(.009,1.856,1.480)],.005,6,steps=2)
-    path('ink',[(.008,2.009,.40),(.008,1.939,1.306),(.008,1.923,1.41),
+    path('jamb',[(.009,2.032,.365),(.009,2.002,.47),(.009,1.908,1.306),
+                 (.009,1.900,1.410),(.009,1.894,1.468),(.009,1.856,1.480)],.005,6,steps=2)
+    path('ink',[(.008,2.009,.40),(.008,1.900,1.306),(.008,1.892,1.41),
                  (.008,1.891,1.47),(.008,1.829,1.479)],.004,5)
     # Curved corner ribs, paired foot seams and recessed heads.
     for u,s in ((.018,1),(W-.018,-1)):
@@ -147,8 +231,8 @@ def quarters():
         box('glint',u+s*.033,1.30,.070,.008,2.60,.006)
         for i in range(6):
             y=.414+i*.416
-            oval('ink',u,y,.083,.012,.018,8)
-            oval('glint',u+.003,y,.086,.005,.013,8)
+            oval('ink',u,y,.080,.012,.018,8)
+            oval('glint',u+.003,y,.0815,.005,.013,8)
     for u in (0,W):
         for a0,b0 in ([(0,a),(b,D)] if not u else [(0,D)]):
             box('trim',abs(u-.031),.052,(a0+b0)/2,.062,.104,b0-a0,.005)
@@ -159,10 +243,10 @@ def quarters():
     box('glint',W/2,.022,.054,W,.017,.005)
     box('ink',W/2,.093,.054,W,.009,.006)
     for u in (.32,.67,1.05,1.40,1.85,2.23,2.60):
-        oval('ink',u,.080,.055,.013,.018,8)
-        oval('glint',u+.003,.080,.058,.006,.012,8)
-    for x in (.30,.79):
-        path('ink',[(x,.325,.229),(x,3.015,.229)],.0035,4)
+        oval('ink',u,.080,.055,.013,.018,12)
+        oval('glint',u+.003,.080,.056,.006,.012,10)
+    for x in (.29,.80):
+        stroke([(x,.325,.229),(x,3.015,.229)],.007)
     # The deck plate returns just below the wall. Each narrow stripe has a dark partner.
     for u in (.096,W-.096):
         box('ink',u,.009,.08,.012,.012,.06)
@@ -173,63 +257,93 @@ def quarters():
         box('rail',u,1.687,.190,.055,2.746,.075,.009)
         box('rung',u-.013,1.686,.229,.012,2.728,.003)
         for y in (.363,2.89):
-            cyl('rail',u,y,.09,.024,.18,'z',10)
-            cyl('trim',u,y,.015,.047,.03,'z',12)
-    for k in range(8):
-        cyl('rung',.539,(.694,1.009,1.319,1.665,2.005,2.377,2.67,3.01)[k],.197,.027,.50,'x',18)
+            cyl('rail',u,y,.09,.024,.18,'z',24)
+            cyl('trim',u,y,.015,.047,.03,'z',24)
+    treads=(.694,1.009,1.319,1.665,2.005,2.377,2.67,3.01)
+    for y in treads:
+        cyl('rung',.543,y,.197,.027,.455,'x',24)
     # Desk intruding at lower left. Teal oval plate on the opposite wall.
-    cabinet=kit.box(.481,.76,.523,(.2485,.38,2.615),bevel=.009)
-    for point in cabinet.verts:
-        point.co.x-=.090*(point.co.z-2.3535)/.523*point.co.x/.475
-    add('desk',cabinet)
-    # The leading edge of the writing surface flares toward the door.
-    for m,y,h in (('lip',.784,.036),('ink',.764,.008)):
-        top=kit.box(.522,h,.555,(.261,y,2.601),bevel=min(.009,h*.32))
-        for point in top.verts:
-            point.co.x-=.13*(point.co.z-2.3235)/.555*point.co.x/.522
-        add(m,top)
-    path('ink',[(.522,.781,2.334),(.393,.781,2.87)],.0045,6)
-    cyl('trim',W-.012,.977,1.187,.206,.024,'x',44)
+    writing_desk()
+    # Rolled inspection bezel. Its left tangent just enters the camera matte.
+    cyl('trim',W-.012,.977,1.351,.206,.024,'x',32)
+    bezel=kit.lathe([(.184,-.001),(.195,.004),(.205,-.001)],32)
+    add('ink',kit.move(kit.turn(bezel,'z',90),W-.024,.977,1.351))
     for y in (.837,1.126):
-        cyl('ink',W-.026,y,1.187,.012,.006,'x',8)
-    for u in (.279,.798):
-        for y in (.356,2.89):
-            cyl('glint',u,y,.038,.033,.011,'z',18)
-            cyl('ink',u,y,.045,.013,.006,'z',10)
+        cyl('ink',W-.026,y,1.351,.012,.006,'x',24)
+    for u in (.288,.798):
+        for y in (.363,2.89):
+            oval('glint',u,y,.031,.033,.033,24)
+            oval('ink',u,y,.032,.013,.013,24)
     # Paired foot seams and ladder tread edges.
-    for y in (.694,1.009,1.319,1.665,2.005,2.377,2.67,3.01):
+    for y in treads:
         for side in (-1,1):
-            path('ink',[(x,y+side*.025,.207) for x in (.311,.775)],.003,4)
+            stroke([(x,y+side*.024,.2096) for x in (.315,.771)],.006)
+        for x in (.327,.759):
+            shoulder=[(.033,-.012),(.033,.012)]
+            shoulder.insert(2 if x<.54 else 0,(.027,.012 if x<.54 else -.012))
+            sleeve=kit.lathe(shoulder,24)
+            add('rail',kit.move(kit.turn(sleeve,'z',90),x,y,.197))
     for x in (.288,.798):
-        path('ink',[(x-.026,.321,.229),(x-.026,3.04,.229)],.004,5)
+        stroke([(x-.026,.321,.229),(x-.026,3.04,.229)],.008)
+        for y in (.363,2.89):
+            cyl('trim',x,y,.145,.035,.020,'z',24)
+            cyl('rail',x,y,.228,.011,.005,'z',24)
+
+    for h in (.12,2.061):
+        box('edge',-.037,h,.90,.0016,.012,1.08,0,'door_quarters')
+    for v in (a,b):
+        for y in (.164,1.04,1.96):
+            cyl('ink',.008,y,v,.011,.004,'x',24)
+    for y in (.138,1.086,2.117):
+        box('edge',1.44,y,5.116,2.88,.006,.014)
+        box('ink',1.44,y-.006,5.116,2.88,.005,.014)
     # Wall paper, tape at the corners. The graphic and lettering are relief.
-    slab('board',[(1.002,2.008),(1.552,1.985),(1.584,2.92),(1.046,2.94)],.009,.012)
+    slab('board',[(1.002,2.001),(1.552,2.001),(1.584,2.92),(1.046,2.94)],.009,.012)
     for x,s in ((.996,-1),(1.552,1),(1.035,1),(1.574,-1)):
-        add('tape',kit.move(kit.turn(kit.box(.023,.084,.006,bevel=.001),'z',s*-39),x,(2.014 if x==.996 else 1.996) if x in (.996,1.552) else 2.925,.020))
+        add('tape',kit.move(kit.turn(kit.box(.023,.084,.006,bevel=0),'z',s*-39),x,(2.014 if x==.996 else 1.996) if x in (.996,1.552) else 2.925,.020))
     slab('flag',[(1.869,1.76),(1.895,1.441),(2.604,1.669)],.019,.009)
     path('braid',[(1.863,1.757,.03),(1.894,1.445,.03)],.018,8)
     for x,y in ((1.863,1.757),(1.894,1.445)):
-        path('braid',[(x,y,.03),(x-.039,y,.03),(x-.05,y-.073,.035),(x-.064,y-.093,.03)],.008,6,steps=3)
+        path('braid',[(x,y,.03),(x-.039,y,.03),(x-.05,y-.073,.035),(x-.064,y-.093,.03)],.008,6,steps=2)
     path('braid',[(1.898,1.74,.026),(2.505,1.666,.026),(1.918,1.465,.026)],.005,5)
     path('braid',[(1.9,1.446,.033),(1.868,1.415,.034),(1.885,1.367,.034),
-                  (1.872,1.343,.034)],.008,6,steps=3)
+                  (1.872,1.343,.034)],.008,6,steps=2)
     for i in range(2):
         hammock(i)
+    first_piece=len(model.nodes['quarters']['pieces'])
     extras32()
+    # Flatten the illustration and lettering into shallow print layers.
+    for piece in model.nodes['quarters']['pieces'][first_piece:]:
+        for vert in piece.data.vertices:
+            p=vert.co
+            if 1.0<p.x<1.6 and p.y>1.95:
+                p.z=.0153+(p.z-.015)*.082
+            elif 1.79<p.x<2.62 and p.y>1.33:
+                p.z=.024+(p.z-.024)*.16
+    box('board',1.28,2.459,.002,.49,.88,.004)
+    for x,y in ((1.019,2.024),(1.537,2.011),(1.052,2.91),(1.558,2.904)):
+        box('tape',x,y,.010,.018,.022,.020)
+    for x,y in ((1.878,1.744),(1.901,1.454)):
+        cyl('braid',x,y,.012,.011,.024,'z',24)
 
 
 def hammock(i):
     name='hammock_'+str(i+1)
     # Both nets run from the far wall to an unseen spreader.
-    y=.702+1.604*i
-    box('trim',2.415,y+.36,3.41,.93,.062,.060,.006)
+    y=.703+1.604*i
+    # Cantilever carried by a diagonal stay from the side wall.
+    box('trim',2.395,y+.36,3.454,.97,.062,.068,.006)
+    box('plate',2.862,y+.267,3.454,.036,.275,.126,.005)
+    path('trim',[(2.866,y+.159,3.454),(2.063,y+.345,3.454)],.021,24)
     for z in (0,3.42):
-        box('plate',1.969,y+.360,z+.018,.115,.16,.036,.006)
-        cyl('braid',1.969,y+.360,z+.055,.029,.06,'z',12)
+        box('plate',1.969,y+.360,z+(.018 if not z else -.018),.115,.16,.036,.006)
+        cyl('braid',1.969,y+.360,z+(.055 if not z else -.055),.029,.06,'z',12)
+    bridles=[]
     for z,end in ((.437,0),(2.94,3.42)):
         cyl('spar',2.473 if end else 2.222,y,z,.032,.761 if not end else .813,'x',18,name,.004)
         for x in (1.858,2.481):
-            path('rope',[(2.093 if not end else 1.969,y+.346,(.115 if not end else 3.385)),(x+(.298 if end else 0),y,z)],.0125,8,name)
+            path('rope',[(1.969,y+.323,(.105 if not end else 3.304)),(x+(.298 if end else 0),y,z)],.0125,12,name)
+            bridles.append((model.nodes[name]['pieces'][-1],end))
     # Sections interpolate the two traced edges of each unloaded bed.
     # Each station gives (left, right, left drop, right drop, internal sag).
     stations = [
@@ -268,6 +382,8 @@ def hammock(i):
 
         # Carry the outside rim past the centre before the return rises.
         if i:
+            drop+=.019*math.exp(-((t-.424)/.13)**2)
+            drop-=.012*math.exp(-((t-.39)/.124)**2)*(1-w)
             drop-=.003*math.exp(-((t-.49)/.09)**2)*w
             drop-=.032*math.exp(-((t-.502)/.102)**2)*(1-w)**2
             drop+=.010*math.exp(-((t-.612)/.078)**2)*(1-w)**2
@@ -277,21 +393,22 @@ def hammock(i):
         else:
             l+=.085*sin(min(1,t/.40)*pi)
             # Spread the rim as the weave flattens out above the deck.
-            l+=.031*math.exp(-((t-.362)/.056)**2)
+            l+=.034*math.exp(-((t-.326)/.077)**2)
             l+=.022*sin(min(1,t/.135)*pi)
             r-=.022*sin(min(1,t/.51)*pi)
             drop+=.019*w*sin(t*pi)
             drop+=.005*math.exp(-((t-.488)/.088)**2)*(1-w)**2
-            drop-=.022*math.exp(-((t-.43)/.12)**2)*(1-w)**2
+            drop-=.026*math.exp(-((t-.43)/.12)**2)*(1-w)**2
+            drop-=.022*math.exp(-((t-.41)/.095)**2)*w
         return (l+(r-l)*w,y-drop,depth)
 
     for edge in (0,1):
-        path('rope',[net(k/40,edge) for k in range(41)],.0123,7,name)
+        path('rope',[net(k/28,edge) for k in range(29)],.0123,7,name)
         # A darker return under the rolled edge gives the folded hem depth.
         hem=[]
-        for k in range(31):
-            x,h,z=net(k/30,edge)
-            hem.append((x+.008*(1-2*edge),h-.012*sin(k*pi/30),z))
+        for k in range(21):
+            x,h,z=net(k/20,edge)
+            hem.append((x+.008*(1-2*edge),h-.012*sin(k*pi/20),z))
         path('cord',hem,.0045,4,name)
     # Clip each diagonal at the selvage and at the spreader bar.
     pitch = 26 if i else 23
@@ -303,7 +420,7 @@ def hammock(i):
             if stop<=start:
                 continue
             row=[]
-            samples=(8 if i else 10) if j<10 else 3 if j<16 else 2
+            samples=(5 if i else 6) if j<10 else 3 if j<16 else 2
             for k in range(samples+1):
                 w=start+(stop-start)*k/samples
                 t=(j+direction*w*across)/pitch
@@ -312,7 +429,7 @@ def hammock(i):
                     t-=.006*sin(t*tau)
                     t+=.002*sin(t*pi)*sin(2*pi*w)
                     w+=.009*sin(pi*w)*(1-1.5*t)
-                    t+=.009*w*sin(pi*t)
+                    t+=.005*w*sin(pi*t)
                     t+=.008*sin(pi*t)*(w-.5)
                     w-=.009*sin(pi*w)*sin(pi*t)
                 else:
@@ -321,23 +438,21 @@ def hammock(i):
                 # Interlace alternating strands at the crossings.
                 u,h,v=net(t,w)
                 row.append((u,h+.004*direction*sin(across*tau*w+pi/2),v))
-            path('twine',row,.00755 if i else .00715,5 if j<7 else 4,name)
+            path('twine',row,.00755 if i else .00715,4,name)
     # The ends of the mesh are hitched to the spar at the diamond pitch.
     for j in range(1,across):
         for t,side in ((0,1),(1,-1)):
             u,height,z=net(t,j/across)
             path('rope',[(u-.014,height-.026,z),(u,height-.039,z+side*.015),
                          net(t+side*.5/pitch,(j-.5)/across)],.0065,4,name)
-    # Increase the contact area where the two load ropes turn on the bar.
-    for x in (1.858,2.481):
-        cyl('braid',x,y,.437,.040,.026,'x',14,name)
     # Rolled binding at either end of the far bar and the cut end grain.
-    for u in (1.863,2.566):
-        cyl('rope',u,y,.437,.037,.015,'x',16,name,.003)
-    cyl('spar',1.849,y,.437,.032,.014,'x',16,name,.004)
+    for u in (1.891,2.566):
+        band=kit.lathe([(.032,-.0075),(.037,-.0075),(.037,.0075),(.032,.0075)],24)
+        add('rope',kit.move(kit.turn(band,'z',90),u,y,.437),name)
+    cyl('spar',1.849,y,.437,.032,.014,'x',24,name)
     for offset in (-.030,.030):
         path('ink',[(1.858,y+offset,.449),(2.574,y+offset,.449)],.003,4,name)
-    for u in (1.864,2.53):
+    for u in (1.891,2.53):
         path('ink',[(u,y+.033*cos(a),.437+.033*sin(a)) for a in
                     (0,.42,.86,1.3,1.7,2.09,2.5,2.95,3.4)],.003,4,name)
     # The first row loops up around the spar, the outer lines are doubled.
@@ -365,15 +480,18 @@ def hammock(i):
         path('cord',[wrap[-1],(x+sign*.043,y-.022,.472),(x+sign*.06,y-.051,.502)],.007,5,name)
     # A short return from the keeper to the bridle closes the eye splice.
     path('braid',[(1.969,y+.317,.116),(1.975,y+.324,.119),(1.983,y+.335,.122)],.011,6)
+
     # Open eye and curled keeper on both wall plates. Leave the throat
     # open so that the two bridle legs seat against the lower bend.
     for z,sign in ((0,1),(3.42,-1)):
         eye=[(1.969+.036*cos(a),y+.35+.036*sin(a),z+sign*.104)
-             for a in (tau*j/14 for j in range(15))]
-        path('plate',eye,.010,7)
+             for a in (tau*j/24 for j in range(25))]
+        path('plate',eye,.010,6)
         path('braid',[(1.969,y+.36,z+sign*.051),(1.969,y+.376,z+sign*.105),
                       (1.969,y+.352,z+sign*.155),(1.969,y+.314,z+sign*.15),
                       (1.969,y+.317,z+sign*.116)],.012,8)
+    # Register each eye to the mounted plate in fitted space. A global
+    # lateral rescale otherwise leaves the near bridle beside the hook.
     # Keep the original movable mesh bounds, including the unseen spreader.
     # Fit the cords in mesh space before baking, retaining identity pivots.
     points=[v.co for ob in model.nodes[name]['pieces'] for v in ob.data.vertices]
@@ -383,6 +501,21 @@ def hammock(i):
         scale=(hi-lo)/(max(p[axis] for p in points)-first)
         for p in points:
             p[axis]=lo+(p[axis]-first)*scale
+    for piece,end in bridles:
+        # Place the first section in the eye after fitting. In the kit's
+        # game coordinates the Y rotation has already been applied.
+        ring=piece.data.vertices[:12]
+        centre=sum((v.co for v in ring),Vector())/12
+        diff=Vector((2.416 if end else -.796,0,.911))-centre
+        for v in ring:
+            v.co.x+=diff.x
+            v.co.z+=diff.z
+    # The eye defines the highest and rearmost points of the fitted node.
+    for axis,lo,hi in ((0,-.83212638,2.58769894),(1,low,high),(2,-.0021858,1.3095)):
+        a=min(p[axis] for p in points)
+        b=max(p[axis] for p in points)
+        for p in points:
+            p[axis]=lo+(hi-lo)*(p[axis]-a)/(b-a)
 
 
 def extras32():
@@ -396,9 +529,9 @@ def extras32():
     for j,ch in enumerate('MARSU'):
         u=1.936+j*.095+.017*(j==4)
         h=.106-.009*j
-        for stroke in letters[ch]:
+        for line in letters[ch]:
             for mat,r,z in [('ink',.016,.035),('printRed',.009,.054)]:
-                path(mat,[(u+t*.053-.009*k,1.547+.013*j+h*k,z) for t,k in stroke],r,5)
+                stroke([(u+t*.053-.009*k,1.547+.013*j+h*k,z) for t,k in line],r*2,mat)
     path('ink',[(1.865,1.757,.035),(2.597,1.67,.035),(1.898,1.438,.035),
                 (1.865,1.757,.035)],.006,5)
     path('ink',[(1.004,2.014,.025),(1.555,1.992,.025),(1.588,2.907,.025)],.005,5)
@@ -459,34 +592,34 @@ def extras32():
     add('cloth',kit.loft([dict(y=y,cx=1.491+o,cz=1.728,rx=w,rz=d,n=3)
        for y,w,d,o in ((.003,.155,.112,0),(.04,.165,.111,-.008),(.104,.134,.09,.03),(.18,.065,.051,.05))],14))
     for x,y,z in ((1.47,.107,1.731),(1.575,.136,1.680),(1.531,.133,1.713)):
-        path('cloth',[(x-.045,.033,z+.076),(x,y,z+.034),(x+.017,y-.04,z-.033)],.025,8,steps=3)
+        path('cloth',[(x-.045,.033,z+.076),(x,y,z+.034),(x+.017,y-.04,z-.033)],.025,8,steps=2)
     for x,y in ((1.418,.14),(1.624,.177),(1.528,.176)):
-        path('cloth',[(1.482,.049,1.797),(x,y,1.733),(x+.016,.032,1.712)],.028,8,steps=3)
-        path('crease',[(1.492,.049,1.846),(x,y,1.7960),(x+.016,.032,1.762)],.0045,5,steps=4)
+        path('cloth',[(1.482,.049,1.797),(x,y,1.733),(x+.016,.032,1.712)],.028,8,steps=2)
+        path('crease',[(1.492,.049,1.846),(x,y,1.7960),(x+.016,.032,1.762)],.0045,5,steps=2)
     slab('denim',[(.689,1.05),(.741,1.006),(.782,1.015),(.746,1.073),(.724,1.061),(.712,1.084)],.004,plane='xz')
     # Litter visible through the lower net.
-    cyl('glass',2.555,.071,1.116,.061,.165,'y',14,b=.009)
+    cyl('glass',2.555,.0825,1.116,.061,.165,'y',14,b=.009)
     cyl('chalk',2.555,.151,1.116,.052,.009,'y',12)
     cyl('glass',2.541,.171,1.117,.023,.052,'y',10)
     cyl('mint',2.541,.195,1.117,.023,.012,'y',10)
     oval('foam',2.55,.081,1.178,.022,.033,10)
     slab('copper',[(2.568,.516),(2.66,.507),(2.618,.427),(2.506,.512)],.004,plane='xz')
     for x,v in ((2.59,1.032),(2.626,1.18),(2.72,1.23)):
-        add('rollLow',kit.ball(.031,(x,.029,v),10,6))
+        add('rollLow',kit.ball(.031,(x,.029,v),8,4))
     path('wire',[(2.522,.078,1.17),(2.494,.04,1.17),(2.544,.018,1.172)],.006,6,steps=3)
     for i in range(4):
         x=2.64+.017*i
         oval('rollLow',x,1.456+.016*sin(4*i),.004,.014,.009,7,'xz')
     # The end fixings have eyelets and two keeper turns.
     for i in range(2):
-        y=.702+1.604*i
+        y=.703+1.604*i
         cyl('plate',1.961,y+.360,.083,.018,.012,'z',18)
         for u in (1.931,2.007):
             for side in (-1,1):
-                cyl('crease',u,y+.360+.056*side,.039,.007,.006,'z',10)
+                oval('crease',u,y+.360+.056*side,.037,.007,.007,12)
         for x in (1.858,2.481):
-            for off in (-.012,.012):
-                add('rope',kit.move(kit.turn(kit.lathe([(.048,-.01),(.048,.01),(.038,.01),(.038,-.01)],12,closed=True),'z',90),x+off,y,.42),'hammock_'+str(i+1))
+            cuff=kit.lathe([(.032,-.010),(.048,-.010),(.048,.010),(.032,.010)],24)
+            add('rope',kit.move(kit.turn(cuff,'z',90),x,y,.437),'hammock_'+str(i+1))
 
 
 def closet():
@@ -518,19 +651,56 @@ def closet():
         add('shelf',shelf)
         path('bay',[(-.878,y-thickness*.5+(low_rise(z) if y<1.2 else slope*(z-1.264))+.006,z)
                     for z in (.688,1.39,1.756)],.0025,5)
-    box('shelf',-1.125,2.04,1.325,.130,.017,.18,.003)
+    # Carry the high towel stack and carton back to the hull.
+    box('shelf',-1.040,1.996,.974,.300,.025,.511,.004)
+    for z in (1.26,1.65):
+        height=.116-.252*(z-1.455)
+        box('trim',-1.111,2.014+height/2,z,.154,height,.038,.004)
+    box('shelf',-1.070,2.002,1.45,.24,.024,.437,.003)
+    # Extend a narrow seat up to the underside of the sloped box.
+    for z in (1.26,1.65):
+        box('trim',-1.111,2.014+.116-.252*(z-1.455),z,.139,.014,.038,.002)
+    for y in (.154,1.123,2.09):
+        for x in (-.635,.635):
+            oval('edge',x,y,1.849,.014,.014,16)
+    for y in (.554,1.403):
+        box('edge',.011,y,.548,1.607,.009,.009,.001)
+        for x in (-.73,.748):
+            oval('ink',x,y-.024,.545,.010,.010,16)
+    for z in (.79,1.175):
+        box('edge',-1.164,1.926,z,.052,.116,.036,.003)
+        slab('shelf',[(-1.15,1.885),(-1.15,1.984),(-.968,1.984),
+                      (-.968,1.966)],z,.016,b=.003)
     # Fine line on the lip and a rule down the outer carton return.
     path('bay',[(-.877,1.529+.186*(z-1.264),z) for z in (.69,1.29,1.754)],.0022,5)
     path('ink',[(-.875,.775,1.741),(-.875,1.070,1.741)],.003,5)
     # The visible fascia is angled. Matching pads keep the bottle bases level.
     for height,slope,z0,centres in (
-        (1.534,.186,1.264,(1.559,1.383,1.162,1.010)),
+        (1.534,.186,1.264,(1.549,1.371,1.161,.984)),
         (1.056,.284,1.264,(1.785,1.573,1.388,1.123))):
         for z in centres:
             top=height+(low_rise(z) if height<1.2 else slope*(z-z0))
-            box('shelf',-1.003,top-.011,z,.195,.022,.138)
+            pad=kit.box(.235,.047,.15,(-1.011,top-.0235,z))
+            for v in pad.verts:
+                if v.co.y<top-.01:
+                    v.co.y+= (low_rise(v.co.z)-low_rise(z) if height<1.2 else slope*(v.co.z-z))
+            add('shelf',pad)
+    # The last cleaner and pads extend beyond the lip in perspective.
+    box('shelf',-1.032,1.034,1.831,.3,.078,.145,.004)
+    # Stepped fascia with a pale folded return along each shelf.
+    for upper in (False,True):
+        last=1.756
+        for left,right in ((.688,1.39),(1.39,last)):
+            def lip_y(v):
+                return 1.531+.186*(v-1.264) if upper else 1.048+low_rise(v)
+            mesh=kit.box(.012,.011,right-left,(-.877,0,(left+right)/2),bevel=.0015)
+            for v in mesh.verts:
+                v.co.y+=lip_y(v.co.z)-.007
+            add('bay',mesh)
     # Side of entrance
-    box('door',.972,1.1,1.537,.49,2.20,.06)
+    box('door',.972,1.1,1.537,.49,2.20,.06,.004)
+    box('edge',.972,.045,1.573,.48,.08,.014,.003)
+    box('edge',.972,2.155,1.573,.48,.08,.014,.003)
     # Splayed upper return of the dark jamb beside the shelves.
     for mat,x,d in [('casing',.654,1.55),('edge',.736,1.557)]:
         slab(mat,[(x,0),(x+.021,0),(x+.021,1.89),(x+.078,2.16),(x+.078,2.53),
@@ -546,12 +716,18 @@ def rolls(x,y,z,count,r=.11,h=.21,colour='roll'):
         yy=y+h*j
         if j==count-1 and z>.4:
             h+=-.020 if x>.6 else .002
-        rim=[(0,0),(r,0),(r,h-.012),(.976*r,h-.005),(.91*r,h)]
+        rim=[(r,0),(r,h-.012),(.91*r,h)]
+        if z<.4:
+            rim=[(r,0),(r,h)]
         if j==count-1:
-            rim.extend([(.29*r,h),(.28*r,h-.021),(0,h-.021)])
-        else:
-            rim.append((0,h))
-        add(colour,kit.move(kit.lathe(rim,10 if z<.4 else 18),x,yy,z))
+            if z<.4:
+                rim.append((0,h))
+            else:
+                rim.extend([(.29*r,h),(.28*r,h-.021),(0,h-.021)])
+
+        if not j and z>.4:
+            rim.insert(0,(0,0))
+        add(colour,kit.move(kit.lathe(rim,24),x,yy,z),smooth=55)
         # Follow the perspective of each paper cylinder around the crown.
         angle=math.atan2(-x,3.535-z)
         for a in (angle-1.50,angle+1.50):
@@ -577,11 +753,11 @@ def stack(x,y,z,count,w=.36,depth=.25,thick=.036):
         reach=(depth if side else w)*.5
         half=(w if side else depth)*.5
         radi=thick*.495
-        front=half+.009*sin(j*4.2)
+        front=half+.006*sin(j*3.9)+(.014 if side else 0)
         sections=[(-reach,-half),(-reach,front-.012),(-reach*.64,front),
                   (reach*.36,front),(reach*.70,front-.003),(reach,front-.011)]
         if side:
-            sections=[(-reach,-half),(reach,-half),(reach,front-.014),
+            sections=[(-reach,-half),(reach,-half),(reach,front-.010),
                       (.070,front-.002),(-.060,front-.002),(-reach,front-.019)]
         mesh=bmesh.new()
         rings=[]
@@ -592,15 +768,20 @@ def stack(x,y,z,count,w=.36,depth=.25,thick=.036):
                 nose=d-radi*(1-sin(a)) if d>0 else d
                 height=level+radi*cos(a)+.004*sin(18*t+j*.74)+.002*cos(31*t+j*.44)
                 if side:
-                    pos=(x+nose-.010+.076*t,height-.112*t,z+t)
+                    pos=(x+nose-.010+.076*t,height-.144*t,z+t)
                 else:
                     pos=(x+t,height,z+nose)
                 ring.append(mesh.verts.new(pos))
             rings.append(ring)
-        mesh.faces.new(rings[0])
-        mesh.faces.new(rings[-1][::-1])
+        if j==0:
+            mesh.faces.new(rings[-1][::-1])
+        if j==count-1:
+            mesh.faces.new(rings[0])
         for top,bot in zip(rings,rings[1:]):
             for k in range(len(top)):
+                if k==1 and not side or k==0 and side:
+                    # Rear face rests against the panel.
+                    continue
                 mesh.faces.new((top[k-1],bot[k-1],bot[k],top[k]))
         bmesh.ops.recalc_face_normals(mesh,faces=mesh.faces[:])
         add('paper',mesh,smooth=78)
@@ -610,16 +791,16 @@ def stack(x,y,z,count,w=.36,depth=.25,thick=.036):
         for t,d in sections[2:5]:
             height=level+.004*sin(18*t+j*.74)+.002*cos(31*t+j*.44)
             if side:
-                crease.append((x+d-.009+.076*t,height-.112*t,z+t))
+                crease.append((x+d-.009+.076*t,height-.144*t,z+t))
             else:
                 crease.append((x+t,height,z+d+.001))
         if j%3==0:
             crease=crease[:2]
         elif j%3==1:
             crease=crease[1:]
-        path('fold',crease,.0014,4)
+        stroke(crease,.0028,'fold')
         if side:
-            stroke([(x+d-.008+.076*t,level-.112*t,z+t) for t,d in sections[2:]],
+            stroke([(x+d-.008+.076*t,level-.144*t,z+t) for t,d in sections[2:]],
                    .0028,'fold')
         else:
             stroke([(x+t,level+.004*sin(18*t+j*.74),z+d+.002) for t,d in sections[1:]],
@@ -638,7 +819,7 @@ def tissue(x,y,w,h,vertical=False,pull=False):
         oval('plume',x,y+h*.49,z+.105,w*.37,h*.39)
         slab('lilac',[(x-w/2,y+h*.48),(x-.017,y+h*.73),(x+.002,y+h*.50),
                       (x+.026,y+h*.58),(x+w/2,y+h*.72),(x+w/2,y+h*.92),(x+.005,y+h*.65),
-                      (x-.011,y+h*.72),(x-w/2,y+h*.285)],z+.128,.006)
+                      (x-.011,y+h*.72),(x-w/2,y+h*.285)],z+.109,.006)
     else:
         a,b=(.051,.09) if vertical else (.09,.051)
         oval('ink',x,y+h*.49,z+.104,a+.005,b+.005)
@@ -675,8 +856,10 @@ def bottle(x,y,z,r,h,body,cap,label,style='round',angle=0):
         prof=[(0,0),(r,0),(r,h*.64),(.94*r,h*.714),(.74*r,h*.778),(.48*r,neck),(0,neck)]
     if x>0:
         prof=[(0,0),(r,0),(r,h*.60),(.98*r,h*.64),(.85*r,h*.70),(.59*r,h*.747),(.43*r,h*.755),(0,h*.755)]
-        cyl(body,x,y+h*.612,z,r*1.026,.010,'y',16)
-    add(body,kit.move(kit.lathe(prof,12 if z<.4 else 20),x,y,z))
+        prof[2:4]=[(r,h*.607),(r*1.026,h*.612),(r,h*.617)]
+    if x>0 and z<.4:
+        prof=[(0,0),(r,0),(r,h*.64),(.59*r,h*.747),(.43*r,h*.755),(0,h*.755)]
+    add(body,kit.move(kit.lathe(prof[1:],24),x,y,z),smooth=65)
     cyl(cap,x,y+h*(.84 if x>0 else .866),z,(.37 if style=='pump' else .46)*r,h*(.18 if x>0 else .103),'y',14)
     if x>0:
         # The little cans have a raised seam and a deeply ribbed lid.
@@ -707,16 +890,17 @@ def bottle(x,y,z,r,h,body,cap,label,style='round',angle=0):
         cyl('gun',x+.009,y+h*.91,z,.024,.035,'y',18)
         cyl('deep',x+.009,y+h*.87,z,.032,.008,'y',20)
     elif style=='pump':
-        path('gun',[(x,y+h*.90,z),(x-.014,y+h*.982,z),(x+.021,y+h*.981,z),(x+.060,y+h*.92,z)],.010,8,steps=4)
+        path('gun',[(x,y+h*.90,z),(x-.010,y+h*.982,z),(x+.022,y+h*.981,z),(x+.063,y+h*.92,z)],.012,24)
+        cyl('deep',x+.063,y+h*.912,z,.012,.006,'y',24)
     elif x<0:
         cyl(cap,x,y+h*.931,z,r*.36,.072*h,'y',14)
     if x<0 and y<1.4:
         radius=(.37 if style=='pump' else .46)*r+.001
         for a in (.34,.83,1.29,1.72):
             stroke([(x+radius*sin(a),y+h*t,z+radius*cos(a)) for t in (.816,.914)],.003)
-    if (style in ('spray','round') or body=='aqua') and z>.40:
+    if x<0 and (style in ('spray','round') or body=='aqua') and z>.40:
         for a in range(-2,3):
-            box('deep',x+r*.47*sin(.39*a+angle),y+h*(.84 if x>0 else .87),z+r*.47*cos(.39*a+angle),.003,h*(.15 if x>0 else .09),.003)
+            stroke([(x+r*.466*sin(.39*a+angle),y+h*t,z+r*.466*cos(.39*a+angle)) for t in (.825,.911)],.003,'deep')
     if style=='round' and x<0:
         # Nest the lip against the narrowed shoulder.
         path('deep',[(x+r*.992*sin(a),y+h*.711+.005*cos(2*a-1),
@@ -771,41 +955,51 @@ def stores(low_rise):
         box('ink',.006,a,.544,1.612,.005,.005)
         box('bay',.006,b,.544,1.612,.006,.005)
     # Back: tightly packed toilet tissue, folded towels and tissue dispensers.
-    for x,y,count in ((.481,1.40,3),(.702,1.40,3)):
-        rolls(x,y,.431,count,.115,.222)
-    for x in (.308,.508,.713):
-        rolls(x,1.40,.19,3,.107,.278,'rollLow')
-    stack(-.593,2.005,.25,8,.355,.32,.025)
-    cyl('paper',-.589,1.938,.245,.125,.32,'z',28)
-    cyl('fold',-.589,1.938,.411,.033,.012,'z',14)
+    for x,y,count in ((.481,1.40,3),(.703,1.40,3)):
+        rolls(x,y,.431,count,.1105,.222)
+    for x in (.308,.522,.711):
+        rolls(x,1.40,.19,3,.094,.269,'rollLow')
+    stack(-.568,2.129,.25,6,.355,.32,.026)
+    cyl('paper',-.589,2.004,.245,.125,.32,'z',28)
+    cyl('fold',-.589,2.004,.411,.033,.012,'z',14)
     for x,yy,w,h,vert,pull in ((-.653,1.40,.229,.249,True,False),(-.606,1.649,.241,.230,False,False),
                               (-.365,1.40,.245,.283,False,True),(-.328,1.683,.248,.225,False,True)):
         tissue(x,yy,w,h,vert,pull)
     for x in (-.115,.049,.21):
         box('plum',x,1.64,.36,.15,.48,.26,.007)
     for x in (-.115,.049,.21):
-        oval('lilac',x,1.64,.494,.043,.115)
-        box('label',x,1.64,.497,.060,.011,.003)
+        oval('lilac',x,1.64,.4905,.043,.115)
+        box('label',x,1.64,.492,.060,.011,.003)
     for x,y,h in ((-.365,1.4,.283),(-.328,1.683,.225)):
-        stroke([(x-.122,y+.285*h,.556),(x-.011,y+.72*h,.556),(x+.005,y+.65*h,.556),
-                (x+.122,y+.92*h,.556),(x+.122,y+.72*h,.556),(x+.026,y+.58*h,.556),
-                (x+.002,y+.50*h,.556),(x-.017,y+.73*h,.556),(x-.122,y+.48*h,.556)],.004)
+        stroke([(x-.122,y+.285*h,.536),(x-.011,y+.72*h,.536),(x+.005,y+.65*h,.536),
+                (x+.122,y+.92*h,.536),(x+.122,y+.72*h,.536),(x+.026,y+.58*h,.536),
+                (x+.002,y+.50*h,.536),(x-.017,y+.73*h,.536),(x-.122,y+.48*h,.536)],.004)
     # Lower bay: taped carton with spare cans sitting on its lid.
     box('carton',.364,.752,.34,.78,.43,.39,.006)
     slab('tapeEnd',[(.263,.785),(.439,.83),(.46,.746),(.419,.73),(.408,.71),(.383,.705),(.377,.692),(.287,.677)],.537)
-    stack(.198,.967,.322,8,.254,.284,.030)
+    stack(.189,.967,.322,8,.254,.284,.029)
     for z,xx in ((.264,(.370,.512,.645)),(.447,(.454,.585,.705))):
         for j,x in enumerate(xx):
             front=z>.4
             height=(.286,.275,.26)[j] if front else .290-j*.018
-            centre=z+(.036 if j==1 and front else 0)
-            bottle(x,.968,centre,.066,height,'rose','cap','label',angle=(-.54,.168,-.658)[j])
+            centre=z+(.028 if j==1 and front else 0)
+            bottle(x,.968,centre,.066,height,'rose','cap','label',angle=(-.54,.094,-.658)[j])
             if z>.40:
                 path('ink',[(x-.042,.968+.183-j*.01,z+.05),(x+.034,.968+.179-j*.01,z+.054)],.002,4)
+    box('paper',-.643,.973,.332,.246,.034,.22,.012)
     cyl('paper',-.634,1.122,.335,.132,.28,'z',32)
     cyl('fold',-.634,1.122,.480,.042,.014,'z',14)
     cyl('paper',-.654,.748,.323,.135,.416,'y',32)
-    oval('stripe',-.623,.618,.465,.128,.166)
+    wrap=bmesh.new()
+    prev=None
+    for k in range(15):
+        a=-1.50+k*.21
+        u,v=-.654+.136*sin(a),.323+.136*cos(a)
+        pair=[wrap.verts.new((u,y,v)) for y in (.541,.650+.126*sin(a+.2))]
+        if prev:
+            wrap.faces.new((prev[0],pair[0],pair[1],prev[1]))
+        prev=pair
+    add('stripe',wrap)
     stroke([(-.634+.134*cos(k*tau/32),1.122+.134*sin(k*tau/32),.475)
             for k in range(33)],.0035,'fold')
     # A torn diagonal stripe on the wrapper and the loose paper edge.
@@ -820,7 +1014,7 @@ def stores(low_rise):
     for x in (-.115,.049,.21):
         stroke([(x-.075,1.4,.493),(x-.075,1.88,.493),(x+.075,1.88,.493),
                 (x+.075,1.4,.493)],.005)
-        oval('ink',x,1.64,.492,.048,.12)
+        oval('ink',x,1.64,.4903,.048,.12)
     for x in (-.791,.813):
         for y0 in (1.31,2.31):
             stroke([(x,y0,.545),(x,y0,.02)],.005)
@@ -839,7 +1033,7 @@ def stores(low_rise):
                 ((-.69,-.013),(-.58,-.002),(-.36,.001),(-.31,-.009),(-.24,0),(.12,.003),(.42,0),(.60,-.008))],.004)
     for x,y0 in ((.419,1.435),(.643,1.685),(.641,1.89),(.419,1.687)):
         stroke([(x,y0+.052,.533),(x-.002,y0,.533),(x+.003,y0-.009,.536)],.0045)
-    for x,h,z in ((.454,.286,.447),(.585,.275,.483),(.705,.260,.447)):
+    for x,h,z in ((.454,.286,.447),(.585,.275,.475),(.705,.260,.447)):
         for j in range(-2,3):
             a=.45*j
             path('deep',[(x+.032*sin(a),.968+h*t,z+.032*cos(a))
@@ -854,7 +1048,7 @@ def stores(low_rise):
         path('fold',[(x-.028,y0+.009,.544),(x-.009,y0+.016,.546),
                      (x+.013,y0+.017,.546),(x+.028,y0+.018,.543)],.0022,5)
     stroke([(.350,.952,.539),(.567,.952,.539)],.004,'ink')
-    for x,z,h in ((.454,.447,.286),(.585,.483,.275),(.705,.447,.260)):
+    for x,z,h in ((.454,.447,.286),(.585,.475,.275),(.705,.447,.260)):
         for side in (-1,1):
             a=side*1.54
             stroke([(x+.031*sin(a),.968+t*h,z+.031*cos(a)) for t in (.753,.932)],.0045)
@@ -868,8 +1062,8 @@ def stores(low_rise):
     for v in topcase.verts:
         v.co.y-=.252*(v.co.z-1.455)
     add('carton',topcase)
-    box('ink',-1.073,2.081,1.654,.299,.005,.004)
-    stack(-1.015,2.013,.959,9,.275,.453,.030)
+    box('ink',-1.073,2.081,1.669,.299,.005,.004)
+    stack(-1.015,2.009,.959,8,.275,.453,.028)
     carton=kit.box(.306,.383,.678,(-1.03,.868,1.407),bevel=.003)
     bmesh.ops.bisect_plane(carton,geom=carton.verts[:]+carton.edges[:]+carton.faces[:],
                            plane_co=(0,0,1.39),plane_no=(0,0,1))
@@ -882,6 +1076,7 @@ def stores(low_rise):
     path('crease',[(-.872,.913,1.110),(-.872,.901,1.087),(-.872,.911,1.067)],.002,4)
     # Fluted cap emerging above the left stack and the carton seam.
     cyl('rollLow',-1.046,2.307,1.17,.031,.042,'x',14)
+    box('rollLow',-1.053,2.274,1.173,.053,.044,.043,.003)
     for j in range(-2,3):
         path('ink',[(-1.068,2.307+.032*sin(j*.48),1.17+.032*cos(j*.48)),
                     (-1.026,2.307+.032*sin(j*.48),1.17+.032*cos(j*.48))],.002,4)
@@ -889,30 +1084,35 @@ def stores(low_rise):
     for z,h,body,cap,label,style in ((1.716,.441,'aqua','rail','foam','plain'),(1.531,.466,'ochre','label','label','round'),
                     (1.322,.539,'aqua','gun','gun','spray'),(1.146,.538,'ocean','gun','foam','round')):
         offset={'plain':.013,'round':.006 if body=='ochre' else .008,'spray':.007}[style]
-        base=1.534+(z-1.418)*.186
+        base=1.534+(z-.154-offset-1.264)*.186
         height=h-.059+(.014 if body=='ochre' else .017 if style=='spray' else .014 if style=='plain' else .013)
-        centre={'aqua':-.943 if style=='spray' else -.985,'ochre':-.979,'ocean':-.958}[body]
+        centre={'aqua':-.939 if style=='spray' else -.985,'ochre':-.979,'ocean':-.958}[body]
+        if style=='spray':
+            height-=.062
+        elif body=='ocean':
+            height-=.014
         bottle(centre,base,z-.154-offset,.075,height,body,cap,label,style,
                -1.20 if style=='plain' else .755 if body=='ochre' else .89)
     # Moulded handle and collar of the smaller dark blue decanter.
-    cyl('gun',-.926,1.916,1.013,.031,.026,'y',18)
+    cyl('gun',-.944,1.889,.984,.031,.033,'y',24)
     path('ocean',[(-.920,1.822,1.018),(-.875,1.787,1.045),(-.856,1.764,1.030),
-                  (-.862,1.723,1.035),(-.913,1.691,1.023)],.018,10,steps=3)
+                  (-.862,1.723,1.035),(-.913,1.691,1.023)],.018,24,steps=1)
     stroke([(-.891,1.807,1.047),(-.861,1.790,1.05),(-.841,1.763,1.04),
             (-.842,1.728,1.044),(-.866,1.696,1.05),(-.904,1.676,1.041)],.005)
+    box('gun',-.939,1.906,1.063,.032,.020,.156,.004)
+    for x,z in ((-.980,1.371),(-.943,1.161)):
+        for k in range(5):
+            a=.39+k*.43
+            stroke([(x+.036*sin(a),height,z+.036*cos(a)) for height in
+                    ((1.776,1.826) if z<1.1 else (1.84,1.876) if z<1.25 else (1.873,1.928))],.003)
+    # Store spray head positions relative to the shelf clearance. The collar,
+    # moulded trigger, handle and ink all move as a single casting.
+    first_head=len(model.nodes['closet']['pieces'])
     # The trigger neck has its own fluted collar and an overhanging lip.
     cyl('gun',-.925,1.891,1.161,.034,.033,'y',18)
     for yy in (1.875,1.907):
         stroke([(-.925+.035*sin(a),yy,1.161+.035*cos(a))
                 for a in (-.71,-.27,.08,.46,.84,1.19,1.52,1.88,2.20)])
-    for x,z in ((-.980,1.371),(-.943,1.161),(-.958,.984)):
-        for k in range(5):
-            a=.39+k*.43
-            stroke([(x+.036*sin(a),height,z+.036*cos(a)) for height in
-                    ((1.764,1.805) if z<1.1 else (1.84,1.876) if z<1.25 else (1.873,1.928))],.003)
-    # Shadow line down the closest cleaner and the moulded reservoir seam.
-    stroke([(-.906,1.56,1.556),(-.906,1.771,1.556),(-.918,1.839,1.566),
-            (-.934,1.863,1.564)],.0042)
     stroke([(-.873,1.597,1.191),(-.872,1.66,1.19),(-.872,1.745,1.19)],.0038)
     # Shoulder seam running toward the trigger stem.
     path('ink',[(-.889,1.771,1.225),(-.888,1.806,1.220),
@@ -922,20 +1122,27 @@ def stores(low_rise):
             (-.87,1.979,1.20),(-.867,1.96,1.20),(-.876,1.95,1.2),(-.891,1.955,1.20)])
     stroke([(-.946,1.828,1.201),(-.927,1.850,1.201),(-.911,1.856,1.203)],.003)
     # A single trigger casting with separate finger lever and nozzle lip.
-    slab('gun',[(-.948,1.908),(-.954,1.979),(-.972,1.989),(-.978,2.005),
+    slab('gun',[(-.948,1.904),(-.954,1.979),(-.972,1.989),(-.978,2.005),
                 (-.969,2.020),(-.946,2.026),(-.907,2.015),(-.871,1.979),
-                (-.867,1.960),(-.875,1.950),(-.891,1.955),(-.915,1.910)],1.174,.046,b=.003)
-    path('gun',[(-.891,1.963,1.185),(-.87,1.927,1.181),(-.884,1.904,1.179),
-                (-.904,1.887,1.177)],.008,8,steps=2)
+                (-.861,1.960),(-.872,1.950),(-.891,1.955),(-.915,1.904)],1.181,.046,b=.003)
+    path('gun',[(-.891,1.963,1.185),(-.87,1.927,1.181),(-.884,1.904,1.170),
+                (-.904,1.887,1.164)],.008,8,steps=2)
     path('deep',[(-.961,2.007,1.199),(-.942,2.004,1.199),(-.93,2.00,1.199)],.002,4)
     path('deep',[(-.906,1.995,1.208),(-.886,1.978,1.208),(-.876,1.956,1.199)],.002,4)
+    for piece in model.nodes['closet']['pieces'][first_head:]:
+        for v in piece.data.vertices:
+            v.co.y-=.051
     for z,h,body,cap,label,style in ((1.855,.166,'wine','cap','gun','round'),(1.458,.275,'plume','copper','copper','pump'),
                     (1.256,.274,'mint','mint','aqua','round'),(1.014,.360,'wine','roll','roll','plain')):
         body_x={'plain':-.964,'pump':-.982,'round':-.985 if body=='mint' else -.977}[style]
-        panel_angle={'plain':.750,'pump':.895,'round':.865}[style]
-        bottle(body_x,1.057+low_rise(z-.033),z-.033,.072,
+        panel_angle={'plain':.750,'pump':.941,'round':.865}[style]
+        bottle(body_x,1.056+low_rise(z-.033),z-.033,.072,
                h+(.008 if z>1.5 else .001),body,cap,label,style,panel_angle)
-    path('timber',[(-.613,.032,1.157),(-.874,1.565,.976)],.032,16)
+    # Seat the pole in the wringer and bend under the shelf return.
+    path('timber',[(-.731,.205,1.136),(-.762,.89,1.055),(-.839,1.422,.993),
+                   (-.874,1.565,.976)],.032,24)
+    # Return of the printed paper stock behind the foreground rack.
+    box('rack',-1.012,2.414,.955,.326,.018,.524,.004)
     # Jagged tape and scored carton corners.
     path('ink',[(-.872,.993,1.173),(-.872,.936,1.173),(-.872,.903,1.171)],.002,4)
     path('crease',[(-.875,.67,1.24),(-.875,.74,1.23),(-.875,.901,1.24)],.002,4)
@@ -946,11 +1153,14 @@ def stores(low_rise):
                     for z in (.685,1.39,1.756)],.004)
     for delta in (-.024,.018):
         stroke([(-.874+.024,1.565,.976+delta*.65),
-                (-.613-.166*1.43+.024,1.43,1.160-.117*1.43+delta*.65),
-                (-.613-.166*1.22+.024,1.22,1.160-.117*1.22+delta*.65)],.003,'grain')
+                (-.841+.029,1.43,1.160-.117*1.43+delta*.65),
+                (-.810+.029,1.22,1.160-.117*1.22+delta*.65)],.003,'grain')
     stroke([(-.872,1.013,.951),(-.872,.891,.951),(-.872,.901,1.045),(-.872,.911,1.067),
             (-.872,.901,1.087),(-.872,.913,1.11),(-.872,.902,1.175),(-.872,1.003,1.175)])
     stroke([(-.875,1.009,z) for z in (.938,1.02,1.10,1.18)],.0035)
+    # Ink follows the timber around the bullnose.
+    stroke([(-.874+.032*sin(t),1.565+.032*cos(t),.976)
+            for t in (-1.6,-1.18,-.68,-.3,0,.41,.84,1.23,1.64)],.003,'grain')
     # Handle and wringer
     closet_detail()
 
@@ -977,8 +1187,7 @@ def closet_detail():
         for sign in (-1,1):
             stroke([(.918+.358*(t+dt)+sign*r*.934,1.195+.934*(t+dt)-.358*sign*r,1.655)
                     for dt,r in ((-half,rad*.71),(-half*.62,rad*.94),(0,rad),(half*.62,rad*.94),(half,rad*.71))],.003)
-    for t,rad in ((-.178,.037),(-.151,.037),(-.124,.037),(.107,.029),(.130,.029),(.156,.029)):
-        rim(t,rad)
+
     for sign in (-1,1):
         stroke([(.918+.358*t+sign*.934*rad,1.195+.934*t-.358*sign*rad,1.655)
                 for t,rad in ((-.010,.045),(.001,.062),(.012,.067),(.026,.065),(.045,.052),(.051,.039))],.0045)
@@ -990,53 +1199,59 @@ def closet_detail():
         mid=(lo+hi)/2
         half=(hi-lo)/2
         if m=='steelBlue':
-            shape=kit.lathe([(0,-half),(.71*r,-half),(.94*r,-.62*half),(r,0),
-                             (.94*r,.62*half),(.71*r,half),(0,half)],20)
+            inner=.022
+            shape=kit.lathe([(inner,-half),(r,0),(inner,half)],24)
         else:
-            shape=kit.cylinder(r,hi-lo,segments=20,bevel=.002,r2=top)
+            shape=kit.cylinder(r,hi-lo,segments=24,bevel=0,r2=top)
         add(m,kit.move(kit.turn(shape,'z',-21),.918+.358*mid,1.195+.934*mid,1.655))
-    part('shaft',-1.255,-.19,.025,.031)
+    part('shaft',-1.255,-.170,.025,.031)
+    add('shaft',kit.move(kit.turn(kit.cylinder(.025,.064,segments=24,bevel=0),'z',-21),.456,.039,1.655))
     for a in (-.170,-.143,-.116):
         part('steelBlue',a-.014,a+.014,.039,.039)
     part('shaft',-.128,-.006,.020,.040)
     collar=kit.lathe([(0,-.010),(.045,-.010),(.062,.001),(.067,.012),
-                      (.065,.026),(.052,.045),(.039,.051),(0,.051)],32)
+                      (.065,.026),(.052,.045),(.039,.051),(0,.051)],24)
     add('steelBlue',kit.move(kit.turn(collar,'z',-21),.919,1.195,1.655))
-    part('fold',.028,.218,.007,.005)
-    for a in (.112,.135,.161):
-        part('steelBlue',a-.009,a+.009,.030,.028)
-    add('lampTip',kit.ball(.011,(.997,1.402,1.655),16,8))
+    part('fold',.049,.218,.007,.005)
+    profile=[(.006,.102)]
+    for centre in (.112,.135,.161):
+        profile.extend([(.021,centre-.009),(.030,centre),(.021,centre+.009),(.006,centre+.010)])
+        rim(centre,.0305)
+    add('steelBlue',kit.move(kit.turn(kit.lathe(profile,24),'z',-21),.918,1.195,1.655))
+    add('lampTip',kit.ball(.011,(.997,1.402,1.655),24,4))
     stroke([(.997+.011*cos(k*pi/10),1.402+.011*sin(k*pi/10),1.655)
             for k in range(21)],.0028)
     for offset in (-.023,.013):
-        path('grain',[(-.613-y*.166+offset*.32,y,1.160-y*.117+offset) for y in (.71,1.13,1.32,1.53)],.002,4)
+        path('grain',[(-.762-.145*(y-.89)+offset*.32,y,1.160-y*.117+offset) for y in (.71,1.13,1.32,1.53)],.002,4)
     path('grain',[(-.862,1.48,.999),(-.852,1.388,1.007),(-.845,1.34,1.017)],.002,5)
     # Cap on the timber handle.
-    add('timber',kit.ball(.032,(-.874,1.565,.976),16,8))
+    add('timber',kit.ball(.032,(-.874,1.565,.976),24,4))
     for sign in (-1,1):
-        stroke([(-.874+.031*sign,1.565,.976-.008*sign),(-.613-.166*.71+.031*sign,.71,1.160-.117*.71-.008*sign)],.005)
+        stroke([(-.874+.031*sign,1.565,.976-.008*sign),(-.754+.031*sign,.71,1.160-.117*.71-.008*sign)],.005)
     # Mop strands, bucket, wire bail and grip, below the crop.
-    for k in range(9):
-        a=tau*k/9
+    for k in range(8):
+        a=tau*k/8
         path('roll', [(-.731,.194,1.136),(-.731+.075*cos(a),.105,1.136+.085*sin(a)),
                        (-.731+.13*cos(a),.012,1.136+.153*sin(a))],.018,5,steps=1)
     cyl('band',-.731,.193,1.136,.058,.062,'y',12)
     add('bucket',kit.move(kit.lathe([(0,0),(.145,0),(.19,.32),(.194,.322),(.194,.336),(.176,.336),
-                              (.13,.019),(0,.019)],16),-.72,0,.78))
-    path('wire',[(-.906,.29,.78),(-.875,.41,.78),(-.72,.49,.78),(-.565,.41,.78),(-.534,.29,.78)],.006,6,steps=3)
-    cyl('grip',-.72,.49,.78,.013,.107,'x',10)
+                              (.13,.019),(0,.019)],24),-.72,0,.78))
+    path('wire',[(-.906,.29,.78),(-.875,.41,.78),(-.768,.49,.78),(-.672,.49,.78),(-.565,.41,.78),(-.534,.29,.78)],.006,6,steps=2)
+    cyl('grip',-.72,.49,.78,.013,.107,'x',24)
+    for x in (-.906,-.534):
+        cyl('wire',x,.29,.78,.014,.032,'x',24)
     # Highlights and torn tape edges
     path('fold',[(.37,.961,.54),(.572,.961,.54)],.002,4)
     path('fold',[(.708,.558,.54),(.696,.771,.54)],.002,4)
-    for i in range(2):
-        path('chalk',[(-.710,1.982,.417),(-.666,2.009,.417),(-.629,2.011,.417)],.0025,4) if i else path('chalk',[(-.751,1.093,.464),(-.753,1.123,.464),(-.746,1.14,.464)],.003,4)
+    stroke([(-.710,2.048,.409),(-.666,2.075,.409),(-.629,2.077,.409)],.005,'chalk')
+    stroke([(-.751,1.093,.476),(-.753,1.123,.476),(-.746,1.14,.476)],.006,'chalk')
 
 
 quarters()
 room = 'closet'
 closet()
 tris = sum(model.finish().values())
-print('TRIS',tris,'of 49500',flush=True)
+print('TRIS',tris,'of 45000',flush=True)
 for ob in model.made.values():
     for each in ob.data.color_attributes['shade'].data:
         s=min(1.,.62+.38*(each.color[0]-.3)/.7)
@@ -1057,8 +1272,69 @@ for ob in model.made.values():
             for index in face.loop_indices:
                 c=shade[index].color
                 shade[index].color=(*[v*factor for v in c[:3]],1)
+def panel_maps():
+    """Painted steel plate in the same metre UVs that the kit uses for shade."""
+    import numpy as np
+    size=512
+    y,x=np.indices((size,size))
+    seam=np.minimum(x,y)
+    dark=(seam<2)
+    lip=(seam==3)
+    radius=np.hypot(np.minimum(x,size-x)-14,np.minimum(y,size-y)-14)
+    height=np.zeros_like(x,dtype=float)
+    height[dark]=-.8
+    height[lip]=.25
+    height[radius<4]=.55
+    height[(radius>=4)&(radius<5)]=-.6
+    # Lapped paint, a short chipped highlight and a recessed screw slot.
+    # Use a periodic brush profile so light follows the rolled plate edge.
+    brush=.009*np.sin(tau*(y*73+x*2)/size)+.005*np.sin(tau*(y*119-x)/size)
+    wear=(seam==4)&((x+3*y)%113<21)
+    drive=(radius<3.8)&(abs(np.minimum(x,size-x)-14)<1)
+    height+=brush
+    height[wear]=.33
+    height[drive]=-.25
+    dy,dx=np.gradient(height)
+    normal=np.stack((-dx,-dy,np.ones_like(dx)),axis=-1)
+    normal/=np.linalg.norm(normal,axis=-1,keepdims=True)
+    def bake(name,rgb,is_normal=False):
+        img=bpy.data.images.new(name,size,size,alpha=False)
+        img.colorspace_settings.name='Non-Color' if is_normal else 'sRGB'
+        rgba=np.ones((size,size,4),dtype='f')
+        rgba[:,:,:3]=rgb if is_normal else np.where(rgb<=.0031308,12.92*rgb,1.055*rgb**(1/2.4)-.055)
+        img.pixels.foreach_set(rgba.ravel())
+        img.update()
+        img.pack()
+        return img
+    relief=bake('quarters-panel-normal',.5+.5*normal,True)
+    for name in ('steel','rear','deck','leaf','rack','door','deep','desk','shelf','casing'):
+        tint=np.ones_like(height)
+        tint+=brush
+        tint[wear]=1.32
+        tint[dark]=.72
+        tint[lip]=1.14
+        tint[radius<5]=.4
+        tint[(radius<3)&(x%256<16)]=1.38
+        tint[drive]=.32
+        colour=bake('quarters-'+name,tint[:,:,None]*np.array(linear(paint[name])))
+        tree=model.mats[name].node_tree
+        bs=next(n for n in tree.nodes if n.type=='BSDF_PRINCIPLED')
+        def texture(img):
+            tex=tree.nodes.new('ShaderNodeTexImage')
+            tex.image=img
+            return tex.outputs['Color']
+        tree.links.new(texture(colour),bs.inputs['Base Color'])
+        bump=tree.nodes.new('ShaderNodeNormalMap')
+        bump.inputs['Strength'].default_value=.48
+        tree.links.new(texture(relief),bump.inputs['Color'])
+        tree.links.new(bump.outputs[0],bs.inputs['Normal'])
+
+
+panel_maps()
+
 if '--preview' not in sys.argv:
-    counts={name:len(ob.data.loop_triangles) for name,ob in model.made.items()}
-    assert counts['closet']+counts['door_closet'] <= 22500
-    assert tris-counts['closet']-counts['door_closet'] <= 27000
+    counts={k:len(v.data.loop_triangles) for k,v in model.made.items()}
+    assert counts['closet']+counts['door_closet']<=22500
+    assert tris-counts['closet']-counts['door_closet']<=27000
+    assert tris <= 45000
     model.write(str(HERE.parent/'quarters.glb'))

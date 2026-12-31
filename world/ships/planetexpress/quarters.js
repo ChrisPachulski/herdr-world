@@ -37,10 +37,11 @@ export function build({ scene, zones, parts }) {
   const closet = roomModel(zones.closet, BYTES, { place: PLACES.closet, name: 'closet', only: ['closet', 'door_closet'] });
   apart(scene, 'pe-quarters-door', bunks, bunks.nodes.door_quarters);
   apart(scene, 'pe-closet-door', closet, closet.nodes.door_closet);
-  // The lining between the passage's hatch and the closet's doorway.
+  // The lining between the passage's hatch and the closet's doorway, drawn 7 mm back from the faces
+  // of the closet's own casing and clear of its rounded edge.
   const kit = sketch();
-  for (const side of [-1, 1]) kit.box([6 + side * 0.61, 0, -0.196], [6 + side * 0.76, 2.36, -0.02], '#181C1D');
-  kit.box([5.24, 2.2, -0.196], [6.76, 2.36, -0.02], '#181C1D');
+  for (const side of [-1, 1]) kit.box([6 + side * 0.617, 0, -0.196], [6 + side * 0.76, 2.36, -0.02], '#181C1D');
+  kit.box([5.24, 2.207, -0.196], [6.76, 2.36, -0.02], '#181C1D');
   kit.box([5.24, -0.04, -0.24], [6.76, -0.002, 0.02], '#243540');
   kit.done(closet.root, 'pe-closet-lining', closet.paint);
   hitBox(scene, 'closet-door', [1.3, 2.1, 0.3], [CLOSET_DOOR.at[0], 1.1, CLOSET_DOOR.at[2]], PLACES.closet.turn);
