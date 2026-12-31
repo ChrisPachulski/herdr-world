@@ -209,10 +209,10 @@ def grow_light():
         patch = canvas[y0:y1,x0:x1]
         patch += (tint-patch)*(cover*alpha)[...,None]
 
-    for _ in range(226):
+    for _ in range(268):
         a = rng.uniform(0,tau)
         drift = rng.uniform(-.36,.36)
-        reach = rng.uniform(.25,.73)
+        reach = rng.uniform(.26,.68)
         def point(t):
             angle = a+drift*t
             return size*.5+size*.5*(1-t*reach)*np.array([sin(angle),cos(angle)])
@@ -224,7 +224,7 @@ def grow_light():
             root = point((j+.9)/8)
             b = a+pi+(-1)**j*rng.uniform(.55,1.43)
             tip = root+rng.uniform(12,52)*np.array([sin(b),cos(b)])
-            blade(root,tip,rng.uniform(3,11),color,opacity)
+            blade(root,tip,rng.uniform(3,9),color,opacity)
     save("galley-garden-color",canvas,True,95)
 
 
@@ -310,7 +310,13 @@ def tiles():
     hair = np.maximum(0, cloud(1.1, 44) - 1.12)
     rub = np.exp(-((seam-.013)/.004)**2) * np.maximum(0,cloud(3, 3)-.65)
     h += .000035*hair - .000095*rub
-    paint += .027*hair + .118*rub
+    # Paired edge stamps and short cross-scratches at the quarter-turn locks.
+    cx = np.abs(u-.5)-.44
+    cy = abs(v-.5)-.472
+    stamp = np.clip((.00165-abs(cy))/.0008,0,1)*np.clip((.008-abs(cx))/.001,0,1)
+    nick = np.exp(-((seam-.0075)/.0037)**2)*np.maximum(0,cloud(2.4,9)-1.05)
+    h += .000035*nick - .00016*stamp
+    paint += .027*hair + .118*rub + .077*nick - .21*stamp
     bake("panel", h, paint[..., None] * 0.875)
     if "finish" in args:
         return
@@ -561,9 +567,11 @@ def counter(x0, x1, back0, back1, drawers):
             slab("joint", x, y - 0.014, depth + 0.021, a - 0.113, 0.222, 0.009, 0.011)
             for edge in (-1, 1):
                 bar("frame", x + edge * (a / 2 - 0.024), y, depth + 0.012, 0.009, 0.291, 0.004)
-                bar("slate", x + 0.084 * edge, y + 0.151, depth + 0.026, 0.014, 0.017, 0.006)
+                # A bent steel strap seats in the black escutcheon.
+                face("slate",[(x+edge*u,y+v,depth+d) for u,v,d in
+                              ((.078,.142,.014),(.092,.142,.014),(.092,.159,.024),(.078,.159,.024))])
             bar("rubber", x, y + 0.15, depth + 0.013, 0.21, 0.03, 0.006)
-            bar("silver", x, y + 0.158, depth + 0.025, 0.185, 0.006, 0.004)
+            bar("silver", x, y + 0.158, depth + 0.023, 0.184, 0.006, 0.004)
             for j in range(3):
                 bar("red", x - 0.19 + j * 0.012, y + 0.069, depth + 0.027, 0.007, 0.028, 0.002)
             for dx in [-0.1, 0.1]:
@@ -610,7 +618,7 @@ def flutes(x, y, z, wid, h=0.315):
         bar("silver", x + sign * (wid / 2 - 0.01), y, z + 0.038, 0.014, h, 0.02)
 
 
-def blade(material, base, end, width, twist, broad=False):
+def blade(material, base, end, width, twist):
     axis = (end - base).normalized()
     across = axis.cross(Vector((sin(twist), 0, cos(twist)))).normalized()
     ridge = axis.cross(across)
@@ -618,25 +626,25 @@ def blade(material, base, end, width, twist, broad=False):
         ridge.negate()
     bm = bmesh.new()
     foot, point = bm.verts.new(base), bm.verts.new(end)
-    mid = base.lerp(end, .46)
-    keel = bm.verts.new(mid + ridge * width * .49)
-    for side in (-1, 1):
-        # The leaf unfurls into two unequal shoulders, then sweeps to the point.
-        margin = bm.verts.new(mid + across * width * side + axis * width * side * .10)
-        fan = [foot, margin, point]
-        if broad:
-            fan = [foot,
-                   bm.verts.new(base.lerp(end, .25) + across*width*side*.74 - ridge*width*.16),
-                   margin,
-                   bm.verts.new(base.lerp(end, .70) + across*width*side*.67 - ridge*width*.22),
-                   point]
-        elif side > 0 and width > .014:
-            fan.insert(1, bm.verts.new(base.lerp(end,.23) + across*width*.78 - ridge*width*.15))
-        for p, q in zip(fan,fan[1:]):
-            f = bm.faces.new((p,q,keel))
-            f.normal_update()
-            if f.normal.z < 0:
-                f.normal_flip()
+    # An asymmetric ovate blade. Roll the two lips around a convex midrib
+    # and turn the tip away from the diffuser. Both sides share the stem.
+    curl = .19 * sin(73*base.x + 44*end.y)
+    # A folded strip shares each segment across both margins.
+    rows = [[foot]]
+    for t,radius in ((.26,.78),(.58,1),(.84,.62)):
+        row = []
+        for side in (-1,1):
+            v = base.lerp(end,t+side*.046)
+            v += across*width*(radius*side+curl*t)
+            v += ridge*width*(.40*sin(pi*t) - .75*t*t + curl*side)
+            row.append(bm.verts.new(v))
+        rows.append(row)
+    rows.append([point])
+    for a,b in zip(rows,rows[1:]):
+        f = bm.faces.new(a + b[::-1])
+        f.normal_update()
+        if f.normal.z < 0:
+            f.normal_flip()
     put(material, bm, s=54)
 
 
@@ -678,16 +686,16 @@ def garden(x, y, z, rx, ry):
         anchor.z = z+.011
         rail = Vector((sin(t),-cos(t),0))*.0012
         face("moss", [base+rail,anchor+rail,anchor-rail,base-rail])
-        for j in range(4):
-            k = reach + j * (0.976 - reach) / 4
+        for j in range(3):
+            k = reach + j * (0.976 - reach) / 3
             u = (-1)**j * rng.uniform(.016,.048)
             root = base.lerp(anchor, (k-reach)/(.997-reach))
             tip = Vector(point(k-.085,u))
-            width = rng.uniform(.0095,.0165)
+            width = rng.uniform(.009,.0155)
             paint = rng.choice(["moss", "leaf", "sage", "sprout", "leaf"])
-            # The two lips curl back from a raised vein. Alternate their roll
+            # Roll the outer lips away from the stem. Vary their pitch
             # along the stem so the silhouette changes when passing the glass.
-            blade(paint, root, tip, width, .66*sin(t+j*1.72), j < 2)
+            blade(paint, root, tip, width, .66*sin(t+j*1.72))
 
 
 # End wall, two suspended taps.
@@ -763,13 +771,22 @@ for x in (-1.05, -0.786):
     for j in range(3):
         bar("pearl", x - 0.022, 1.958 - j * 0.018, 0.096, 0.024, 0.005, 0.003)
 bar("ink", 0.448, 1.947, 0.014, 0.18, 0.118, 0.013)
-for i, a in enumerate((0.06, 0.112, 0.064)):
-    bar("silver", 0.464, 1.971 - i * 0.025, 0.023, a, 0.007, 0.003)
+
 
 # Port lockers, transverse canisters
 wall(-l, 0, 90)
 bar("hull", -0.436, 1.17, -0.08, 0.872, 2.34, 0.146)
 counter(-1.214, -depth, -1.214, 0, 2)
+# Exposed short end of the rack base, facing the aisle. Fold the nose
+# over the jamb, tuck the trailing edge back into the carcass.
+wall(-l,1.214)
+bar("alloy",depth/2,.425,.006,depth-.041,.815,.016)
+for height in (.319,.652):
+    slab("joint",.25,height,.015,.405,.31,.006,.018)
+    slab("panel_map",.25,height,.024,.389,.293,.020,.023)
+    bar("frame",.25,height+.115,.036,.137,.022,.004)
+    bar("silver",.25,height+.115,.038,.087,.005,.003)
+wall(-l,0,90)
 shelf(-0.646, 1.545, -0.009, 1.155, 0.579, 0.044)
 bar("panel_map", -0.626, 1.96, 0.045, 1.18, 0.319, 0.13)
 bar("joint", -0.626, 1.99, 0.112, 1.045, 0.188, 0.012)
@@ -814,7 +831,11 @@ for i in range(7):
         face("slate",[a,(*a[:2],.007),(*b[:2],.007),b])
     slab("silver", x, 1.303, 0.143, 0.133, 0.055, 0.012, .008)
     bar("joint", x, 1.303, 0.146, 0.086, 0.028, 0.009)
-    slab("blue", x, 1.303, 0.1488, 0.044, 0.019, 0.004, .006)
+    # Ribbed spring tongue with a hollow underside and turned-in nose.
+    path = [(-.012,.149),(-.007,.163),(.006,.166),(.013,.158),(.013,.149)]
+    for k, (a,b) in enumerate(zip(path,path[1:])):
+        face("silver" if k==2 else "blue",[(x+u,1.303+v,d)
+              for u,(v,d) in ((-.024,a),(.024,a),(.024,b),(-.024,b))])
     for y in (1.413, 1.569):
         # Circular face carries a recessed key and two witness marks.
         bar("joint",x,y,.1891,.041,.005,.002)
@@ -843,6 +864,12 @@ for dx in (-1.16, -0.054):
     rod("ink", dx, 1.732, 0.134, 0.008, 0.01, "z", 6)
 wall()
 bar("panel_map", -2.154, 1.115, 1.59, 0.211, 2.23, 1.58)
+# Service doors on the broad return facing the passage in frame 35.
+for y in (.37,1.09,1.805):
+    slab("frame",-2.154,y,2.386,.194,.687,.022,.017)
+    slab("alloy",-2.154,y,2.402,.161,.571,.010,.021)
+    bar("joint",-2.154,y,2.409,.017,.104,.008)
+    bar("silver",-2.154,y,2.415,.009,.08,.014)
 wall(-1.452, 0.905, 76.0)
 bar("alloy", -1.627, 1.117, -0.157, 0.038, 2.224, 0.305)
 bar("joint", -0.81, 1.115, -0.158, 1.615, 2.23, 0.312)
@@ -867,7 +894,7 @@ for y in (0.374, 1.087, 1.795):
     bar("frame", -0.797, y + 0.357, 0.018, 1.589, 0.013, 0.039)
 light(-0.85, 1.42, 0.71, 4, (1.36, 1.42), (0, 0, -1), (0.74, 0.91, 1))
 wall()
-light(-1.96, 1.38, 2.674, 4, (0.27, 1.48), (0, 0, -1), (0.23, 0.57, 1))
+light(-1.96, 1.38, 2.674, 8, (0.27, 1.48), (0, 0, -1), (0.23, 0.57, 1))
 
 # Starboard angled bank and return
 wall(w, 0, -ang)
@@ -877,7 +904,7 @@ counter(k, 2.022 - depth * math.tan(radians((90 - ang) / 2)), 0, 2.022, 2)
 shelf(0.405, 1.58, 0.002, 0.623, 1.11, 0.024)
 bar("alloy", 0.431, 1.72, 0.157, 0.626, 0.031, 0.316)
 bar("alloy", 0.431, 1.298, 0.157, 0.626, 0.039, 0.316)
-light(0.38, 1.69, 0.36, 9, (0.5, 0.3), (0, -1, 1))
+light(0.38, 1.69, 0.36, 12, (0.5, 0.3), (0, -1, 1))
 for j in range(2):
     x = 0.463 + j * 0.237
     # Rear boiler and clipped cheeks carry the pump and removable drip cassette.
@@ -1073,16 +1100,20 @@ def island():
             # Two layers of folded cloth with a raised fold and a narrow cuff.
             fold = ((-0.836, 0.338, 0.558), (-0.813, 0.048, 0.754))[j][i]
             if j and i == 0:
-                # Staggered corners of the loose second fold, toward the head of the table.
-                face(
-                    "clothWeave",
-                    [
-                        (fold - 0.084, 0.8906, 0.387),
-                        (fold - 0.075, 0.8906, 0.537),
-                        (fold + 0.124, 0.8906, 0.489),
-                        (fold + 0.101, 0.8906, 0.304),
-                    ],
-                )
+                # The loose corner has a stitched return, with the turned
+                # edge in contact with the table and the inner roll.
+                laps = []
+                for t in (0,.56,1):
+                    u = fold-.084+.009*t
+                    corner_z = .398+.14*t
+                    laps.append([(u+dx,.8905+dy,corner_z+dz) for dx,dy,dz in
+                                 ((0,0,0),(.001,.006,0),(.01,.009,.004),
+                                  (.072,.011,-.029),(.188,.005,-.067),(.188,0,-.067))])
+                for a,b in zip(laps,laps[1:]):
+                    for k in range(1,len(a)):
+                        face("clothThread" if k==2 else "clothWeave",[a[k-1],a[k],b[k],b[k-1]])
+                for row in (laps[0],laps[-1]):
+                    face("clothWeave",row)
             z = ((-0.751, -0.618, -0.52), (0.503, 0.534, 0.584))[j][i]
             # Drape a doubled hem over a bias fold. Vary the crease depth
             # down the length and ease both corners inward at the exposed ends.
@@ -1104,6 +1135,24 @@ def island():
                     cloth.faces.new([a[k-1],a[k],b[k],b[k-1]])
             for cap in (rows[0],rows[-1]):
                 cloth.faces.new(cap)
+            if not j and i==0:
+                # A second turned corner. Pinch the flap against the bias
+                # across the near end and curl the folded point downward.
+                p,q,r = (rows[0][t].co.copy() for t in (3,6,9))
+                p.y += .0005
+                q.y += .0005
+                r.y += .0005
+                lobe = rows[1][7].co.copy()
+                lobe.y += .001
+                a,b = p.lerp(lobe,.56),r.lerp(lobe,.56)
+                a.y += .014
+                b.y += .012
+                mid = q.lerp(lobe,.54)
+                mid.y += .019
+                for u,v,vv,uu in ((p,q,mid,a),(q,r,b,mid)):
+                    face("clothWeave",[u,v,vv,uu])
+                    face("clothWeave",[uu,vv,lobe])
+                face("clothThread",[p,a,a+Vector((.002,.0007,0)),p+Vector((.002,.0007,0))])
             bmesh.ops.recalc_face_normals(cloth, faces=list(cloth.faces))
             # Follow the rolled margin with a lighter woven selvage.
             for a,b in zip(rows,rows[1:]):
@@ -1437,7 +1486,7 @@ for i in range(7):
         screen("screenGrid", 0.365, 1.989 - i * 0.031, 0.108, 0.019, 0.023)
 for j in range(4):
     for i in range(3):
-        x, y = 0.461 + 0.054 * i, 1.948 - 0.045 * j
+        x, y = 0.454 + 0.054 * i, 1.946 - 0.045 * j
         for a in range(10):
             face(
                 "screenAqua",
@@ -1459,7 +1508,7 @@ wall(w, 0, -ang)
 for i in range(2):
     for y in (1.322, 1.742):
         x = 0.243 + i * 0.14
-        # Taper the refill case into its collar. The body rests on the shelf.
+        # Fold the front corners above the rolled lip of the shelf.
         case = bevel(.128,.287,.014)
         for a,b in zip(case,case[1:]+case[:1]):
             face("slate",[(x+u,y+.145+v,d) for (u,v),d in ((a,.059),(b,.059),(b,.293),(a,.293))])
@@ -1467,25 +1516,48 @@ for i in range(2):
             face("slate",[(x+u,y+.145+v,d) for u,v in case])
         slab("joint", x, y + 0.149, 0.302, 0.103, 0.249, 0.024, .014)
         for j in (-1, 1):
-            # Keyed over-centre catch, with clipped corners and sloping shoulder.
+            # Spring bail pivots on a steel saddle. Fold the thumb end
+            # away from the pack and curl it back under the release lip.
             cy = y + .144 + j*.098
-            profile = bevel(.09,.037,.009)
-            root = [(x+a,cy+b,.313) for a,b in profile]
-            crown = [(x+.8*a,cy+.76*b,.341) for a,b in profile]
-            for k in range(len(root)):
-                face("blue",[root[k-1],root[k],crown[k],crown[k-1]])
-            face("blue",crown)
-            bar("silver",x,cy,.341,.034,.004,.001)
+            bar("ink",x,cy,.314,.084,.034,.008)
+            for end in (-1,1):
+                face("joint",[(x+u,cy+end*.017,d) for u,d in
+                              ((-.042,.313),(.042,.313),(.042,.318),(-.042,.318))])
+            profile = [(-.018,.314),(-.018,.328),(-.012,.338),(.008,.346),
+                       (.013,.344),(.020,.352),(.023,.347),(.016,.337),
+                       (-.008,.327),(-.009,.314)]
+            put("blue",kit.extrude([(d,cy+j*u) for u,d in profile],.051,0,"zy",(x,0,0)),s=52)
+            # A pair of bent retaining ears bears on the tongue.
+            for side in (-1,1):
+                for (a,d),(b,e) in zip([(.034,.317),(.030,.329)],[(.030,.329),(.024,.332)]):
+                    face("silver",[(x+side*u,cy+j*h,z) for u,z,h in
+                                   ((a,d,-.016),(a,d,-.009),(b,e,-.009),(b,e,-.016))])
+            face("silver",[(x+u,cy+j*v,d) for u,v,d in
+                           ((-.018,.016,.3489),(.018,.016,.3489),(.018,.019,.3525),(-.018,.019,.3525))])
         grip(x, y + 0.14, 0.314, 0.014, 0.119, 0.008)
-for x, y, r in [
+stock = [
     (0.411, 1.319, 0.045),
     (0.515, 1.319, 0.05),
     (0.505, 1.74, 0.048),
     (0.622, 1.74, 0.04),
     (0.39, 1.74, 0.037),
-]:
-    spin("ink", x, y, 0.197, [(r, 0), (r, 0.176), (r * 0.5, 0.208), (r * 0.5, 0.257)], 24)
-    spin("rubber",x,y+.257,.197,[(r*.5,0),(r*.58,.023),(0,.023)],24)
+]
+for x,y,r in stock:
+    # Smoked bottle, cold reflection stripe and wraparound stock label.
+    # Match the cut cap diameter to the final neck ring.
+    spin("alloy", x, y, .197, [(r,0),(r,.176),(r*.49,.208),(r*.49,.257)],24)
+    def wrap(paint, lo, hi, bottom, top):
+        for j in range(lo,hi):
+            face(paint,[(x+(r+.0006)*sin(tau*k/24),y+h,.197+(r+.0006)*cos(tau*k/24))
+                        for k,h in ((j,bottom),(j+1,bottom),(j+1,top),(j,top))])
+    wrap("pearl",-3,4,.036,.115)
+    wrap("red",-3,4,.115,.134)
+    wrap("silver",4,5,.012,.168)
+    for j in range(3):
+        span = .036-j*.006
+        face("slate",[(x+u,y+.065-.006*j+h,.1981+r*cos(u/r))
+                      for u,h in ((-span/2,0),(0,0),(span/2,0),(span/2,.002),(0,.002),(-span/2,.002))])
+    spin("frame",x,y+.257,.197,[(r*.49,0),(r*.58,.023),(0,.023)],24)
 bar("lampStrip", 0.365, 1.711, 0.219, 0.595, 0.008, 0.165)
 wall(ex, ez, -90)
 for u in [1.224, 0.974]:
@@ -1553,12 +1625,12 @@ for sign in (-1, 1):
 # splits the lamina and the two margins roll away at unequal angles.
 rng = np.random.default_rng(37)
 for i in range(10):
-    x = (i - 4.5) * .166 + .039 * sin(i * 9.5)
+    x = (i - 4.5) * .166 + .027 * sin(i * 3.76)
     # Crimped hanger joins the back row of the wash. Vary the length
     # of the ties and spread the crown in front of the longer pendants.
     t = .5 + x/1.61
     socket = Vector(lip(t, True)).lerp(Vector(lip(t,False)), .34)
-    tie = socket + Vector((.008*sin(i*1.6), -.022 - .040*(.5+.5*sin(3.7*i)), .005))
+    tie = socket + Vector((.008*sin(i*1.6), -.012 - .031*(.5+.5*sin(3.7*i)), .005))
     cord = Vector((.0017,0,0))
     socket.y += .001
     face("frame", [socket-cord, tie-cord, tie+cord, socket+cord])
@@ -1566,31 +1638,31 @@ for i in range(10):
                    for a,b in ((-.007,.002),(-.003,-.008),(.003,-.008),(.007,.002))])
     for j in range(4):
         phi = i*1.43 + j*tau/4 + .28*cos(5*i-j)
-        u = (.077 + .028*cos(2.1*i+j))*cos(phi)
-        end = tie + Vector((u, -.048-.031*sin(phi*3), .049*sin(phi)))
-        blade("leaf" if j%2 else "sage", tie, end, .020, phi*.52)
+        u = (.092 + .032*cos(2.1*i+j))*cos(phi)
+        end = tie + Vector((u, -.024-.033*sin(phi*3), .049*sin(phi)))
+        blade("leaf" if j%2 else "sage", tie, end, .017+.005*sin(i*2+j), phi*.52)
     # Splay two short leaflets from the collar to soften the exposed tie.
     for turn in (-1,1):
-        end = tie + Vector((.044*turn, .031+.004*cos(i), -.022))
+        end = tie + Vector((.059*turn, .019+.008*cos(3*i), -.027))
         blade("sage", tie, end, .013, .35*turn)
     for j in range(6):
-        a = j * 2.4 + rng.uniform(-.32, .32)
-        length = rng.uniform(.067, .138)
-        fall = rng.uniform(.082, .174)
+        a = j * 2.4 + i*1.14 + rng.uniform(-.32, .32)
+        length = rng.uniform(.071, .149)
+        fall = rng.uniform(.085, .183)
         spread = length*cos(a)
         # Keep the outer sprays inside the end cheeks.
         run = Vector((max(-.731-x,min(.731-x,spread)), -fall, length*sin(a)*.42))
         stem = Vector((.0016, 0, 0))
         face("mossDeep", [tie-stem, tie+run-stem, tie+run+stem, tie+stem])
-        for k in range(4):
-            root = tie + run * (.04 + .319*k)
+        for k in range(3):
+            root = tie + run * (.04 + .48*k)
             angle = a + (-1)**k * rng.uniform(.54, 1.43)
             reach = rng.uniform(.035, .068)
             tip = root + Vector((reach*cos(angle), -rng.uniform(.012, .046), reach*sin(angle)*.49))
             tip.x = max(-.753,min(.753,tip.x))
-            width = rng.uniform(.012, .021)
+            width = rng.uniform(.013, .023)
             blade(rng.choice(["mossDark", "leaf", "mossDeep", "sage", "sprig"]),
-                  root, tip, width, sin(angle)*.92 + rng.uniform(-.52,.52), k == 3)
+                  root, tip, width, sin(angle)*.92 + rng.uniform(-.52,.52))
 
 wall()
 
@@ -1650,7 +1722,7 @@ alphabet = {
 }
 
 
-def letters(m, label, x, y, h, z, n="galley", fat=0.137):
+def letters(m, label, x, y, h, z, n="galley", fat=0.137, barrel=None):
     bm = bmesh.new()
 
     def at(i):
@@ -1675,13 +1747,17 @@ def letters(m, label, x, y, h, z, n="galley", fat=0.137):
                 t = Vector((-s.y, s.x))
                 bm.faces.new([bm.verts.new((*u, z)) for u in [p - s - t, q + s - t, q + s + t, p - s + t]])
         x += h * 0.803
+    if barrel:
+        centre, radius = barrel
+        for v in bm.verts:
+            v.co.z = .1981 + math.sqrt(radius**2 - (v.co.x-centre)**2)
     put(m, bm, n)
 
 
 # Every mobile indicator is embedded in the face node for display replacement.
 wall()
-letters("slate", "KEEP THIS", 0.392, 1.967, 0.017, 0.024)
-letters("slate", "AREA CLEAN", 0.386, 1.939, 0.017, 0.024)
+letters("slate", "KEEP THIS", 0.392, 1.958, 0.017, 0.021)
+letters("slate", "AREA CLEAN", 0.386, 1.929, 0.017, 0.021)
 for i in range(2):
     x = -1.05 + 0.264 * i
     letters("pearl", "0" + str(i + 1), x - 0.027, 1.967, 0.021, 0.096, "screen_tap_" + str(i + 1))
@@ -1692,6 +1768,8 @@ for i in range(2):
     letters(f"screenCoffeeGlyph{i+1}", "0" + str(i + 1), x - 0.042, 1.236, 0.019, 0.449, nm)
     for j in range(3):
         bar(f"screenCoffeeGlyph{i+1}", x + 0.018, 1.254 - 0.009 * j, 0.449, 0.043 - j * 0.007, 0.004, 0.001, nm)
+for x,y,r in stock:
+    letters("ink","02",x-.014,y+.078,.021,.198+r,barrel=(x,r))
 letters("pearl", "HOT", 1.875, 1.479, 0.011, 0.228)
 wall(2.35, 5.25, -90)
 
@@ -1714,13 +1792,13 @@ label("R01", 0.533, 1.679, 0.013, "screenGold")
 for i, name in enumerate(["COMMS", "WIDE BAND", "TIGHT BEAM", "INTERNAL", "ARCHIVE", "EXT HULL", "REMOTE"]):
     label(name, 0.322, 1.983 - 0.031 * i, 0.008, "screenPale" if 0 < i < 5 else "screen")
 for i in range(8):
-    screen("screenPale", 0.617, 1.501 + i * 0.036, 0.037, 0.021, 0.019)
-    screen("screenGrid", 0.617, 1.501 + i * 0.036, 0.034, 0.018, 0.022)
-    label("0" + str(8 - i), 0.609, 1.497 + i * 0.036, 0.007)
+    screen("screenPale", 0.622, 1.503 + i * 0.036, 0.037, 0.021, 0.019)
+    screen("screenGrid", 0.622, 1.503 + i * 0.036, 0.034, 0.018, 0.022)
+    label("0" + str(8 - i), 0.614, 1.499 + i * 0.036, 0.007)
 for j in range(3):
     for i in range(3):
-        x = 0.461 + 0.042 * i
-        y = 1.495 + 0.032 * j
+        x = 0.469 + 0.040 * i
+        y = 1.498 + 0.032 * j
         label("0" + str(i + 1 + 3 * (2 - j)), x - 0.006, y - 0.003, 0.009, "screenAqua")
         for a, b in [(-0.009, 1), (0.009, -1)]:
             face(
@@ -1816,8 +1894,8 @@ for j in range(4):
     for i in range(3):
         screen("screenPale", 0.337 + i * 0.027, y - 0.022, 0.016, 0.003, 0.024)
     for i in range(3):
-        x = 0.461 + 0.054 * i
-        y_dial = 1.948 - 0.045 * j
+        x = 0.454 + 0.054 * i
+        y_dial = 1.946 - 0.045 * j
         for a in (-1, 1):
             screen("screenPale", x + a * 0.012, y_dial, 0.002, 0.01, 0.026)
             screen("screenAqua", x, y_dial + a * 0.011, 0.013, 0.003, 0.026)
@@ -1832,7 +1910,7 @@ for i in range(0,68,2):
 # Ruled corners on the eight channel tabs and a fine vertical divider.
 for j in range(8):
     for sign in (-1, 1):
-        screen("screenAqua", 0.617 + sign * 0.018, 1.501 + 0.036 * j, 0.0015, 0.021, 0.025)
+        screen("screenAqua", 0.622 + sign * 0.018, 1.503 + 0.036 * j, 0.0015, 0.021, 0.025)
 screen("screenGrid", 0.429, 1.746, 0.002, 0.533, 0.022)
 screen("screenGold", 0.282, 1.97, 0.006, 0.012, 0.022)
 for i in range(6):
@@ -2292,17 +2370,30 @@ for ob in model.made.values():
                     k *= .77
                 if m == "joint" and x > 1.55 and z > 5.5:
                     k *= 0.47
+            # Extra bounce reaches the end cabinet, aisle service doors,
+            # canister bank and painted necks inside the angled coffee bay.
+            if m in ("alloy","pearl","frame","silver","ink","red","slate","blue","joint","hull","panel_map"):
+                v = ob.data.vertices[ob.data.loops[i].vertex_index].co
+                x,y,z = kit.TO_BLENDER.inverted() @ v
+                if .89 < x < 1.19 and 6.69 < z < 8.37:
+                    k = min(1.12, .79+.33*k)
+                if .68 < x < 1.13 and 6.5 < z < 7.24:
+                    k = min(1.36, k*1.62)
+                if -2.25 < x < -1.89 and z > 8.30 and 1.30 < y < 2.04:
+                    k = max(k,.98)
+                if .03 < x < 1.03 and 6.57 < z < 8.36 and y < 2.25:
+                    k = max(k,.99)
             if m == "displaySteel":
                 k *= 2.47
             if m == "ringHousing":
-                k = .88 + .12 * k
+                k = .85 + .15 * k
             if m in ("canEnamel", "capEnamel", "splash"):
                 k *= {"capEnamel": 1.32, "canEnamel": .93, "splash": .68}[m]
             if m in ("sage", "mossDeep", "leaf", "sprig", "mossDark"):
                 # Lighter ridge and darker foot survive the game's directional light.
                 v = ob.data.vertices[ob.data.loops[i].vertex_index].co
                 px, py, pz = kit.TO_BLENDER.inverted() @ v
-                k *= (.36 + .26 * min(1, max(0, (1.20-py)*8))) if px < -3.12 else .46
+                k *= (.41 + .28 * min(1, max(0, (1.20-py)*8))) if px < -3.12 else .48
             if m in ("lampBelt", "lampFrost"):
                 v = ob.data.vertices[ob.data.loops[i].vertex_index].co
                 x, y, z = kit.TO_BLENDER.inverted() @ v
@@ -2445,8 +2536,8 @@ def preview(roundno):
         m.use_backface_culling = False
     sc = bpy.context.scene
     sc.render.engine = "BLENDER_EEVEE"
-    sc.eevee.use_raytracing = True
-    sc.eevee.taa_render_samples = 12 if "final" in args else 4
+    sc.eevee.use_raytracing = "quick" not in args
+    sc.eevee.taa_render_samples = 2 if "quick" in args else 12 if "final" in args else 4
     sc.render.resolution_x, sc.render.resolution_y = 1600, 900
     sc.render.resolution_percentage = 100
     sc.view_settings.view_transform = "Standard"
