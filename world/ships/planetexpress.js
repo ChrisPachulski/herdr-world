@@ -57,7 +57,7 @@ export default {
   accent: PAL.bumper,
   paint: HULL_PAINT,
   build: (g, m) => buildLaunch(g, hull(g, m)),
-  // The two lower fins are part of the hull and stand on the deck beside the struts and the stair.
+  // The two lower fins are part of the hull and stand on the deck behind the ski and the stair.
   rests: RESTS,
   // Where the captain sits in the hull, for the view from the bridge before anyone is inside.
   hullSeat: HULL_SEAT,

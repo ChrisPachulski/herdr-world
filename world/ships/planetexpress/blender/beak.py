@@ -6,16 +6,42 @@ from fairing import curve
 # The lower return passes the fixed sill and turns into the red lip.
 PROFILE = [
     # z, half beam, crown, waist, keel
-    (3.10, 3.14, 6.14, 3.58, 1.34),
-    (4.30, 3.06, 6.04, 3.54, 1.32),
-    (5.30, 2.98, 5.93, 3.54, 1.37),
-    (6.30, 2.80, 5.65, 3.51, 1.58),
-    (7.30, 2.50, 5.28, 3.46, 2.29),
-    (8.30, 2.22, 4.78, 3.40, 2.82),
-    (9.30, 1.66, 4.22, 3.34, 3.13),
-    (9.95, 0.79, 3.65, 3.29, 3.18),
+    (3.10, 3.14, 6.14, 3.58, 1.16),
+    (4.30, 3.06, 5.94, 3.54, 1.13),
+    (5.30, 2.98, 5.73, 3.54, 1.31),
+    (6.30, 2.80, 5.50, 3.51, 1.76),
+    (7.30, 2.49, 5.26, 3.46, 2.735),
+    (8.30, 2.22, 4.85, 3.40, 3.15),
+    (9.30, 1.66, 4.22, 3.34, 3.171),
+    (9.95, 0.79, 3.65, 3.29, 3.21),
     (10.26, 0.00, 3.25, 3.25, 3.25),
 ]
+
+
+def crown_drop(z):
+    # Height correction at the centre of each mould frame, in metres.
+    return curve(np.clip(z,.3,10.26), [
+        (-1.,0.),(.3,0.),(1.7,.13),(3.2,.428),(4.4,.454),
+        (5.5,.40),(6.5,.365),(7.5,.344),(8.4,.354),(9.3,.201),
+        (9.9,.021),(10.26,0.)])
+
+
+def lower_roof(points):
+    # Carry the rigid fittings by their bases. Flatten the upper half
+    # above the rail without moving the waist or the boarding datum.
+    x,y,z=points.T
+    run=np.clip(z,0,10.26)
+    _,crown,rail,_=frame(run)
+    height=crown+crown_drop(run)
+    fraction=np.clip((y-rail)/np.maximum(height-rail,.05),0,1)
+    # Preserve the cabin landing on the flanks. The shoulder sections
+    # carry the full height correction only on the centreline. Use a
+    # zero-slope fade at both edges of the porthole mounting strip.
+    blend = sweep((abs(x)-1.48)/.37) * sweep((5.77-z)/1.06)
+    # The registration plateau ends south of the dorsal guide. Near
+    # the cutter, use the same shoulder return on both sides.
+    keep = blend * sweep((y-3.7)/.66) * (1-sweep((y-5.14)/.49))
+    points[:,1] -= crown_drop(run)*fraction*(1-keep)
 
 
 def frame(z):
@@ -27,6 +53,7 @@ def frame(z):
     radius=1.59*np.sqrt(u)
     t=sweep((z-9.34)/.91)
     values[0]+=t*(radius-values[0])
+    values[1]-=crown_drop(z)
     return values
 
 
@@ -44,6 +71,7 @@ def station(rows):
 def replace(rows, angles, fitted):
     z = station(rows)
     width, top, rail, keel = frame(z)
+    top += crown_drop(z)
     co = np.maximum(0,np.cos(angles))
     sn = np.sin(angles)
     section = fitted.copy()
@@ -51,14 +79,18 @@ def replace(rows, angles, fitted):
     depth = np.where(sn>0,(top-rail)[:,None],(rail-keel)[:,None])
     section[:,:,1] = rail[:,None] + depth*sn
     section[:,:,2] = z[:,None]
-    # Keep the well's vertical sides and the existing tread clearance.
-    w = sweep((rows-5.25)/1.46)[:,None]
-    # Lock the head of the slot. Its side returns follow the new keel.
-    jamb = 1-sweep((np.abs(fitted[:,:,0])-.69)/.34)
-    lock = (angles[None,:]<-.58)*jamb*(1-sweep((rows[:,None]-5.32)/.66))
-    w = w*(1-lock)
+    w = sweep((rows-4.12)/2.58)[:,None]
     fitted += w[:,:,None]*(section-fitted)
     fitted[-1] = (0.,PROFILE[-1][3],10.26)
+
+
+def underside(x, z):
+    """Height on the same half-section for the ring points and both slot edges.
+    The chine blends into an ellipse before reaching the rubber bumper.
+    """
+    width, _, waist, base = frame(z)
+    t = np.clip(abs(x)/np.maximum(width,1.e-7),0.,1.)
+    return waist-(waist-base)*np.sqrt(1-t*t)
 
 
 def rail():

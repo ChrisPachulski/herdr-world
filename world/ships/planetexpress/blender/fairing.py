@@ -128,6 +128,7 @@ def fair(mesh, points, moved):
         at=np.searchsorted(rows,t)
         run=beak.station(np.array([t]))
         beam,top,edge,keel=beak.frame(run)
+        top+=beak.crown_drop(run)
         for sign in (-1,1):
             for k in range(body.SPANS+1):
                 angle=(0 if sign==1 else math.pi)+math.pi*k/body.SPANS
@@ -169,14 +170,28 @@ def fair(mesh, points, moved):
     # cut. Project those intersection points onto the lower half frames.
     low=np.unique([v for face in mesh.polygons if mesh.materials[face.material_index].name=='belly'
                    for v in face.vertices]).astype(int)
-    slot=low[(np.abs(x[low])<.71)&(z[low]>5.32)&(z[low]<8.41)&(y[low]<2.85)]
-    if len(slot):
-        run=beak.station(z[slot])
-        width,_,line,base=beak.frame(run)
-        bottom=line-(line-base)*np.sqrt(np.clip(1-(moved[slot,0]/width)**2,0,1))
-        blend=beak.sweep((z[slot]-5.32)/.68)
-        moved[slot,1]+=blend*(bottom-moved[slot,1])
-        moved[slot,2]=run
+    from measures import WELL
+    region=low[(z[low]>3.1)&(y[low]<3.75)]
+    run=beak.station(z[region])
+    outer=beak.underside(moved[region,0],run)
+    # Use the intersection with the actual Boolean, including the two
+    # triangles between each section and the cut, on the same metre chart.
+    cut=(abs(x[region])<WELL['half']+.004)&(z[region]>=5.295)&(z[region]<8.36)
+    depth=beak.sweep((3.49-y[region])/.57)
+    weight=beak.sweep((z[region]-3.1)/1.85)*depth
+    moved[region,1]+=weight*(outer-moved[region,1])
+    moved[region[cut],2]=run[cut]
+    # The original cutter widens into the taper. Keep a constant inner
+    # clearance and fair the first free longitude past the cut.
+    moved[region[cut],0]=x[region[cut]]
+    moved[region[cut],1]+=weight[cut]*(beak.underside(x[region[cut]],run[cut])-outer[cut])
+
+
+    # The underwater and airborne low views see the turn above the
+    # runner. Lift outboard, with a zero derivative against the cut edge.
+    dx=np.maximum(abs(moved[region,0])-.685,0)
+    rise=.54*np.exp(-((run-6.28)/1.34)**2)
+    moved[region,1]+=rise*beak.sweep(dx/1.08)*depth
 
 
 def skin_normals(mesh):

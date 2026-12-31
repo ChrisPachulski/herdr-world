@@ -4,6 +4,7 @@ The raised waist is built on the fitted sections in blades.install.
 import math
 
 import bmesh
+import numpy as np
 from mathutils import Vector
 
 import kit
@@ -149,12 +150,12 @@ def bay():
 
 
 def side_door(side):
+    """Keep the registered green leaf beneath the shallow cream escape plate."""
     d = M.SIDE_DOOR
     y0, y1 = d['y']
     mid = (y0 + y1) / 2
     surf = flank_surf(side, (d['lean'], mid))
     leaf_out = rrect(d['z'] - d['half'], d['z'] + d['half'], y0, y1, d['round'], n=3)
-    seal_out = rrect(d['z'] - d['half'] - 0.026, d['z'] + d['half'] + 0.026, y0 - 0.026, y1 + 0.026, d['round'] + 0.026, n=3)
     # Subdivide the two long edges in height. A straight 1.2 m chord sinks
     # into the rounded flank leaving a break beside the latch.
     def stations(path):
@@ -163,31 +164,61 @@ def side_door(side):
             result.append(a)
             if abs(a[1] - b[1]) > 0.8:
                 result.extend((a[0], a[1] + f * (b[1] - a[1])) for f in (.25, .5, .75))
+            elif abs(a[1] - b[1]) > .50:
+                result.append((a[0], (a[1] + b[1]) / 2))
         return result
 
-    # Run the gasket around the opening only. A seal disc would break through the
-    # shallow door face at grazing angles.
-    inner = rrect(d['z'] - d['half'] + .018, d['z'] + d['half'] - .018,
-                  y0 + .018, y1 - .018, d['round'] - .018, n=3)
+    leaf = outline_solid(surf, stations(leaf_out), 0.012, sink=0.01, chamfer=0.005, rings=2)
+
+    # 01 shows the shorter cream surround, its dark foot and the steps
+    # continuing either side of the stripe. Keep its light on the cabin datum.
+    zc = d['z']
+    seat = flank_surf(side, (.04, 5.30))
+
+    def plate(z, y, off):
+        # Recess the cap under the glass while clearing the leaf at its crown.
+        return seat(z, y, off - .018 * max(0., 1 - ((y - 5.30)/.22)**2))
+
+    def frame(extra):
+        width = .286 + extra
+        return rrect(zc - width, zc + width, 4.72 - extra, 5.54 + extra, .072 + extra, n=2)
+
+    # A separate ink return follows the bend, including at grazing angles.
+    outer, inner = frame(.021), frame(0)
     seal = bmesh.new()
-    loops = [[seal.verts.new(surf(z, y, h)) for z, y in stations(path)]
-             for path, h in ((seal_out, -.034), (seal_out, .011), (inner, .011), (inner, -.034))]
+    loops = [[seal.verts.new(plate(z, y, h)) for z, y in stations(path)]
+             for path, h in ((outer, -.050), (outer, .026), (inner, .026), (inner, -.050))]
     for a, b in zip(loops, loops[1:] + loops[:1]):
         for i in range(len(a)):
             seal.faces.new((a[i-1], a[i], b[i], b[i-1]))
     bmesh.ops.recalc_face_normals(seal, faces=seal.faces[:])
-    leaf = outline_solid(surf, stations(leaf_out), 0.012, sink=0.01, chamfer=0.005, rings=2)
-    lz, ly = d['z'] + 0.16, d['lock_y']
-    lock = slab(surf, rect(lz - 0.095, lz + 0.095, ly - 0.04, ly + 0.04), 0.006, sink=0.004, base=0.012)
-    a = surf(lz - 0.06, ly, 0.016)
-    b = surf(lz + 0.06, ly, 0.016)
-    n = (surf(lz, ly, 1.0) - surf(lz, ly, 0.0)).normalized()
+    cap = outline_solid(plate, stations(frame(.005)), .026, sink=.018, chamfer=.004, rings=2)
+    foot = slab(plate, rect(zc-.267, zc+.267, 4.73, 4.80), .006, base=.026)
+    lz, ly = zc + .155, d['lock_y']
+    lock = slab(plate, rrect(lz-.105, lz+.105, ly-.047, ly+.047, .032, n=1), .009, base=.024)
+    a = plate(lz - .062, ly, .030)
+    b = plate(lz + .062, ly, .030)
+    n = (plate(lz, ly, 1.0) - plate(lz, ly, 0.0)).normalized()
     handle = kit.join(
-        shipkit.beam(a + n * 0.035, b + n * 0.035, 0.011, segments=5, bevel=0.0),
-        shipkit.beam(a, a + n * 0.04, 0.008, square=True, bevel=0.0),
-        shipkit.beam(b, b + n * 0.04, 0.008, square=True, bevel=0.0),
+        shipkit.beam(a + n*.031, b + n*.031, .015, segments=6, bevel=0),
+        shipkit.beam(a, a + n*.038, .012, square=True, bevel=0),
+        shipkit.beam(b, b + n*.038, .018, square=True, bevel=0),
     )
-    return {'ink': kit.join(seal, lock), 'door': leaf, 'metal': handle}
+    # The lower stations are fitted to the fairing, which pulls away from
+    # the original mould below the stripe. Follow the measured half-beams.
+    def step(z, y, off):
+        p = V(M.flank(z, y, side))
+        p.x += side * (off + np.interp(y, (3.2, 3.4, 3.6, 3.7), (.30, .194, .085, .036)))
+        return p
+
+    rungs = []
+    for y in (4.55, 4.37, 4.19, 3.53):
+        fit = step if y < M.C else flank_surf(side)
+        rungs.append(slab(fit, rect(zc-.274, zc+.274, y-.036, y+.036), .040, sink=.026))
+    return {'ink': kit.join(seal, lock, *rungs), 'door': leaf, 'metal': handle,
+            'cream': cap, 'dark': foot,
+            'seam': slab(plate, rect(lz-.078, lz+.078, ly+.05, ly+.07), .008, base=.024),
+            'hull2': slab(plate, rect(lz-.078, lz+.078, ly-.067, ly-.049), .008, base=.024)}
 
 
 def slab(surf, outline, depth, sink=0.006, base=0.0):
@@ -218,14 +249,9 @@ def build(stand):
     stand.add('body', 'hull', upper, smooth=60)
     stand.add('body', 'belly', lower, smooth=60)
 
-    # The dark outline and inset handle use the registered trim paints.
-    for side in (1,-1):
-        trim = side_door(side)
-        stand.add('body','seam',trim['ink'],smooth=40)
-        stand.add('body','door',trim['door'],smooth=40)
-        stand.add('body','metal',trim['metal'],smooth=40)
-        stand.add('body','hull2',
-                  slab(flank_surf(side),rect(-.26,-.11,4.38,4.46),.021),smooth=40)
+    for side in (1, -1):
+        for paint, bm in side_door(side).items():
+            stand.add('body', paint, bm, smooth=40)
 
     for paint, bm in bay().items():
         stand.add('body', paint, bm, smooth=30)

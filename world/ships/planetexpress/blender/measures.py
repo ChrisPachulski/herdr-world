@@ -408,16 +408,16 @@ def _hex(code, k=1.0):
 
 PAINTS = {                                        # name: ((r, g, b), roughness, metalness); the hexes are today's code's (hull.js, kit.js)
     'hull': (_hex('#5CE482'), 0.45, 0.0),         # the skin over the stripe, the show's bright mint (SKIN.side; top-lit #97F99A)
-    'belly': (_hex('#309054'), 0.5, 0.0),         # the skin under the stripe (SKIN.shoulder; #218655 in its shade)
+    'belly': (_hex('#2F8D51'), 0.5, 0.0),         # the skin under the stripe (SKIN.shoulder; #218655 in its shade)
     'hull2': (_hex('#58DE81'), 0.5, 0.0),         # a few panels a little off the hull (PAL.mucus)
     'seam': (_hex('#63E18A', 0.6), 0.6, 0.0),     # the hairline panel seams: 0.6 of the hull
     'door': (_hex('#60CD83'), 0.45, 0.0),         # the side doors' leaves, a shade off the hull
-    'stripe': (_hex('#B52435'), 0.4, 0.0),        # the red bumper, the fins' spikes, the spine's band
+    'stripe': (_hex('#AD2934'), 0.4, 0.0),        # the red bumper, the fins' spikes, the spine's band
     'stripe_under': (_hex('#79172B'), 0.5, 0.0),  # the bumper's dark lower return
-    'fin': (_hex('#0CBA7D'), 0.45, 0.0),          # the three fins, the turret's skirt, the hatch's collar
-    'visor_frame': (_hex('#218761'), 0.45, 0.0),  # the window strip's raised frame and mullions
+    'fin': (_hex('#077C4F'), 0.45, 0.0),          # the three fins, the turret's skirt, the hatch's collar
+    'visor_frame': (_hex('#08775B'), 0.45, 0.0),  # the window strip's raised frame and mullions
     'visor_wall': (_hex('#195B51'), 0.6, 0.0),    # the frame's inner wall down to the glass
-    'cream': (_hex('#E2F0A7'), 0.5, 0.0),         # the trim: fin roots, plates, the bay's rim, collars
+    'cream': (_hex('#959C69'), 0.5, 0.0),         # the trim: fin roots, plates, the bay's rim, collars
     'grille': (_hex('#BBB58A'), 0.55, 0.0),       # the grilles' bezels and louvres
     'bell': (_hex('#D7E59F'), 0.45, 0.0),         # the engine's bell
     'rim': (_hex('#ADB28D'), 0.4, 0.0),           # the portholes' rims, the service plates' edges
@@ -425,16 +425,16 @@ PAINTS = {                                        # name: ((r, g, b), roughness,
     'neck': (_hex('#077D50'), 0.6, 0.0),          # the dark green neck ring between body and bell
     'bay': (_hex('#328F55'), 0.6, 0.0),           # the belly bay's recessed door
     'dark': (_hex('#223730'), 0.8, 0.0),          # vent channels, wells, the gun's root
-    'ink': (_hex('#234B3C'), 0.7, 0.0),           # the rung marks, the stencil ticks, the doors' outline seals
+    'ink': (_hex('#10231E'), 0.7, 0.0),           # the rung marks, the stencil ticks, the doors' outline seals
     'metal': (_hex('#7B8F86'), 0.4, 0.8),         # bare fittings: the antenna, hinges, the vent's slats, the handle
     'gun': (_hex('#495951'), 0.45, 0.6),          # the turret's barrel
     'glass': (_hex('#253C46'), 0.15, 0.0),        # the portholes' dark glass
-    'visor_glass': (_hex('#A4D4E1'), 0.12, 0.0),  # the window strip's pale blue panes
+    'visor_glass': (_hex('#C4EBDE'), 0.12, 0.0),  # the window strip's pale blue panes
     'dome_glass': (_hex('#80B9D8'), 0.18, 0.1),   # the turret's dome
     'lid_glass': (_hex('#8FD8F5'), 0.18, 0.1),    # the top hatch's clear bubble lid (the page draws it see-through)
     'nozzle_face': (_hex('#393326'), 0.7, 0.0),   # the engine's dark olive face (the page warms it as it burns)
     'nozzle': (_hex('#393931'), 0.6, 0.2),        # the nozzles' black tubes
-    'nozzle_lip': (_hex('#55474A'), 0.5, 0.3),    # their tan collars
+    'nozzle_lip': (_hex('#272625'), 0.5, 0.3),    # their tan collars
     'nozzle_bore': (_hex('#171422'), 0.7, 0.0),   # their bores
     'shaft': (_hex('#7FB495'), 0.75, 0.0),        # the stair well's carved walls, behind the page's lining
     'gear_cream': (_hex('#C3C692'), 0.5, 0.0),    # the struts' sleeves and dishes, the stair's oleo

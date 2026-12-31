@@ -1,4 +1,4 @@
-"""Lower wings in the fitted hull's metre chart. Both forks share one saddle."""
+"""Lower wings in the fitted hull's metre chart. One continuous runner per side."""
 import math
 import bpy
 import bmesh
@@ -7,183 +7,164 @@ from mathutils.bvhtree import BVHTree
 
 
 def wing(shell):
-    # Cage sections run from the socket down to the crook, then aft.
-    # Twelve edges divide into two octagons sharing a two-edge diameter.
-    verts, faces, colours, seat = [], [], [], []
-
-    def point(p, anchor=-1):
-        seat.append(anchor)
-        verts.append(p)
-        return len(verts)-1
-
-    # Mark intermediate longitudinal rows on gently changing spans.
-    # The evaluated limit surface keeps its full section sampling there.
-    spans=[]
-    def join(a, b, colour='fin'):
-        assert len(a)==len(b)
-        spans.append((a,b))
-        for i in range(len(a)):
-            faces.append([a[i-1],a[i],b[i],b[i-1]])
-            colours.append(colour)
-        return b
-
-    def section(x, y, fore, aft, radius, tilt=0, slope=0, anchor=-1):
+    """Single cambered runner. From saddle to heel the section turns through
+    ninety degrees. Its long axis finishes vertical inside the tip ferrule.
+    """
+    mesh=bmesh.new()
+    paints=['fin','cream','stripe','neck','ink']
+    def ring(x,y,z,reach,depth,pitch,bank=0):
         row=[]
-        for i in range(12):
-            a=math.pi*i/6
-            w=math.sin(a)*radius
-            z=(fore+aft)/2+(fore-aft)/2*math.cos(a)
-            row.append(point((x+w*math.cos(tilt)+.16*slope*(z+3.05),
-                              y+w*math.sin(tilt)+slope*(z+3.05),z),anchor))
+        for i in range(24):
+            a=math.tau*i/24
+            t=math.cos(a)*reach
+            w=math.sin(a)*depth
+            v=Vector((x+w*math.cos(bank),y+t*math.sin(pitch)+w*math.sin(bank),z+t*math.cos(pitch)))
+            row.append(mesh.verts.new(v))
         return row
 
-    # In the first rows the span coordinate is distance along the
-    # mounting ray from the actual shell. The strip and return are
-    # material intervals on the loft, with one common rolled edge.
-    row=None
-    for grow,depth in [(.212,-.082),(.181,.067),(.032,.088),
-                       (-.024,.17)]:
-        new=section(2.34,2.475,-1.05+grow,-4.87-grow,.426+grow,.91,.083,depth)
-        if row is not None:
-            join(row,new,'cream' if grow>.01 else 'fin')
-        row=new
-    # Rounded leading edge, swept trailing edge, continuous washout.
-    for station in [(2.861,2.043,-1.16,-4.728,.421,.61,.079),
-                    (3.118,1.695,-1.184,-4.818,.339,.33,.055),
-                    (3.413,1.406,-1.416,-4.664,.296,.12,.025),
-                    (3.68,1.156,-1.64,-4.39,.292,.04,.0)]:
-        row=join(row,section(*station))
-    # Pull the last two corners back to form the smaller lobe.
-    for i,z in [(4,-3.85),(5,-4.30),(6,-4.58),(7,-4.30),(8,-3.85)]:
-        x,y,_=verts[row[i]]
-        verts[row[i]]=(x,y,z)
-    crotch=point((3.68,.978,-3.89))
-    large=row[:5]+[crotch]+row[8:]
-    small=row[4:9]+[crotch]
+    def bridge(a,b,paint):
+        for i in range(len(a)):
+            f=mesh.faces.new((a[i-1],a[i],b[i],b[i-1]))
+            f.material_index=paints.index(paint)
+        return b
 
-    def oval(x,y,z,height,width,angle,n):
-        loop=[]
-        for i in range(n):
-            a=2*math.pi*i/n
-            r=height*math.cos(a)
-            loop.append(point((x+width*math.sin(a),y+r*math.sin(angle),z+r*math.cos(angle))))
-        return loop
+    # The mounting saddle wraps the shoulder at both ends. In side view
+    # the arch on 05 drops 0.29 m aft and 0.39 m forward from its crest.
+    # Give the bottom return its own curvature so the band swells at the turn.
+    def saddle(reach,depth,offset):
+        hoop=[]
+        for i in range(24):
+            angle=math.tau*i/24
+            t=reach*math.cos(angle)
+            w=depth*math.sin(angle)
+            x=2.83-.09*t-.014*t*t+.48*w+.025*max(t,0)**2
+            y=2.648+.023*t-.044*t*t-.012*max(t,0)**3+.35*w
+            p=Vector((x,y,t-2.935+.10*max(0,t/reach)**2))
+            normal=Vector((.78,-.62,0))
+            if offset is None:
+                # Extend the foot back into the skin, including the narrow
+                # tail stations where the saddle projects beyond the shell.
+                hit=shell.ray_cast(p+normal*2,-normal)[0]
+                p=(hit-normal*.08 if hit is not None else p-normal*2.38)
+            else:
+                p+=normal*offset
+            hoop.append(mesh.verts.new(p))
+        return hoop
 
-    # The lower loop runs from the nose edge round the outside to the
-    # notch. The upper loop starts at the centre of the shared bridge.
-    for station in [(3.797,.872,-2.97,1.19,.256,-.083),
-                    (3.79,.544,-3.372,1.125,.225,-.186),
-                    (3.692,.357,-4.15,.466,.195,-1.19),
-                    (3.601,.201,-5.10,.195,.179,-1.51),
+    row=saddle(2.425,.688,None)
+    web=[]
+    for colour,reach,depth,offset in [
+            ('neck',2.425,.688,-.056),
+            ('ink',2.411,.67,-.042),
+            ('cream',2.4,.651,-.013),
+            ('cream',2.302,.44,.069),
+            ('ink',2.28,.403,.078)]:
+        row=bridge(row,saddle(reach,depth,offset),colour)
+        web.append(row)
 
-                    (3.506,.231,-6.89,.183,.168,-1.53)]:
-        large=join(large,oval(*station,10))
-    small=[crotch]+small[:-1]
-    for station in [(3.69,1.117,-4.388,.222,.176,-1.04),
-                    (3.73,1.054,-4.822,.165,.14,-1.39),
-                    (3.765,.99,-5.108,.129,.129,-1.45)]:
-        small=join(small,oval(*station,6))
-
-    def cap(loop, stations):
-        for paint,x,y,z,r in stations:
-            loop=join(loop,oval(x,y,z,r,r,-math.pi/2,len(loop)),paint)
-        pole=point((x,y,z-.018))
-        for i in range(0,len(loop),2):
-            faces.append([loop[i-1],loop[i],loop[(i+1)%len(loop)],pole])
-            colours.append('stripe')
-
-    cap(large,[('cream',3.492,.201,-7.018,.197),('cream',3.48,.181,-7.17,.179),
-               ('stripe',3.45,.041,-7.697,.028)])
-    cap(small,[('cream',3.78,.968,-5.17,.134),('cream',3.795,.942,-5.285,.128),
-               ('stripe',3.833,.832,-5.65,.017)])
-
-    # One Catmull-Clark step on the full cage, including both red ends.
-    mesh=bpy.data.meshes.new('Blade control net')
-    mesh.from_pydata(verts,[],faces)
-    keys=['fin','cream','stripe']
-    for key in keys:
-        mesh.materials.append(bpy.data.materials[key])
-    mesh.polygons.foreach_set('material_index',[keys.index(c) for c in colours])
-    station=[0.]*len(verts)
-    for i,(prev,loop) in enumerate(spans,1):
-        for k in loop:
-            station[k]=float(i)
-    mesh.attributes.new('loft','FLOAT','POINT').data.foreach_set('value',station)
-    mesh.attributes.new('seat','FLOAT','POINT').data.foreach_set('value',seat)
-    obj=bpy.data.objects.new('Fork loft',mesh)
-    bpy.context.scene.collection.objects.link(obj)
-    mod=obj.modifiers.new('Fair blade','SUBSURF')
-    mod.levels=1
-    bpy.context.view_layer.update()
-    bm=bmesh.new()
-    bm.from_object(obj,bpy.context.evaluated_depsgraph_get())
-    bpy.data.objects.remove(obj,do_unlink=True)
-    bpy.data.meshes.remove(mesh)
-    height=bm.verts.layers.float['seat']
-    axis=Vector((1,-.84,0)).normalized()
-    for v in bm.verts:
-        depth=v[height]
-        if depth>-.2:
-            hit=shell.ray_cast(v.co+axis*3,-axis)[0]
-            assert hit, v.co
-            v.co=hit+axis*depth
-    # Relax the unequal station spacing either side of the branch.
-    for _ in range(7):
-        edits={}
-        for v in bm.verts:
-            if v.co.y>.47 and v.co.y<1.9 and v.co.z>-4.78 and v[height]<-.35:
-                others=[e.other_vert(v).co for e in v.link_edges]
-                edits[v]=v.co.lerp(sum(others,Vector())/len(others),.29)
-        for v,p in edits.items():
-            v.co=p
-    # Turn the heel through a continuous arc without a flat on the knee.
+    # Fore and aft tangencies picked off 01 and 05. At the heel the long
+    # axis swings down, leaving a single smooth concave trailing edge.
+    for x,y,fore,aft,radius,bank in [
+        (2.88,2.24,-.535,-5.17,.46,.68),
+        (3.02,2.05,-.51,-5.03,.415,.53),
+        (3.22,1.8,-.697,-4.82,.37,.37),
+        (3.39,1.54,-.87,-4.52,.33,.24),
+        (3.55,1.30,-1.045,-4.36,.299,.11),
+        (3.68,1.12,-1.18,-4.28,.28,.05),
+        (3.77,.94,-1.34,-4.30,.268,0),
+        (3.81,.80,-1.49,-4.49,.25,0)]:
+        row=bridge(row,ring(x,y,(fore+aft)/2,(fore-aft)/2,radius,.01,bank),'fin')
+    for x,y,z,h,w,theta in [
+        (3.81,.655,-3.10,1.464,.213,-.076),
+        (3.80,.56,-3.35,1.41,.194,-.129),
+        (3.74,.464,-4.04,1.68,.172,-.145),
+        (3.65,.33,-4.58,1.554,.16,-.198),
+        (3.59,.27,-5.085,1.26,.149,-.197),
+        (3.56,.23,-5.635,.985,.142,-.207),
+        (3.53,.208,-6.14,.752,.14,-.25),
+        (3.51,.20,-6.62,.404,.136,-.43),
+        (3.49,.171,-7.03,.171,.134,-1.48)]:
+        row=bridge(row,ring(x,y,z,h,w,theta),'fin')
+    for colour,x,y,z,r in [('ink',3.49,.169,-7.055,.169),
+                            ('cream',3.48,.158,-7.265,.158),
+                            ('ink',3.476,.15,-7.29,.15),
+                            ('stripe',3.46,.11,-7.46,.095),
+                            ('stripe',3.45,.032,-7.68,.032)]:
+        row=bridge(row,ring(x,y,z,r,r,-math.pi/2),colour)
+    end=mesh.verts.new((3.45,0,-7.70))
+    for i in range(len(row)):
+        mesh.faces.new((row[i-1],row[i],end)).material_index=2
+    # Preserve the fixed tip and breadth planes. Roll the shoe clear
+    # of the floor between the two permanent red contacts.
+    beam=max(v.co.x for v in mesh.verts)
+    for v in mesh.verts:
+        x,y,z=v.co
+        v.co.x+=max(0,(x-3.78)/(beam-3.78))*(4.01965-beam)
+        if z < -5.4:
+            v.co.y=max(.027*min(1,(-z-5.4)), y-.017*min(1,(-z-5.4)/.95))
+        if z < -7.29:
+            v.co.y=max(.0,(z+7.70)*.052,y)
+        if z < -7.69:
+            v.co.y=0
+    # Round each station change in the sweep without moving the deck.
+    for _ in range(4):
+        updates={}
+        for v in mesh.verts:
+            if .34 < v.co.y < 2.08 and v.co.z> -5.25:
+                near=[e.other_vert(v).co for e in v.link_edges if abs(e.other_vert(v).co.x-v.co.x)>.045]
+                if len(near)>1:
+                    updates[v]=v.co.lerp(sum(near,Vector())/len(near),.11)
+        for v,point in updates.items():
+            v.co=point
+    # Limit-surface relaxation in the bend only. Keep the trim
+    # boundary, contact points and both ends of the taper registered.
     for _ in range(3):
-        changes={}
-        for v in bm.verts:
-            x,y,z=v.co
-            if y<.95 and -5.42<z<-2.24:
-                mean=sum((e.other_vert(v).co for e in v.link_edges),Vector())/len(v.link_edges)
-                changes[v]=v.co.lerp(mean,.245)
-        for v,p in changes.items():
-            v.co=p
-    # Ease the extremal tangent back to the breadth datum.
-    high=max(v.co.x for v in bm.verts)
-    for v in bm.verts:
+        belt=[v for v in mesh.verts if .22<v.co.y<2.19 and v.co.z>-6.73]
+        bmesh.ops.smooth_vert(mesh,verts=belt,factor=.28,use_axis_x=True,
+                             use_axis_y=True,use_axis_z=True)
+    for v in mesh.verts:
         x,y,z=v.co
-        w=min(1,max(0,(x-3)/.50))*min(1,y/.52)
-        v.co.x+=(4.01965-high)*w*w*(3-2*w)
-    # The heel must clear the deck ahead of the support rectangle.
-    for v in bm.verts:
+        if x>3.1 and .2<y<1.48 and z> -2.85:
+            v.co.z+=.083*min(1,1.48-y)*min(1,z+2.85)
+    # The two rightmost stations under the saddle have a rolled lip.
+    for v in mesh.verts:
+        if v.co.z>-.85 and v.co.y>1.55:
+            v.co.z+=.058*min(1,(v.co.z+.85)/.3)
+            v.co.y-=.064*min(1,(v.co.z+.85)/.3)
+    # Mid-spans are evaluated from the section tangents. This rounds
+    # the change of slope at the heel while keeping the painted rings.
+    rings=[v for v in mesh.verts if v.co.z>-6.7 and .22<v.co.y<2.2]
+    bmesh.ops.smooth_vert(mesh,verts=rings,factor=.18,use_axis_x=True,
+                          use_axis_y=True,use_axis_z=True)
+    for v in mesh.verts:
+        if v.co.z < -7.59 and v.co.y<.025 and v.co.z> -7.695:
+            v.co.y=.018
+    # The loader tests the lower 200 mm against the aft bearing strips.
+    # Keep the heel tangent above that slab until it reaches the strip.
+    for v in mesh.verts:
         x,y,z=v.co
-        if z>-5.65:
-            v.co.y=max(.24 if z>-4.59 else .023,y)
-        elif z<-7.14:
-            t=min(1,(-7.14-z)/.56)
-            v.co.y=max(.004,y-.016*t)
-    bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:])
-    assert all(len(f.verts)==4 for f in bm.faces)
-    level=bm.verts.layers.float['loft']
-    for span in [15,18]:
-        hoop=[e for e in bm.edges if all(abs(v[level]-span+.5)<.005 for v in e.verts)]
-        if hoop and all(sum(e in hoop for e in v.link_edges)==2 for e in hoop for v in e.verts):
-            bmesh.ops.dissolve_edges(bm,edges=hoop,use_verts=True)
-    # Set precise contact vertices on the evaluated surface, after thinning.
-    end=min(bm.verts,key=lambda v:v.co.z)
-    end.co=Vector((3.45,.025,-7.70))
-    contacts=[v for v in bm.verts if v.co.y<.14 and -7.56<v.co.z<-6.34]
-    min(contacts,key=lambda v:v.co.y).co.y=0.
-    max(bm.verts,key=lambda v:v.co.x).co.x=4.01965
-    bm.verts.index_update()
-    assert all(len(f.verts)==4 for f in bm.faces)
-    chart=BVHTree.FromPolygons([v.co[:] for v in bm.verts],[[v.index for v in f.verts] for f in bm.faces])
-    bm.faces.ensure_lookup_table()
-    crossings=[(a,b) for a,b in chart.overlap(chart) if a<b and not set(bm.faces[a].verts).intersection(bm.faces[b].verts)]
-    print('Non-adjacent intersections',len(crossings),flush=True)
-    if crossings:
-        print('Check saddle',[(tuple(bm.faces[a].calc_center_median()),tuple(bm.faces[b].calc_center_median())) for a,b in crossings[:4]],flush=True)
-    assert not crossings, 'Folded loft'
-    print('NET',len(bm.faces),sum(len(f.verts)!=4 for f in bm.faces))
-    return bm,keys
+        # The drawing has a flat, gently tapered runner. Lift the inner
+        # edge before the end of the registered Z interval at -4.57 m.
+        h=max(0,min(1,(z+6.61)/1.84))
+        v.co.y=max(y,.208*h*h*(3-2*h))
+        v.co.z+=.118*max(0,min(1,(z+4.91)/1.41))*max(0,min(1,(.84-y)/.58))
+    max(mesh.verts,key=lambda v:v.co.x).co.x=4.01965
+    # Cut two 22 mm borders into the outer side of the swept blade.
+    # The heel and extreme beam stay on the same registration stations.
+    vertices=list(mesh.verts)
+    for index,direction in [(0,1),(12,-1)]:
+        for station in range(5,23):
+            i=station*24+index
+            edge=mesh.edges.get((vertices[i],vertices[i+direction]))
+            _,point=bmesh.utils.edge_split(edge,vertices[i],min(.8,.022/edge.calc_length()))
+            if station>5:
+                face=next(f for f in point.link_faces if previous in f.verts)
+                bmesh.utils.face_split(face,previous,point)
+                border=next(f for f in point.link_faces if previous in f.verts and vertices[i] in f.verts)
+                border.material_index=paints.index('ink')
+            previous=point
+    bmesh.ops.recalc_face_normals(mesh,faces=list(mesh.faces))
+    return mesh,paints,web[2:4]
 
 
 def install(model, world):
@@ -214,43 +195,92 @@ def install(model, world):
                         loop[layer]=(.96,.96,.96,1.)
         part.free()
 
-    import beak
-    import measures as M
-    lower, bevel, waist, shoulder, upper, back = M.STRIPE_SECTION
-    for key, profile in [('stripe',[waist,shoulder,upper,back,(0,-1.3)]),
-                         ('stripe_under',[lower,bevel,waist,(-.5,-1.3)])]:
-        band=beak.roll(bmesh.new(),profile)
-        mapping={v:skin.verts.new(v.co) for v in band.verts}
-        for face in band.faces:
-            f=skin.faces.new([mapping[v] for v in face.verts])
-            f.material_index=slot(key)
-            f.smooth=True
+    # Seat the dorsal ferrule on the finished spine. Following the actual
+    # roof removes the break at the leading edge of the old saddle.
+    skin.verts.index_update()
+    roof=surface('hull')
+    def height(x,z):
+        hit=roof.ray_cast((x,9,z),(0,-1,0))[0]
+        return hit.y if hit else 4.92
+
+    for side in [1,-1]:
+        last=None
+        for step in range(25):
+            t=step/24
+            z=-6.31+4.93*t
+            spread=.36+.112*math.sin(math.pi*t)
+            row=[]
+            for x,dy in [(spread,-.035),(spread,.021),(spread-.02,.046),
+                         (spread-.043,.050),(.177,.086),(.154,.106),(.13,.107),(.025,.098)]:
+                row.append(skin.verts.new((side*x,height(x,z)+dy,z)))
+            if last:
+                for j,colour in enumerate(['ink','cream','cream','cream','cream','ink','ink']):
+                    quad=(last[j],last[j+1],row[j+1],row[j])
+                    f=skin.faces.new(quad[::side])
+                    f.material_index=slot(colour)
+                    f.smooth=True
+                    for loop in f.loops:
+                        for layer in skin.loops.layers.float_color.values():
+                            loop[layer]=(1,1,1,1)
+            last=row
+        for j in range(6):
+            z=-5.97+j*.83
+            x=.31
+            p=Vector((side*x,height(x,z)+.103,z))
+            ring=[skin.verts.new(p+Vector((0,.046*math.cos(i*math.pi/4),.046*math.sin(i*math.pi/4))))
+                  for i in range(8)]
+            f=skin.faces.new(ring[::side])
+            f.material_index=slot('ink')
             for loop in f.loops:
                 for layer in skin.loops.layers.float_color.values():
                     loop[layer]=(1,1,1,1)
-        band.free()
+
+    import beak
+    import measures as M
+    lower, bevel, waist, shoulder, upper, back = M.STRIPE_SECTION
+    # Two continuous 22 mm inking strips over the bevels. Share the
+    # rails across paints so that the return cannot slip through the red.
+    profile=[lower,(-.92,.64),(-.77,.81),waist,shoulder,(.80,.79),(.96,.65),upper,back]
+    keys=['ink','ink','stripe_under','stripe_under','stripe','stripe','ink','ink','ink']
+    band=beak.roll(bmesh.new(),profile)
+    band.verts.index_update()
+    mapping={v:skin.verts.new(v.co) for v in band.verts}
+    for face in band.faces:
+        f=skin.faces.new([mapping[v] for v in face.verts])
+        segment={v.index%len(profile) for v in face.verts}
+        key=keys[max(segment)] if len(segment)==2 else 'ink'
+        f.material_index=slot(key)
+        f.smooth=True
+        for loop in f.loops:
+            for layer in skin.loops.layers.float_color.values():
+                loop[layer]=(1,1,1,1)
+    band.free()
     import windscreen
     windscreen.inlay(skin,slot)
     skin.verts.index_update()
     shell=surface('belly')
-    blade,keys=wing(shell)
-    # Seat each flush rivet on the evaluated centre of a trim quad.
+    blade,keys,(top,bottom)=wing(shell)
+    # Pick the fastener centres on the cream web itself. The round heads
+    # are dark enough to read even against the shaded side of the collar.
     blade.normal_update()
-    outer=[f for f in blade.faces if f.material_index==1 and f.calc_center_median().y>1.88 and f.normal.dot(Vector((1,-.84,0)))>.4]
+    def at(i):
+        return bottom[i].co.lerp(top[i].co,.51)
+
     for j in range(7):
-        a=(j+.5)*math.pi/7
-        z=-3+2*math.cos(a)
-        pad=min(outer,key=lambda f:abs(f.calc_center_median().z-z)-.15*f.calc_center_median().y)
-        p=pad.calc_center_median()
-        n=pad.normal
+        station=1+j*10/6
+        left=int(station)
+        p=at(left).lerp(at(left+1),station-left)
+        n=(at(left+1)-at(left)).cross(bottom[left].co-top[left].co).normalized()
+        if n.x<0:
+            n=-n
         u=n.orthogonal().normalized()
         w=n.cross(u)
         head=bmesh.new()
-        lip=[head.verts.new(p+n*.004+.042*(u*math.cos(i*math.pi/3)+w*math.sin(i*math.pi/3))) for i in range(6)]
-        centre=head.verts.new(p+n*.019)
+        lip=[head.verts.new(p+n*.009+.05*(u*math.cos(i*math.pi/3)+w*math.sin(i*math.pi/3))) for i in range(6)]
+        centre=head.verts.new(p+n*.032)
         for i in range(6):
             head.faces.new((lip[i-1],lip[i],centre))
-        append(head,['rim'])
+        append(head,['dark'])
     append(blade,keys)
     print('BLADE total',sum(len(f.verts)-2 for f in skin.faces),flush=True)
     skin.transform(world.inverted())

@@ -37,9 +37,9 @@
 //
 // Kinds of walkable shape, blocks and doorways are as world/ships/tardis/plan.js has them.
 import { hullMap } from '../../floorplan.js';
-import { MAIN, LOW, STAIR, DOOR, FEET, PIVOT, stairY, portAt, winAt } from './shape.js';
+import { MAIN, LOW, STAIR, DOOR, TIPS, PIVOT, stairY, portAt, winAt } from './shape.js';
 
-export { C, R, Z0, NOSE, P, ZN, ZM, ZT, ZB, WIN, BOW, MAIN, LOW, STAIR, OPENING, SHAFT, DOOR, PORTS, AIRLOCK, FEET, STRUTS, TIPS, PIVOT, radius, top, belly, half, stripeY, roofAt, bellyAt, within, angleAt, onNose, onSkin, normalAt, pane, winAt, portAt, stairY } from './shape.js';
+export { C, R, Z0, NOSE, P, ZN, ZM, ZT, ZB, WIN, BOW, MAIN, LOW, STAIR, OPENING, SHAFT, DOOR, PORTS, AIRLOCK, TIPS, SKI, PIVOT, radius, top, belly, half, stripeY, roofAt, bellyAt, within, angleAt, onNose, onSkin, normalAt, pane, winAt, portAt, stairY } from './shape.js';
 
 const PI = Math.PI;
 const forward = PI;
@@ -123,7 +123,7 @@ export const BOARDING = { slide: [0, 0.55], clear: 0.6, travel: 0.58, litSteps: 
 
 // Frame 42's ramp is ground equipment. Its pitch center, rails and deflector all use hull metres.
 // The engine axis hits the grate at the ignition angle. At zero pitch a saddle's top
-// is tangent to the belly at the station a little forward of the aft strut.
+// is tangent to the belly at z -3.6.
 export const CRADLE = {
   pivot: PIVOT,
   pitch: 50 * Math.PI / 180,
@@ -133,11 +133,11 @@ export const CRADLE = {
   deflector: { at: [0, 0.56, -11.89], wide: 3.45, deep: 1.25, tilt: 0.65 },
 };
 
-// Outside, in the hull's coordinates. The deck; the stair's treads; and past the doors, the strip of
-// the hold's floor the feet cross while the doors are open. The deck under the stair is fenced, so
-// nobody walks in under it; the rails fence the treads; the struts' dish feet and the lower fins'
-// tips are blocks. Boarding brings the owner to stand under the nose, before the stair's foot,
-// looking up it to the doors.
+// Outside, in the hull's coordinates. The deck; the stair's treads; and past the doors, the strip of the
+// hold's floor the feet cross while the doors are open. The toe of the ski, 17 cm high before the stair's foot, is
+// walked over as if it were deck (hull.js build). The deck under the stair is fenced, so nobody walks in under
+// it; the rails fence the treads; the lower fins' tips are blocks. Boarding brings the owner to stand under the
+// nose, before the stair's foot, looking up it to the doors.
 export const PORCH = {
   stand: [0, 1.7, 9.4],
   look: [0, LOW + 1.0, DOOR.z - 0.3],
@@ -151,7 +151,7 @@ export const PORCH = {
     { kind: 'rect', at: [0, (STAIR.head - 0.3 + STAIR.foot - 0.25) / 2], half: [STAIR.half + 0.12, (STAIR.foot - 0.25 - STAIR.head + 0.3) / 2], high: 0.2 },
     // the rails, for feet on the treads
     ...[-1, 1].map((side) => ({ kind: 'rect', at: [side * (STAIR.half + 0.1), (STAIR.head + STAIR.foot) / 2], half: [0.04, (STAIR.foot - STAIR.head) / 2], low: 0.3 })),
-    ...FEET.map((at) => ({ at, r: 0.7 })),          // the struts' dish feet and the lower fins' tips
+    ...TIPS.map((at) => ({ at, r: 0.7 })),          // the lower fins' tips
     ...CRADLE.tracks.map((x) => ({ kind: 'rect', at: [x, -3.65], half: [0.45, 1.04] })),
     { kind: 'rect', at: [0, CRADLE.deflector.at[2]], half: [CRADLE.deflector.wide / 2 + 0.1, CRADLE.deflector.deep / 2 + 0.1] },
   ],
@@ -485,4 +485,4 @@ export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: P
 
 // Seen from the seat in the hull, for the view before anyone is inside: behind the window strip.
 const inHull = hullMap({ hull: { ship: [0, MAIN, 0], room: [0, 0, 0], scale: GROW } }).toShip;
-export const HULL_SEAT = { eye: inHull([0, 1.3, 8.72]), look: inHull([0, 1.15, 30]), light: { color: '#FFE4BC', intensity: 1.1 } };
+export const HULL_SEAT = { eye: inHull([0, 0.72, 9.9]), look: inHull([0, 0.6, 30]), light: { color: '#FFE4BC', intensity: 1.1 } };

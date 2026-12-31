@@ -1,8 +1,8 @@
 """The Planet Express Ship's tail, node 'body': the tail fin on the roof with its bolted cream root
 fairing, cream tip collar and red spike; the two lower fins, each a swept aerofoil blade seated in a
 bolted cream root ring on the flank, ending in a cream heel collar and a red spike on the deck; the
-engine: the cream bell flaring to a rolled rim with a raised hoop, the dark green neck with its
-bolted joint flange, the dark face disc and the twenty nozzles (black tube, rolled tan collar, deep
+engine: the short cream dome turning over a rolled rim, the dark green neck with an
+inked edge, the dark face disc and the twenty nozzles (black tube, shaded inner lip, deep
 bore with a floor).
 
 Frame: the contract's (metres, +z the nose, +y up, deck y = 0, +x port). Every point on the hull is
@@ -17,7 +17,7 @@ For the page:
   disc, facing aft, at M.nozzle_mouths()); its floor stands at z = -8.34 to -8.345.
 - the PILOT LIGHT sign: nozzle index 10's bore is 0.171 m in radius at z = -8.52.
 - the face: paint 'nozzle_face' is used by the face disc alone (aft face at z = -8.31, radius 1.565).
-- nozzle mouths (the black tubes' rolled crowns) at z = -8.642; the tan collars sit at their feet on the face.
+- nozzle mouths (the black tubes' rolled crowns) at z = -8.642; the lip returns inside the bore.
 """
 import math
 import numpy as np
@@ -29,12 +29,9 @@ import kit
 import measures as M
 
 TAU = 2 * math.pi
-NOZ = 15             # sides of a nozzle's visible rings
-HID = 6              # sides of the tube's hidden inner ring (lip and bore use NOZ: 8 dented their shading)
+NOZ = 20             # sides of a nozzle's visible rings
 BELL_SIDES = 52      # sides of the bell, the neck and the face
 FIN_PTS = 7          # cosine stations per side of an aerofoil section (2 * FIN_PTS points a section)
-
-ENGINE = Vector((0.0, M.BELL_Y, 0.0))
 
 
 def _smooth(v):
@@ -144,13 +141,13 @@ def _section(points_on, half_at, ts=None):
 
 def main_fin():
     # A common span parameter keeps both edges monotone around the badge.
-    leading = [(-1.46,5.72),(-2.70,6.59),(-4.48,7.82),(-5.43,8.153),
-               (-6.60,8.175),(-8.3,8.24),(-10.1,8.309),(-11.76,8.36914)]
-    trailing = [(-6.12,4.96),(-6.68,5.62),(-7.39,6.35),(-8.13,6.78),
-                (-9.02,7.12),(-9.90,7.385),(-10.94,7.79),(-11.76,8.075)]
+    leading = [(-1.46,5.85),(-2.70,6.51),(-4.48,7.67),(-5.43,8.064),
+               (-6.60,8.154),(-8.3,8.235),(-10.1,8.308),(-11.76,8.36914)]
+    trailing = [(-6.12,4.96),(-6.52,5.4),(-7.09,6.18),(-7.97,6.58),
+                (-8.94,6.95),(-9.90,7.325),(-10.94,7.706),(-11.76,8.075)]
     rows = []
-    for i in range(18):
-        span = 7*i/17
+    for i in range(28):
+        span = 7*i/27
         front, back = section_at(leading, span), section_at(trailing, span)
         def surface(t, side, h):
             z,y = front+(back-front)*t
@@ -167,34 +164,12 @@ def main_fin():
     fin = skin_rows(rows)
     tip = M.MAIN_TIP
     axis = (0,0,-1)
-    centre = (0,8.217,-11.69)
-    collar = revolve([(.15,0,12),(.152,.04,12),(.133,.23,12)],centre,axis)
-    spike = revolve([(.133,.225,12),(.079,.405,12),(.011,.614,12),(0,.63,1)],centre,axis)
-    return fin, collar, spike
-
-
-def main_root():
-    """One cream saddle across the roof under the fin's root, 5 cm proud, filleted up the fin."""
-    z0, z1 = M.MAIN_ROOT['z']
-    rows = []
-    for k in range(10):
-        z = z0 + (z1 - z0) * k / 9
-        w = 0.28 + 0.28 * math.sin(math.pi * k / 9) ** 0.55
-        prof = [(-w, -0.03), (-w, 0.022), (-(w - 0.035), 0.05), (-0.15, 0.055), (-0.06, 0.13),
-                (0.06, 0.13), (0.15, 0.055), (w - 0.035, 0.05), (w, 0.022), (w, -0.03)]
-        rows.append([M.on_top(x, z, lift) for x, lift in prof])
-    strip = skin_rows(rows)
-    bolts = []
-    for side in (1, -1):
-        for i in range(3):
-            z = -2.05 - 1.4 * i
-            k = (z - z0) / (z1 - z0) * 9
-            w = 0.28 + 0.28 * math.sin(math.pi * k / 9) ** 0.55
-            x = side * (0.15 + (w - 0.035)) / 2
-            at = M.on_top(x, z, 0.05)
-            n = M.normal(z, M.angle_at(z, M.roof_at(x, z), side))
-            bolts.append(rivet(at, n, 0.036))
-    return strip, kit.join(*bolts)
+    centre = (0,8.215,-11.69)
+    collar = revolve([(.149,0,16),(.152,.04,16),(.145,.206,16),(.135,.243,16)],centre,axis)
+    spike = revolve([(.135,.24,16),(.123,.34,16),(.090,.49,16),(.044,.595,16),(0,.63,1)],centre,axis)
+    bands = [revolve([(.154,d,16),(.154,d+.021,16),(.143,d+.021,16),(.143,d,16)],
+                      centre,axis,closed=True) for d in (.012,.211)]
+    return fin, collar, spike, kit.join(*bands)
 
 
 ###############
@@ -215,78 +190,103 @@ def section_at(chart, s):
 # The engine
 ###############
 
+def lathe(profile, sides, x=0.0, y=M.BELL_Y):
+    """Turn a skin, following the outside aft then returning down the bore.
+
+    Split only at a paint change. Adjacent colours meet on identical vertices.
+    Heights on the bell chart let the arch bend from the body to the jet axis.
+    """
+    theta = TAU * np.arange(sides) / sides
+    cosine, sine = np.cos(theta), np.sin(theta)
+    pieces = {}
+    previous = None
+    prior_paint = None
+    prev = None
+    for paint, radius, z, *height in profile:
+        centre = height[0] if height else y
+        points = [(x + radius*u, centre + radius*v, z)
+                  for u,v in zip(cosine, sine)] if radius else [(x, centre, z)]
+        if paint not in pieces:
+            pieces[paint] = bmesh.new()
+        bm = pieces[paint]
+        if previous is not None:
+            if prev is None or paint != prior_paint:
+                prev = [bm.verts.new(point) for point in previous]
+            row = [bm.verts.new(point) for point in points]
+            if radius:
+                _zip(bm, row, prev)
+            else:
+                for i,vertex in enumerate(prev):
+                    bm.faces.new((vertex, row[0], prev[(i+1) % sides]))
+            prev = row
+        previous = points
+        prior_paint = paint
+    for bm in pieces.values():
+        bm.normal_update()
+    return pieces
+
+
 def engine():
-    n = BELL_SIDES
-    # Round the shoulder out of the neck, then turn the lip back over the recessed disc.
-    bell = revolve([(0, -6.55, 1), (1.19, -6.61, n), (1.31, -6.87, n),
-                    (1.41, -7.21, n), (1.49, -7.60, n), (1.596, -8.08, n),
-                    (1.63, -8.14, n), (1.66, -8.245, n), (1.65, -8.33, n),
-                    (1.61, -8.37, n), (1.565, -8.36, n), (1.545, -8.26, n),
-                    (0, -8.22, 1)], ENGINE)                   # the rolled rim
-    neck = revolve([(1.225, -5.95, n), (1.24, -6.47, n), (1.31, -6.49, n), (1.29, -6.67, n),
-                    (1.10, -6.67, 8), (1.10, -5.95, 8)], ENGINE, closed=True)            # stepped: the dark ring, then the joint flange
-    bolts = []
-    for k in range(4):
-        a = TAU * (k + 0.5) / 4
-        at = ENGINE + Vector((1.29 * math.cos(a), 1.29 * math.sin(a), -6.565))
-        bolts.append(rivet(at, (math.cos(a), math.sin(a), 0), 0.03, 0.03))
-    face = revolve([(M.BELL_FACE['r'] - 0.005, -8.24, n), (M.BELL_FACE['r'] - 0.005, M.BELL_FACE['z'], n)], ENGINE)
-    return bell, neck, kit.join(*bolts), face
-
-
-def distant_mouths():
-    """One continuous section per jet, split at the two paint breaks."""
-    rings = ([], [], [])
-    n = 9
-    for x, y in M.nozzle_mouths():
-        for parts, section in zip(rings, (
-                [(1.103, -8.355), (.997, -8.642), (.77, -8.642)],
-                [(1.15, -8.30), (1.128, -8.36)],
-                [(.77, -8.642), (.68, -8.34), (0, -8.34)])):
-            bm = bmesh.new()
-            prev = None
-            for scale, z in section:
-                r = M.NOZZLE['r'] * scale
-                row = [bm.verts.new((x + r * math.cos(TAU*i/n), y + r * math.sin(TAU*i/n), z))
-                       for i in range(n if r else 1)]
-                if prev:
-                    _zip(bm, row, prev)
-                prev = row
-            bm.normal_update()
-            parts.append(bm)
-    return tuple(kit.join(*parts) for parts in rings)
+    # The common loft lifts the stern at its junction with the crown. Drop the
+    # forward shoulder in the section chart to meet the low row of jets.
+    # Carry the band across the green throat and turn the enamel around the
+    # disc with an ink line on either side of the cream lip.
+    profile = [
+        ('neck', 1.18, -5.82, 3.84),
+        ('neck', 1.24, -6.00, 3.78),
+        ('ink', 1.239, -6.035, 3.76),
+        ('neck', 1.21, -6.18, 3.63),
+        ('neck', 1.151, -6.37, 3.40),
+        ('ink', 1.159, -6.41, 3.37),
+        ('bell', 1.285, -6.60, 3.355),
+        ('bell', 1.51, -6.87, 3.385),
+        ('bell', 1.636, -7.17, 3.50),
+        ('bell', 1.697, -7.50, 3.68),
+        ('bell', 1.714, -7.84, 3.815),
+        ('bell', 1.695, -8.085, 3.91),
+        ('ink', 1.693, -8.113, 3.92),
+        ('bell', 1.684, -8.20, 3.95),
+        ('bell', 1.672, -8.30),
+        ('bell', 1.632, -8.361),
+        ('bell', 1.585, -8.364),
+        ('ink', 1.561, -8.356),
+        ('ink', 1.556, -8.31),
+        ('nozzle_face', 0., M.BELL_FACE['z']),
+    ]
+    return lathe(profile, 28 if kit.FAR else BELL_SIDES)
 
 
 def nozzles():
-    r = M.NOZZLE['r']
-    tubes, lips, bores = [], [], []
-    for x, y in M.nozzle_mouths():
-        c = (x, y, 0.0)
-        # The mouth has a rolled highlight, a narrow ink line and a recessed cup.
-        tubes.append(revolve([(1.075*r, -8.30, NOZ), (1.0*r, -8.60, NOZ),
-                              (0.94*r, -8.642, NOZ), (0.76*r, -8.642, NOZ),
-                              (0.742*r, -8.61, NOZ)], c, closed=True))
-        lips.append(revolve([(1.12*r, -8.30, NOZ), (1.10*r, -8.36, NOZ),
-                             (1.02*r, -8.30, HID)], c, closed=True))
-        bores.append(revolve([(0.765*r, -8.633, NOZ), (0.672*r, -8.345, NOZ),
-                              (0, -8.34, 1), (0.88*r, -8.30, HID)], c, closed=True))
-    return kit.join(*tubes), kit.join(*lips), kit.join(*bores)
+    # The outer barrel's first and last stations define its bounding centre.
+    # Both LODs retain those mounts. Ink rolls onto the lip, then a drawn
+    # dark return leads down the throat to a flat recessed floor.
+    foot = (1.010, -8.30)
+    crown = (.96, -8.642)
+    profile = [
+        ('nozzle', *foot), ('nozzle', 1.000, -8.56), ('nozzle', .952, -8.615),
+        ('nozzle', *crown), ('ink', .914, -8.642),
+        ('nozzle_lip', .789, -8.636),
+        ('nozzle_lip', .702, -8.415),
+        ('nozzle_bore', .692, -8.345), ('nozzle_bore', 0, -8.345)
+    ]
+    if kit.FAR:
+        profile = [profile[i] for i in (0, 3, 4, 6, 8)]
+    scale = M.NOZZLE['r']
+    sections = [(key, scale*r, z) for key,r,z in profile]
+    parts = {}
+    for x,y in M.nozzle_mouths():
+        for paint, bm in lathe(sections, 9 if kit.FAR else NOZ, x, y).items():
+            parts.setdefault(paint, []).append(bm)
+    return {name:kit.join(*pieces) for name,pieces in parts.items()}
 
 
 def build(stand):
-    fin, collar, spike = main_fin()
+    fin, collar, spike, keyline = main_fin()
+    stand.add('body', 'ink', keyline)
     stand.add('body', 'fin', fin, smooth=82)
     stand.add('body', 'cream', collar)
     stand.add('body', 'stripe', spike)
-    strip, heads = main_root()
-    stand.add('body', 'cream', strip)
-    stand.add('body', 'rim', heads, smooth=60)
-    bell, neck, nheads, face = engine()
-    stand.add('body', 'bell', bell, smooth=24)
-    stand.add('body', 'neck', neck, smooth=30)
-    stand.add('body', 'rim', nheads, smooth=60)
-    stand.add('body', 'nozzle_face', face, smooth=10)
-    tube, lip, bore = distant_mouths() if kit.FAR else nozzles()
-    stand.add('body', 'nozzle', tube, smooth=75, near=True)
-    stand.add('body', 'nozzle_lip', lip, smooth=50, near=True)
-    stand.add('body', 'nozzle_bore', bore, smooth=50, near=True)
+    for paint, mesh in engine().items():
+        stand.add('body', paint, mesh, smooth=45)
+    for paint, mesh in nozzles().items():
+        stand.add('body', paint, mesh, smooth=40, near=True)

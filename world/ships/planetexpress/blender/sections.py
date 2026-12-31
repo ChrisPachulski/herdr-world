@@ -172,7 +172,7 @@ def attachments(mesh, pts, moved):
     x,y,z = pts.T
     # Dorsal and engine caps are already in their final stations.
     crown = select('fin')
-    cap = select('stripe','cream')
+    cap = select('stripe','cream','ink')
     fixed = np.r_[crown[(z[crown]<-1.32)&(y[crown]>4.86)],cap[z[cap]<-11.6]]
     moved[fixed] = pts[fixed]
 
@@ -209,7 +209,7 @@ def fit(model, kit):
     bpy.context.view_layer.update()
     to_game = kit.TO_BLENDER.inverted()
     for name, obj in model.made.items():
-        if name in ('ground', 'stair') or obj.type != 'MESH':
+        if name in ('ground', 'stair', 'lips', 'strut_aft', 'strut_fore') or obj.type != 'MESH':
             continue
         mesh = obj.data
         world = to_game @ obj.matrix_world
@@ -220,10 +220,17 @@ def fit(model, kit):
             from fairing import fair
             fair(mesh, pts, moved)
             attachments(mesh, pts, moved)
-        if name.startswith('strut'):
-            # Keep the pistons plumb and only extend the shoulder into the new keel.
-            moved[:, ::2] = pts[:, ::2]
-            moved[pts[:, 1] < 1.25] = pts[pts[:, 1] < 1.25]
+            import beak
+            # Keep the glazing, coamings and stepped returns on the
+            # cabin mounts. Only the continuous shell takes the crown taper.
+            ports = np.unique([v for f in mesh.polygons
+                               if mesh.materials[f.material_index].name in ('rim','glass','ink')
+                               for v in f.vertices]).astype(int)
+            ports = ports[(abs(moved[ports,0])>1.75)&(moved[ports,1]>4.1)&
+                          (moved[ports,2]>-.65)&(moved[ports,2]<4.86)]
+            centres = moved[ports].copy()
+            beak.lower_roof(moved)
+            moved[ports] = centres
         if name == 'hatch':
             centre = pts.mean(axis=0, keepdims=True)
             moved = pts + (loft(centre) - centre)

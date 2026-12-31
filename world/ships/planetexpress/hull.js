@@ -18,7 +18,7 @@ export { create, shine } from './darkmatter.js';
 // The shape (the profile, the decks, the stair, the doors, the window strip, the portholes, the
 // hatch panel and the stance) is shape.js's; this file builds the hull on it.
 export * from './shape.js';
-import { LOW, STAIR, OPENING, SHAFT, DOOR, SLOT, liftAt, lipAt, skinAt, stripeY } from './shape.js';
+import { LOW, STAIR, OPENING, SHAFT, DOOR, SLOT, lipAt, skinAt, sagAt, stripeY } from './shape.js';
 
 const BERTHED = 8.71;                               // the height it is given a berth by (build)
 const LEAF = { travel: 0.58, open: [0, 0.55] };
@@ -72,9 +72,9 @@ function sheet(rows, out = away, normals = null, omit = () => false) {
 const stations = SLOT.z;
 
 // The two tones of the skin's halves: a picture of theirs is one tone on the other, parted by one drawn edge.
-const MINT = '#5EE787';
-const KEEL = '#2C9058';                             // the belly's along the keel
-const GLINT = '#A0FF9B';                            // the light on the crown
+const MINT = '#5CE482';
+const KEEL = '#2F8D51';                             // the belly's along the keel
+const GLINT = '#9EFF97';                            // the light on the crown
 
 // The edge between two tones of a picture of the model's, as a mask: 1 where it is `on`, 0 where it is `off`.
 // The picture's dots are 2 cm on the hull and its edge climbs them in steps; the mask is softened
@@ -82,7 +82,25 @@ const GLINT = '#A0FF9B';                            // the light on the crown
 // distance.
 const SOFT = 6;
 const EDGES = new Map();
-function edgeOf(which, off, on) {
+function softened(hard, w, h) {
+  let dots = hard;
+  // Three passes of a plain mean, along and up, are as good as a bell.
+  for (const [step, count, lines, next] of [[1, w, h, w], [w, h, w, 1], [1, w, h, w], [w, h, w, 1], [1, w, h, w], [w, h, w, 1]]) {
+    const soft = new Float32Array(w * h);
+    const at = (line, k) => dots[line * next + Math.min(count - 1, Math.max(0, k)) * step];
+    for (let line = 0; line < lines; line += 1) {
+      let sum = 0;
+      for (let k = -SOFT; k <= SOFT; k += 1) sum += at(line, k);
+      for (let k = 0; k < count; k += 1) {
+        soft[line * next + k * step] = sum / (2 * SOFT + 1);
+        sum += at(line, k + SOFT + 1) - at(line, k - SOFT);
+      }
+    }
+    dots = soft;
+  }
+  return dots;
+}
+function edgeOf(which, off, on, also = () => false) {
   if (EDGES.has(which)) return EDGES.get(which);
   const [r0, g0, b0] = new THREE.Color(off).getStyle().match(/\d+/g).map(Number);
   const [dr, dg, db] = new THREE.Color(on).getStyle().match(/\d+/g).map((v, k) => v - [r0, g0, b0][k]);
@@ -98,21 +116,7 @@ function edgeOf(which, off, on) {
     const pen = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d');
     pen.drawImage(image, 0, 0);
     const { data } = pen.getImageData(0, 0, w, h);
-    let dots = Float32Array.from({ length: w * h }, (_, i) => (((data[4 * i] - r0) * dr + (data[4 * i + 1] - g0) * dg + (data[4 * i + 2] - b0) * db) / (dr * dr + dg * dg + db * db) > 0.5 ? 1 : 0));
-    // Three passes of a plain mean, along and up, are as good as a bell.
-    for (const [step, count, lines, next] of [[1, w, h, w], [w, h, w, 1], [1, w, h, w], [w, h, w, 1], [1, w, h, w], [w, h, w, 1]]) {
-      const soft = new Float32Array(w * h);
-      const at = (line, k) => dots[line * next + Math.min(count - 1, Math.max(0, k)) * step];
-      for (let line = 0; line < lines; line += 1) {
-        let sum = 0;
-        for (let k = -SOFT; k <= SOFT; k += 1) sum += at(line, k);
-        for (let k = 0; k < count; k += 1) {
-          soft[line * next + k * step] = sum / (2 * SOFT + 1);
-          sum += at(line, k + SOFT + 1) - at(line, k - SOFT);
-        }
-      }
-      dots = soft;
-    }
+    const dots = softened(Float32Array.from({ length: w * h }, (_, i) => (((data[4 * i] - r0) * dr + (data[4 * i + 1] - g0) * dg + (data[4 * i + 2] - b0) * db) / (dr * dr + dg * dg + db * db) > 0.5 || also(((i % w) + 0.5) / w, 1 - (Math.floor(i / w) + 0.5) / h) ? 1 : 0)), w, h);
     mask.image = { data: Uint8Array.from({ length: w * h }, (_, i) => Math.round(255 * dots[(h - 1 - Math.floor(i / w)) * w + (i % w)])), width: w, height: h };
     mask.dispose();                                 // its size has changed: a new one on the card
     mask.needsUpdate = true;
@@ -120,14 +124,55 @@ function edgeOf(which, off, on) {
   return mask;
 }
 
+// The two lower fins lie in one corner of the picture they share with the roundel (blender/exterior.py enamel), at
+// 1 cm a dot: their shadow and the light on their leading edge are cut from masks in the same way, red and green.
+const WING = { wide: 1152 / 4096, high: 474 / 2048, tone: '#077C4F', shadow: '#044940', light: '#0CBA7D' };
+let wings = null;
+function wingEdges(which) {
+  if (wings) return wings;
+  wings = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat);
+  wings.magFilter = THREE.LinearFilter;
+  wings.minFilter = THREE.LinearMipmapLinearFilter;
+  wings.generateMipmaps = true;
+  wings.anisotropy = 8;
+  DRAWN.read(which, (image) => {
+    const [w, h] = [Math.round(image.width * WING.wide), Math.round(image.height * WING.high)];
+    const pen = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d');
+    pen.drawImage(image, 0, h - image.height);      // its foot
+    const { data } = pen.getImageData(0, 0, w, h);
+    const [dark, bright] = [(green) => green < 99, (green) => green > 155].map((is) => softened(Float32Array.from({ length: w * h }, (_, i) => (is(data[4 * i + 1]) ? 1 : 0)), w, h));
+    const dots = new Uint8Array(4 * w * h).fill(255);
+    for (let i = 0; i < w * h; i += 1) {
+      const from = (h - 1 - Math.floor(i / w)) * w + (i % w);
+      dots[4 * i] = Math.round(255 * dark[from]);
+      dots[4 * i + 1] = Math.round(255 * bright[from]);
+    }
+    wings.image = { data: dots, width: w, height: h };
+    wings.dispose();
+    wings.needsUpdate = true;
+  });
+  return wings;
+}
+
+// The light on the crown is an ellipse in the model's picture, and its fore end cut across the nose in a curve. In 05
+// and 13 it runs on over the whole nose to the tip: so ahead of its middle all above its axis is lit too. The picture
+// is laid on the flank in metres, 18 along from z -6.5 and 7 up; the axis is the one it was drawn round (exterior.py
+// painted_cel).
+function litNose(u, v) {
+  const z = 18 * u - 6.5;
+  return z > 4.93 && 7 * v > 5.22 - 0.172 * (z - 4) - 0.04 * (z - 4) ** 2;
+}
+
 // The model's own paint, drawn as the show draws it: its colour or its picture as they are in the file,
 // lit by nothing in the hangar and toned by nothing. A plain colour falls to `shade` of itself in one step
 // where its face turns from the light overhead (the pictures have that step drawn in them). The shade Blender
 // baked onto the corners goes over the fittings at `worn` of its strength, and over none of the skin,
 // where it would show each face of the mesh as a panel. With `edge` (edgeOf) it is `color` and `tone`, parted
-// by that edge.
+// by that edge; with `wing` (wingEdges) the lower fins' part of the picture is drawn from its masks. A `line` is
+// one of the model's drawn outlines: where a dot of the screen covers more of it than the line is wide, from afar or
+// along a grazing face, it goes half way to the green round it, or it would break into dashes that crawl.
 const KEY = 'normalize(vec3(0.21, 0.88, 0.42))';
-function paint({ color = '#FFFFFF', map = null, edge = null, tone = null, shade = 0.66, worn = 0.4 }) {
+function paint({ color = '#FFFFFF', map = null, edge = null, tone = null, shade = 0.66, worn = 0.4, wing = null, line = false }) {
   const material = new THREE.MeshBasicMaterial({ color, map: edge ?? map, vertexColors: worn > 0, toneMapped: false, side: THREE.DoubleSide });
   const step = material.map ? 1 : shade;
   material.onBeforeCompile = (shader) => {
@@ -140,6 +185,27 @@ function paint({ color = '#FFFFFF', map = null, edge = null, tone = null, shade 
           float wide = max(fwidth(over), 0.002);
           diffuseColor.rgb = mix(diffuseColor.rgb, tone, smoothstep(-wide, wide, over));`);
     }
+    if (wing) {
+      Object.assign(shader.uniforms, { wings: { value: wing }, wingTones: { value: [WING.tone, WING.shadow, WING.light].map((c) => new THREE.Color(c)) } });
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', 'uniform sampler2D wings;\nuniform vec3 wingTones[3];\nvoid main() {')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          vec2 onWing = vMapUv / vec2(${WING.wide.toFixed(6)}, ${WING.high.toFixed(6)});
+          vec2 cut = texture2D(wings, onWing).rg - 0.5;
+          vec2 broad = max(fwidth(cut), vec2(0.002));
+          cut = smoothstep(-broad, broad, cut);
+          if (onWing.x < 1.0 && onWing.y < 1.0) diffuseColor.rgb = mix(mix(wingTones[0], wingTones[1], cut.r), wingTones[2], cut.g);`);
+    }
+    if (line) {
+      shader.uniforms.greenRound = { value: new THREE.Color(KEEL) };
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec3 vSpot;\nvoid main() {\nvSpot = position;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', 'varying vec3 vSpot;\nuniform vec3 greenRound;\nvoid main() {')
+        .replace('#include <color_fragment>', `
+          float dotWide = max(length(dFdx(vSpot)), length(dFdy(vSpot)));   // metres of the line under one dot
+          diffuseColor.rgb = mix(diffuseColor.rgb, greenRound, 0.5 * smoothstep(0.025, 0.09, dotWide));
+          #include <color_fragment>`);
+    }
     shader.vertexShader = shader.vertexShader
       .replace('void main() {', 'varying vec3 vFacing;\nvoid main() {\nvFacing = normal;');
     shader.fragmentShader = shader.fragmentShader
@@ -150,7 +216,7 @@ function paint({ color = '#FFFFFF', map = null, edge = null, tone = null, shade 
         diffuseColor.rgb *= mix(${step.toFixed(3)}, 1.0, smoothstep(-0.16, -0.10, toLight));
       `);
   };
-  material.customProgramCacheKey = () => ['pe-paint', step, worn, edge !== null].join();
+  material.customProgramCacheKey = () => ['pe-paint', step, worn, edge !== null, wing !== null, line].join();
   return material;
 }
 
@@ -304,13 +370,12 @@ function piecesOf(geometry) {
 
 // The model's uvs run in metres over the whole hull; a porthole's drawn ring and highlight need each
 // piece of glass to span the whole picture. Lays each piece flat on the plane it faces and fits it to
-// the square. The panes down the sides are also brought out `PROUD`: the skin's curve comes 3 cm through
-// the aftmost two as they are in the model, and the rims stand 6 cm over them. They are `FULL` as wide too,
-// to go under their rims, where a crescent of the skin showed round them, and lean out at the foot (`LEAN` a
-// metre) as the skin does.
-const PROUD = 0.04;
-const FULL = 1.36;
-const LEAN = 0.12;
+// the square. The panes down the sides are also brought out `PROUD` and lean out at the foot (`LEAN` a metre)
+// as the skin does: as they are in the model its curve comes up to 5 cm through their feet, inside the rims. And they
+// are `FULL` as wide, to go under the rims all round.
+const PROUD = 0.012;
+const FULL = 1.27;
+const LEAN = 0.06;
 const FITTED = new WeakSet();
 function fitGlass(geometry) {
   if (FITTED.has(geometry)) return;
@@ -343,9 +408,9 @@ export function setTopHatch(parts, open) {
   if (parts?.hatch) parts.hatch.rotation.x = -between(open, 0, 1) * (87 * Math.PI / 180);
 }
 
-// The lit shaft over the stair. Its walls end `HEM` above the lip round the slot in the belly, so none of
+// The lit shaft over the stair. Its walls end `HEM` above the edge of the slot in the belly, so none of
 // it hangs below the hull.
-const HEM = 0.03;
+const HEM = 0.006;
 function shaft(parent) {
   const g = new THREE.Group();
   g.name = 'pe-hull-shaft';
@@ -358,18 +423,19 @@ function shaft(parent) {
   const { z0, z1 } = OPENING;
   const ceiling = SHAFT.top;
   const x = SHAFT.half;
-  // The side walls, each from inside the slot's lip up, the ribs running up it.
+  // The side walls, each from the slot's edge up, the ribs running up it. Their feet turn out over the skin inside,
+  // so no light comes in between.
   for (const side of [-1, 1]) {
-    const rows = stations.map((z) => [[side * x, lipAt(z) + HEM, z], [side * x, ceiling, z]]);
+    const rows = stations.map((z) => [[side * (x + 0.06), skinAt(z) + 0.02, z], [side * x, lipAt(z) + HEM, z], [side * x, ceiling, z]]);
     const geometry = sheet(rows);
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(rows.flat().flatMap(([, y, z]) => [z / 1.2, y / 1.2]), 2));
     place(g, new THREE.Mesh(geometry, lining), 0, 0, 0, false);
   }
-  // The forward wall and the after bulkhead, their feet behind the slot's lip; the bulkhead has the
+  // The forward wall and the after bulkhead, their feet on the slot's edge; the bulkhead has the
   // doorway in it.
   const across = (z, door) => {
     const shape = new THREE.Shape();
-    const foot = lipAt(z) + (door ? 2 * HEM : HEM);   // the belly climbs a little aft of the doors
+    const foot = lipAt(z) + HEM;
     shape.moveTo(-x, foot);
     shape.lineTo(x, foot);
     shape.lineTo(x, ceiling);
@@ -423,8 +489,7 @@ function doorLeaves(g) {
 // The leaves that close the belly in flight, hinged along the slot's long sides, just outside its edge
 // and flush with the skin there. Docked they are folded up behind the shaft's walls and not drawn
 // (flight.js); in flight they lie across the slot, a little lower along the middle as the belly is.
-const REACH = 0.74;                                 // from the middle to the hinge: the skin's edge, and a hair under it
-const SAG = 0.034;
+const REACH = 0.74;                                 // from the middle to the hinge: 5 cm past the slot's edge, on the skin's inside
 function bellyLeaves(g, shell) {
   const [z0, z1] = [stations[0], stations.at(-1)];
   const zMid = (z0 + z1) / 2;
@@ -436,7 +501,7 @@ function bellyLeaves(g, shell) {
     const pivot = hinge(g, x, y, zMid);
     pivot.rotation.x = -tilt;
     // each comes 4 mm past the middle and 3 cm under the belly aft, so no light shows along their edges
-    const rows = stations.map((z) => [-0.004, REACH / 2, REACH].map((u) => [side * u, skinAt(z) - SAG * (1 - (u / REACH) ** 2), z === z0 ? z - 0.03 : z]));
+    const rows = stations.map((z) => [-0.004, REACH / 2, REACH].map((u) => [side * u, skinAt(z) - sagAt(z) * (1 - (u / REACH) ** 2), z === z0 ? z - 0.03 : z]));
     const geometry = sheet(rows).translate(-x, -y, -zMid).rotateX(tilt);
     place(pivot, new THREE.Mesh(geometry, shell), 0, 0, 0, false);
     pivot.userData.side = side;
@@ -459,15 +524,16 @@ const BYTES = await read(new URL('./hull.glb', import.meta.url));
 const DRAWN = pictures(BYTES);
 const SMOOTH = { shade: 1, worn: 0 };
 const HOW = {
-  hull: { ...SMOOTH, color: MINT, tone: GLINT },
+  hull: { ...SMOOTH, color: MINT, tone: GLINT, also: litNose },
   belly: { ...SMOOTH, color: MINT, tone: KEEL },
   fin: SMOOTH,
   door: { ...SMOOTH, color: MINT },                 // the skin comes through it in patches: one tone, and its seam drawn round it
   hull2: { ...SMOOTH, color: MINT },
   stripe: SMOOTH,
   stripe_under: SMOOTH,
-  ink: { shade: 1, worn: 0 },
-  seam: { shade: 1, worn: 0 },
+  ink: { ...SMOOTH, line: true },
+  dark: { line: true },
+  seam: SMOOTH,
   nozzle_bore: { shade: 1, worn: 0 },
   visor_glass: { worn: 0 },
 };
@@ -480,11 +546,12 @@ function paintsOf() {
     ...Object.fromEntries(DRAWN.materials.map((material) => {
       const { baseColorFactor = [1, 1, 1] } = material.pbrMetallicRoughness;
       const picture = DRAWN.of(material);
-      const { tone = null, ...how } = HOW[material.name] ?? {};
+      const { tone = null, also, ...how } = HOW[material.name] ?? {};
       return [material.name, paint({
         color: new THREE.Color(...baseColorFactor.slice(0, 3)),
-        ...(tone ? { tone, edge: edgeOf(picture, how.color, tone) } : { map: picture === null ? null : DRAWN.map(picture) }),
+        ...(tone ? { tone, edge: edgeOf(picture, how.color, tone, also) } : { map: picture === null ? null : DRAWN.map(picture) }),
         ...how,
+        ...(material.name === 'fin' ? { wing: wingEdges(picture) } : {}),
       })];
     })),
     glass: portGlass(),
@@ -502,7 +569,7 @@ function openWell({ attributes, index }) {
   const kept = [];
   for (let t = 0; t < index.count; t += 3) {
     const face = [0, 1, 2].map((k) => index.getX(t + k));
-    const inWell = face.every((i) => Math.abs(position.getX(i)) < 0.75 && position.getY(i) < SHAFT.top + 0.05 && position.getZ(i) > OPENING.z0 - 0.05 && position.getZ(i) < OPENING.z1 + 0.16);
+    const inWell = face.every((i) => Math.abs(position.getX(i)) < 0.75 && position.getY(i) < SHAFT.top + 0.05 && position.getZ(i) > OPENING.z0 - 0.05 && position.getZ(i) < OPENING.z1 + 0.35);
     const wall = inWell && face.some((i) => position.getY(i) > skinAt(position.getZ(i)) + 0.2);
     const cap = face.every((i) => Math.abs(position.getY(i) - 3.52) < 0.08 && Math.abs(position.getZ(i) - 6.85) < 2.05) && face.some((i) => Math.abs(position.getX(i)) < 0.7);
     if (!wall && !cap) kept.push(...face);
@@ -511,15 +578,6 @@ function openWell({ attributes, index }) {
   for (const [name, attribute] of Object.entries(attributes)) geometry.setAttribute(name, attribute);
   geometry.setIndex(kept);
   return geometry;
-}
-
-// The lip round the slot raised to the belly (shape.js SLOT). The node turns about the stair's head.
-function liftLips(geometry) {
-  const lifted = geometry.clone();
-  const { position } = lifted.attributes;
-  const moved = Float32Array.from({ length: 3 * position.count }, (_, i) => position.getComponent(Math.floor(i / 3), i % 3) + (i % 3 === 1 ? liftAt(position.getZ(Math.floor(i / 3)) + STAIR.head) : 0));
-  lifted.setAttribute('position', new THREE.BufferAttribute(moved, 3));
-  return lifted;
 }
 
 // Each group is named so the hull, engine and moving gear can be counted.
@@ -538,15 +596,15 @@ export function build(g, m) {
   }));
   const paints = paintsOf();
   const keel = paint({ color: KEEL, ...SMOOTH });
+  const spring = paint({ color: MINT, ...SMOOTH });
   const made = hullglb(piece.body, BYTES, paints, { wear: 'none' });
   made.root.traverse((child) => {
     if (!child.isMesh) return;
     // Each porthole spans its own picture, so the ring drawn on it shows.
     if (child.material === paints.glass) fitGlass(child.geometry);
     if ([paints.hull, paints.belly].includes(child.material) && child.parent === made.nodes.body) child.geometry = openWell(child.geometry);
-    if (child.parent === made.nodes.lips) child.geometry = liftLips(child.geometry);
-    // The lips round the slot are not charted on the belly's picture: they take its plain tone.
-    if (child.material === paints.belly && child.parent === made.nodes.lips) child.material = keel;
+    // The ski's spring is not charted on the hull's picture: it takes its plain tone.
+    if (child.material === paints.hull && child.parent === made.nodes.lips) child.material = spring;
     if (child.material.isMeshBasicMaterial) child.castShadow = true;   // drawn in its own light, it still shades the deck
   });
   // What stays on the berth hangs off g beside flight.js groundRig()'s base, never off the frame.
@@ -562,8 +620,14 @@ export function build(g, m) {
   mark.visible = false;
   const { burn, pilot, plumes, jets, glow: flare } = engineLight(piece.engine, mouthsOf(made.root, paints.nozzle_bore));
 
-  // The gear: each leg the model's own node on its pivot, folding into the belly as the ship lifts.
-  const legsOf = legs(made, { stair: [0, LOW, STAIR.head], lips: [0, LOW, STAIR.head], strut_aft: [-1.25, 2.121, -2.75], strut_fore: [1.25, 1.716, 0.2] });
+  // The gear: the stair and the one curved ski it comes down over (the model's node for it is `lips`), both on
+  // the hinge at the stair's head, folding together into the belly as the ship lifts. The model keeps the nodes of
+  // the two struts it had, each with a 4 cm cube inside the hull that marks its place: they are no legs, and not drawn.
+  const legsOf = legs(made, { stair: [0, LOW, STAIR.head], lips: [0, LOW, STAIR.head] });
+  for (const name of ['strut_aft', 'strut_fore']) made.nodes[name].visible = false;
+  // The ski's toe lies on the deck in the way to the stair, at the feet. It is no part of the hull overhead, so a ray
+  // up from the deck there (check.mjs, for the room over the owner's eye) goes by it.
+  made.nodes.lips.traverse((part) => { part.raycast = () => {}; });
   const stair = legsOf.stair;
   // The way in: the lit shaft the stair climbs into, the doors at its head and the leaves that
   // close the belly in flight.
@@ -572,7 +636,7 @@ export function build(g, m) {
   const door = doorLeaves(piece.gear);
   const leaves = bellyLeaves(piece.gear, keel);
 
-  const gear = [stair, legsOf.lips, legsOf.strut_aft, legsOf.strut_fore];
+  const gear = [stair, legsOf.lips];
   const parts = { stair, gear, leaves, lining, burn, face: paints.nozzle_face, pilot, plumes, jets, glow: flare, door, hatch, well, frame, jumpAt: null };
   doors(0, parts);
   setTopHatch(parts, 0);

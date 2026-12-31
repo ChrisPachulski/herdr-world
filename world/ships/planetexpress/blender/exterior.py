@@ -22,18 +22,18 @@ def painted_cel(key):
     v, u = np.ogrid[:512,:1024]
     z = (u + .5)*18/1024 - 6.5
     y = (v + .5)*7/512
-    mint = [94,231,135]
+    mint = [92,228,130]
     if key == 'belly':
         from fairing import curve
-        edge = curve(z.ravel(),[(-6.5,3.93),(-5.7,3.87),(-4.6,3.24),
-                     (-2.2,3.01),(.6,2.75),(3.7,2.76),(5.2,2.99),
-                     (6.7,3.13),(8.4,3.21),(10.26,3.22),(11.5,3.22)])
-        return np.where((y>edge)[...,None],mint,[44,144,88])/255.
+        edge = curve(z.ravel(),[(-6.5,3.75),(-5.7,3.28),(-4.6,2.98),
+                     (-2.2,2.48),(.6,2.61),(3.7,2.72),(5.1,2.73),
+                     (6.15,2.66),(7.4,3.29),(8.5,3.52),(10.26,3.49),(11.5,3.48)])
+        return np.where((y>edge)[...,None],mint,[47,141,81])/255.
     if key == 'hull':
         # Return the highlight to the crown ahead of the last light.
-        centre = 5.72-.18*(z-4)-.045*(z-4)**2
+        centre = 5.22-.172*(z-4)-.040*(z-4)**2
         glint = ((y-centre)/.61)**2+((z-4.93)/4.5)**2<1
-        return np.where(glint[...,None],[160,255,155],mint)/255.
+        return np.where(glint[...,None],[158,255,151],mint)/255.
     return np.broadcast_to(np.array([10,181,124])/255.,(128,256,3)).copy()
 
 
@@ -80,16 +80,44 @@ def enamel(model, M, kit, far=False):
                 else:
                     # A shared chart along both sides of the bend prevents
                     # triangulation from breaking up the return shadow.
-                    uv.data[loop].uv = (.04,.018)
+                    uv.data[loop].uv = (
+                        (.03+.215*(z+7.72)/8, .025+.18*y/3.6)
+                        if y<3.52 and z<0 else (.04,.29))
                 continue
             if key == 'visor_glass':
                 uv.data[loop].uv = (.5 + x / 3.5, (y - 3.5) / 2.1)
                 continue
+            # Fold the two well walls under the shadow on their own UV
+            # corners. The visible flank keeps one continuous chart.
+            if 5.1 < -poly.center.y < 8.46 and abs(poly.center.x)<.86 and poly.center.z<3.8:
+                # Jamb and ceiling charts. Boolean returns can inherit
+                # either half's paint. Both fold onto the shadow swatch.
+                if key=='hull':
+                    uv.data[loop].uv = (.07,.07)
+                    continue
+                y = 1.5
             uv.data[loop].uv = ((z+6.5)/18, y/7)
     badge = insignia(M.PAINTS['fin'][0])
     sheet = np.empty((2048,4096,3),dtype=np.float32)
     sheet[:] = badge[0,0]
-    sheet[512:1536,1536:2560] = badge
+    # Rear shadow and top highlight share the roundel's chart.
+    v,u=np.ogrid[:2048,:4096]
+    run = -abs(u/4096-.5)*4*1.105*centre['size']+centre['z']
+    h = (v/2048-.5)*2*1.105*centre['size']+centre['y']-.08
+    shade = h<np.interp(run,[-12.,-8.2,-7.5,-6.7,-6.26,-5.9,-5.4],[8.15,6.78,6.51,6.02,5.48,5.1,4.78])
+    sheet[shade]=[.015,.279,.252]
+    sheet[512:1536,1536:2560] = np.where(
+        (np.abs(badge-badge[0,0]).max(2)>.001)[...,None],
+        badge,sheet[512:1536,1536:2560])
+    # The runner shares the badge atlas but has its own chart below it.
+    # Roll the return shade into the concave heel and the long contact edge.
+    v,u=np.ogrid[:474,:1152]
+    run=(u/4096-.03)*8/.215-7.72
+    h=(v/2048-.025)*3.6/.18
+    shade=(run < -4.31+.63*np.tanh((1.70-h)*2.3)) | (h<.128)
+    flare=np.abs(run+.34+(2.25-h)*.77)<.165
+    sheet[:474,:1152]=np.where(shade[...,None],[.014,.288,.251],
+             np.where((flare & (h>1.0) & (h<2.36))[...,None],[.047,.73,.49],badge[0,0]))
     coat(model, 'fin', sheet)
     v, u = np.mgrid[0:256,0:512] / np.array([256,512])[:,None,None]
     band = u + .21*v
@@ -129,16 +157,18 @@ def lod(model):
         if ob.type != 'MESH':
             continue
         bpy.context.view_layer.objects.active = ob
-        ratio = .80 if ob.name == 'hatch' else .26
+        # Keep the extremal flats under the toe and stair stringers.
+        ratio = {'hatch': .8, 'lips': .65, 'stair': 0.87,
+                 'strut_aft': 1., 'strut_fore': 1.}.get(ob.name,.26)
         if ob.name not in model.made or ob == root:
             skins.append(ob)
             key = ob.data.materials[0].name
-            ratio = .67 * RATIOS.get(key, .31)
+            ratio = .425 * RATIOS.get(key, .32)
             # Keep the coloured rim of the motor and the green / cream
             # saddle break. They are long, narrow closed curves at 54 m.
-            keep = {'fin': .41, 'cream': .39, 'bell': .38, 'neck': .33,
-                    'stripe': .82, 'stripe_under': .63, 'visor_glass': 1.,
-                    'glass': 1., 'gun': .22, 'grille': .31, 'rim': .33}
+            keep = {'ink': 0.44, 'fin': 0.37, 'cream': .32, 'bell': .32, 'neck': .33,
+                    'stripe': .78, 'hull': 0.208, 'belly': 0.208, 'stripe_under': .63, 'visor_glass': 1.,
+                    'glass': .8, 'dark': 0.38,  'nozzle': .59, 'nozzle_lip': .72, 'gun': .16, 'grille': 0.45, 'rim': .33}
             ratio = keep.get(key,ratio)
         if ratio < 1:
             mod = ob.modifiers.new('Distance', 'DECIMATE')
@@ -152,6 +182,7 @@ def lod(model):
     ops.join()
     # Restore the six extrema at the same registration planes after collapse.
     # Do this per moving group so that all pads still contact the deck.
+    from mathutils import Vector
     for name, corners in bounds.items():
         # The distant mesh has its own registered fin crown. Match the
         # original distance box down to the 2 mm packed grid.
@@ -167,6 +198,32 @@ def lod(model):
                 v.co[axis] = max(lo, min(hi, v.co[axis]))
             vmin.co[axis] = lo
             vmax.co[axis] = hi
+        # Re-seat the actual outer tip and bearing vertices after
+        # simplification. These are the original far-mesh drawing datums
+        # in body space. The stair and ski share the boarding hinge.
+        world = model.made[name].matrix_world
+        to_local = world.inverted()
+        if name == 'body':
+            tip = min(mesh.vertices, key=lambda v: v.co.y)
+            tip.co = to_local @ Vector((0.,12.32,8.217))
+            for side in (-1,1):
+                pad=min((v for v in mesh.vertices if side*v.co.x>3),
+                        key=lambda v:v.co.z)
+                pad.co = to_local @ Vector((side*3.45,7.70,0.))
+        if name in ('stair','lips'):
+            # The distant stair bears at the inner stringer. The toe
+            # lands on the rolled edge, separate from the sleeping hinge.
+            for vertex in mesh.vertices:
+                point=world @ vertex.co
+                if point.z < .001:
+                    point.z=.002
+                    vertex.co = to_local @ point
+            for side in (-1,1):
+                target = Vector((side*.39,-7.22,0.) if name=='lips' else (side*.52,-7.28,0.))
+                if name=='stair' and side<0:
+                    continue
+                pad=min(mesh.vertices,key=lambda v:((world@v.co)-target).length_squared)
+                pad.co=to_local @ target
         mesh.update()
     bpy.context.view_layer.update()
 
