@@ -199,8 +199,9 @@ function join(node, plains) {
 // The model `bytes` in `parent`, its origin at `at` in the room and turned by `turn`. Gives
 // { root, nodes, materials, shining }: the nodes by their names, the materials by theirs, and those
 // that shine with the room round them, `mirror` strong. Blender's shade on a corner comes down to
-// `least` and no further: a face both of whose ends are tucked in would be a black hole. `gain` makes a lamp brighter or dimmer than its own colour, by name; `tints` colours a
-// pictured surface the file gives no colour of its own; `paint` gives a surface or a lamp another
+// `least` and no further: some files shade a tucked corner to nothing, which is black in any light.
+// `gain` makes a lamp brighter or dimmer than its own colour, by name; `tints` colours a pictured
+// surface the file gives no colour of its own; `paint` gives a surface or a lamp another
 // colour than the file's, by name, and with `finish` its own [roughness, metalness]. The lamps whose
 // names `falloff` matches take their light at each corner from the file; those `emits` matches shine
 // with the light the file has them give off, where the rest shine in their surface's colour.

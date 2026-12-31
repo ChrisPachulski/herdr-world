@@ -42,8 +42,7 @@ const ROOM_LAMPS = [
 const WHITE = [0, 1, 2, 3, 9];                         // the bench's, the stores' and the machine's, which stay as they are at battle stations
 const BATTLE = /^lamp(Ice|Blue)/;
 // The wall's upper liner takes no shine from the lamps.
-// What the file paints as shadow and as iron (the machines' pedestals among them) is dark steel here, not a hole.
-const PAINT = { graphite: { color: '#171D22', finish: [0.97, 0] }, shadow: { color: '#2B353D', finish: [0.55, 0.3] }, iron: { color: '#2C3743', finish: [0.5, 0.35] } };
+const PAINT = { graphite: { color: '#171D22', finish: [0.97, 0] } };
 // The honeycomb over the bench, from its middle out.
 const HEX = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`lampHex${i}`, 3.2]));
 
@@ -80,7 +79,7 @@ function shutEntry(root, leaf) {
 
 export function build({ zones, parts }) {
   const zone = zones.shop;
-  const model = deckModel(zone, BYTES, { at: SHOP.at, paint: PAINT, gain: HEX, mirror: 1.5, least: 0.25 });
+  const model = deckModel(zone, BYTES, { at: SHOP.at, paint: PAINT, gain: HEX, mirror: 1.5 });
   const { root, nodes, materials } = model;
   const own = { model, burnAt: null, lights: roomLamps(zone, SHOP.at, ROOM_LAMPS), glows: glowing(materials, BATTLE) };
   parts.spine.lights.shop = own.lights;             // spine.js's idle gives them the ship's cast with every other deck's
