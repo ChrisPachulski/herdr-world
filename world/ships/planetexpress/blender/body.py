@@ -1,12 +1,12 @@
 # The Planet Express Ship's body, node 'body': the lifting-body skin in two paints (mint 'hull'
 # over the stripe, deeper 'belly' under it), the red bumper rolled round the stripe line with its
-# dark lower return, hairline panel seams with a few off-tone panels, the stair well carved as a
-# real hole through the belly, the belly's bolted cream-rimmed bay door, its round plates and
+# dark lower return, mapped panel seams and rivets, the stair well carved as a
+# real hole through the belly, the belly's bolted flush bay door, its round plates and
 # squared fairing, the flush side door and the cream service plate on each flank, and the black
 # rung marks and stencil ticks (livery, as thin solids).
 #
 # Frame: the contract's (metres, +z the nose, +y up, the deck at y = 0, +x port). Every point is
-# laid on measures.skin() and its helpers, so the shape is today's surface exactly.
+# laid on measures.skin() and its helpers, so the fixed fittings follow the skin.
 #
 # For the page:
 # - The stair well: a box hole |x| <= 0.68, z 5.28 to 8.37, from below the belly up to y 3.80
@@ -32,8 +32,8 @@ import shipkit
 import measures as M
 
 TAU = math.tau
-SPANS = 28                                          # spans across each half of the section
-ROWS = 40                                           # ring rows along the hull
+SPANS = 32                                          # spans across each half of the section
+ROWS = 44                                           # ring rows along the hull
 LIP_RAISE = 0.05                                    # how far each half's inner membrane bows away from the other
 TAIL_RUN = 0.15                                     # how far the bumper runs on aft of ZT, its cap hidden in the bell's neck ring
 SEAM_W = 0.015                                      # seam ribbon width: a pixel is about 13 mm at 14 m
@@ -110,18 +110,6 @@ def belly_surf(x, z, off):
     return V(M.on_belly(x, z, off))
 
 
-def prune(bm, keep):
-    """Drops every face whose middle fails keep(point)."""
-    gone = [f for f in bm.faces if not keep(f.calc_center_median())]
-    if gone:
-        bmesh.ops.delete(bm, geom=gone, context='FACES')
-    return bm
-
-
-###############
-# The skin
-###############
-
 def half_shell(upper, zs):
     """One half of the section lofted along the rings: upper (a 0 to pi) or lower (pi to 2 pi),
     closed inside by a membrane between its two stripe edges, fanned to the tip, capped at the stern."""
@@ -159,7 +147,7 @@ def well_cutter():
 # The bumper
 ###############
 
-def bumper_path(tol=0.014):
+def bumper_path(tol=0.011):
     """The stripe line's stations, port then round the tip and aft along starboard: as few as keep
     every chord within tol of the skin (the stern's neck and the bow curve hardest)."""
     fine = M.ring_zs(160)[:-1]
@@ -227,53 +215,6 @@ def bumper():
     return out
 
 
-###############
-# Where the skin stays clean
-###############
-
-PORT_SPOTS = [V(M.flank(z, M.PORTS['y'], s)) for z in M.PORTS['z'] for s in (1, -1)]
-WIN_SPOTS = [V(M.flank(-0.182 + 0.16 * (5.30 - 4.94), 5.30, s)) for s in (1, -1)]
-
-
-def in_bay(p, grow=0.0):
-    z0, z1 = M.BAY['z']
-    return p.y < M.stripe_y(p.z) and z0 - grow < p.z < z1 + grow and abs(p.x) < M.bay_half(min(z1, max(z0, p.z))) + grow
-
-
-def clean(p, for_seams=True):
-    """True where nothing may be laid on the skin (seams included when for_seams)."""
-    sy = M.stripe_y(p.z)
-    top = p.y > sy
-    if any((p - s).length < 0.42 for s in PORT_SPOTS):
-        return True
-    if abs(p.x) > 1.0 and -4.95 < p.z < -1.66 and 4.22 < p.y < 5.51:
-        return True
-    if abs(p.x) > 1.0 and ((p.z + 3.1) / 1.05) ** 2 + ((p.y - 2.59) / 0.42) ** 2 < 1.0:
-        return True
-    if abs(p.x) < 0.98 and 4.98 < p.z < 8.67 and p.y < 3.9:
-        return True
-    if in_bay(p, 0.16):
-        return True
-    if not top and 3.6 < p.z < 5.15 and abs(p.x) < 0.75:
-        return True
-    if abs(p.x) > 1.0 and -0.65 < p.z < 0.75 and 4.1 < p.y < 5.8:
-        return True
-    if top and p.z > 7.0:
-        return True
-    if top and abs(p.x) < 0.5 and p.z < 4.5:
-        return not for_seams
-    if top and abs(p.x) < 0.66 and p.z < -1.2:
-        return True
-    return False
-
-
-def rivet_here(p):
-    if clean(p, False):
-        return False
-    if p.z < -5.3:
-        return True
-    return in_bay(p, 0.5) and not in_bay(p, 0.18)
-
 
 ###############
 # The belly's bay, plates and fairing
@@ -282,7 +223,10 @@ def rivet_here(p):
 def bay():
     z0, z1 = M.BAY['z']
     W = 0.13
-    H = 0.06                                                                     # the rim's height over the skin: the door sits 5 cm down in it
+    # Hull.js translates the green leaf and its seal as complete paint groups.
+    # Use the underside paint for the flush flange so the cream adjustment
+    # cannot catch half a ring across the y=1.6 threshold on the new keel.
+    H = 0.027
 
     def scaled(inset):
         return lambda u, v, off: belly_surf(u * (M.bay_half(v) - inset), v, off)
@@ -296,8 +240,8 @@ def bay():
         kit.shell(side_strip(1), 0, W, z0 + W - 0.01, z1 - W + 0.01, depth=H - 0.001, sink=0.02, chamfer=0.012, nu=1, nv=4),
         kit.shell(side_strip(-1), 0, W, z0 + W - 0.01, z1 - W + 0.01, depth=H - 0.001, sink=0.02, chamfer=0.012, nu=1, nv=4),
     ]
-    dark = kit.shell(scaled(W - 0.02), -1, 1, z0 + W - 0.02, z1 - W + 0.02, depth=0.006, sink=0.02, chamfer=0.002, nu=2, nv=3)
-    door = kit.shell(scaled(W + 0.05), -1, 1, z0 + W + 0.05, z1 - W - 0.05, depth=0.011, sink=0.02, chamfer=0.006, nu=3, nv=5)
+    dark = kit.shell(scaled(W - 0.02), -1, 1, z0 + W - 0.02, z1 - W + 0.02, depth=0.045, sink=0.03, chamfer=0.002, nu=6, nv=7)
+    door = kit.shell(scaled(W + 0.05), -1, 1, z0 + W + 0.05, z1 - W - 0.05, depth=0.053, sink=0.024, chamfer=0.006, nu=6, nv=7)
     bolts = []
     pts = []
     mid = W / 2
@@ -313,7 +257,7 @@ def bay():
         at = belly_surf(x, z, H)
         n = (belly_surf(x, z, 1.0) - belly_surf(x, z, 0.0)).normalized()
         bolts.append(shipkit.place(hex_head(0.026, 0.014, 0.05) if (x, z) in corners else stud(0.024, 0.014, 0.05), at, n, (0, 0, 1)))
-    return {'cream': kit.join(*rim), 'dark': dark, 'bay': door, 'bronze': kit.join(*bolts)}
+    return {'belly': kit.join(*rim), 'dark': dark, 'bay': door, 'bronze': kit.join(*bolts)}
 
 
 def hex_head(r, top, sink):
@@ -347,6 +291,11 @@ def frange(a, b, step):
     return [a + (b - a) * k / n for k in range(n + 1)]
 
 
+def in_bay(p, grow=0.0):
+    z0, z1 = M.BAY['z']
+    return p.y < M.stripe_y(p.z) and z0 - grow < p.z < z1 + grow and abs(p.x) < M.bay_half(min(z1, max(z0, p.z))) + grow
+
+
 def plates():
     ink, face, bolts = [], [], []
     for x, z, r in M.PLATES:
@@ -368,7 +317,7 @@ def fairing():
     h = M.FAIRING['half']
     deep = M.FAIRING['deep']
     out = rrect(-h, h, z0, z1, 0.16, n=4)
-    floor = M.on_belly(0.0, (z0 + z1) / 2)[1] - deep
+    floor = M.on_belly(0.0, (z0 + z1) / 2)[1] - deep * 0.52
     bm = bmesh.new()
 
     def ring(inset, y, sunk=False):
@@ -418,8 +367,28 @@ def side_door(side):
     surf = flank_surf(side, (d['lean'], mid))
     leaf_out = rrect(d['z'] - d['half'], d['z'] + d['half'], y0, y1, d['round'], n=3)
     seal_out = rrect(d['z'] - d['half'] - 0.026, d['z'] + d['half'] + 0.026, y0 - 0.026, y1 + 0.026, d['round'] + 0.026, n=3)
-    seal = outline_solid(surf, seal_out, 0.005, sink=0.01, chamfer=0.001, rings=1)
-    leaf = outline_solid(surf, leaf_out, 0.012, sink=0.01, chamfer=0.005, rings=2)
+    # Subdivide the two long edges in height. A straight 1.2 m chord sinks
+    # into the rounded flank leaving a break beside the latch.
+    def stations(path):
+        result = []
+        for a, b in zip(path, path[1:] + path[:1]):
+            result.append(a)
+            if abs(a[1] - b[1]) > 0.8:
+                result.extend((a[0], a[1] + f * (b[1] - a[1])) for f in (.25, .5, .75))
+        return result
+
+    # Run the gasket around the opening only. A seal disc would break through the
+    # shallow door face at grazing angles.
+    inner = rrect(d['z'] - d['half'] + .018, d['z'] + d['half'] - .018,
+                  y0 + .018, y1 - .018, d['round'] - .018, n=3)
+    seal = bmesh.new()
+    loops = [[seal.verts.new(surf(z, y, h)) for z, y in stations(path)]
+             for path, h in ((seal_out, -.034), (seal_out, .011), (inner, .011), (inner, -.034))]
+    for a, b in zip(loops, loops[1:] + loops[:1]):
+        for i in range(len(a)):
+            seal.faces.new((a[i-1], a[i], b[i], b[i-1]))
+    bmesh.ops.recalc_face_normals(seal, faces=seal.faces[:])
+    leaf = outline_solid(surf, stations(leaf_out), 0.012, sink=0.01, chamfer=0.005, rings=2)
     lz, ly = d['z'] + 0.16, d['lock_y']
     lock = slab(surf, rect(lz - 0.095, lz + 0.095, ly - 0.04, ly + 0.04), 0.006, sink=0.004, base=0.012)
     a = surf(lz - 0.06, ly, 0.016)
@@ -533,15 +502,6 @@ def joints():
     return out
 
 
-def stern_rivets():
-    """A fastener row just forward of the stern joint, where the frame is riveted to the skin."""
-    out = []
-    for run in ring_runs(STERN_Z + 0.045, 0.0, TAU, 150, lambda p: not (p.y > M.stripe_y(p.z) and abs(p.x) < 0.66) and abs(p.y - M.stripe_y(p.z)) > 0.24 and not clean(p, False)):
-        for p, n in run[::2]:
-            out.append(shipkit.place(hex_head(0.011, 0.004, 0.02), p, n, (0, 0, 1)))
-    return kit.join(*out) if out else bmesh.new()
-
-
 DOUBLER = {'in': 0.70, 'out': 0.88, 'z0': 5.08, 'z1': 8.57, 'deep': 0.005}  # the doubler plate framing the stair's slot
 
 
@@ -558,17 +518,13 @@ def doubler():
     )
 
 
-def doubler_rivets():
-    d = DOUBLER
-    mid = (d['in'] + d['out']) / 2
-    zf, za = (d['z0'] + M.WELL['z0']) / 2, (d['z1'] + M.WELL['z1']) / 2
-    pts = [(s * mid, z) for s in (1, -1) for z in frange(zf, za, 0.14)]
-    pts += [(x, z) for z in (zf, za) for x in frange(-mid + 0.14, mid - 0.14, 0.14)]
-    out = []
-    for x, z in pts:
-        n = (belly_surf(x, z, 1.0) - belly_surf(x, z, 0.0)).normalized()
-        out.append(shipkit.place(stud(0.012, 0.004, 0.02), belly_surf(x, z, d['deep']), n, (0, 0, 1)))
-    return kit.join(*out)
+def hex_head_on_service():
+    parts = []
+    for side in (-1, 1):
+        for z in (-5.47, -5.26):
+            at = M.flank(z, 4.755, side, 0.014)
+            parts.append(shipkit.place(hex_head(0.028, 0.008, 0.03), at, M.flank_normal(z, 4.755, side), (0, 0, 1)))
+    return kit.join(*parts)
 
 
 def ports():
@@ -596,11 +552,13 @@ def build(stand):
     for paint, bm in bumper().items():
         stand.add('body', paint, bm, smooth=50)
 
-    us = sorted({(math.pi / 2 - a) % TAU for a in [math.pi * j / SPANS for j in range(2 * SPANS)]})
-    sk = shipkit.seamed(M.surface, 0.0, TAU, M.ZT + 0.45, 9.4, grid=(us, zs), panel_size=(3.0, 2.2), width=SEAM_W, tones=0.06, seed=11)
-    stand.add('body', 'seam', kit.join(prune(sk['seams'], lambda p: not clean(p, True)), *joints()))
-    stand.add('body', 'hull2', prune(sk['tones'], lambda p: not clean(p, False) and p.y > M.stripe_y(p.z) + 0.2 and not in_bay(p, 0.3)))
-    stand.add('body', 'bronze', doubler_rivets())
+    # Keep the two paint breaks and load-bearing fasteners. The skin joints and
+    # small flush fasteners are supplied by the skin atlas in exterior.py.
+    stand.add('body', 'seam', kit.join(*joints()))
+    panel = outline_solid(flank_surf(1), rrect(-5.58, -5.15, 4.52, 4.99, 0.065, n=2),
+                          0.014, sink=0.03, chamfer=0.004, rings=1)
+    stand.add('body', 'hull2', kit.join(panel, kit.mirror(panel.copy(), 'x')))
+    stand.add('body', 'bronze', hex_head_on_service())
     stand.add('body', 'belly', doubler(), smooth=40)
     for paint, bm in ports().items():
         stand.add('body', paint, bm, smooth=40)
@@ -619,3 +577,4 @@ def build(stand):
                 flank[paint].append(bm)
     for paint, bms in flank.items():
         stand.add('body', paint, kit.join(*bms), smooth=40)
+

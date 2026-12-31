@@ -20,6 +20,7 @@ For the page:
 - nozzle mouths (the black tubes' rolled crowns) at z = -8.642; the tan collars sit at their feet on the face.
 """
 import math
+import numpy as np
 
 import bmesh
 from mathutils import Vector
@@ -28,11 +29,11 @@ import kit
 import measures as M
 
 TAU = 2 * math.pi
-NOZ = 24             # sides of a nozzle's visible rings
+NOZ = 15             # sides of a nozzle's visible rings
 HID = 6              # sides of the tube's hidden inner ring (lip and bore use NOZ: 8 dented their shading)
-BELL_SIDES = 40      # sides of the bell, the neck and the face
+BELL_SIDES = 52      # sides of the bell, the neck and the face
 FIN_PTS = 7          # cosine stations per side of an aerofoil section (2 * FIN_PTS points a section)
-FIN_TS = [0.0, 0.035, 0.12, 0.35, 0.6, 0.78, 0.9, 1.0]  # chord stations of a lower fin's section: flat faces, crisp edges
+
 ENGINE = Vector((0.0, M.BELL_Y, 0.0))
 
 
@@ -117,9 +118,9 @@ def skin_rows(rows, closed_rows=False, cap=True):
 
 
 def rivet(at, normal, r=0.04, sink=0.02):
-    """A domed rivet head standing proud along normal, its foot sunk: 12 sides rounding over into a
+    """A domed rivet head standing proud along normal, its foot sunk: 7 sides rounding over into a
     low dome (the shading draws the ring under it)."""
-    return revolve([(r, -sink, 12), (0.66 * r, 0.024, 12), (0.0, 0.031, 1)], at, normal)
+    return revolve([(r, -sink, 7), (0.66 * r, 0.024, 7), (0.0, 0.031, 1)], at, normal)
 
 
 def _aerofoil(t):
@@ -132,12 +133,6 @@ def _ts():
     return [(1 - math.cos(math.pi * i / FIN_PTS)) / 2 for i in range(FIN_PTS + 1)]
 
 
-def _slab(t):
-    """A flat-faced blade's thickness: full over the middle, broken to a crisp leading edge over the
-    first 12 % and tapered to a thin trailing edge over the last 28 %."""
-    return min(1.0, (t / 0.12) ** 0.5, ((1 - t) / 0.28) ** 0.8)
-
-
 def _section(points_on, half_at, ts=None):
     """A closed aerofoil loop: points_on(t, side) gives a point at chord t on face side (+1, -1)
     lifted by half_at(t)."""
@@ -147,66 +142,34 @@ def _section(points_on, half_at, ts=None):
     return loop
 
 
-def _resample(points, count):
-    """count points evenly along a polyline (smoothed by Catmull-Rom first)."""
-    dense = []
-    pts = [points[0]] + list(points) + [points[-1]]
-    for i in range(1, len(pts) - 2):
-        p0, p1, p2, p3 = (Vector(pts[i - 1]), Vector(pts[i]), Vector(pts[i + 1]), Vector(pts[i + 2]))
-        for k in range(8):
-            t = k / 8
-            dense.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
-    dense.append(Vector(points[-1]))
-    lengths = [0.0]
-    for a, b in zip(dense, dense[1:]):
-        lengths.append(lengths[-1] + (b - a).length)
-    out = []
-    for k in range(count):
-        s = lengths[-1] * k / (count - 1)
-        i = max(1, min(len(dense) - 1, next((j for j, L in enumerate(lengths) if L >= s), len(dense) - 1)))
-        f = (s - lengths[i - 1]) / ((lengths[i] - lengths[i - 1]) or 1.0)
-        out.append(dense[i - 1].lerp(dense[i], f))
-    return out
-
-
-###############
-# The tail fin
-###############
-
 def main_fin():
-    rows = 10
-    le = _resample(M.MAIN_FIN[0:8], rows)
-    te = _resample([M.MAIN_FIN[i] for i in (15, 14, 13, 12, 11, 10, 9)], rows)
-    le = [Vector((p.x, p.y + 0.12 * min(1.0, k / 3))) for k, p in enumerate(le)]  # the top edge stands 0.12 m over the outline, as today's rounded fin: tall 8.71
-    logo = Vector((M.LOGO['z'], M.LOGO['y']))
-    flat = 0.246                                                  # the roundel's face, half the fin's thickness
-    out = []
-    for k in range(rows):
-        a, b = le[k], te[k]
-        chord = (b - a).length
+    # A common span parameter keeps both edges monotone around the badge.
+    leading = [(-1.46,5.72),(-2.70,6.59),(-4.48,7.82),(-5.43,8.153),
+               (-6.60,8.175),(-8.3,8.24),(-10.1,8.309),(-11.76,8.36914)]
+    trailing = [(-6.12,4.96),(-6.68,5.62),(-7.39,6.35),(-8.13,6.78),
+                (-9.02,7.12),(-9.90,7.385),(-10.94,7.79),(-11.76,8.075)]
+    rows = []
+    for i in range(18):
+        span = 7*i/17
+        front, back = section_at(leading, span), section_at(trailing, span)
+        def surface(t, side, h):
+            z,y = front+(back-front)*t
+            return side*h, y, z
 
-        def half_at(t, a=a, b=b, chord=chord):
-            p = a.lerp(b, t)
-            base = M.main_fin_thick(p.x) / 2 * max(_aerofoil(t), 0.0)
-            base = max(base, 0.012 if t > 0.5 else 0.0)                      # a trailing edge 2.4 cm thin
-            guard = _smooth(t * chord / 0.22) * _smooth((1 - t) * chord / 0.22)
-            w = 1 - _smooth(((p - logo).length - 1.05) / 0.45)
-            return base + (base * (1 - guard) + flat * guard - base) * w
-
-        def on(t, side, h, a=a, b=b, k=k):
-            p = a.lerp(b, t)
-            z, y = p.x, p.y
-            if k == 0:
-                y = min(y, M.on_top(0.0, max(z, M.ZT))[1] - 0.35) if z > M.ZT else y
-            return (side * h, y, z)
-
-        out.append(_section(on, half_at))
-    fin = skin_rows(out)
+        def thickness(t):
+            z,y = front+(back-front)*t
+            # Leave the entire printed disc on a planar landing.
+            disc = 1-_smooth((math.hypot(z-M.LOGO['z'],y-M.LOGO['y'])-1.13)/.34)
+            foil = (.26-.17*span/7)*_aerofoil(t)
+            edge = _smooth(min(t,1-t)*np.linalg.norm(back-front)/.24)
+            return foil + (.246-foil)*edge*disc
+        rows.append(_section(surface, thickness))
+    fin = skin_rows(rows)
     tip = M.MAIN_TIP
-    z0, z1 = tip['collar']
-    collar = revolve([(tip['r'] - 0.016, z0 + 0.012, 24), (tip['r'], z0 - 0.01, 24), (tip['r'] - 0.012, z1 - 0.012, 24)],
-                     (0.0, tip['y'], 0.0))
-    spike = revolve([(tip['r'] - 0.016, z1 - 0.008, 24), (0.018, tip['spike'] + 0.018, 24), (0.0, tip['spike'], 1)], (0.0, tip['y'], 0.0))
+    axis = (0,0,-1)
+    centre = (0,8.217,-11.69)
+    collar = revolve([(.15,0,12),(.152,.04,12),(.133,.23,12)],centre,axis)
+    spike = revolve([(.133,.225,12),(.079,.405,12),(.011,.614,12),(0,.63,1)],centre,axis)
     return fin, collar, spike
 
 
@@ -235,82 +198,17 @@ def main_root():
 
 
 ###############
-# The lower fins
+# Span interpolation for the dorsal blade
 ###############
 
 def _cr(a, b, c, d, t):
     return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)
 
 
-FIN_OUT = 0.048  # how far the thinned blade's elbow stands out past FIN_SECTIONS, to keep today's span
-
-
-def _fin_at(s):
-    """A port lower fin's section at s (0 to 8 along FIN_SECTIONS), smoothly in between."""
-    S = M.FIN_SECTIONS
-    i = min(int(s), len(S) - 2)
-    t = s - i
-    q = [S[max(0, i - 1)], S[i], S[i + 1], S[min(len(S) - 1, i + 2)]]
-    out = [_cr(q[0][j], q[1][j], q[2][j], q[3][j], t) for j in range(6)]
-    out[0] += FIN_OUT * _smooth((s - 1.5) / 1.5) * (1 - _smooth((s - 4.3) / 0.9))  # the blade's elbow out to today's span, half 4.02; its foot stays on its rest
-    return out
-
-
-def _fin_tangent(s):
-    a, b = _fin_at(max(0.0, s - 0.05)), _fin_at(min(8.0, s + 0.05))
-    return Vector((b[0] - a[0], b[1] - a[1], b[2] - a[2])).normalized()
-
-
-def _fin_loop(s):
-    x, y, z, chord, thick, pitch = _fin_at(s)
-    thick *= 0.72 + 0.28 * _smooth((s - 5.5) / 2.0)                    # a blade, not a trunk; full where the heel collar takes it
-    c = Vector((0.0, math.sin(pitch), -math.cos(pitch)))
-    t = _fin_tangent(s)
-    t = (t - c * t.dot(c)).normalized()
-    n = c.cross(t).normalized()
-    mid = Vector((x, y, z))
-
-    def on(tt, side, h):
-        p = mid + c * (chord * (tt - 0.5)) + n * (side * h)
-        return (p.x, max(p.y, 0.004), p.z)
-    return _section(on, lambda tt: max(thick / 2 * _slab(tt), 0.012 if tt > 0.5 else 0.0), FIN_TS)
-
-
-def _root_zy(a, grow):
-    R = M.ROOT
-    z = R['z'] + (R['long'] + grow) * math.cos(a)
-    return z, R['y'] + (R['high'] + grow) * math.sin(a) + R['slope'] * (z - R['z'])
-
-
-def lower_fin():
-    """The port lower fin: blade, cream root ring and bolts, heel collar, red spike."""
-    R = M.ROOT
-    first = _fin_loop(0.0)
-    root = []
-    for p in first:                                               # the root row: the section's points carried onto the sunk oval
-        dz = (p[2] - R['z']) / R['long']
-        dy = (p[1] - R['y'] - R['slope'] * (p[2] - R['z'])) / R['high']
-        root.append(M.fin_root(math.atan2(dy, dz), -0.09, -0.014, 1))
-    rows = [root] + [_fin_loop(0.25 + (8.0 - 0.25) * (k / 8) ** 0.9) for k in range(9)]
-    blade = skin_rows(rows)
-    sect = [(0.135, -0.035), (0.12, 0.014), (0.046, 0.10), (-0.05, 0.035), (-0.06, -0.035)]
-    ring = [[M.fin_root(TAU * k / 18, g, lift, 1) for g, lift in sect] for k in range(18)]
-    flange = skin_rows(ring, closed_rows=True)
-    bolts = []
-    for i in range(R['bolts']):
-        a = TAU * (i + 0.4) / R['bolts']
-        z, y = _root_zy(a, 0.045)
-        bolts.append(rivet(M.fin_root(a, 0.045, 0.085, 1), M.flank_normal(z, y, 1), 0.04, 0.03))
-    end = Vector(M.FIN_SECTIONS[-1][:3])
-    col = Vector(M.FIN_COLLAR)
-    tip = Vector((M.TIPS[1][0], 0.025, M.TIPS[1][1]))
-    axis = (col - end).normalized()
-    L = (col - end).length
-    collar = revolve([(0.170, -0.02, 24), (0.183, 0.012, 24), (0.170, L + 0.006, 24)], end, axis)
-    ax2 = (tip - col).normalized()
-    L2 = (tip - col).length
-    spike = revolve([(0.158, -0.004, 24), (0.022, L2 - 0.012, 24), (0.0, L2, 1)], col, ax2)
-    return blade, flange, kit.join(*bolts), collar, spike
+def section_at(chart, s):
+    i = min(int(s), len(chart)-2)
+    a,b,c,d = [np.array(chart[max(0,min(j,len(chart)-1))]) for j in range(i-1,i+3)]
+    return _cr(a,b,c,d,s-i)
 
 
 ###############
@@ -319,10 +217,12 @@ def lower_fin():
 
 def engine():
     n = BELL_SIDES
-    bell = revolve([(0.0, -6.55, 1), (1.17, -6.62, n), (1.29, -7.10, n),                  # out of the neck
-                    (1.345, -7.125, n), (1.355, -7.27, n), (1.335, -7.30, n),                               # the raised band
-                    (1.46, -7.64, n), (1.60, -8.06, n), (1.635, -8.10, n),                                  # the flare, the seam step behind the rim
-                    (1.672, -8.29, n), (1.645, -8.37, n), (1.575, -8.345, n), (0.0, -8.30, 1)], ENGINE)                   # the rolled rim
+    # Round the shoulder out of the neck, then turn the lip back over the recessed disc.
+    bell = revolve([(0, -6.55, 1), (1.19, -6.61, n), (1.31, -6.87, n),
+                    (1.41, -7.21, n), (1.49, -7.60, n), (1.596, -8.08, n),
+                    (1.63, -8.14, n), (1.66, -8.245, n), (1.65, -8.33, n),
+                    (1.61, -8.37, n), (1.565, -8.36, n), (1.545, -8.26, n),
+                    (0, -8.22, 1)], ENGINE)                   # the rolled rim
     neck = revolve([(1.225, -5.95, n), (1.24, -6.47, n), (1.31, -6.49, n), (1.29, -6.67, n),
                     (1.10, -6.67, 8), (1.10, -5.95, 8)], ENGINE, closed=True)            # stepped: the dark ring, then the joint flange
     bolts = []
@@ -334,44 +234,59 @@ def engine():
     return bell, neck, kit.join(*bolts), face
 
 
+def distant_mouths():
+    """One continuous section per jet, split at the two paint breaks."""
+    rings = ([], [], [])
+    n = 9
+    for x, y in M.nozzle_mouths():
+        for parts, section in zip(rings, (
+                [(1.103, -8.355), (.997, -8.642), (.77, -8.642)],
+                [(1.15, -8.30), (1.128, -8.36)],
+                [(.77, -8.642), (.68, -8.34), (0, -8.34)])):
+            bm = bmesh.new()
+            prev = None
+            for scale, z in section:
+                r = M.NOZZLE['r'] * scale
+                row = [bm.verts.new((x + r * math.cos(TAU*i/n), y + r * math.sin(TAU*i/n), z))
+                       for i in range(n if r else 1)]
+                if prev:
+                    _zip(bm, row, prev)
+                prev = row
+            bm.normal_update()
+            parts.append(bm)
+    return tuple(kit.join(*parts) for parts in rings)
+
+
 def nozzles():
     r = M.NOZZLE['r']
     tubes, lips, bores = [], [], []
     for x, y in M.nozzle_mouths():
         c = (x, y, 0.0)
-        tubes.append(revolve([(1.10 * r, -8.30, NOZ), (0.94 * r, -8.642, NOZ),         # the wall rolling over
-                              (0.74 * r, -8.615, NOZ)], c, closed=True))                                      # into the bore, a half round
-        lips.append(revolve([(1.16 * r, -8.30, NOZ), (1.155 * r, -8.345, NOZ), (0.96 * r, -8.30, HID)], c, closed=True))                # the narrow tan collar at the foot
-        bores.append(revolve([(0.75 * r, -8.63, NOZ), (0.64 * r, -8.345, NOZ), (0.0, -8.34, 1), (0.88 * r, -8.30, HID)], c, closed=True))
+        # The mouth has a rolled highlight, a narrow ink line and a recessed cup.
+        tubes.append(revolve([(1.075*r, -8.30, NOZ), (1.0*r, -8.60, NOZ),
+                              (0.94*r, -8.642, NOZ), (0.76*r, -8.642, NOZ),
+                              (0.742*r, -8.61, NOZ)], c, closed=True))
+        lips.append(revolve([(1.12*r, -8.30, NOZ), (1.10*r, -8.36, NOZ),
+                             (1.02*r, -8.30, HID)], c, closed=True))
+        bores.append(revolve([(0.765*r, -8.633, NOZ), (0.672*r, -8.345, NOZ),
+                              (0, -8.34, 1), (0.88*r, -8.30, HID)], c, closed=True))
     return kit.join(*tubes), kit.join(*lips), kit.join(*bores)
 
 
 def build(stand):
     fin, collar, spike = main_fin()
-    stand.add('body', 'fin', fin, smooth=60)
+    stand.add('body', 'fin', fin, smooth=82)
     stand.add('body', 'cream', collar)
     stand.add('body', 'stripe', spike)
     strip, heads = main_root()
     stand.add('body', 'cream', strip)
     stand.add('body', 'rim', heads, smooth=60)
-    for side in (1, -1):
-        parts = lower_fin()
-        if side < 0:
-            for bm in parts:
-                kit.mirror(bm, 'x')
-                _orient(bm)
-        blade, flange, fheads, fcollar, fspike = parts
-        stand.add('body', 'fin', blade, smooth=32)                  # the edges crisp, the faces two planes
-        stand.add('body', 'cream', flange)
-        stand.add('body', 'rim', fheads, smooth=60)
-        stand.add('body', 'cream', fcollar)
-        stand.add('body', 'stripe', fspike)
     bell, neck, nheads, face = engine()
     stand.add('body', 'bell', bell, smooth=24)
     stand.add('body', 'neck', neck, smooth=30)
     stand.add('body', 'rim', nheads, smooth=60)
     stand.add('body', 'nozzle_face', face, smooth=10)
-    tube, lip, bore = nozzles()
-    stand.add('body', 'nozzle', tube, smooth=75)
-    stand.add('body', 'nozzle_lip', lip, smooth=50)
-    stand.add('body', 'nozzle_bore', bore, smooth=50)
+    tube, lip, bore = distant_mouths() if kit.FAR else nozzles()
+    stand.add('body', 'nozzle', tube, smooth=75, near=True)
+    stand.add('body', 'nozzle_lip', lip, smooth=50, near=True)
+    stand.add('body', 'nozzle_bore', bore, smooth=50, near=True)

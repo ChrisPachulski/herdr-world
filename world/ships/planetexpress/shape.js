@@ -141,6 +141,20 @@ export const stairY = (z) => STAIR.rise * Math.min(STAIR.risers, Math.max(0, Mat
 // The slot in the belly the stair comes down out of, under its grey hood, from the doors forward
 // far enough that the eye stays under the hull all the way up.
 export const OPENING = { half: 0.66, z0: STAIR.head, z1: 8.35 };
+// The slot as the model has it (blender/sections.py), at stations `z` along it: how high the `lip` round it
+// hangs at its edge, and the belly's `skin` just outside.
+export const SLOT = {
+  z: [5.3, 5.5, 5.8, 6.1, 6.5, 6.9, 7.3, 7.7, 8.0, 8.2, 8.35],
+  lip: [1.34, 1.384, 1.481, 1.599, 1.767, 1.919, 2.083, 2.29, 2.484, 2.604, 2.735],
+  skin: [1.437, 1.492, 1.575, 1.683, 1.835, 1.991, 2.144, 2.291, 2.401, 2.481, 2.536],
+};
+function along(heights, z) {
+  const k = Math.min(SLOT.z.length - 2, Math.max(0, SLOT.z.findIndex((station) => station > z) - 1));
+  const t = clamp((z - SLOT.z[k]) / (SLOT.z[k + 1] - SLOT.z[k]));
+  return heights[k] + (heights[k + 1] - heights[k]) * t;
+}
+export const lipAt = (z) => along(z >= SLOT.z.at(-1) ? [SLOT.lip.at(-1), SLOT.lip.at(-1)] : SLOT.lip, z);
+export const skinAt = (z) => along(z >= SLOT.z.at(-1) ? [SLOT.skin.at(-1), SLOT.skin.at(-1)] : SLOT.skin, z);
 // the lit shaft over it, up to just under the main deck
 export const SHAFT = { half: 0.66, top: LOW + 2.02 };
 // the doors at the stair's head, into the hold
@@ -150,29 +164,28 @@ export const DOOR = { z: STAIR.head, half: 0.6, high: 1.95 };
 // Windows and marks
 ///////////////
 
-// The window strip on top of the nose (13, 08, 15): three panes in a raised frame on the skin,
-// from its head (aft) to its sill (forward), `half` either side of the middle; the middle pane
-// spans `mid` either side and is the longest, the end panes are raked back by up to `rake` at their
-// outer ends. y, a and b are the strip seen from dead ahead, as an ellipse round it: its middle over
-// the stripe aft, its half width and its half height.
-export const WIN = { head: 7.6, sill: 9.6, half: 1.3, mid: 0.6, rake: 0.5, y: 1.2, a: 1.3, b: 0.36 };
-WIN.panes = [[-WIN.half, -WIN.mid], [-WIN.mid, WIN.mid], [WIN.mid, WIN.half]];
-// A point of the strip: x across, t from 0 at its head to 1 at its sill, `lift` off the skin.
-export function winAt(x, t, lift = 0) {
-  const back = WIN.rake * clamp((Math.abs(x) - WIN.mid) / (WIN.half - WIN.mid)) ** 1.5;
-  const z = WIN.head + (WIN.sill - WIN.head) * t - back * (1 - 0.6 * t);
-  const y = roofAt(x, z);
-  if (!lift) return [x, y, z];
-  const a = angleAt(z, y, x >= 0 ? 1 : -1);
-  const n = normalAt(z, a);
-  return [x + n.x * lift, y + n.y * lift, z + n.z * lift];
+// The window strip on the nose (13, 46, 50, 51), measured on the model (blender/windscreen.py): three
+// panes flush with the skin, from their head (aft) to their sill (forward). `mid` is the half width of
+// the middle pane and `half` the strip's; its corners are given to port, the middle first, and the two
+// sides are alike. y, a and b are the strip seen from dead ahead, as an ellipse round it: its middle
+// over the stripe aft, its half width and its half height.
+export const WIN = { head: 8.47, sill: 9.23, half: 1.5, mid: 0.84, y: 0.58, a: 1.5, b: 0.17 };
+const HEAD = [[0, 4.652, 8.47], [0.836, 4.652, 8.47], [1.502, 4.586, 8.114]];
+const SILL = [[0, 4.306, 9.227], [0.836, 4.306, 9.227], [1.446, 4.373, 8.601]];
+// A point of the strip: x across, t from 0 at its head to 1 at its sill.
+export function winAt(x, t) {
+  const [from, to, along] = Math.abs(x) <= WIN.mid ? [0, 1, Math.abs(x) / WIN.mid] : [1, 2, clamp((Math.abs(x) - WIN.mid) / (WIN.half - WIN.mid))];
+  const [head, sill] = [HEAD, SILL].map((edge) => edge[from].map((v, k) => v + (edge[to][k] - v) * along));
+  return [x, head[1] + (sill[1] - head[1]) * t, head[2] + (sill[2] - head[2]) * t];
 }
 
-// The portholes: one row a side, six, evenly spaced, high on the shoulder (06, 11), their middles
-// at `y` over the deck; their rims and glass. portAt(i, side) is the middle of one on the skin.
-export const PORTS = { z: [6.5, 5.4, 4.3, 3.2, 2.1, 1.0], y: C + 1.24, rim: 0.36, glass: 0.25 };
-PORTS.a = angleAt(3.2, PORTS.y);                    // their angle round the section, about the row's middle
-export const portAt = (i, side = 1, lift = 0) => onSkin(PORTS.z[i], angleAt(PORTS.z[i], PORTS.y, side), lift);
+// The portholes: one row a side, six, evenly spaced, high on the shoulder (06, 11): the middles of their
+// glass as the model has them, to port and from the nose aft. portAt(i, side) is the middle of one.
+export const PORTS = {
+  z: [6.602, 5.424, 4.303, 3.202, 2.101, 1.0], y: C + 1.15, rim: 0.36, glass: 0.25,
+  at: [[1.826, 5.110, 6.602], [2.038, 5.138, 5.424], [2.178, 5.105, 4.303], [2.264, 5.056, 3.202], [2.308, 5.052, 2.101], [2.310, 5.051, 1.0]],
+};
+export const portAt = (i, side = 1) => [side * PORTS.at[i][0], ...PORTS.at[i].slice(1)];
 
 // The cream hatch panel on each flank amidships, just aft of the portholes and in line with them
 // (01, 06, 11), with black rung marks over and under the stripe; inside, the round airlock door.

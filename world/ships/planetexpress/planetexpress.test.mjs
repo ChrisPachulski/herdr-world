@@ -478,6 +478,83 @@ test('the top bubble hatch is open on the berth and shuts before the hull tips',
   assert.ok(parts.hatch.rotation.x < -Math.PI / 3);
 });
 
+// The engine's light, the shaft's lining and the portholes' glass are laid on the model: each where its
+// part of the model is, whatever round of the hull is in the file.
+test('a burn disc and a plume stand in each of the hull\'s twenty nozzles, and the pilot light in the topmost', async () => {
+  const { buildShip } = await import('../index.js');
+  const { parts } = buildShip('planetexpress').userData;
+  const [x, y] = [0, 1].map((axis) => Array.from({ length: parts.burn.geometry.attributes.position.count }, (_, i) => parts.burn.geometry.attributes.position.getComponent(i, axis)));
+  const centres = [[0.0019, 3.5361], [0.118, 3.9933], [-0.3155, 3.8631], [0.0021, 4.4895], [-0.2062, 2.8602], [0.8539, 3.6353]];   // from the model's survey: the middle one, two of the inner ring, three of the outer
+  for (const [cx, cy] of centres) {
+    const near = x.map((v, i) => Math.hypot(v - cx, y[i] - cy)).filter((d) => d < 0.17);
+    assert.ok(near.length >= 24 && Math.min(...near) < 0.02, `a disc in the nozzle at ${cx}, ${cy}`);
+  }
+  const { position } = parts.pilot.children[0];
+  assert.ok(Math.hypot(position.x, position.y - 4.4895) < 0.03, `the pilot light at ${position.x}, ${position.y}`);
+});
+
+test('nothing of the lit shaft hangs below the hull round the stair, and in flight the belly\'s leaves close it flush', async () => {
+  const { buildShip, setGear } = await import('../index.js');
+  const { SLOT, lipAt, skinAt } = await import('./shape.js');
+  const craft = buildShip('planetexpress');
+  const { parts } = craft.userData;
+  craft.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster();
+  const under = (objects, x, z) => {
+    ray.set(new THREE.Vector3(x, 0, z), new THREE.Vector3(0, 1, 0));
+    return ray.intersectObjects(objects, true)[0]?.point.y ?? null;
+  };
+  const [lips, skin] = [[], []];
+  craft.traverse((part) => ({ lips, body: skin })[part.userData.surface?.node]?.push(part));
+  for (const z of SLOT.z.slice(1, -1)) for (const side of [-1, 1]) {
+    assert.ok(Math.abs(under(lips, side * 0.66, z) - lipAt(z)) < 0.03, `the lip at ${side * 0.66}, ${z}`);
+    assert.ok(Math.abs(under(skin, side * 0.8, z) - skinAt(z)) < 0.03, `the skin at ${side * 0.8}, ${z}`);
+  }
+  // Up the stair, the doors at its head are the first thing met, from sill to header and jamb to jamb, and
+  // with them apart nothing of the hull stands across the doorway.
+  const ahead = (objects, x, y) => {
+    ray.set(new THREE.Vector3(x, y, 6.9), new THREE.Vector3(0, 0, -1));
+    return ray.intersectObjects(objects, true)[0];
+  };
+  const { DOOR, LOW } = P;
+  for (const x of [-0.55, -0.3, -0.05, 0.05, 0.3, 0.55]) for (const y of [LOW + 0.1, LOW + 1, LOW + 1.85]) {
+    const hit = ahead([...parts.door, ...skin], x, y);
+    assert.ok(hit && hit.point.z > DOOR.z - 0.05 && !skin.includes(hit.object), `the door is seen at ${x}, ${y}`);
+    const beyond = ahead(skin, x, y);
+    assert.ok(!beyond || beyond.point.z < DOOR.z - 0.3, `no hull across the doorway at ${x}, ${y}`);
+  }
+  for (const z of [5.6, 6.5, 7.5]) for (const x of [-0.6, 0, 0.6]) {
+    ray.set(new THREE.Vector3(x, P.LOW + 1, z), new THREE.Vector3(0, 1, 0));
+    const over = ray.intersectObjects(skin, true)[0];
+    assert.ok(!over || over.point.y > P.SHAFT.top, `no hull under the shaft's ceiling at ${x}, ${z}`);
+  }
+  setGear(craft, 1);
+  craft.updateMatrixWorld(true);
+  for (const z of SLOT.z.slice(1, -1)) for (const x of [-0.6, -0.1, 0.1, 0.6]) {
+    const y = under(parts.leaves, x, z);
+    assert.ok(y !== null && Math.abs(y - skinAt(z)) < 0.05, `the slot closed at ${x}, ${z} (${y})`);
+  }
+});
+
+test('from outside, every porthole shows its own glass across, no skin before it', async () => {
+  const { buildShip } = await import('../index.js');
+  const craft = buildShip('planetexpress');
+  craft.updateMatrixWorld(true);
+  const body = craft.getObjectByName('pe-hull-body');
+  const ray = new THREE.Raycaster();
+  P.PORTS.at.forEach((_, i) => {
+    for (const side of [-1, 1]) {
+      const at = new THREE.Vector3(...P.portAt(i, side));
+      const out = new THREE.Vector3(at.x, at.y - P.stripeY(at.z), 0).normalize();
+      for (const off of [-0.15, 0, 0.15]) {
+        const from = at.clone().addScaledVector(out, 1).add(new THREE.Vector3(0, 0, 1).cross(out).multiplyScalar(off));
+        ray.set(from, out.clone().negate());
+        assert.equal(ray.intersectObject(body, true)[0]?.object.userData.surface?.paint, 'glass', `port ${i}, ${side}, ${off}`);
+      }
+    }
+  });
+});
+
 test('the powered nozzles still emit a compact plume at cruise', async () => {
   const { buildShip, setGear } = await import('../index.js');
   const craft = buildShip('planetexpress');

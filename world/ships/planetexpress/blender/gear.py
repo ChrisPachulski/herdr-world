@@ -104,6 +104,7 @@ def treads(stand):
             grooves += [(gz + 0.007, top), (gz + 0.005, top - 0.006), (gz - 0.005, top - 0.006), (gz - 0.007, top)]
         outline = [(zb, top - t)] + nose + grooves + [(zb + 0.008, top), (zb, top - 0.008)]
         stand.add('stair', 'gear_tread', prism(outline, -0.59, 0.59))
+        stand.add('stair', 'gear_edge', kit.box(1.15, 0.016, 0.038, at=(0, top, zf - 0.043), bevel=0))
 
 
 def stringers(stand):
@@ -228,9 +229,10 @@ def strut(stand, node, top):
     base = (x, 0.0, z)
     ring = [M.on_belly(x + 0.38 * math.cos(a), z + 0.38 * math.sin(a))[1] for a in (k * math.pi / 4 for k in range(8))]
     yb, yt = min(ring) - 0.09, max(ring) + 0.04
+    ytop = max(ytop, yb + 0.05)
     stand.add(node, 'gear_cream', turned([(0, yb), (0.25, yb), (0.35, yt), (0, yt)], base, segments=24))  # the fairing collar
     stand.add(node, 'gear_cream', turned([(0, 0.745), (0.235, 0.745), (0.235, 0.82), (0.205, 0.835), (0.205, 1.08),
-                                          (0.24, 1.11), (0.24, ytop + 0.02), (0, ytop + 0.02)], base, segments=24))  # the two-stage sleeve and its gland
+                                          (0.25, 1.11), (0.24, ytop + 0.02), (0, ytop + 0.02)], base, segments=20))  # the two-stage sleeve and its gland
     for k in range(6):
         a = (k + 0.5) * math.pi / 3
         out = Vector((math.cos(a), 0.0, math.sin(a)))
@@ -241,6 +243,19 @@ def strut(stand, node, top):
     stand.add(node, 'gear_cream', turned(ball, base, segments=12))  # the ball knuckle
     stand.add(node, 'gear_cream', turned([(0, 0.0), (0.48, 0.0), (0.498, 0.025), (0.475, 0.06), (0.41, 0.13), (0.31, 0.21),
                                           (0, 0.22)], base, segments=24))  # the domed dish, its rim rolled
+    # The two folding cover leaves ride on this collar. Dark knuckles
+    # stay inboard of the sleeve's swept circle when the gear retracts.
+    for side in SIDES:
+        at = (x + side * .245, yb + .04, z)
+        stand.add(node, 'gear_edge', turned([(0, -.16), (.047, -.16), (.047, .16), (0, .16)],
+                                            at, (0, 0, 1), 8))
+        stand.add(node, 'gear_green', kit.box(.15, .035, .26, at=(x + side * .32, yb + .066, z),
+                                             bevel=.006, segments=1))
+    # Rubber sole around the dish and a dark wiper at the bottom of the gland.
+    stand.add(node, 'gear_edge', turned([(0, .002), (.49, .002), (.511, .02),
+                                         (.50, .047), (0, .047)], base, segments=20))
+    stand.add(node, 'gear_edge', turned([(0, .722), (.219, .722), (.23, .755),
+                                         (0, .755)], base, segments=16))
     up, apex, low = Vector((x, 0.90, z - 0.235)), Vector((x, 0.66, z - 0.44)), Vector((x, 0.43, z - 0.20))
     for dx in (-0.045, 0.045):  # the upper arm, forked round the lower
         stand.add(node, 'gear_cream', plate(up, apex, 0.06, x + dx - 0.011, x + dx + 0.011))
@@ -259,3 +274,7 @@ def build(stand):
     lips(stand)
     strut(stand, 'strut_aft', M.STRUT_TOPS[0])
     strut(stand, 'strut_fore', M.STRUT_TOPS[1])
+
+
+
+
