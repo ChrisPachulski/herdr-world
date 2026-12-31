@@ -198,7 +198,7 @@ def pipe(points: list, r: float, segments: int = 24, bend: float = 0.0) -> bmesh
     return kit.tube(path + [pts[-1]], r, segments, 1)
 
 
-def swept(path: list, z0: float, z1: float, off: float, proud: float) -> bmesh.types.BMesh:
+def swept(path: list, z0: float, z1: float, off: float, proud: float, close_ends=False) -> bmesh.types.BMesh:
     """A flat band along z from z0 to z1 round an open (x, y) path, standing proud of it to its left, its front edges chamfered."""
     pts = [Vector(p) for p in path]
     ways = [(b - a).normalized() for a, b in zip(pts, pts[1:])]
@@ -221,6 +221,9 @@ def swept(path: list, z0: float, z1: float, off: float, proud: float) -> bmesh.t
     for a, b in zip(rows, rows[1:]):
         for i in range(len(profile) - 1):
             bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+    if close_ends:
+        bm.faces.new(tuple(reversed(rows[0])))
+        bm.faces.new(rows[-1])
     bm.normal_update()
     return bm
 
@@ -327,6 +330,41 @@ def badges():
     paint(r < 21, (0.88, 0.93, 0.96), 0.00074)
     paint(r < 18, (0.65, 0.75, 0.81), 0.0001)
     paint((r < 14) & (abs(x + y - 1120) < 4), (0.08, 0.11, 0.15), -0.00064)
+    # Use the rest of the stamp strip sideways for a brushed metal
+    # keypad. The lens and its guard occupy the top row above the keys.
+    dx, dy = (y - 992) * 2, 392 - x
+    area = (abs(dx) < 61) & (abs(dy) < 107)
+    paint(area, (0.48, 0.56, 0.62), 0)
+    paint(area & ((abs(dx) >= 54) | (abs(dy) >= 96)), (0.80, 0.86, 0.87))
+    paint(area & (abs(dy - 62) <= 18) & (abs(dx) < 41), (0.042, 0.071, 0.088), -0.0006)
+    paint(area & (abs(dy + 30) < 52) & (abs(dx) < 53), (0.09, 0.13, 0.16))
+    for k, key in enumerate("123456789C0/"):
+        cx, cy = 992 + (k % 3 - 1) * 17, 392 - (8 - k // 3 * 25)
+        button = (abs(y - cx) < 8) & (abs(x - cy) < 11)
+        paint(button, (0.42, 0.53, 0.6) if k != 11 else (0.13, 0.55, 0.48), 0.0014)
+        for x0, y0, x1, y1 in STROKES[key]:
+            ax, ay = cx + 3 * (x0 - 1), cy - 3 * (y0 - 2)
+            vx, vy = 3 * (x1-x0), -3 * (y1-y0)
+            t = np.clip(((y-ax)*vx+(x-ay)*vy)/(vx*vx+vy*vy), 0, 1)
+            paint(np.hypot(y-ax-t*vx, x-ay-t*vy) <= 1.2, (1, 1, 0.94))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            radius = np.hypot(dx - sx*48, dy - sy*88)
+            paint(radius < 3, (0.10, 0.13, 0.15), -0.0003)
+            paint(radius < 2, (0.93, 0.95, 0.96))
+    # Flat arch lettering and four ports use a single UV field per plate.
+    for px, mark in ((625, "DL-880"), (856, "CT-706")):
+        dx, dy = (y-992)*3, px-x
+        region = (abs(dx) < 87) & (abs(dy) < 93)
+        paint(region, (0.09,0.15,0.19), 0)
+        paint((abs(dx)<46)&(abs(dy-11)<46), (0.60,0.72,0.76))
+        paint((abs(abs(dx)-27)<12)&(abs(abs(dy-22)-27)<12), (0.11,0.15,0.18), -0.0008)
+        for j, ch in enumerate(mark):
+            for x0,y0,x1,y1 in STROKES[ch]:
+                ax,ay = (j*3-8.5+x0)*6, y0*6-66
+                vx,vy = (x1-x0)*6, (y1-y0)*6
+                t = np.clip(((dx-ax)*vx+(dy-ay)*vy)/(vx*vx+vy*vy), 0, 1)
+                paint(np.hypot(dx-ax-vx*t,dy-ay-vy*t)<1.9, (0.88,0.94,0.97))
     tile("sign", h, 1, rgb + grain[..., None])
 
 
@@ -406,6 +444,57 @@ def diffuser():
         tint = warm + (cold - warm) * (field * fade)[..., None]
         strength = 1 - web * (gain + 0.045 * v) + 0.032 * np.cos(y * 97)
         save("cabins-" + name, np.sqrt(tint * strength[..., None]), 96)
+
+
+def linings():
+    """Horizontal wall cassette at left, narrow arch-foot wear insert at right."""
+    y, x = np.mgrid[:1024, :1024].astype(np.float32)
+    draw = noise(1024, 1, 0.0016, 0.009, 76)
+    draw = sum(np.roll(draw, i, 1) for i in range(13)) / 3.64
+    h = draw * 0.000008
+    rgb = np.empty((*x.shape, 3), np.float32)
+    rgb[:] = (0.75, 0.79, 0.82)
+
+    def mark(field, color, depth):
+        rgb[field] = color
+        h[field] += depth
+
+    def press(cx, width, height, r):
+        ax = abs(x-cx) - width/2 + r
+        ay = abs(y-512) - height/2 + r
+        return np.hypot(np.maximum(ax, 0), np.maximum(ay, 0)) + np.minimum(np.maximum(ax,ay), 0) - r
+
+    slate = (0.15, 0.19, 0.23)
+    silver = (1.02, 1.06, 1.08)
+    for cx, width, height in ((356, 678, 900), (858, 169, 930)):
+        d = press(cx, width, height, 17)
+        mark(abs(d+9) < 3, slate, -0.001)
+        mark(abs(d+14) < 2, silver, 0.00033)
+        mark(abs(d+22) < 2, (0.76,0.16,0.14), -0.00025)
+        for sx in (-1,1):
+            for sy in (-1,1):
+                dx = x-cx-sx*(width/2-37)
+                dy = y-512-sy*(height/2-38)
+                r = np.hypot(dx,dy)
+                mark(r < 9, slate, -0.0007)
+                mark(r < 6.5, silver, 0.001)
+                mark((r < 5) & (abs(dx+dy) < 1.6), slate, -0.0007)
+    # Heel cover with recessed traction strips and a small warning flash.
+    mark(press(858, 96, 590, 8) < 0, slate, -0.001)
+    for cy in range(244,800,46):
+        bar = (abs(x-858) < 41) & (abs(y-cy) < 12)
+        mark(bar, (0.47,0.54,0.59), 0.0016)
+        mark(bar & (y-cy > 8), silver, 0.0002)
+    mark((abs(x-858) < 45) & (abs(y-868) < 26) & ((x-y*0.46)%34<14), (1.34,0.95,0.25), 0.0001)
+    # Stamped pull tab over two thin tracks, with an alignment stripe.
+    d = press(356, 188, 66, 12)
+    mark(d < 0, slate, -0.0008)
+    mark(d < -7, (0.39,0.49,0.55), 0.0014)
+    for cy in (500,512,524):
+        mark((abs(x-356)<67)&(abs(y-cy)<2), silver, 0.0002)
+    for side in (-1,1):
+        mark((abs(x-356-side*198)<92)&(abs(y-512)<2), slate, -0.00065)
+    tile("liner", h, 1, rgb + draw[...,None]*0.008)
 
 
 def kick_tile():
@@ -541,14 +630,19 @@ def maps() -> None:
 
 kit.reset()
 diffuser()
-if "maps" in ARGS or not ARGS or not os.path.exists(os.path.join(HERE, "cabins-cloth-color.jpg")) or not os.path.exists(os.path.join(HERE, "cabins-deck-color.jpg")) or not os.path.exists(os.path.join(HERE, "cabins-kick-color.jpg")) or not os.path.exists(os.path.join(HERE, "cabins-sign-color.jpg")):
+required_maps = ("cloth-color", "deck-color", "kick-color", "sign-color", "liner-normal")
+if "maps" in ARGS or not ARGS or any(
+    not os.path.exists(os.path.join(HERE, f"cabins-{kind}.jpg")) for kind in required_maps
+):
     maps()
     badges()
     kick_tile()
+    linings()
     kit.reset()
 paints = dict(
     kick_map="9CABBC",
     sign_map="FFFFFF",
+    liner_map="9FAFB5",
     panel_map="485465",
     panel_map_dark="252E3A",
     panel_map_light="647481",
@@ -572,7 +666,7 @@ paints = dict(
     lampCyan="56F4FF",
     lampWhite="D7F2FF",
     lampDiffuser="ACD2DE",
-    lampDeck="7EA7B6",
+    lampDeck="6C929F",
     lampLocker="FFFFFF",
     lampSatin="FFFFFF",
     lampLens="577F87",
@@ -665,6 +759,9 @@ def lamp(f, m, x, y, w, h, d, r):
     f(m, framed(shape(x, y, w, h, r, corners), [], d, 0, d - 0.004))
 
 
+FRONT_PAD, REAR_PAD = -0.125, -0.153
+
+
 def door(at, u, i, reverse=False):
     """The passage is cut through both linings. Only the leaf and its applied trim move."""
     f = face(at, u)
@@ -728,28 +825,34 @@ def door(at, u, i, reverse=False):
                 -0.029,
             ),
         )
-    hand = 1 if reverse else -1
-    panel(leaf, "seal", -hand * (0.153 if reverse else 0.125), 1.065,
-          0.089, 0.089, -0.031, 0.008, -0.035, 0.002)
-    leaf("steel", sheet(shape(-hand * (0.153 if reverse else 0.125), 1.065, 0.078, 0.078), -0.03))
-    for s in (-1, 1):
-        leaf("edge", sheet(shape(-hand * (0.153 if reverse else 0.125) + 0.021 * s, 1.065 + 0.021 * s, 0.043, 0.043), -0.028))
+    # Access pad on the moving side of the reveal. On inward
+    # faces the status glass must also stay inside the slab travel envelope.
+    slot = 9 if i is None else i
+    reader = REAR_PAD if reverse else FRONT_PAD
+    # Taper the casting back into the leaf. The enamel is the cap
+    # of the casting, with the glass foot sitting directly on that cap.
+    top = shape(reader, 1.003, 0.114, 0.197, 0.006)
+    casting = bmesh.new()
+    rows = []
+    for profile, level in ((shape(reader, 1.003, 0.124, 0.207, 0.009), -0.034),
+                           (top, -0.028)):
+        rows.append([casting.verts.new((*point, level)) for point in profile])
+    bridge(casting, *rows)
+    casting.normal_update()
+    leaf("edge", casting)
+    leaf("sign_map", sheet(top, -0.028))
+    leaf("lampLocked" if slot in LOCKED else "lampReady",
+         framed(shape(reader, 1.065, 0.066, 0.024, 0.007, 1), [], -0.025, 0.003, -0.028))
     # Front identification plate, sight glass and captive seal travel with the slab.
-    # The interior shares C3 but has no second passage indicator.
+    # The inner C3 marker sits beside the return keypad.
     if reverse:
         panel(leaf, "red", 0.08, 0.945, 0.1, 0.342, -0.027, 0.008, -0.035, 0.002)
         for letter, y in zip("C3", (1.034, 0.926)):
             leaf("ink", stencil(letter, 0.061, y, 0.074, -0.025))
     else:
-        slot = 9 if i is None else i
         height = 0.196 if slot == 3 else 0.126
         panel(leaf, "seal", 0, 1.492, 0.488, height, -0.021, 0.016, -0.035, 0.014)
         leaf("sign_map", sheet(shape(0, 1.492, 0.478, height - 0.010), -0.020))
-        if slot:
-            panel(leaf, "seal", -0.125, 1.065, 0.091, 0.049, -0.027, 0.014, -0.035, 0.008)
-            leaf("edge", ring(shape(-0.125, 1.065, 0.08, 0.038, 0.01), 0.004, -0.026))
-            leaf("lampLocked" if slot in LOCKED else "lampReady",
-                 sheet(shape(-0.125, 1.065, 0.066, 0.024, 0.007, 2), -0.025))
         if slot in LOCKED:
             panel(leaf, "red", -0.177, 1.207, 0.162, 0.056, -0.024, 0.013, -0.035, 0.011)
             leaf("sign_map", sheet(rect(-0.255, 1.182, -0.099, 1.232), -0.023))
@@ -907,12 +1010,21 @@ def arch(z):
     # Solid plinths under the flared feet.
     for s in (-1, 1):
         box("panel_map_dark", (s * 1.317, 0.076, z + 0.08), (0.286, 0.152, 0.208))
-        shoe = face((s * 1.317, 0.076, z - 0.024), NX)
-        shoe("kick_map", sheet(shape(0, 0, 0.258, 0.126, 0.012), 0.001))
+        for depth, axis in ((z - 0.024, NX), (z + 0.184, X)):
+            shoe = face((s * 1.317, 0.076, depth), axis)
+            shoe("kick_map", sheet(shape(0, 0, 0.258, 0.126, 0.012), 0.001))
     # Offset to the left follows the inside of the coaming.
     add("panel_map_dark", swept(path, z, z + 0.17, -0.228, 0.228))
     add("panel_map", swept(path, z - 0.012, z + 0.185, -0.105, 0.115))
-    # The narrow black line lies flush on the rib. Only its reveal is exposed.
+    # Spring steel shoe over the exposed inner turn. Both ends are
+    # closed with end folds. The stock stands 6 mm clear of the casting.
+    for hand in (-1, 1):
+        sole = [(hand*x, y) for x, y in [(1.207, .132), (1.107,.215),
+                                        (1.042,.294), (1.014,.390), (1.014,.556)]]
+        if hand < 0:
+            sole.reverse()
+        add("liner_map", swept(sole, z+0.005, z+0.168, 0.009, 0.007, close_ends=True))
+    # Only the front reveal of the gasket is exposed.
     gasket = swept(path, z - 0.014, z + 0.001, -0.119, 0.012)
     bmesh.ops.delete(gasket, geom=[p for p in gasket.faces if p.normal.z > -0.9], context="FACES")
     add("seal", gasket)
@@ -1046,23 +1158,9 @@ def arch(z):
                     panel(arch_lamp, "seal", x, clip, width + 0.024, 0.029, 0.017, 0.008, 0.008, b=0)
                     arch_lamp("edge", sheet(shape(x, clip, 0.011, 0.011, 0.003), 0.018))
         box("panel_map_dark", (s * 1.304, 1.14, z + 0.085), (0.281, 2.28, 0.17))
-        panel(f, "seal", (s * 1.19 if s < 0 else s * 1.21), 1.717, 0.144, 0.156, 0.019, 0.006, -0.002)
-        f("edge", sheet(shape((s * 1.19 if s < 0 else s * 1.21), 1.707, 0.092, 0.092), 0.0192))
-        for a in (-1, 1):
-            for b in (-1, 1):
-                f(
-                    "seal",
-                    sheet(
-                        shape((s * 1.19 if s < 0 else s * 1.21) + a * 0.027, 1.718 + b * 0.027, 0.024, 0.024),
-                        0.0195,
-                    ),
-                )
-        f(
-            "ink",
-            stencil(
-                "DL-880" if z < 5 else "CT-706", (s * 1.19 if s < 0 else s * 1.21) - 0.055, 1.629, 0.024, 0.0194
-            ),
-        )
+        panel(f, "seal", (s * 1.19 if s < 0 else s * 1.21), 1.717, 0.144, 0.156, 0.019, 0.006, 0.012, b=0.007)
+        tag = s * (1.19 if s < 0 else 1.21)
+        f("sign_map", sheet(shape(tag, 1.717, 0.135, 0.147, 0.004), 0.0195))
     f("seal", sheet([(-0.32, 2.371), (-0.235, 2.416), (0.235, 2.416), (0.32, 2.371)], 0.005))
     f("panel_map", sheet([(-0.285, 2.348), (-0.221, 2.401), (0.221, 2.401), (0.285, 2.348)], 0.008))
     lamp(f, "lampWhite", 0, 2.302, 0.87, 0.036, 0.025, 0.017)
@@ -1218,15 +1316,15 @@ for z in (3.87, 5.483):
         for offset in (-0.156, 0, 0.156):
             panel(f, "seal", side * 0.331, offset, 0.023, 0.057, 0.022, 0.007, 0.016, b=0.006)
             f("steel", sheet(shape(side * 0.331, offset, 0.009, 0.009), 0.0222))
-    for j in range(-10, 11):
-        # Bent longitudinal channels over the cross rails. Keep both side walls.
-        x = j * 0.0305
-        rail = framed(rect(x - 0.0025, -0.245, x + 0.0025, 0.245), [], 0.0145, 0, 0.01)
-        bmesh.ops.delete(rail, geom=[q for q in rail.faces if abs(q.normal.y) > 0.9], context="FACES")
+    for j in range(-4, 5):
+        # Folded longitudinal channels. Ends land on the outer cross rails.
+        # The diffuser is the base, the sidewalls and caps stay in the mesh.
+        x = j * 0.069
+        rail = framed(rect(x - 0.0075, -0.246, x + 0.0075, 0.246), [], 0.0145, 0, 0.011)
         f("steel", rail)
-    for j in range(-6, 7):
-        v = j * 0.037
-        f("edge", framed(rect(-0.32, v - 0.0025, 0.32, v + 0.0025), [], 0.0135, 0, 0.011))
+    for j in range(-2, 3):
+        v = j * 0.12
+        f("edge", framed(rect(-0.32, v - 0.006, 0.32, v + 0.006), [], 0.0135, 0, 0.011))
 # The near bulkhead faces down the passage. Its hatch shares the end door profile.
 # Flush continuation through the cavity between the corridor and cabin skins.
 box("plate_map", (-1.468, -0.024, BAY_Z[THROUGH - 1]), (0.116, 0.048, 0.93))
@@ -1502,9 +1600,10 @@ for z, u in [(FRONT, X), (BACK, NX)]:
     f = face((0, 0, z), u)
     wall(f, *((LEFT, D) if z == FRONT else (-D, -LEFT)))
     for k in range(5):
-        panel(
-            f, "panel_map", (-1 if z == BACK else 1) * (LEFT + 0.344 + k * 0.69), 1.24, 0.678, 2.457, 0.022, 0.045, b=0
-        )
+        centre = (-1 if z == BACK else 1) * (LEFT + 0.344 + k * 0.69)
+        # Three replaceable skins per station with real recessed joints.
+        for lo, hi in ((0.012,0.809), (0.822,1.717), (1.730,2.468)):
+            panel(f, "liner_map", centre, (lo+hi)/2, 0.678, hi-lo, 0.022, 0.030, b=0)
 # Seal the bay ends behind the station frames.
 box("panel_map_dark", (-0.934, 1.231, 0.222), (0.938, 2.462, 0.397))
 # The worklight sits in a raked end moulding shared by the two views.
@@ -1902,7 +2001,13 @@ for obj in model.made.values():
             elif not lit[poly.material_index] and x < 1.41 and -3.15 < depth < -1.0 and abs(x) > 1.23:
                 s *= 0.45
             if obj.data.materials[poly.material_index].name == "sign_map":
-                s = 1.0
+                s = 0.28 if obj.name == "cabins" and 1.64 < height < 1.80 else 1.0
+            # Side liners receive the indirect floor bounce between fixtures.
+            if obj.name == "cabins" and 1.47 < x < 5 and -10.12 < depth < -5.89 and height > 0.08:
+                if obj.data.materials[poly.material_index].name == "panel_map":
+                    s = 0.43 + 0.57 * s
+            if obj.data.materials[poly.material_index].name == "liner_map":
+                s = 0.75 + 0.25 * s
             data[k].color = (s, s, s, 1)
 
 for name, m in model.mats.items():
@@ -1973,6 +2078,22 @@ for obj in model.made.values():
     uv = obj.data.uv_layers.active.data
     for p in obj.data.polygons:
         m = obj.data.materials[p.material_index].name
+        if m == "liner_map":
+            # Unroll the return along its folded section. Long wall panels
+            # take one pressing per replaceable skin irrespective of height.
+            for k in p.loop_indices:
+                x, y, h = obj.data.vertices[obj.data.loops[k].vertex_index].co
+                if abs(x) < 1.28:
+                    rib = min(RIBS, key=lambda z: abs(z+y))
+                    u = 858 + (-y-rib-0.0865)*1000
+                    v = 512 + (h-0.343)*1970
+                else:
+                    run = -(x + CX) if y > -CZ + 1 else x + CX
+                    offset = run - LEFT - 0.344
+                    u = 356 + (offset - round(offset / 0.69)*0.69)*1000
+                    lo, hi = (0.012,0.809) if p.center.z < 0.816 else ((0.822,1.717) if p.center.z < 1.724 else (1.730,2.468))
+                    v = 62 + (h-lo)*900/(hi-lo)
+                uv[k].uv = (u/1024, v/1024)
         if m == "kick_map":
             points = [obj.data.vertices[obj.data.loops[k].vertex_index].co for k in p.loop_indices]
             # Project in metres before normalising to a single atlas field.
@@ -2011,6 +2132,13 @@ for obj in model.made.values():
                     uv[k].uv = ((128 + (v[axis] - p.center[axis]) * 4000) / 1024,
                                 (992 + (v.z - p.center.z) * 4000) / 1024)
                 continue
+            if obj.name == "cabins":
+                stamp = 625 if p.center.y > -5 else 856
+                tag = 1.19 if p.center.x > 0 else -1.21
+                for k, v in zip(p.loop_indices, points):
+                    uv[k].uv = ((stamp - (v.z-1.717)*1000)/1024,
+                                (992 + (v.x-tag)*1000/3)/1024)
+                continue
             slot = {"door_entry": 9, "door_end": 0}.get(obj.name)
             if slot is None:
                 slot = int(obj.name.rsplit("_", 1)[1])
@@ -2023,6 +2151,15 @@ for obj in model.made.values():
                 else:
                     station = BAY_Z[(slot - 1) % 4]
                     across = (-y - station) if slot <= 4 else (y + station)
+                if 0.90 < z < 1.104:
+                    # Reverse C3 uses the opposite local right vector and
+                    # an offset to leave room for the red identity marker.
+                    offset = (REAR_PAD - across if slot == 3 and x > 1.50
+                              else across + FRONT_PAD)
+                    assert abs(offset) <= 0.05701, (obj.name, x, y, offset)
+                    uv[k].uv = ((392 - (z - 1.003) * 1000) / 1024,
+                                (992 + offset * 500) / 1024)
+                    continue
                 if z > 1.3:
                     px, py = 256 + across * 1000, (96 if slot == 3 else 125) + (z - 1.492) * 1000
                 else:
@@ -2070,6 +2207,9 @@ def B(p):
 def shoot(r):
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE"
+    # The three cutaways see several bays at once.
+    if hasattr(scene.eevee, "shadow_pool_size"):
+        scene.eevee.shadow_pool_size = "1024"
     scene.eevee.taa_render_samples = 12 if "export" in ARGS else 4
     scene.view_settings.view_transform = "Standard"
     scene.render.resolution_x = 1600
@@ -2119,6 +2259,9 @@ def shoot(r):
     spill((-1.09, 1.77, 3.79), 9.7, 0.64, (0.07, 0.51, 1), (-1.36, 1.62, 4.89))
     spill((0.21, 1.81, 0.913), 2.6, 0.59, (0.04, 0.35, 0.8), (1.2, 1.12, 1.15))
     spill((0, 1.62, 8.05), 1.6, 0.36, (0.27, 0.97, 1), (0, 2.36, 8.49))
+    # Broad secondary reflections off the floor facing each end wall.
+    spill((CX + 0.87, 1.06, CZ - 0.74), 2.3, 1.14, (0.35, 0.54, 0.71), (CX + 0.87, 1.33, CZ + BACK))
+    spill((CX + 0.83, 1.14, CZ - 2.54), 2.5, 1.23, (0.39, 0.56, 0.71), (CX + 0.83, 1.33, CZ + FRONT))
     spill((CX - 0.38, 1.07, CZ - 0.22), 1.35, 0.59, (0.67, 0.82, 0.86), (CX - 0.32, 0, CZ - 0.44))
     spill((CX + 0.44, 1.61, CZ - 0.29), 1.0, 0.46, (0.31, 0.86, 0.76), (CX + 0.44, 2.02, CZ))
     spill((0, 1.91, 7.62), 2.6, 0.49, (0.4, 0.96, 1), (0.05, 2.42, 8.33))

@@ -782,7 +782,7 @@ test("Rocinante's corridor doors show a green lamp where a control opens them an
   });
   const leaves = ['door_entry', ...Array.from({ length: 8 }, (_, i) => `door_cabin_${i + 1}`)];
   for (const leaf of leaves) assert.deepEqual(lampsOn(leaf), [opened.includes(leaf) ? 'lampReady' : 'lampLocked'], leaf);
-  assert.deepEqual(lampsOn('door_end'), [], "the lift's says neither");
+  assert.deepEqual(lampsOn('door_end'), ['lampReady'], "the lift's is green: its keypad calls the car");
 });
 
 test("Rocinante's coffee machine pours into the cup and leaves it full, the stream run dry", () => {
