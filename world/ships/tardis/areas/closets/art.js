@@ -13,6 +13,7 @@ import { FRAMES, PER, bandedWood, frame, joined, sheet, strip, wide } from './ar
 import { blocks, bristles, damask, gilding, leaves, moon, pressed, rose, soft, stucco, veined, walnut } from './art-surfaces.js';
 import { circling, clock, round } from './orbits.js';
 import { weeper } from './angel.js';
+import { itself } from './art-itself.js';
 import { model, soldier } from './art-statues.js';
 import { weathered } from './art-stone.js';
 import { belled, eggs } from './art-cases.js';
@@ -75,6 +76,7 @@ const HUNG = [
   { id: 'dreams3', on: [-2.92, BAYS[1][1]], out: BACK, y: 2.36, w: 0.70, h: 0.56, frame: 'dark' },
   { id: 'late', on: [X0, 16.15], out: LEFT, y: 2.90, w: 2.70, h: 1.507, frame: 'silver' },
   { id: 'wave', on: [X1, 15.35], out: RIGHT, y: 2.95, w: 3.30, h: 2.255, frame: 'inlay' },
+  { id: 'itself', on: [6.42, BAYS[2][0]], out: IN, y: 2.70, w: 1.56, h: 1.17, frame: 'ebony' },
 ];
 const ACROSS = 6;                                     // the floor's own small copies of them, so many to a row of its sheet
 const DOWN = 4;
@@ -658,6 +660,7 @@ export function build(ctx) {
   }, rank);
   const ridges = plain ? null : pressed(384, 384, bristles, 1.5, later)[1];
   const painted = new Map();
+  let sat = null;                                     // the picture of the room itself, painted again as the room is walked (art-itself.js)
   hung.forEach((p, i) => {
     const leaf = p.id.startsWith('dreams') ? Number(p.id.slice(6)) : -1;
     const id = leaf < 0 ? p.id : 'dreams';
@@ -666,7 +669,7 @@ export function build(ctx) {
     if (!material) {
       const picture = PICTURES[id];
       if (picture) {
-        const scale = { sunset: 0.95, storm: 1, burst: 1, lilies: 0.92, portrait: 0.92, dreams: 0.72 }[id] ?? 0.8;
+        const scale = { sunset: 0.95, storm: 1, burst: 1, lilies: 0.92, portrait: 0.92, dreams: 0.72, itself: 1 }[id] ?? 0.8;
         material = std('#FFFFFF', { flat: false, rough: { gold: 0.3, winter: 0.6, dots: 0.6, wave: 0.7, dreams: 0.9, lilies: 0.55 }[id] ?? 0.36, metal: id === 'gold' ? 0.35 : 0, emissive: '#FFFFFF', ei: 0.08 });
         material.map = easel(...picture.px, scale, picture.ground, picture.paint, rank);
         material.emissiveMap = material.map;
@@ -690,6 +693,13 @@ export function build(ctx) {
     canvas.visible = false;
     covered.push(canvas);
     room.add(canvas);
+    if (p.id === 'itself') {
+      const again = () => {
+        small.image.getContext('2d').drawImage(material.map.image, (i % ACROSS) * CELL[0], Math.floor(i / ACROSS) * CELL[1], ...CELL);
+        small.needsUpdate = true;
+      };
+      sat = itself({ room, canvas, texture: material.map, pic: { x: p.on[0], d: p.on[1] }, later, whole: () => !studio.length && !covered.length, shown: again, plain });
+    }
   });
 
   // Each picture's light: brass arms out over the frame, a trough across them, its lit slot; and a plate under the picture.
@@ -958,6 +968,8 @@ export function build(ctx) {
       const lit = faltering ? 1 - 0.88 * smooth(0, 0.10, on) * smooth(0.42, 0.22, on) - 0.62 * smooth(0.45, 0.58, on) * smooth(1, 0.72, on) : 1;
       if (lit !== whole) { whole = lit; uniforms.poolTint.value.copy(warm).multiplyScalar(lit); glows.forEach((tint, k) => base.lamps[k].copy(tint).multiplyScalar(lit)); }
       if (drive.feet) figure(t, here.set(drive.feet.x, drive.feet.y ?? 0, drive.feet.z).applyMatrix4(ctx.toRoom));
+      // In the room: between its side walls, from its door to its far end.
+      sat?.(t, drive.feet && here.x > X0 && here.x < X1 && -here.z > 0 && -here.z < DEEP ? { x: here.x, d: -here.z } : null);
     },
   };
 }

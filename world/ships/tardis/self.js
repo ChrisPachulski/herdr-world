@@ -671,6 +671,7 @@ function create(scene) {
   muzzle.add(gun().done(material, 'self-gun'));
   const grip = new THREE.Group();                   // what the plunger holds, its foot in the cup
   grip.matrixAutoUpdate = false;
+  [stood.name, head.name, eye.name, grip.name] = ['self-stood', 'self-head', 'self-stalk', 'self-grip'];   // for the others of its make (sat)
   { const along = new THREE.Vector3(-0.1, 0.86, -0.5).normalize(); const up = new THREE.Vector3(0, 0.5, 1).addScaledVector(along, -new THREE.Vector3(0, 0.5, 1).dot(along)).normalize(); grip.matrix.makeBasis(new THREE.Vector3().crossVectors(up, along), up, along).setPosition(0, -0.012, -0.05); }
   last.add(grip);
   const own = (object) => object.traverse((each) => { each.layers.set(SELF); each.castShadow = each.receiveShadow = false; });
@@ -682,34 +683,36 @@ function create(scene) {
   let [last0, was, pressed, said, words, speaking] = [0, null, -9, '', [], -9];
   let ahead = 9;
 
+  // What there is to put on, each thing cut when it is first wanted and kept, out of sight until it is worn.
+  const cut = (key, on, build) => {
+    if (!me.clothes[key]) {
+      const b = pile();
+      build(b);
+      const mesh = b.done(material, 'self-' + key);
+      own(mesh);
+      mesh.visible = false;
+      on.add(mesh);
+      me.clothes[key] = mesh;
+    }
+    return me.clothes[key];
+  };
+  const suit = (name, it = WORN[name]) => cut('worn-' + name, stood, (b) => {
+    it.coats.forEach((one, k) => coat(b, one, k));
+    if (it.tie) necktie(b, it.tie);
+    if (it.bow) bowtie(b, it.bow);
+    if (it.scarf) scarf(b);
+    if (it.celery) celery(b);
+  });
   // Dressed in one of the wardrobe's outfits (its id in WORN), or in nothing at all.
   me.wear = (id, { fez: capped = false } = {}) => {
     const name = WORN[id] ? id : null;
     me.outfit = name;
     const wanted = [];
-    const get = (key, on, build) => {
-      if (!me.clothes[key]) {
-        const b = pile();
-        build(b);
-        const mesh = b.done(material, 'self-' + key);
-        own(mesh);
-        on.add(mesh);
-        me.clothes[key] = mesh;
-      }
-      wanted.push(me.clothes[key]);
-    };
     if (name) {
-      const it = WORN[name];
-      get('worn-' + name, stood, (b) => {
-        it.coats.forEach((one, k) => coat(b, one, k));
-        if (it.tie) necktie(b, it.tie);
-        if (it.bow) bowtie(b, it.bow);
-        if (it.scarf) scarf(b);
-        if (it.celery) celery(b);
-      });
-      if (it.hat && !capped) get('hat', head, fedora);
+      wanted.push(suit(name));
+      if (WORN[name].hat && !capped) wanted.push(cut('hat', head, fedora));
     }
-    if (capped) get('fez', head, fez);
+    if (capped) wanted.push(cut('fez', head, fez));
     for (const mesh of Object.values(me.clothes)) mesh.visible = wanted.includes(mesh);
     me.stirring = true;
   };
@@ -962,6 +965,79 @@ function create(scene) {
       uniforms.side.value.multiplyScalar(1 + 0.6 * k);
       for (const at of uniforms.lampAt.value) at.y = mix(at.y, 2 * body.position.y - at.y, k);
     }
+  };
+
+  ///////////////
+  // Sat for
+  ///////////////
+
+  // Others of its make, for a picture with company in it: each shares its shapes and its stuffs, wears the
+  // wardrobe's outfits one after another, and is on the layer no eye in the ship draws.
+  const company = new Map();
+  const other = (wears) => {
+    const key = wears ?? 'bare';
+    if (company.has(key)) return company.get(key);
+    const on = wears ? [suit(wears).name, WORN[wears].hat ? cut('hat', head, fedora).name : null] : [];
+    const one = body.clone(true);
+    one.name = 'self-other-' + key;
+    one.userData.wears = wears;
+    one.getObjectByName('self-grip')?.clear();
+    one.traverse((part) => { if (/^self-(worn-|hat$|fez$)/.test(part.name)) part.visible = on.includes(part.name); });
+    one.visible = false;
+    scene.add(one);
+    company.set(key, one);
+    return one;
+  };
+  // One more of the others made ahead of being wanted: true while there are more to make.
+  me.rehearse = () => {
+    const next = [...Object.keys(WORN), null].find((wears) => !company.has(wears ?? 'bare'));
+    if (next === undefined) return false;
+    other(next);
+    return true;
+  };
+  // What the others wear, in the order they come: every outfit but the one worn here, then, where one is worn
+  // here, nothing at all. So no two in a picture are dressed alike.
+  me.others = () => [...Object.keys(WORN).filter((name) => name !== me.outfit), ...(me.outfit ? [null] : [])];
+  const posed = (one, { at, yaw = 0, turn = 0, nod = 0 }) => {
+    one.position.set(...at);
+    one.rotation.set(0, yaw, 0, 'YXZ');
+    one.getObjectByName('self-head').rotation.y = turn;
+    one.getObjectByName('self-stalk').rotation.x = nod;
+  };
+  // For a picture painted of the room with whoever walks it in it (areas/closets/art-itself.js): draw() drawn
+  // with it stood where it is not, at `at` [x, y, z] of the ship turned `yaw`, its dome turned `turn` more and
+  // its eye raised `nod`, and `others` like it stood about it, each given the same way. light as me.light has
+  // it; coded as me.seen has it. Then it is back where it was, as it was, and the others are gone.
+  me.sat = (renderer, camera, { at = null, yaw = 0, turn = 0, nod = 0, others = [], light = null, coded = false } = {}, draw) => {
+    if (me.busy || !at) { draw(); return false; }
+    me.busy = true;
+    me.over(null);
+    const real = (me.held?.made.parts ?? []).map((part) => [part, part.visible]);
+    const kept = { at: body.position.clone(), way: body.rotation.clone(), turn: head.rotation.y, nod: eye.rotation.x, mask: camera.layers.mask, grip: grip.visible, coded: uniforms.coded.value };
+    uniforms.coded.value = coded ? 1 : 0;
+    const lit = [uniforms.sky.value, uniforms.side.value, uniforms.ground.value, ...uniforms.lampTint.value, ...uniforms.lampAt.value].map((each) => [each, each.clone()]);
+    posed(body, { at, yaw, turn, nod });
+    me.light(light ?? {});
+    for (const [part] of real) part.visible = false;    // the sonic itself is where they are now: the one in the plunger is drawn
+    grip.visible = true;
+    camera.layers.enable(SELF);
+    const wardrobe = me.others();
+    const stood1 = others.slice(0, wardrobe.length).map((spot, k) => { const one = other(wardrobe[k]); posed(one, spot); one.visible = true; return one; });
+    body.visible = true;
+    draw();
+    body.visible = false;
+    for (const one of stood1) one.visible = false;
+    camera.layers.mask = kept.mask;
+    uniforms.coded.value = kept.coded;
+    grip.visible = kept.grip;
+    for (const [part, shown] of real) part.visible = shown;
+    body.position.copy(kept.at);
+    body.rotation.copy(kept.way);
+    head.rotation.y = kept.turn;
+    eye.rotation.x = kept.nod;
+    for (const [each, was1] of lit) each.copy(was1);
+    me.busy = false;
+    return true;
   };
   return me;
 }

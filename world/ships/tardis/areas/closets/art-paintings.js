@@ -2101,6 +2101,13 @@ function late(pen, W, H) {
   age(pen, W, H, { glaze: 0.05, cracks: 60, edge: 0.30, seed: 275 });
 }
 
+// The gallery's picture of itself, before it has been sat for (art-itself.js paints it from the room): its ground
+// laid in, umber and a cold grey, as a painter blocks a room in before anybody is in it.
+function itself(pen, W, H) {
+  cover(pen, W, H, (u, v) => { const k = cloud(u * 3.1 + 7, v * 2.3 + 3); return [mix(48, 96, k) + 22 * v, mix(38, 76, k) + 12 * v, mix(34, 70, k) - 6 * v]; }, { n: 520, l: 74, w: 34, way: (u, v) => -0.5 + 1.4 * cloud(u * 2 + 1, v * 2 + 9), sway: 0.5, tone: 0.1, bristle: 0.14, seed: 61 });
+  age(pen, W, H, { glaze: 0.05, weave: 0.04, edge: 0.3, seed: 63 });
+}
+
 // Every picture hung flat: its canvas in pixels, the ground it is primed with and its painter.
 export const PICTURES = {
   storm: { px: [768, 502], ground: '#22323A', paint: storm },
@@ -2121,6 +2128,7 @@ export const PICTURES = {
   wave: { px: [960, 656], ground: '#E8D8B4', paint: wave },
   late: { px: [860, 480], ground: '#14201E', paint: late },
   dreams: { px: [800, 640], ground: '#C8AE7E', paint: dreams },
+  itself: { px: [800, 600], ground: '#3A2C20', paint: itself },
 };
 
-export { cover, bloom, cloud, dice, ramp, rgb, blend, lit, ink, clamp, mix, smooth };
+export { cover, age, bloom, cloud, dice, ramp, rgb, blend, lit, ink, clamp, mix, smooth };
