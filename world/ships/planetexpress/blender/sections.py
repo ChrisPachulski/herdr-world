@@ -187,22 +187,18 @@ def attachments(mesh, pts, moved):
     moved[aerial,1] += .145
 
 
-    # The black seal on the small bow port used the same roof datum as
-    # the old cockpit surround. Preserve its original fitted registration.
-    from mathutils.bvhtree import BVHTree
-    import measures as M
-    shell=BVHTree.FromPolygons(moved.tolist(),[list(f.vertices) for f in mesh.polygons
+    # Lay the handle feet on the new crown. Translate as a rigid part.
+    grip=select('fin','dark','metal')
+    grip=grip[(z[grip]>6.7)&(y[grip]>5.18)&(abs(x[grip])<.82)]
+    if len(grip):
+        from mathutils.bvhtree import BVHTree
+        roof=BVHTree.FromPolygons(moved.tolist(),[list(f.vertices) for f in mesh.polygons
                                   if mesh.materials[f.material_index].name=='hull'])
-    for i in select('ink'):
-        if z[i] < 7.65 or y[i] < 4.15:
-            continue
-        u,_,w=moved[i]
-        hit=shell.ray_cast((u,9.,w),(0,-1,0))[0]
-        if hit and hit.y>3.5:
-            offset=y[i]-M.roof_at(abs(x[i]),z[i])
-            brow=np.clip((8.93-z[i])/.6,0,1)
-            sill=np.clip((z[i]-8.43)/.56,0,1)
-            moved[i,1]=hit.y+offset+.008+.058*brow+.052*sill
+        contact=grip[moved[grip,1].argmin()]
+        u,v,w=moved[contact]
+        hit=roof.ray_cast((u,9.,w),(0,-1,0))[0]
+        if hit:
+            moved[grip,1]+=hit.y-v-.025
 
 
 def fit(model, kit):

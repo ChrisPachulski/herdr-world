@@ -30,7 +30,7 @@ def fair(mesh, points, moved):
         if mesh.materials[face.material_index].name in materials:
             use[list(face.vertices)] = True
     x,y,z = points.T
-    use &= (z >= -6.001) & (z < 11.1999) & (y > .59) & (y < 6.31)
+    use &= (z >= -6.001) & (z <= 11.2001) & (y > .59) & (y < 6.31)
     ids = np.flatnonzero(use)
     if not len(ids):
         return
@@ -87,12 +87,17 @@ def fair(mesh, points, moved):
         mid[:,:,:2] += (.39*rate[:,:,None])*(average-mid)[:,:,:2]
     ellipse[:,32] = fitted[:,32]
     ellipse[-1] = fitted[-1]
+    import beak
+    beak.replace(rows, angles, ellipse)
     # Bilinear lookup in the original section chart. A trim vertex keeps
     # its small normal offset from the frame underneath it.
     q = points[ids].copy()
     q[:,0] = abs(q[:,0])
-    j = np.clip(np.searchsorted(rows,q[:,2])-1,0,len(rows)-2)
-    u = ((q[:,2]-rows[j])/(rows[j+1]-rows[j]))[:,None]
+    # The rest envelope has already pulled the last 1.6 m aft.
+    # Invert that monotone map before interpolating in station space.
+    chart = original[:,32,2]
+    j = np.clip(np.searchsorted(chart,q[:,2])-1,0,len(rows)-2)
+    u = ((q[:,2]-chart[j])/np.maximum(chart[j+1]-chart[j],1e-8))[:,None]
     def row(grid):
         return grid[j]*(1-u[:,:,None])+grid[j+1]*u[:,:,None]
     source = row(original)
@@ -108,6 +113,71 @@ def fair(mesh, points, moved):
     delta = lookup(row(ellipse-fitted))
     delta[:,0] *= np.sign(x[ids])
     moved[ids] += (weight*weight*(3-2*weight))[:,None]*delta
+
+
+    # Write the loft samples directly. Keep the cutter intersections in
+    # the interpolated chart above. Inner webs end at the same rail.
+    import body
+    from mathutils.kdtree import KDTree
+    grid = M.ring_zs(body.ROWS)
+    index = KDTree(len(grid)*(body.SPANS+2)*2)
+    targets=[]
+    for t in grid:
+        if t < 4.12:
+            continue
+        at=np.searchsorted(rows,t)
+        run=beak.station(np.array([t]))
+        beam,top,edge,keel=beak.frame(run)
+        for sign in (-1,1):
+            for k in range(body.SPANS+1):
+                angle=(0 if sign==1 else math.pi)+math.pi*k/body.SPANS
+                rest=M.skin(t,angle)
+                fraction=min(k,body.SPANS-k)/body.SPANS
+                arc=32+sign*fraction*64
+                lo=int(arc)
+                hi=min(lo+1,64)
+                target=ellipse[at,lo]*(1-arc+lo)+ellipse[at,hi]*(arc-lo)
+                target[0]=math.copysign(abs(target[0]),rest[0])
+                # Use the exact ellipse on the new section. Chart sampling
+                # remains necessary for the transition and cut fittings.
+                if t>=6.70:
+                    depth=(top-edge if sign>0 else edge-keel)[0]
+                    target=np.array([beam[0]*math.cos(angle),
+                                     edge[0]+depth*math.sin(angle),run[0]])
+                index.insert(rest,len(targets))
+                targets.append(target)
+            right=np.array(M.skin(t,0.))
+            mid=right.copy()
+            mid[0]=0
+            mid[1]+=sign*body.LIP_RAISE*min(1.,2*right[0])
+            level=ellipse[at,32,1]+sign*min(.04,ellipse[at,32,0]*.05)
+            index.insert(mid,len(targets))
+            targets.append([0.,level,ellipse[at,32,2]])
+    index.balance()
+    # Sample both arcs without height gating. The old mould is taller
+    # than the new crown immediately in front of the turret.
+    shell=np.unique([v for face in mesh.polygons
+                     if mesh.materials[face.material_index].name in ('hull','belly')
+                     for v in face.vertices]).astype(int)
+    for i in shell[z[shell]>4.12]:
+        _,which,distance=index.find(points[i])
+        if distance<.0003:
+            moved[i]=targets[which]
+
+
+    # The boolean also produces a return on each side of the stair
+    # cut. Project those intersection points onto the lower half frames.
+    low=np.unique([v for face in mesh.polygons if mesh.materials[face.material_index].name=='belly'
+                   for v in face.vertices]).astype(int)
+    slot=low[(np.abs(x[low])<.71)&(z[low]>5.32)&(z[low]<8.41)&(y[low]<2.85)]
+    if len(slot):
+        run=beak.station(z[slot])
+        width,_,line,base=beak.frame(run)
+        bottom=line-(line-base)*np.sqrt(np.clip(1-(moved[slot,0]/width)**2,0,1))
+        blend=beak.sweep((z[slot]-5.32)/.68)
+        moved[slot,1]+=blend*(bottom-moved[slot,1])
+        moved[slot,2]=run
+
 
 def skin_normals(mesh):
     """Average the tangent planes over the shell only. Keep the cut returns sharp.

@@ -142,17 +142,20 @@ export const stairY = (z) => STAIR.rise * Math.min(STAIR.risers, Math.max(0, Mat
 // far enough that the eye stays under the hull all the way up.
 export const OPENING = { half: 0.66, z0: STAIR.head, z1: 8.35 };
 // The slot as the model has it (blender/sections.py), at stations `z` along it: how high the `lip` round it
-// hangs at its edge, and the belly's `skin` just outside.
+// hangs at its edge, and the belly's `skin` just outside. The file's lip follows an older belly, which came lower
+// toward the nose: `lift` is how far it is raised to this one's (hull.js liftLips), `lip` where it hangs then.
 export const SLOT = {
   z: [5.3, 5.5, 5.8, 6.1, 6.5, 6.9, 7.3, 7.7, 8.0, 8.2, 8.35],
-  lip: [1.34, 1.384, 1.481, 1.599, 1.767, 1.919, 2.083, 2.29, 2.484, 2.604, 2.735],
-  skin: [1.437, 1.492, 1.575, 1.683, 1.835, 1.991, 2.144, 2.291, 2.401, 2.481, 2.536],
+  lift: [0, 0, 0, 0, 0, 0.064, 0.203, 0.293, 0.328, 0.334, 0.341],
+  lip: [1.34, 1.384, 1.481, 1.599, 1.767, 1.983, 2.286, 2.583, 2.812, 2.938, 3.076],
+  skin: [1.45, 1.494, 1.568, 1.59, 1.772, 2.055, 2.347, 2.584, 2.729, 2.815, 2.877],
 };
 function along(heights, z) {
   const k = Math.min(SLOT.z.length - 2, Math.max(0, SLOT.z.findIndex((station) => station > z) - 1));
   const t = clamp((z - SLOT.z[k]) / (SLOT.z[k + 1] - SLOT.z[k]));
   return heights[k] + (heights[k + 1] - heights[k]) * t;
 }
+export const liftAt = (z) => (z >= SLOT.z.at(-1) ? SLOT.lift.at(-1) : along(SLOT.lift, z));
 export const lipAt = (z) => along(z >= SLOT.z.at(-1) ? [SLOT.lip.at(-1), SLOT.lip.at(-1)] : SLOT.lip, z);
 export const skinAt = (z) => along(z >= SLOT.z.at(-1) ? [SLOT.skin.at(-1), SLOT.skin.at(-1)] : SLOT.skin, z);
 // the lit shaft over it, up to just under the main deck
@@ -164,26 +167,27 @@ export const DOOR = { z: STAIR.head, half: 0.6, high: 1.95 };
 // Windows and marks
 ///////////////
 
-// The window strip on the nose (13, 46, 50, 51), measured on the model (blender/windscreen.py): three
-// panes flush with the skin, from their head (aft) to their sill (forward). `mid` is the half width of
-// the middle pane and `half` the strip's; its corners are given to port, the middle first, and the two
-// sides are alike. y, a and b are the strip seen from dead ahead, as an ellipse round it: its middle
+// The window strip on the nose (13, 46, 50, 51), measured on the model (blender/windscreen.py): six
+// panes flush with the skin, three a side of the bar in the middle, from their head (aft) to their sill
+// (forward). `mid` is how far the foremost pane reaches from the middle and `half` the strip; the panes'
+// corners are given to port, from the middle out, and the two sides are alike. y, a and b are the strip seen from dead ahead, as an ellipse round it: its middle
 // over the stripe aft, its half width and its half height.
-export const WIN = { head: 8.47, sill: 9.23, half: 1.5, mid: 0.84, y: 0.58, a: 1.5, b: 0.17 };
-const HEAD = [[0, 4.652, 8.47], [0.836, 4.652, 8.47], [1.502, 4.586, 8.114]];
-const SILL = [[0, 4.306, 9.227], [0.836, 4.306, 9.227], [1.446, 4.373, 8.601]];
+export const WIN = { head: 7.75, sill: 9.154, half: 1.826, mid: 0.835, y: 0.71, a: 1.826, b: 0.43 };
+const HEAD = [[0, 5.046, 7.751], [0.835, 4.95, 7.751], [1.434, 4.949, 7.256], [1.826, 4.832, 6.98]];
+const SILL = [[0, 4.296, 9.154], [0.835, 4.18, 9.154], [1.416, 4.398, 8.382], [1.806, 4.453, 7.792]];
 // A point of the strip: x across, t from 0 at its head to 1 at its sill.
 export function winAt(x, t) {
-  const [from, to, along] = Math.abs(x) <= WIN.mid ? [0, 1, Math.abs(x) / WIN.mid] : [1, 2, clamp((Math.abs(x) - WIN.mid) / (WIN.half - WIN.mid))];
-  const [head, sill] = [HEAD, SILL].map((edge) => edge[from].map((v, k) => v + (edge[to][k] - v) * along));
+  const from = Math.max(0, HEAD.findLastIndex(([corner], i) => i < HEAD.length - 1 && Math.abs(x) >= corner));
+  const along = clamp((Math.abs(x) - HEAD[from][0]) / (HEAD[from + 1][0] - HEAD[from][0]));
+  const [head, sill] = [HEAD, SILL].map((edge) => edge[from].map((v, k) => v + (edge[from + 1][k] - v) * along));
   return [x, head[1] + (sill[1] - head[1]) * t, head[2] + (sill[2] - head[2]) * t];
 }
 
-// The portholes: one row a side, six, evenly spaced, high on the shoulder (06, 11): the middles of their
+// The portholes: one row a side, four, evenly spaced, high on the shoulder (05, 01): the middles of their
 // glass as the model has them, to port and from the nose aft. portAt(i, side) is the middle of one.
 export const PORTS = {
-  z: [6.602, 5.424, 4.303, 3.202, 2.101, 1.0], y: C + 1.15, rim: 0.36, glass: 0.25,
-  at: [[1.826, 5.110, 6.602], [2.038, 5.138, 5.424], [2.178, 5.105, 4.303], [2.264, 5.056, 3.202], [2.308, 5.052, 2.101], [2.310, 5.051, 1.0]],
+  z: [4.303, 3.202, 2.101, 1.0], y: C + 1.15, rim: 0.36, glass: 0.25,
+  at: [[2.178, 5.105, 4.303], [2.264, 5.056, 3.202], [2.308, 5.052, 2.101], [2.310, 5.051, 1.0]],
 };
 export const portAt = (i, side = 1) => [side * PORTS.at[i][0], ...PORTS.at[i].slice(1)];
 

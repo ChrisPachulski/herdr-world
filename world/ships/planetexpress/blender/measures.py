@@ -244,6 +244,9 @@ def ring_zs(rows=40):
     ring on each edge of the stair's slot and of the belly's bay so they can be cut clean."""
     edges = [OPENING['z0'], OPENING['z1'], BAY['z'][0], BAY['z'][1]]
     zs = [ZT + (ZN - ZT) * (1 - (1 - k / rows) ** 1.65) for k in range(rows + 1)]
+    if rows == 44:
+        # Keep the old well edges. The forward chart uses closer frames.
+        zs = [z for z in zs if z < 5.16] + [5.3 + i*(ZN-5.3)/40 for i in range(41)]
     return sorted([z for z in zs if all(abs(e - z) > 0.045 for e in edges)] + edges)
 
 
@@ -350,7 +353,7 @@ def nozzle_mouths():
 # The window strip: five panes between x = -half, -shoulder, -center, center, shoulder, half
 VISOR = {'half': 1.65, 'center': 0.80, 'shoulder': 1.36, 'rise': 0.067, 'frame': 0.104}
 # Six portholes a flank: flank(z, y, side, 0.012); rim to 1.035 r, glass 0.795 r
-PORTS = {'z': (6.5, 5.4, 4.3, 3.2, 2.1, 1.0), 'y': C + 1.24, 'r': 0.262}
+PORTS = {'z': (4.3, 3.2, 2.1, 1.0), 'y': C + 1.24, 'r': 0.262}
 BOW_PORT = {'z': 10.40, 'a': math.pi / 2, 'r': 0.168}                            # the small porthole forward of the window strip, on the middle line
 GRILLE = {'z': (-4.89, -1.72), 'y': (4.28, 5.45), 'louvres': 11, 'round': 0.18}  # the long cream louvred grille on each aft flank
 TURRET = {'z': 3.1, 'r': 0.96, 'dome': 0.417}                                    # the dome turret on the spine, its gun toward the nose

@@ -121,7 +121,11 @@ function stow(parts, up) {
     gear.position.copy(mount).sub(parts.turnOffset.copy(mount).multiplyScalar(1 - fold).applyQuaternion(gear.quaternion));
   }
   const shut = between(up, 0.68, 1);
-  for (const leaf of parts.leaves) leaf.rotation.z = -leaf.userData.side * Math.PI / 2 * (1 - shut);
+  for (const leaf of parts.leaves) {
+    leaf.rotation.z = -leaf.userData.side * Math.PI / 2 * (1 - shut);
+    leaf.visible = shut > 0;                        // folded, its curve would stand through the shaft's wall
+  }
+  parts.lining.visible = shut < 1;                  // its walls end lower than the leaves over it
   parts.well.material.opacity = 0.3 * (1 - shut);
 }
 

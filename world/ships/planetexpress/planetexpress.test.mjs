@@ -528,12 +528,29 @@ test('nothing of the lit shaft hangs below the hull round the stair, and in flig
     const over = ray.intersectObjects(skin, true)[0];
     assert.ok(!over || over.point.y > P.SHAFT.top, `no hull under the shaft's ceiling at ${x}, ${z}`);
   }
+  assert.ok(parts.leaves.every((leaf) => !leaf.visible) && parts.lining.visible, 'on the berth the leaves are out of the shaft');
   setGear(craft, 1);
   craft.updateMatrixWorld(true);
+  assert.ok(parts.leaves.every((leaf) => leaf.visible) && !parts.lining.visible, 'in flight nothing of the shaft is left under them');
   for (const z of SLOT.z.slice(1, -1)) for (const x of [-0.6, -0.1, 0.1, 0.6]) {
     const y = under(parts.leaves, x, z);
     assert.ok(y !== null && Math.abs(y - skinAt(z)) < 0.05, `the slot closed at ${x}, ${z} (${y})`);
   }
+});
+
+// The show draws the hull in flat tones: no seams, no rivets, none of the mesh's faces to be told apart.
+test('the skin is drawn smooth, in its flat tones alone', async () => {
+  const { buildShip } = await import('../index.js');
+  const seen = new Set();
+  buildShip('planetexpress').getObjectByName('pe-hull-body').traverse(({ material, userData }) => {
+    const { paint } = userData.surface ?? {};
+    if (!['hull', 'belly', 'fin', 'stripe', 'stripe_under'].includes(paint)) return;
+    seen.add(paint);
+    assert.ok(material.isMeshBasicMaterial, `${paint} is lit by nothing`);
+    assert.equal(material.vertexColors, false, `${paint} carries no shade of the mesh's corners`);
+    assert.match(material.customProgramCacheKey(), /^pe-paint,1,/, `${paint} takes no step where a face turns`);
+  });
+  assert.equal(seen.size, 5);
 });
 
 test('from outside, every porthole shows its own glass across, no skin before it', async () => {
@@ -615,9 +632,9 @@ test('each room\'s windows look out from a window of the hull', async () => {
   const at = (name, point) => new THREE.Vector3(...point).applyMatrix4(hullFromRoom(P.LOOKOUTS[name]));
   const off = (a, b) => a.distanceTo(new THREE.Vector3(...b));
   const [aft, middle, fore] = P.LAYOUT.hall.ports.map((port) => at('pe-hall-ports', port));
-  assert.ok(off(middle, P.portAt(3, -1)) < 1e-6, 'the hall\'s middle porthole is the hull\'s fourth');
-  assert.ok(Math.abs(fore.z - P.PORTS.z[0]) < 0.1, 'the forward one abreast of its first');
-  assert.ok(aft.z > -0.3 && aft.z < P.PORTS.z.at(-1), 'the after one just behind its last');
+  assert.ok(off(middle, P.portAt(1, -1)) < 1e-6, 'the hall\'s middle porthole is the hull\'s second');
+  assert.ok(fore.z > P.PORTS.z[0] && fore.z < P.WIN.head, 'the forward one between the row and the strip on the nose');
+  assert.ok(Math.abs(aft.z + 0.183) < 0.1, 'the after one abreast of the light in the side door');
   const eye = at('pe-window', P.HELM.eye);
   assert.ok(P.within(eye.toArray()), 'the captain\'s eye is inside the hull');
   assert.ok(eye.z < P.WIN.head && eye.z > P.WIN.head - 3, 'and just behind the strip on the nose');

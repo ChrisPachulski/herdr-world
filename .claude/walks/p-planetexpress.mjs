@@ -32,7 +32,7 @@ const { HELM, inRoom } = await import(path.join(partsPath, 'plan.js'));
 const { controls } = await import(path.join(partsPath, 'bridge.js'));
 const { SECONDS, STAGE } = await import(path.join(partsPath, 'darkmatter.js'));
 const SPACE = '#020306';                                            // the sky of a frame taken in space
-const TALL = 600;                                                   // every shot's height
+const TALL = Number(process.env.TALL ?? 600);                       // every shot's height
 // The frames' shapes: seasons 1 to 4 are 4:3 inside a 16:9 frame, season 7 is 16:9.
 const WIDE = new Set(['09', '16', '17', '30', '31', '33', '36', '38', '40', '49', '51', '52', '53', '54', '55']);
 

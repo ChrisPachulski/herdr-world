@@ -1,6 +1,6 @@
 # The Planet Express Ship's fittings for its Blender hull: everything that sits ON the skin above
 # the stripe. On node 'body': the window strip on the nose (flush frame with a narrow return, two
-# slim mullions, three panes set down inside it), the portholes (six a flank, the bow one and the side
+# slim mullions, six panes set down inside it), the portholes (four a flank and the side
 # doors' two: thick rounded rims with the dark glass set below the crown), the two louvred grilles
 # on the aft flanks (a stepped bezel following the flank, a bronze step, a dark channel and eleven
 # tilted louvres), the dome turret (stepped skirt, cream ring, dome, antenna, banded gun with a
@@ -14,7 +14,7 @@
 # For the page:
 # - visor panes and their frame are part of the fitted skin (windscreen.py).
 # - porthole glass: discs of radius 0.755 r, 6 cm under the rim's crown (crown 8 cm off the
-#   skin, rim out to 1.2 r), facing M.flank_normal: twelve at M.flank(z, M.PORTS['y'], side, 0.012) r 0.262, the bow
+#   skin, rim out to 1.2 r), facing M.flank_normal: eight at M.flank(z, M.PORTS['y'], side, 0.012) r 0.262, the bow
 #   one at M.skin(10.40, pi / 2, 0.011) r 0.168, the doors' at M.flank(-0.182, 5.30, side, 0.05)
 #   r 0.189 (paint 'glass': the page lays its sky streak there)
 # - the turret dome's apex: (0, roof_at(0, 3.1) - 0.012 + 0.76, 3.1); the gun's muzzle
@@ -147,9 +147,9 @@ def porthole(stand, at, normal, r, base=0.012, sides=20):
 def portholes(stand):
     for side in (1, -1):
         for z in M.PORTS['z']:
-            porthole(stand, M.flank(z, M.PORTS['y'], side, 0.012), M.flank_normal(z, M.PORTS['y'], side), M.PORTS['r'])
+            y = M.PORTS['y']
+            porthole(stand, M.flank(z,y,side,.012), M.flank_normal(z,y,side), M.PORTS['r'])
         porthole(stand, M.flank(-0.182, 5.30, side, 0.05), M.flank_normal(-0.182, 5.30, side), M.SIDE_DOOR['window'], base=0.05)
-    porthole(stand, M.skin(M.BOW_PORT['z'], PI / 2, 0.011), M.normal(M.BOW_PORT['z'], PI / 2), M.BOW_PORT['r'], base=0.011)
 
 
 ###############

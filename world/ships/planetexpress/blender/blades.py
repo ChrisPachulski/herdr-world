@@ -214,6 +214,21 @@ def install(model, world):
                         loop[layer]=(.96,.96,.96,1.)
         part.free()
 
+    import beak
+    import measures as M
+    lower, bevel, waist, shoulder, upper, back = M.STRIPE_SECTION
+    for key, profile in [('stripe',[waist,shoulder,upper,back,(0,-1.3)]),
+                         ('stripe_under',[lower,bevel,waist,(-.5,-1.3)])]:
+        band=beak.roll(bmesh.new(),profile)
+        mapping={v:skin.verts.new(v.co) for v in band.verts}
+        for face in band.faces:
+            f=skin.faces.new([mapping[v] for v in face.verts])
+            f.material_index=slot(key)
+            f.smooth=True
+            for loop in f.loops:
+                for layer in skin.loops.layers.float_color.values():
+                    loop[layer]=(1,1,1,1)
+        band.free()
     import windscreen
     windscreen.inlay(skin,slot)
     skin.verts.index_update()

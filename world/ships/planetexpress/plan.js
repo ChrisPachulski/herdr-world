@@ -418,11 +418,12 @@ export const LAYOUT = {
 // `room`, the middle of the window in the rooms, lies on `ship`, the middle of the hull's own window it
 // stands for; `out` is the way out through it, and `from` a point of the plane before which nothing
 // outside is drawn, `room` itself if it is not given.
-//   the hall's three portholes, 4.46 m apart, are 3.35 m apart on the hull: every third of its row of six
+//   the hall's three portholes, 4.46 m apart, are 3.35 m apart on the hull: the middle one is the second of
+//   its row of four and the after one the light in its side door; the forward one looks out ahead of the row
 //   the great window is the strip on the nose; it runs back round the room, so its plane is at its ends
 //   the galley's is the strip's port end
 export const LOOKOUTS = {
-  'pe-hall-ports': { room: LAYOUT.hall.ports[1], ship: portAt(3, -1), out: [-1, 0, 0] },
+  'pe-hall-ports': { room: LAYOUT.hall.ports[1], ship: portAt(1, -1), out: [-1, 0, 0] },
   'pe-window': { room: inRoom('bridge', [0, 1.55, 7.27]), ship: winAt(0, 0.5), out: [0, 0, 1], from: inRoom('bridge', [0, 1.55, 1.9]) },
   'pe-galley-ports': { room: inRoom('galley', [0.75, 1.15, 6.69]), ship: winAt(0.95, 0.5), out: [0, 0, 1] },
 };
