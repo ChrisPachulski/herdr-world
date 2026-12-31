@@ -85,6 +85,15 @@ def relief(name):
         ridge = cut(abs(lug - 0.52), 0.075) * np.clip(0.57 + grain * 0.27, 0, 1)
         light += 0.25 * ridge - 0.14 * cut(abs(lug - 0.81), 0.09)
         h += ridge * 0.00019
+    # A pair of recessed, slotted retainers on each service seam.
+    # The edge of the spun cup catches the light in the brushed paint.
+    if name == "panel":
+        cup = np.hypot(seam(x - .5), seam(y * 2 - .055) / 2)
+        recess = cut(cup, .009)
+        lip = cut(abs(cup - .007), .002)
+        drive = cut(abs(seam(x - .5) - .001), .002) * cut(cup, .006)
+        h += .00047 * lip - .0012 * recess - .001 * drive
+        light += .33 * lip - .25 * recess - .6 * drive
     h += grain * 0.000043
     slope = [(np.roll(h, 1, i) - np.roll(h, -1, i)) * n / 2 for i in (1, 0)]
     normal = np.dstack((*slope, np.ones_like(h)))
@@ -217,6 +226,7 @@ def add(mat, mesh):
 
 
 stock = {}
+rotated_stock = {}
 
 
 def face_plate(mat, pos, size, direction, angle=0, axis="x"):
@@ -320,13 +330,29 @@ def box(mat, pos, size, bevel=0, angle=0, axis="x"):
                 kit.turn(part, axis, angle)
             add(mat, kit.move(part, *pos))
             return
-    if size[:2] == (.084,.076) and mat=="panel_map":
-        # The two ends of the extruded boom are welded to the web and socket.
-        part=kit.box(*size,bevel=0)
-        edges=[e for e in part.edges if abs((e.verts[0].co-e.verts[1].co).z)>.3]
-        bmesh.ops.bevel(part,geom=edges,offset=bevel,segments=1,affect="EDGES")
+    # Socket bezels are pressed around the lens. The mating face
+    # lies on the rear of the socket, inside the carrier.
+    if size[:2] in ((.098,.095),(.158,.119)):
+        part = kit.box(*size, bevel=0)
+        edges = [e for e in part.edges if abs((e.verts[0].co-e.verts[1].co).z) > .01]
+        bmesh.ops.bevel(part, geom=edges, offset=.007, segments=1, affect="EDGES")
         part.normal_update()
-        bmesh.ops.delete(part,geom=[f for f in part.faces if abs(f.normal.z)>.99],context="FACES")
+        bmesh.ops.delete(part, geom=[f for f in part.faces if f.normal.z < -.99], context="FACES")
+        add(mat, kit.move(kit.turn(part, axis, angle), *pos))
+        return
+    # The four walls of each rubber foot wrap a continuous steel shoe.
+    if size == (.054,.031,.036):
+        part = kit.box(*size, bevel=0)
+        part.normal_update()
+        bmesh.ops.delete(part, geom=[f for f in part.faces if abs(f.normal.x)>.99], context="FACES")
+        add(mat, kit.move(part, *pos))
+        return
+    # Extruded rails have four continuous arrises and square-cut ends.
+    if bevel and size != (.028,.205,.032) and max(size) > 2.6 * sorted(size)[1] and size != (.102,2.661,.135):
+        part = kit.box(*size, bevel=0)
+        long_axis = int(np.argmax(size))
+        rails = [e for e in part.edges if abs((e.verts[0].co-e.verts[1].co)[long_axis]) > .9 * max(size)]
+        bmesh.ops.bevel(part, geom=rails, offset=bevel, segments=1, affect="EDGES")
     elif node.startswith("screen_arm_") and mat == "edge":
         # Rebate the long sides only, retaining both extreme corners in the
         # tilted YZ cross section used by the arm-screen hit rectangle.
@@ -364,8 +390,15 @@ def box(mat, pos, size, bevel=0, angle=0, axis="x"):
     if angle:
         kit.turn(part, axis, angle)
     add(mat, kit.move(part, *pos))
-    if not angle:
-        stock[model.nodes[node]["pieces"][-1]] = np.array(pos), np.array(size) / 2 - bevel
+    obj = model.nodes[node]["pieces"][-1]
+    half = np.array(size) / 2 - bevel
+    if angle:
+        # Record the inscribed block in its own frame for the buried-face
+        # test. The axis-aligned broad phase uses its enclosing box.
+        rotation = np.asarray(Matrix.Rotation(radians(angle), 3, axis.upper()))
+        rotated_stock[obj] = (np.array(pos), half, rotation)
+    else:
+        stock[obj] = np.array(pos), half
 
 
 def boss(r, h, pos, axis, sides, bevel):
@@ -634,7 +667,14 @@ for s, k in ((1, 1), (-1, 4)):
     arc("shell", outer, 0.102, 0.058, 4.64)
     arc("lamp_blue", outer, 0.015, 0.015, 4.602)
     # Deep outboard console cheeks shade the edge guides from the adjacent station.
-    box("panel_map", (s * 1.056, 1.05, 4.469), (0.101, 1.298, 0.297))
+    box("shell", (s * 1.056, 1.05, 4.469), (0.101, 1.298, 0.297), .012)
+    face_plate("panel_map", (s * 1.005, 1.05, 4.47), (.002,1.231,.254), (-s,0,0))
+    for y in (.505, 1.073, 1.595):
+        face_plate("seam", (s * 1.003,y,4.47), (.003,.012,.254), (-s,0,0))
+        for dz in (-.098,.098):
+            face_plate("alloy", (s * 1.002,y,4.47+dz), (.004,.009,.012), (-s,0,0))
+    for i in range(7):
+        face_plate("black",(s*1.003,1.369+i*.024,4.481),(.003,.013,.163),(-s,0,0))
     box("seam", (s * 1.056, 1.05, 4.311), (0.086, 1.198, 0.021))
     for x in (0.54, 0.78):
         box("seam", (s * x, 1.877, 4.59), (0.007, 0.03, 0.016), 0, 30 * s, "z")
@@ -1103,7 +1143,7 @@ def couch(name, x, z):
     block("black", (0, 1.046, -0.055), (0.282, 0.182, 0.17), 0, 15)
     hose(
         "black",
-        [(-0.271, 0.863, 0.813), (-0.184, 1.034, 0.847), (-0.042, 1.205, 0.879)],
+        [(-0.271, 0.863, 0.813), (-0.172, 1.041, 0.855), (-0.042, 1.205, 0.879)],
         0.024,
         10,
         1,
@@ -1122,7 +1162,7 @@ def couch(name, x, z):
         block(
             "edge", (-0.058 - ring * 0.009, 1.195 - ring * 0.011, 0.866), (0.062, 0.004, 0.051), 0, -37
         )
-    block("edge", (-0.042, 1.207, 0.879), (0.037, 0.026, 0.039), 0)
+    block("edge", (-0.042, 1.202, 0.879), (0.037, 0.026, 0.039), 0)
     block("alloy", (-0.049, 1.224, 0.879), (0.039, 0.004, 0.044))
     block("scarlet", (-0.042, 1.225, 0.873), (0.026, 0.015, 0.031), 0)
     for side in (-1, 1):
@@ -1323,6 +1363,12 @@ for side in (-1,1):
 for side in (-1,1):
     for z in (.317,.713):
         box("edge",(side*.467,-.06,z),(.044,.058,.022))
+# Retaining marks along the inside of the grate rails.
+for side in (-1, 1):
+    for j in range(6):
+        z = .129 + j * .147
+        face_plate("seam", (side*.526,.018,z), (.024,.002,.03), (0,1,0))
+        face_plate("alloy", (side*.526,.019,z), (.012,.003,.012), (0,1,0))
 for i in range(19):
     bar = kit.box(.024,.024,.784,bevel=0)
     bar.normal_update()
@@ -1402,7 +1448,7 @@ for z, w in ((1.47, 1.061), (1.14, 1.034), (0.86, 0.949)):
                 if top and z == 1.47:
                     face_z = 2.009
                 x, y = {
-                    1.47: ((0.888, 1.684), (0.916, 1.23)),
+                    1.47: ((0.886, 1.684), (0.916, 1.23)),
                     1.14: ((0.903, 1.713), (0.931, 1.243)),
                     0.86: ((0.919, 1.713), (0.947, 1.256)),
                 }[z][0 if top else 1]
@@ -1411,14 +1457,31 @@ for z, w in ((1.47, 1.061), (1.14, 1.034), (0.86, 0.949)):
                 y += .012 if top else .003
             # Bridge the recessed flange to each projecting carrier.
             if s > 0:
-                box("panel_map", (x, y, (face_z + z) / 2), (0.084, 0.076, face_z - z),.008)
+                # Folded octagonal spar, with a narrow flat on the crown.
+                # The lamp socket overlaps the end of the extrusion.
+                length = face_z - z
+                boom = kit.box(.084, .076, length, bevel=0)
+                rails = [e for e in boom.edges if abs((e.verts[0].co-e.verts[1].co).z) > .3]
+                bmesh.ops.bevel(boom, geom=rails, offset=.018, segments=2, affect="EDGES")
+                boom.normal_update()
+                bmesh.ops.delete(boom, geom=[f for f in boom.faces if f.normal.z>.99], context="FACES")
+                add("panel_map", kit.move(boom, x, y, z + length / 2))
+                for sign in (-1, 1):
+                    # Flush hex drive through the web at the rib seat.
+                    at = z + length * (.5 + sign * .24)
+                    head = bmesh.new()
+                    head.faces.new([head.verts.new((x-.0424, y+.008*cos(a), at+.008*sin(a)))
+                                    for a in np.arange(6)[::-1] * pi / 3])
+                    add("alloy", head)
+                    face_plate("black", (x-.043,y,at), (.001,.003,.009), (-1,0,0))
                 for j in range(4):
-                    at = face_z-.084-j*.021
-                    face_plate("black",(x-.042,y+.009,at),(.004,.033,.011),(-1,0,0))
-                for fraction in (.22,.86):
-                    at = z + (face_z-z)*fraction
-                    face_plate("seam", (x-.043,y,at), (.004,.062,.016), (-1,0,0))
-                    face_plate("alloy", (x-.045,y,at), (.002,.014,.006), (-1,0,0))
+                    face_plate("black", (x-.043,y,face_z-.088-j*.021), (.003,.028,.011), (-1,0,0))
+                for fraction in (.29,.78):
+                    at = z + length * fraction
+                    face_plate("seam", (x-.043,y,at), (.003,.038,.025), (-1,0,0))
+                    inboard = (x-.045, y, at)
+                    face_plate("alloy", inboard, (.003,.016,.016), (-1,0,0))
+                    face_plate("black", (x-.047,y,at), (.002,.003,.009), (-1,0,0))
             angle = s * (7 if top else -39)
 
             def lens(m, shift, depth, width, height, thick):
@@ -1447,8 +1510,8 @@ for z, w in ((1.47, 1.061), (1.14, 1.034), (0.86, 0.949)):
                 inlay("alloy", (x + side * (0.042 if s > 0 else 0.053), y, face_z + 0.111), 0.007, 0.009)
             lens("shell", 0, 0.075, 0.094 if s > 0 else 0.15, 0.091, 0.032)
             lens("seam", 0, 0.099, 0.089 if s > 0 else 0.131, 0.076, 0.018)
-            lens("lamp_ice", 0, 0.104, (0.069 if s > 0 else 0.074) if top else 0.082, 0.049, 0.01)
-            lens("lamp_white", 0, 0.11, (0.051 if s > 0 else 0.059) if top else 0.069, 0.041, 0.003)
+            lens("lamp_ice", 0, 0.104, (0.043 if s > 0 else 0.074) if top else 0.082, 0.049, 0.01)
+            lens("lamp_white", 0, 0.11, (0.029 if s > 0 else 0.059) if top else 0.069, 0.041, 0.003)
             for side in (-1, 1):
                 lens("edge", side * (0.046 if s > 0 else 0.063), 0.105, 0.008, 0.06, 0.009)
         for y in (0.74, 1.43):
@@ -1575,6 +1638,12 @@ for s in (-1, 1):
         box("rubber", ladder(0.482 + k * 0.255, s * 0.243), (0.089, 0.048, 0.117))
         for h, metal in ((.477,"seam"),(.489,"alloy")):
             face_plate(metal,ladder(h+k*.255,s*.243),(.034,.005,.119),(0,0,1))
+    # Zinc retaining clips on the outer wall of each stringer.
+    for k in range(8):
+        y = .482 + k * .255
+        centre = Vector(ladder(y, s * .243)) + Vector((0, 0, .059))
+        face_plate("alloy", centre, (.058,.027,.002), (0,0,1))
+        face_plate("black", centre + Vector((0,0,.001)), (.012,.004,.003), (0,0,1))
     # Raked outer lip ends inside the original ladder stops.
     pipe("edge", [ladder(y, s * 0.243 + 0.041) for y in (0.71, 2.53)], 0.018, 24)
     for y in (0.71, 2.53):
@@ -1661,7 +1730,7 @@ for x, sign in ((1.178, -1), (2.299, 1)):
                 kit.turn(
                     kit.box(
                         (0.014 if sign > 0 else 0.021),
-                        (0.207 if sign > 0 else 0.212) if h > 1.32 else (0.149 if sign > 0 else 0.129),
+                        (0.207 if sign > 0 else 0.212) if h > 1.32 else (0.151 if sign > 0 else 0.14),
                         0.034,
                         bevel=0.003,
                     ),
@@ -1669,7 +1738,7 @@ for x, sign in ((1.178, -1), (2.299, 1)):
                     -slope,
                 ),
                 x + ((-0.018 if sign > 0 else 0.029) if h < 1.32 else 0),
-                h + ((0.021 if sign > 0 else -0.016) if h > 1.32 else (0.026 if sign > 0 else -0.046)),
+                h + ((0.021 if sign > 0 else -0.016) if h > 1.32 else (0.010 if sign > 0 else -0.036)),
                 2.226,
             ),
         )
@@ -1712,16 +1781,16 @@ for s in (-1, 1):
         for j, ch in enumerate(rows):
             face_plate(
                 "lamp_opal" if ch == "1" else "shell",
-                (s * 2.352, 1.264 + i * 0.054, 2.38 - i * 0.013 + j * 0.08),
+                (s * 2.352, 1.264 + i * 0.054, 2.394 - i * 0.013 + j * 0.08),
                 (0.025, 0.05, 0.075),
                 (-s, 0, 0),
                 6,
                 "x",
             )
     # Fasten the split white grid to its wall carrier.
-    box("panel_map", (s * 2.36, 1.367, 2.471), (0.04, 0.334, 0.389), 0.009)
+    box("panel_map", (s * 2.36, 1.367, 2.485), (0.04, 0.334, 0.389), 0.009)
     for end in (-1, 1):
-        box("edge", (s * 2.376, 1.367 + end * 0.149, 2.471), (0.095, 0.023, 0.322))
+        box("edge", (s * 2.376, 1.367 + end * 0.149, 2.485), (0.095, 0.023, 0.322))
     for j in range(5):
         box(
             "seam",
@@ -1855,10 +1924,10 @@ for s in (-1, 1):
             )
 
 # Folded sight shield on the inner cheek of the pilot console.
-box("shell", (0.836, 1.464, 2.725), (0.102, 0.65, 0.091), 0, -4)
+box("panel_map", (0.836, 1.464, 2.725), (0.102, 0.65, 0.091), 0, -4)
 box("blue_steel", (0.786, 1.464, 2.716), (0.009, 0.65, 0.071), 0, -4)
 # Inner return of the console cheek behind the port data wing.
-box("return_blue", (0.831, 1.41, 2.89), (0.036, 0.714, 0.115))
+box("panel_map", (0.831, 1.41, 2.89), (0.036, 0.714, 0.115))
 box("edge", (0.81, 1.411, 2.942), (0.008, 0.711, 0.012))
 for i in range(4):
     box("seam", (0.811, 1.156 + 0.026 * i, 2.89), (0.007, 0.012, 0.081))
@@ -1888,14 +1957,14 @@ for y in (0.63, 1.413, 2.1):
     add("alloy", boss(0.008, 0.014, (0.896, y, 2.695 - 0.325 * (y - 1.338)), "x", 8, 0))
 # Shallow lens in the return over the sloping forward console.
 for end in (-1, 1):
-    box("shell", (-1.976 + end * 0.309, 2.146, 3.933 + end * 0.337), (0.103, 0.057, 0.104))
-box("seam", (-1.976, 1.906, 3.933), (0.921, 0.217, 0.598), 0, -48, "y")
-box("panel_map", (-1.976, 2.064, 3.933), (0.911, 0.219, 0.576), 0, -48, "y")
+    box("shell", (-1.73 + end * 0.309, 2.153, 3.933 + end * 0.337), (0.103, 0.057, 0.104))
+box("seam", (-1.73, 1.913, 3.933), (1.009, 0.217, 0.64), 0, -48, "y")
+box("panel_map", (-1.73, 2.071, 3.933), (0.994, 0.219, 0.633), 0, -48, "y")
 for j in range(-2, 2):
     box(
         "seam",
-        (-1.976 - 0.062 * (j + 0.5), 1.819, 3.933 + 0.055 * (j + 0.5)),
-        (0.824, 0.057, 0.009),
+        (-1.73 - 0.086 * (j + 0.5), 1.821, 3.933 + 0.078 * (j + 0.5)),
+        (0.949, 0.057, 0.009),
         0,
         -48,
         "y",
@@ -1905,17 +1974,17 @@ for i in range(3):
         box(
             "lamp_white",
             (
-                -1.976 + 0.181 * (i - 1) - 0.062 * (j - 2),
-                1.8665,
-                3.933 + 0.196 * (i - 1) + 0.055 * (j - 2),
+                -1.73 + 0.213 * (i - 1) - 0.086 * (j - 2),
+                1.869,
+                3.933 + 0.236 * (i - 1) + 0.078 * (j - 2),
             ),
-            (0.236, 0.145, 0.062),
+            (0.301, 0.145, 0.086),
             0,
             -48,
             "y",
         )
 for s in (-1, 1):
-    box("edge", (-1.976 + s * 0.312, 2.287, 3.933 + s * 0.34), (0.069, 0.277, 0.077))
+    box("edge", (-1.73 + s * 0.312, 2.287, 3.933 + s * 0.34), (0.069, 0.277, 0.077))
 box("panel_map", (0, 2.608, 3.28), (0.648, 0.21, 0.981))
 box("seam", (0, 2.46, 3.28), (0.57, 0.134, 0.89))
 for side in (-1, 1):
@@ -2102,7 +2171,15 @@ for s in (-1, 1):
     box("edge", (s * 0.463, 0.041, 4.524), (0.083, 0.082, 0.103))
     box("alloy", (s * 0.837, 0.756, 4.559), (0.057, 0.059, 0.089))
     box("panel_map", (s * 0.749, 1.313, 4.744), (0.264, 0.697, 0.191), 0.012)
-    box("edge", (s * 0.766, 1.313, 4.635), (0.14, 0.591, 0.054), 0.006)
+    # The plenum beside the displays: a painted cover with seven slots, each
+    # over a folded sill, between two captive fasteners.
+    box("panel_map", (s * 0.766, 1.313, 4.635), (0.14, 0.591, 0.054), 0.006)
+    for i in range(7):
+        y = 1.163 + i * 0.05
+        face_plate("black", (s * 0.766, y, 4.6075), (0.098, 0.019, 0.003), (0, 0, -1))
+        face_plate("edge", (s * 0.766, y - 0.0125, 4.607), (0.098, 0.006, 0.004), (0, 0, -1))
+    for y in (1.06, 1.566):
+        face_plate("alloy", (s * 0.766, y, 4.607), (0.014, 0.014, 0.004), (0, 0, -1))
     # Hexagonal lens recess and socket in the bay beside the ladder.
     for j in range(3):
         for k in range(5):
@@ -2883,6 +2960,7 @@ def remove_backing(name):
     # no backing. Probe outward to keep flush fronts and preserve UVs.
     parts = model.nodes[name]["pieces"]
     blocks = [stock[o] for o in parts if o in stock]
+    tilted = [(obj, *rotated_stock[obj]) for obj in parts if obj in rotated_stock]
     if not blocks:
         return
     c, r = np.asarray(blocks).transpose(1, 0, 2)
@@ -2893,13 +2971,18 @@ def remove_backing(name):
         near = np.all((c + r >= lo - 1e-6) & (c - r <= hi + 1e-6), axis=1)
         if obj in stock:
             near &= np.any(c != stock[obj][0], axis=1)
-        if not near.any():
+        local = [(centre, half, rotation) for other, centre, half, rotation in tilted
+                 if obj != other and np.all(centre + abs(rotation) @ half >= lo)
+                 and np.all(centre - abs(rotation) @ half <= hi)]
+        if not near.any() and not local:
             continue
         left, right = c[near] - r[near] - 1e-6, c[near] + r[near] + 1e-6
         buried = []
         for face in mesh.polygons:
             pts = points[list(face.vertices)] + np.array(face.normal) * 0.000005
-            if np.any(np.all((pts.min(0) >= left) & (pts.max(0) <= right), axis=1)):
+            inside = np.any(np.all((pts.min(0) >= left) & (pts.max(0) <= right), axis=1))
+            if inside or any(np.all(abs((pts - centre) @ rot) <= half + 1e-6)
+                             for centre, half, rot in local):
                 buried.append(face.index)
         if buried:
             part = bmesh.new()
@@ -2928,6 +3011,27 @@ for poly in room.polygons:
         r, g, b, alpha = shade[corner].color
         fill = 0.62 * aft + 0.83 * forward
         shade[corner].color = tuple(v + fill * (1 - v) for v in (r, g, b)) + (alpha,)
+
+# The well receives cool spill from the edge strips. The ladder and
+# outboard console pick up the two overhead banks. Bake this into the
+# packed colour attribute so it survives changes to the game lights.
+for part in ("cockpit", "ladder", "couch_second", "couch_pilot"):
+    mesh = model.made[part].data
+    shade = mesh.color_attributes["shade"].data
+    for poly in mesh.polygons:
+        paint = mesh.materials[poly.material_index].name
+        if paint.startswith(("lamp", "screen")):
+            continue
+        for corner in poly.loop_indices:
+            x, depth, height = mesh.vertices[mesh.loops[corner].vertex_index].co
+            z = -depth
+            well = min(1, max(0, (1.93 - z) * 1.6))
+            side = min(1, max(0, (x - .55) * 2)) * min(1, max(0, 3.6 - z))
+            port = min(1, max(0, (-x - .46) * 2)) * min(1, max(0, z - 2.1))
+            zone = max(well * min(1, max(.22, 1.7 - height)), side, port, 1 if part.startswith("couch") else 0)
+            r, g, b, a = shade[corner].color
+            gain = 1 + 1.54 * zone + .72 * port + .68 * well * max(0, 1 - height)
+            shade[corner].color = tuple(min(3.0, v * gain) for v in (r, g, b)) + (a,)
 # An injection moulded prismatic insert. Map the same repeat of the
 # dimpled film inside each gasket, regardless of mounting inclination.
 
@@ -2968,6 +3072,25 @@ opal_film()
 avionics()
 print("TRIANGLES", sum(total.values()), total)
 if not ARGS or "export" in ARGS:
+    # Keep the colour stream in the unit interval. Transfer the common
+    # multiplier to the paint so the packed glTF can carry the same lift.
+    for obj in model.made.values():
+        mesh = obj.data
+        shade = mesh.color_attributes["shade"].data
+        for poly in mesh.polygons:
+            paint = mesh.materials[poly.material_index].name
+            if paint.startswith(("screen", "lamp")):
+                continue
+            for i in poly.loop_indices:
+                r, g, b, a = shade[i].color
+                shade[i].color = (r / 3, g / 3, b / 3, a)
+    for key, material in model.mats.items():
+        if key.startswith(("screen", "lamp")) or key.endswith("_map"):
+            continue
+        tree = material.node_tree
+        bs = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+        r, g, b, a = material.diffuse_color
+        bs.inputs[0].default_value = (min(1,3*r), min(1,3*g), min(1,3*b), a)
     # The glTF exporter traverses a single colour multiply. Bind the second
     # multiply as the standard occlusion socket so readers get the same shade.
     for key in ("panel_map", "plate_map"):
@@ -2976,6 +3099,7 @@ if not ARGS or "export" in ARGS:
         bs = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
         mix = bs.inputs["Base Color"].links[0].from_node
         tint = mix.inputs[1].links[0].from_node
+        tint.inputs[1].default_value = tuple(3*v for v in m.diffuse_color[:3]) + (1,)
         tree.links.new(tint.outputs[0], bs.inputs["Base Color"])
         group = bpy.data.node_groups.get("glTF Material Output")
         if group is None:

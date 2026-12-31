@@ -28,9 +28,12 @@ export const DOORWAYS = WAYS.cockpit;
 
 const BYTES = await read(new URL('./cockpit.glb', import.meta.url));
 
-const TINTS = { panel_map: '#36455B', plate_map: '#45576A' };  // the paint under the baked pictures, as blender/cockpit.py has it
+const TINTS = { panel_map: '#576E8E', plate_map: '#7592B0' };  // the paint under the baked pictures: blender/cockpit.py's 2.6 and 3 times as light, as the file's shade is a third of what was baked
 
-const PAINT = { pearl: { color: '#3E4E70' } };       // the couches' shells, darker than the file has them, as they stand against the displays
+const PAINT = {
+  pearl: { color: '#435478' },                      // the couches' shells, darker than the file has them, as they stand against the displays
+  edge: { color: '#8093AB' },                       // and the ribs' folded edges, which else outshine the lamps on them (still 31)
+};
 
 const PI = Math.PI;
 
@@ -41,10 +44,11 @@ const both = (x, y, z, rest) => [{ at: [x, y, z], ...rest }, { at: [-x, y, z], .
 const ROOM_LAMPS = [
   { at: [0, 2.26, 3.2], color: '#D6DCF2', power: 1.6, reach: 4 },
   { at: [0, 1.5, 4.0], color: '#7CC0EE', power: 1.0, reach: 4 },
-  { at: [0, 1.95, 0.95], color: '#3EA4E0', power: 2.8, reach: 5 },
-  ...both(1.0, 1.9, 4.3, { color: '#36A0DE', power: 1.7, reach: 4 }),
-  ...both(0.87, 1.4, 2.13, { color: '#36A0DE', power: 1.2, reach: 4 }),
-  ...both(1.72, 1.1, 3.3, { color: '#FF1A48', power: 1.6, reach: 2.8 }),
+  { at: [0, 1.95, 0.95], color: '#3EA4E0', power: 1.08, reach: 5 },
+  ...both(1.0, 1.9, 4.3, { color: '#36A0DE', power: 1.0, reach: 4 }),
+  ...both(0.87, 1.4, 2.13, { color: '#36A0DE', power: 0.75, reach: 4 }),
+  { at: [0, 1.0, 0.55], color: '#6FB4E0', power: 0.6, reach: 2 },
+  ...both(1.72, 1.1, 3.3, { color: '#FF1A48', power: 1.8, reach: 2.8 }),
 ];
 const WHITE = 2;                                    // the first of them, the white glass overhead and the displays' own light, which stay as they are at battle stations
 // The fittings that turn red at battle stations; the white glass stays white, turned down.
@@ -166,7 +170,7 @@ function buildThrottle(root) {
 
 export function build({ zones, parts }) {
   const zone = zones.cockpit;
-  const model = deckModel(zone, BYTES, { at: COCKPIT.at, mirror: 1.5, tints: TINTS, paint: PAINT, gain: { lamp_blue: 0.75, lamp_opal: 1.25, screen_holo: 0.6, screen_glass: 0.8 } });
+  const model = deckModel(zone, BYTES, { at: COCKPIT.at, mirror: 1.0, least: 0.027, tints: TINTS, paint: PAINT, gain: { lamp_blue: 0.75, lamp_opal: 1.25, screen_holo: 0.6, screen_glass: 0.8 } });
   const { root, nodes, materials } = model;
   const own = {
     model, couches: {}, sat: null, satAt: -Infinity, now: 0, burnAt: null, navLit: 0, g: 1, juice: false,
