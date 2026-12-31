@@ -44,7 +44,7 @@ export function build({ zones, parts }) {
     }
     kit.box([-9.6, high - 0.006, z - wide / 2 - 0.01], [-9.4, high + 0.126, z + wide / 2 + 0.01], TONE.case);
     kit.box([-9.4, high - 0.006, z - wide / 2 - 0.03], [-9.385, high + 0.03, z + wide / 2 + 0.03], TONE.edge);
-    kit.box([-9.77, -0.03, z - wide / 2 + 0.004], [-9.36, 0.004, z + wide / 2 - 0.004], TONE.edge);
+    kit.box([-9.77, -0.03, z - wide / 2 + 0.008], [-9.36, 0.002, z + wide / 2 - 0.008], TONE.edge);
   }
   // Round the hatch room's door, which is narrower than the passage's own way in.
   const [half, high] = [0.63, 2.32];

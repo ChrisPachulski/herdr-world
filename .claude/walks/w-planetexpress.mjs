@@ -94,6 +94,9 @@ export function through(feet, bytes = readFileSync(path.join(process.env.LANE, '
   return { steps: steps.size, near: +near.toFixed(3), hits: [...new Set(hits)] };
 }
 
+// Along the hall past the three of the crew who stand in its middle (plan.js STATIONS), to starboard of them.
+export const PAST_CREW = [[-1.95, 0, 3.0], [-1.95, 0, 6.2]];
+
 // Outside, in the hull: before the stair's foot, and a step up its treads toward the doors.
 export const STAIR_FOOT = [0, 0, STAIR.foot + 0.6];
 export const UNDER_NOSE = [0, 0, STAIR.foot + 2.2];
@@ -366,14 +369,14 @@ export default async ({ page, wait, shot, press, point }) => {
   await face(page, [-1.5, 1.4, 6], 0);
   await wait(1000);
   await picture('pe-5d-hall-from-hatch');
-  await leg('forward into the hall', await route(page, [...over('hatch', [0, 0.6]), [-1.5, 0, 1.6], [-1.2, 0, 3.0]], { label: 'hall', tol: 0.25 }), 'corridor');
+  await leg('forward into the hall', await route(page, [...over('hatch', [0, 0.6]), [-1.5, 0, 1.6], PAST_CREW[0]], { label: 'hall', tol: 0.25 }), 'corridor');
 
   // The hall: the blue room, the galley, the bridge.
   await face(page, [-0.6, 1.4, 12], 0);
   await wait(800);
   await picture('pe-6-hall');
   await fps(page, 'Planet Express: the hall looking forward');
-  await leg('along the hall to the blue room door', await route(page, [[-0.6, 0, 7.0], [0.3, 0, 9.8]], { label: 'blue door', tol: 0.2 }), 'corridor');
+  await leg('along the hall to the blue room door', await route(page, [PAST_CREW[1], [-0.6, 0, 7.0], [0.3, 0, 9.8]], { label: 'blue door', tol: 0.2 }), 'corridor');
   // Every place the feet are in the blue room, a picture at a time, from its door until they leave it.
   await page.evaluate(() => {
     window.__blue = [];
@@ -461,7 +464,7 @@ export default async ({ page, wait, shot, press, point }) => {
   await leg('stood up from the helm', { ok: !stood.sitting });
 
   // Back through the ship and out.
-  await leg('out of the bridge', await route(page, [...over('bridge', [0, 1.4], [0, 0.6]), [0, 0, 13.4], [-0.8, 0, 8], [-1.5, 0, 1.8]], { label: 'bridge out', tol: 0.25 }), 'corridor');
+  await leg('out of the bridge', await route(page, [...over('bridge', [0, 1.4], [0, 0.6]), [0, 0, 13.4], [-0.8, 0, 8], ...[...PAST_CREW].reverse(), [-1.5, 0, 1.8]], { label: 'bridge out', tol: 0.25 }), 'corridor');
   await leg('aft into the hatch room and to the well', await route(page, over('hatch', [0, 0.9], [1.2, 2.4], [3.1, 2.3]), { label: 'well', tol: 0.25 }), 'hatch');
   await leg('down the companionway into the hold', await climb('down', 'well-down', 'pe-well-down', LADDER.down.at), 'hold');
   await leg('forward through the hold', await route(page, over('hold', [0, 8.6], [0, 4.4], [0.4, 2.6]), { label: 'hold out', tol: 0.3 }), 'hold');

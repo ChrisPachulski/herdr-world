@@ -318,8 +318,8 @@ export const PASSAGE = {
     SILLS.passage, SILLS.quarters, SILLS.engine, SILLS.closet,
   ],
   blocks: [D.passage, D.quarters, D.engine, D.closet, stands('passage', [-1.75, -1.0], [5.5, 6.3]),
-    // the far end of the vault seen on through the arch: its side comes to the floor and its crown to the head
-    stands('passage', [-0.5, 0.45], [12.5, 13.75]), stands('passage', [0.4, 1.45], [13.0, 13.75])],
+    // the far end of the vault seen on through the arch, bending forward: its side comes to the floor and its crown to the head
+    stands('passage', [-0.72, 0.27], [11.72, 12.5]), stands('passage', [-0.5, 0.65], [12.4, 13.75]), stands('passage', [0.6, 2.25], [12.9, 13.75])],
   anchors: { engine: nav('passage', [-8.6, 15.4], 0), cross: nav('passage', [-7.2, 11.6], starboard), vault: nav('passage', [0, 1.0], starboard) },
 };
 
@@ -327,11 +327,17 @@ export const ENGINE = {
   id: 'engine', name: 'Engine room', zone: 'engine', budget: 49500, lights: 0,
   spawn: nav('engine', [0, 1.6], 0),
   shapes: [area('engine', [[-3.85, 0.6], [3.42, 0.6], [3.42, 7.95], [-3.85, 7.95]]), SILLS.engine],
-  blocks: [D.engine, ...[[1.973, 7], [-1.694, 4.355]].map(([x, z]) => { const [a, , b] = inRoom('engine', [x, 0, z]); return { at: [a, b], r: 1.88 }; })],   // the furnaces and their mouths
-  anchors: { pilot: nav('engine', [1.87, 4.6], 0), valve: nav('engine', [3.1, 2.54], starboard) },
+  blocks: [
+    D.engine,
+    // the two furnaces, side by side with a way between them, and their mouths and feet before them
+    ...[-1.905, 1.905].flatMap((x) => { const [a, , b] = inRoom('engine', [x, 0, 7]); return [{ at: [a, b], r: 1.65 }, stands('engine', [x - 1.1, x + 1.1], [5.15, 6.2])]; }),
+    // the three legs of the pipe rack, whose pipes cross over the head
+    ...[[-2.04, 2.02], [1.42, 2.04], [2.97, 2.02]].map(([x, z]) => { const [a, , b] = inRoom('engine', [x, 0, z]); return { at: [a, b], r: 0.36 }; }),
+  ],
+  anchors: { pilot: nav('engine', [1.8, 4.6], 0), valve: nav('engine', [3.1, 2.54], starboard) },
 };
 
-export const COUCH = { eye: inBlue([-0.92, 1.15, 4.7]), look: inBlue([0.55, 0.5, 4.6]), stand: inBlue([-1.7, 0, 4.7]) };
+export const COUCH = { eye: inBlue([-0.92, 1.2, 4.7]), look: inBlue([0.55, 0.5, 4.6]), stand: inBlue([-1.7, 0, 4.7]) };
 export const LOUNGE = {
   id: 'lounge', name: 'Blue room', zone: 'lounge', budget: 49500, lights: 0,
   spawn: nav('blueroom', [0, 2.62], port),
@@ -365,7 +371,7 @@ export const QUARTERS = {
 };
 
 export const CLOSET = {
-  id: 'closet', name: 'Supply closet', zone: 'closet', budget: 27000, lights: 0,
+  id: 'closet', name: 'Supply closet', zone: 'closet', budget: 22500, lights: 0,
   spawn: { at: inRoom('closet', [6.0, 0, 0.75]), facing: PLACES.closet.turn + PI },
   shapes: [area('closet', [[5.62, 0.15], [6.45, 0.15], [6.5, 0.85], [6.35, 1.12], [5.15, 1.12], [5.15, 0.75], [5.62, 0.65]]), SILLS.closet],
   blocks: [D.closet],
@@ -389,7 +395,7 @@ export const HOLD = {
   ],
   blocks: [
     ...[0.95, 4.05, 7.95].flatMap((z) => [-1, 1].map((side) => stands('hold', side > 0 ? [2.95, 3.6] : [-3.6, -2.95], [z - 0.32, z + 0.32]))),   // the ribs' feet
-    stands('hold', [3.1, 3.6], [2.4, 3.3]),                             // the crate
+    stands('hold', [2.72, 3.6], [2.85, 3.77]),                          // the crate, clear of the wall, up to the rib's foot
     stands('hold', [2.3, 3.4], [6.3, 7.2]),                           // the litter tray
     { kind: 'rect', at: [PARCEL[0], PARCEL[2]], half: [0.45, 0.45] },
   ],
@@ -451,7 +457,30 @@ export const BUDGET = {
   seen: 240000,
 };
 
-export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };
+///////////////
+// Where the crew stand (world/people/aboard.js, `stations`)
+///////////////
+
+// A figure's station: its place in a room's model, the way it faces there, and half a metre to stray in.
+function station(name, room, [x, z], [dx, dz]) {
+  const [ax, , az] = inRoom(name, [x, 0, z]);
+  const [bx, , bz] = inRoom(name, [x + dx, 0, z + dz]);
+  return { room, at: [ax, az], facing: Math.atan2(ax - bx, az - bz), wander: 0.5 };
+}
+// The hall's three as still 30 has them, left to right from its camera: Amy, Zoidberg behind her shoulder
+// and Hermes before him, all looking inboard and a little forward; they are a little farther apart than
+// drawn. The owner walks by on their starboard side. Bender is before the engine room's switch plate, as in
+// still 34, a metre on from the valve so its wheel can be got at. The Professor is on the side of the board
+// that still 40 seats him, on his feet by the wall behind his bench, clear of the way round it.
+export const STATIONS = {
+  'amy.glb': station('hall', 'corridor', [-0.7, 4.5], [0.72, 0.69]),
+  'zoidberg.glb': station('hall', 'corridor', [-0.2, 3.85], [0.8, 0.6]),
+  'hermes.glb': station('hall', 'corridor', [0.2, 4.75], [0.82, 0.57]),
+  'bender.glb': station('engine', 'engine', [3.05, 3.8], [0.72, -0.69]),
+  'farnsworth.glb': station('blueroom', 'lounge', [-2.45, 4.25], [1, 0]),
+};
+
+export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET, stations: STATIONS };
 
 // Seen from the seat in the hull, for the view before anyone is inside: behind the window strip.
 const inHull = hullMap({ hull: { ship: [0, MAIN, 0], room: [0, 0, 0], scale: GROW } }).toShip;

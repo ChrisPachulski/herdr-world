@@ -2,11 +2,21 @@
 // beside this file names, by ship id, the figure files that live aboard it, { "<ship>": ["<file>.glb"] }
 // (git-ignored as the cast is; a checkout without it, or a file that does not load, has nobody aboard
 // and throws nothing). Each figure has a home room in character (HOME, by file name; one not named
-// there is given a room of the main deck by its own stream), stands at a spot there playing its
-// idles, looks, work and habits on its own random stream (pilots.js streamOf), and now and then
-// walks to another spot of its room, or through an open doorway into a room beside it on the same
-// deck, drifting back home. It notices the owner near it in its room, turns to them, greets once and
-// stands easy facing them until they go.
+// there is given a room of the main deck, every room having somebody before any has two), stands at a
+// spot there playing its idles, looks, work and habits on its own random stream (pilots.js streamOf),
+// and now and then walks to another spot of its room, or through an open doorway into a room beside it
+// on the same deck, drifting back home. It notices the owner near it in its room, turns to them, greets
+// once and stands easy facing them until they go.
+//
+// A plan may give a figure a station instead, by its file name: `stations`, { "<file>.glb": { room, at:
+// [x, z], facing, wander } }, a zone of the main deck, a place on its floor, a facing as the plan's
+// spawns have it and how many metres it may stray from there (0 or none: it stays put). It leaves
+// neither its room nor that reach, and turns back to its facing wherever it stops.
+//
+// Most of a ship's doors are shut until the owner comes up to them, so where the floor lies is read with
+// every door open and each room keeps its own; a door that is shut when a figure comes to it is a wall
+// to it. A door is a block of the plan its ship shuts by its `low` (isLeaf). While a figure is in
+// an open one the block has `held` true, and the ship's door should not shut on it.
 //
 // The room is at true size (cabin.js TALL is the plan's eye, 1.7 m), and each figure is in its own
 // file's metres, so it stands at its own height and walks at its own walk clip's measured pace, the
@@ -22,8 +32,8 @@
 // A figure is drawn only while the zone its feet are in is (the room draws zones by what the owner
 // can see into, cabin.js frame).
 import { THREE } from '../../storyboard/rig.js';
-import { standAt } from '../floorplan.js';
-import { copyOf, clipsOfKind, fetchFigure, envelopeOf, workOnFigure } from './figure.js';
+import { standAt, within } from '../floorplan.js';
+import { copyOf, clipsOfKind, fetchFigure, envelopeOf, workOnFigure, BINS } from './figure.js';
 import { streamOf, pickClip, RATE, HABIT_AFTER, GREET_DELAY, WORK_TURN, PEOPLE, HEAVY, roomFits, easeOf } from './pilots.js';
 import { solidBuilder, poseOf } from './solid.js';
 
@@ -42,6 +52,9 @@ export const REACH = 0.45;                          // metres round a standing f
 export const STAND = 0.3;                           // metres round a standing figure's feet kept standable at the least: its body and arms at its sides. A plan's floor stops 0.1 to 0.3 m short of its walls (the feet's margin), so the wall is 0.4 m off at least. Where REACH is clear too it may greet and play its habits; where only STAND is, it keeps its arms in
 export const BODY = 0.15;                           // metres round a walking figure's feet kept standable. A plan's floor already stops short of its drawn walls by the feet's margin (0.2 m in the Planet Express ship, CLEAR_OF_WALLS), so a wall is 0.35 m off at least, a body's half width at the shoulders; fixed blocks are passed at 0.15 from their edge
 export const APART = 1.1;                           // metres: a spot this near another figure's place or goal is taken
+export const CLOSE = 0.6;                           // metres: figures with stations, which may be a group's, keep this far from anyone's place and way
+const NUDGE = 0.25;                                 // metres: the shortest walk about a station worth taking
+const WAIT = 3;                                     // metres: somebody walking this near keeps a figure with a station where it is
 export const KEEP = 0.8;                            // metres kept off where the owner arrives, each anchor and each control
 export const DOOR_KEEP = 0.15;                      // metres past a doorway's half width, across it, that no spot comes within
 export const DOOR_DEEP = 0.85;                      // metres either side of a doorway's plane that no spot comes within, across its width and DOOR_KEEP
@@ -50,12 +63,22 @@ const STEP = 0.05;                                  // metres between the steps 
 const NOTICE = 2.6;                                 // metres: the owner this near, in the figure's room, is noticed
 const FORGET = 3.6;                                 // metres: and this far again is let go
 const AHEAD = 1.3;                                  // metres: the owner or another figure this near ahead holds a walker
+const DOOR_AHEAD = [0.15, 0.3, 0.45];               // metres ahead that a walker looks for a door that has shut
 const TURN = 2.4;                                   // radians a second a figure turns
 const SQUARE = 0.25;                                // radians: a figure turns on the spot until it faces its way this nearly
 const STAY = [8, 20];                              // seconds a figure stands at a spot before it goes on
 const GIVE_UP = 5;                                  // seconds a held walker waits before it turns back
 const RING = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)]);   // 16 points round: a corner pokes no more than 9 mm between two at REACH
 const between = ([low, high], chance) => low + chance() * (high - low);
+
+// Whether a block is a door's leaf: one its ship opens and shuts by its `low`, Infinity open (it stops
+// nothing) and -Infinity shut.
+export const isLeaf = (block) => Math.abs(block.low ?? 0) === Infinity;
+// The plan with every door open, or every door shut, whichever way they are now.
+export const withDoors = (plan, shut) => ({
+  ...plan,
+  areas: plan.areas.map((area) => ({ ...area, blocks: (area.blocks ?? []).filter((block) => shut || !isLeaf(block)).map((block) => (isLeaf(block) ? { ...block, low: -Infinity } : block)) })),
+});
 
 // The deck the crew keep to: 0 when an area stands there, else the height most areas' spawns stand at.
 export function deckOf(plan) {
@@ -102,7 +125,8 @@ export function keptOf(plan, more = []) {
 }
 
 // The spots a figure may stand at, by zone: a grid over each area of the deck, each with the ring of
-// STAND standable (and `wide` where the ring of REACH is too), joined to the rest of the deck (gridOf), off every doorway and every kept place. Map of zone to [{ x, z }].
+// STAND standable even with the doors shut (and `wide` where the ring of REACH is too), on the room's one
+// walkable whole (gridOf), off every doorway and every kept place. Map of zone to [{ x, z }].
 // spotsOf works it out at once; spotsSteps is the same work a row of the grid at a time, yielding between rows.
 export function spotsOf(plan, kept = keptOf(plan), deck = deckOf(plan)) {
   return finish(spotsSteps(plan, kept, deck));
@@ -120,9 +144,9 @@ export function* spotsSteps(plan, kept = keptOf(plan), deck = deckOf(plan)) {
         if (k % CELLS === 0) yield;
         const x = +(i * GRID).toFixed(3);
         const z = +(k * GRID).toFixed(3);
-        const zone = clearAt(plan, x, z, STAND, deck);
+        const zone = clearAt(grid.shut, x, z, STAND, deck);
         if (!zone || zone !== area.zone) continue;
-        const wide = clearAt(plan, x, z, REACH, deck) === zone;
+        const wide = clearAt(grid.shut, x, z, REACH, deck) === zone;
         if (nearDoorway(plan, x, z)) continue;
         if (kept.some(([kx, kz]) => Math.hypot(x - kx, z - kz) < KEEP)) continue;
         if (!grid.free[grid.at(x, z)]) continue;
@@ -172,8 +196,9 @@ export function clearWay(plan, a, b, deck = 0) {
   return true;
 }
 
-// The deck as a grid of cells GRID apart, each true where feet may be there with BODY all round:
-// { at(x, z) -> cell index or -1, free: Uint8Array, cols, rows, x0, z0 }. Read once a plan.
+// The deck as a grid of cells GRID apart, each true where feet may be there with BODY all round when the
+// doors are open: { at(x, z) -> cell index or -1, free: Uint8Array, leaf: Uint8Array (a door's leaf
+// reaches the cell when shut), shut: the plan with its doors shut, cols, rows, x0, z0 }. Read once a plan.
 // gridOf works it out at once; gridSteps is the same work a column at a time, yielding between columns.
 const grids = new WeakMap();
 export function gridOf(plan, deck = deckOf(plan)) {
@@ -194,26 +219,32 @@ export function* gridSteps(plan, deck = deckOf(plan)) {
   const cols = Math.round((box[2] - x0) / GRID) + 2;
   const rows = Math.round((box[3] - z0) / GRID) + 2;
   const free = new Uint8Array(cols * rows);
+  const leaf = new Uint8Array(cols * rows);
+  const zone = new Array(cols * rows).fill(null);
+  const [open, shut] = [withDoors(plan, false), withDoors(plan, true)];
   for (let i = 0; i < cols; i += 1) {
     for (let k = 0; k < rows; k += 1) {
-      free[k * cols + i] = clearAt(plan, x0 + i * GRID, z0 + k * GRID, BODY, deck) ? 1 : 0;
+      const c = k * cols + i;
+      zone[c] = clearAt(open, x0 + i * GRID, z0 + k * GRID, BODY, deck);
+      free[c] = zone[c] ? 1 : 0;
+      leaf[c] = zone[c] && !clearAt(shut, x0 + i * GRID, z0 + k * GRID, BODY, deck) ? 1 : 0;
       if (k % CELLS === CELLS - 1) yield;
     }
     yield;
   }
-  // the cells joined to the most others: the deck's one walkable whole, so no figure is left where it
-  // cannot walk to the rest (a corner cut off by furniture at the body's width)
+  // of each room, the joined stretch of floor that has the most of its cells: the room's one walkable
+  // whole, so no figure is left where it cannot walk to the rest of it (a corner cut off by furniture at
+  // the body's width), and no room is left out for being cut off from the others
   const part = new Int32Array(free.length).fill(-1);
-  let best = -1;
-  let most = 0;
+  const best = new Map();                           // zone -> { part, size }
   for (let c = 0, n = 0; c < free.length; c += 1) {
     if (!free[c] || part[c] >= 0) continue;
     const stack = [c];
     part[c] = n;
-    let size = 0;
+    const sizes = new Map();
     while (stack.length) {
       const cell = stack.pop();
-      size += 1;
+      sizes.set(zone[cell], (sizes.get(zone[cell]) ?? 0) + 1);
       const i = cell % cols;
       for (const [di, dk] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         if (i + di < 0 || i + di >= cols) continue;
@@ -224,14 +255,11 @@ export function* gridSteps(plan, deck = deckOf(plan)) {
         }
       }
     }
-    if (size > most) {
-      most = size;
-      best = n;
-    }
+    for (const [id, size] of sizes) if (size > (best.get(id)?.size ?? 0)) best.set(id, { part: n, size });
     n += 1;
   }
-  for (let c = 0; c < free.length; c += 1) if (part[c] !== best) free[c] = 0;
-  const grid = { x0, z0, cols, rows, free, deck, point: (cell) => ({ x: x0 + (cell % cols) * GRID, z: z0 + Math.floor(cell / cols) * GRID }) };
+  for (let c = 0; c < free.length; c += 1) if (free[c] && part[c] !== best.get(zone[c]).part) free[c] = 0;
+  const grid = { x0, z0, cols, rows, free, leaf, shut, deck, point: (cell) => ({ x: x0 + (cell % cols) * GRID, z: z0 + Math.floor(cell / cols) * GRID }) };
   grid.at = (x, z) => {
     const i = Math.round((x - x0) / GRID);
     const k = Math.round((z - z0) / GRID);
@@ -251,15 +279,16 @@ export function doorwayAt(plan, x, z) {
   })?.id ?? null;
 }
 
-// The zones beside a zone, through the plan's doorways on the deck.
+// The zones beside a zone, through the plan's doorways on the deck that no shut door stands in.
 export function besideOf(plan, zone, deck = deckOf(plan)) {
   const zoneOf = new Map(plan.areas.map((area) => [area.id, area.zone]));
-  return [...new Set((plan.doorways ?? []).filter((door) => Math.abs(door.at[1] - deck) < 0.05).map((door) => door.between.map((id) => zoneOf.get(id) ?? id)).filter((pair) => pair.includes(zone)).map((pair) => pair.find((other) => other !== zone)))];
+  const shut = plan.areas.flatMap((area) => (area.blocks ?? []).filter((block) => block.low === -Infinity));
+  return [...new Set((plan.doorways ?? []).filter((door) => Math.abs(door.at[1] - deck) < 0.05 && !shut.some((block) => within(block, door.at[0], door.at[2]))).map((door) => door.between.map((id) => zoneOf.get(id) ?? id)).filter((pair) => pair.includes(zone)).map((pair) => pair.find((other) => other !== zone)))];
 }
 
 // A way from a figure's place to a spot, as points to walk through, or null when none is clear or it
-// is longer than most metres: the shortest over the grid's free cells, pulled straight wherever every
-// step between two of its points is clear (clearWay). A point in a doorway's way carries its id (door).
+// is longer than most metres: the shortest over the grid's free cells, round any door that is shut now,
+// pulled straight wherever every step between two of its points is clear (clearWay). A point in a doorway's way carries its id (door).
 export function wayTo(plan, grid, from, to, most = 16) {
   const start = grid.at(from.x, from.z);
   const end = grid.at(to.x, to.z);
@@ -278,6 +307,7 @@ export function wayTo(plan, grid, from, to, most = 16) {
         if (i + di < 0 || i + di >= cols) continue;
         const to2 = cell + dk * cols + di;
         if (to2 < 0 || to2 >= grid.free.length || !grid.free[to2]) continue;
+        if (grid.leaf[to2] && cost[to2] === Infinity && !clearAt(plan, grid.point(to2).x, grid.point(to2).z, BODY, grid.deck)) continue;
         if (di && dk && (!grid.free[cell + di] || !grid.free[cell + dk * cols])) continue;
         // breadth first, each cell taken once from the first that reaches it (the way is pulled straight after)
         const c = cost[cell] + d * GRID;
@@ -326,18 +356,24 @@ function tag(plan, from) {
 
 // A home zone for a figure file: HOME's when it has a spot; else, where HOME's has none (a room too
 // small to stand in clear of its walls and doorways), the room through a doorway from it with the
-// most spots; else one of the deck's zones by the file's own stream. spots is spotsOf's.
-export function homeOf(name, spots, plan = { areas: [], doorways: [] }) {
+// most spots; else the room nobody lives in with the most spots, and once somebody lives in each, the
+// one with the most to each who would live there. Nobody is given a room that is lived in while
+// another is not. spots is spotsOf's; taken, how many live in each zone already.
+export function homeOf(name, spots, plan = { areas: [], doorways: [] }, taken = new Map()) {
+  const zones = [...spots.keys()].filter((zone) => spots.get(zone).length);
+  const living = (zone) => taken.get(zone) ?? 0;
+  const bare = zones.some((zone) => !living(zone));
+  const has = (zone) => !!spots.get(zone)?.length && !(bare && living(zone));
   const own = HOME[name];
-  if (own && spots.get(own)?.length) return own;
+  if (own && has(own)) return own;
   if (own) {
     const zoneOf = new Map(plan.areas.map((area) => [area.id, area.zone]));
     const beside = (plan.doorways ?? []).map((door) => door.between.map((id) => zoneOf.get(id) ?? id)).filter((pair) => pair.includes(own)).map((pair) => pair.find((zone) => zone !== own));
-    const best = beside.filter((zone) => spots.get(zone)?.length).sort((a, b) => spots.get(b).length - spots.get(a).length)[0];
+    const best = beside.filter(has).sort((a, b) => spots.get(b).length - spots.get(a).length)[0];
     if (best) return best;
   }
-  const zones = [...spots.keys()];
-  return zones.length ? zones[Math.floor(streamOf('home:' + name)() * zones.length)] : null;
+  const share = (zone) => spots.get(zone).length / (living(zone) + 1);
+  return zones.filter(has).sort((a, b) => share(b) - share(a))[0] ?? null;
 }
 
 // The next spot for a figure: one free spot (APART from every other figure's place and goal) of its
@@ -360,6 +396,50 @@ export function nextSpot(plan, grid, spots, me, others, chance, check = () => tr
       const way = wayTo(plan, grid, me, spot);
       if (way && check(me, way)) return { spot, way };
     }
+  }
+  return null;
+}
+
+// The least distance between the straight way from a to b and a point.
+function gapOf(a, b, p) {
+  const [dx, dz] = [b.x - a.x, b.z - a.z];
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(a.x + dx * t - p.x, a.z + dz * t - p.z);
+}
+
+// Whether two figures reach into one another, each { x, z, heading, room }, its room the one its clip needs
+// (figure.js envelopeOf): some point of one, in some slab, no farther than margin from the other's.
+export function meet(a, b, margin = SKIN) {
+  if (Math.hypot(a.x - b.x, a.z - b.z) >= a.room.most + b.room.most + margin) return false;
+  const width = (2 * Math.PI) / BINS;
+  const into = (p, q) => {
+    for (let s = 0; s < p.room.reach.length; s += 1) {
+      if (!p.room.reach[s] || !q.room.reach[s]) continue;
+      for (let k = 0; k < BINS; k += 1) {
+        const angle = p.heading - Math.PI + (k + 0.5) * width;
+        for (let far = p.room.sectors[s * BINS + k]; far > 0; far -= STEP) {
+          const dx = p.x + Math.sin(angle) * far - q.x;
+          const dz = p.z + Math.cos(angle) * far - q.z;
+          const bin = Math.floor((Math.atan2(dx, dz) - q.heading + Math.PI) / width);
+          const reach = q.room.sectors[s * BINS + (((bin % BINS) + BINS) % BINS)];
+          if (reach && Math.hypot(dx, dz) <= reach + margin) return true;
+        }
+      }
+    }
+    return false;
+  };
+  return into(a, b) || into(b, a);
+}
+
+// The next spot for a figure with a station: one of its spots, all of them by its station, straight there
+// and apart(other) at least from everybody all the way; or null, as it is while somebody near is walking.
+export function nextByStation(plan, list, me, others, chance, check = () => true, deck = 0, apart = () => CLOSE) {
+  if (others.some((other) => other.way && Math.hypot(other.x - me.x, other.z - me.z) < WAIT)) return null;
+  const left = list.filter((spot) => Math.hypot(spot.x - me.x, spot.z - me.z) >= NUDGE && others.every((other) => gapOf(me, spot, other) >= apart(other)));
+  for (let tries = 0; tries < 10 && left.length; tries += 1) {
+    const spot = left.splice(Math.floor(chance() * left.length), 1)[0];
+    const way = [{ x: spot.x, z: spot.z, door: null }];
+    if (clearWay(plan, me, spot, deck) && check(me, way)) return { spot, way };
   }
   return null;
 }
@@ -494,38 +574,63 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
   let solid = null;
   const pose = poseOf(scene);
   const doors = new Map();                          // doorway id -> the figure going through it
+  const leaves = [...new Set(plan.areas.filter((area) => Math.abs((area.spawn?.at?.[1] ?? deck) - deck) <= 0.05).flatMap((area) => (area.blocks ?? []).filter(isLeaf)))];
+  // Whether a body at (x, z) reaches a leaf.
+  const touches = (leaf, x, z) => within(leaf, x, z) || RING.some(([u, v]) => within(leaf, x + u * BODY, z + v * BODY));
+  const barred = (x, z) => leaves.some((leaf) => leaf.low === -Infinity && touches(leaf, x, z));
+  const stationOf = (file) => plan.stations?.[file] ?? null;
+  let posts = [];                                   // the stations of those aboard, which the others keep off
   let waiting = [];                                 // figures read, not yet in: { figure, chance }
   let settle;
   const ready = new Promise((resolve) => { settle = resolve; });
   const take = (list) => {
     if (gone) return;
     waiting = (list ?? []).map((figure, i) => ({ figure, file: figure.file ?? 'figure-' + i }));
+    posts = waiting.map(({ file }) => stationOf(file)).filter(Boolean);
     if (!waiting.length) settle(crew);
   };
   if (Array.isArray(figures)) take(figures);
   else Promise.resolve(figures).then(take).catch(() => settle(crew));
 
-  // A figure's own spots, by zone: the plan's candidates where its ease fits at every heading.
+  // A figure's own spots, by zone: the plan's candidates where its ease fits at every heading, off the others' stations.
   function spotsFor(fit, figure) {
     const out = new Map();
     for (const [zone, list] of candidates) {
-      const own = list.filter((spot) => fit.every(easeOf(figure), spot.x, spot.z, MARGIN)).map((spot) => ({ ...spot }));
+      const own = list.filter((spot) => posts.every(({ at }) => Math.hypot(spot.x - at[0], spot.z - at[1]) >= APART) && fit.every(easeOf(figure), spot.x, spot.z, MARGIN)).map((spot) => ({ ...spot }));
       if (own.length) out.set(zone, own);
     }
     return out;
   }
 
+  // A figure's spots by its station, the nearest to it first: the station itself, though an anchor or a
+  // control be near, and the plan's candidates no farther from it than it may stray.
+  function spotsBy(station, fit, figure) {
+    const { room, at: [x, z], wander = 0 } = station;
+    const off = (spot) => Math.hypot(spot.x - x, spot.z - z);
+    const post = clearAt(grid.shut, x, z, STAND, deck) === room && !nearDoorway(plan, x, z) ? [{ x, z, zone: room }] : [];
+    const list = [...post, ...(candidates.get(room) ?? []).filter((spot) => off(spot) <= wander)];
+    return list.filter((spot) => fit.every(easeOf(figure), spot.x, spot.z, MARGIN)).sort((a, b) => off(a) - off(b));
+  }
+
   function place(entry) {
     const { figure, file } = entry;
     const fit = fitOf(solid, pose, figure);
-    const spots = spotsFor(fit, figure);
-    const home = homeOf(file, spots, plan);
-    if (!home) return false;
     const chance = streamOf('aboard:' + ship + ':' + file);
+    const station = stationOf(file);
+    if (station) {
+      const list = spotsBy(station, fit, figure);
+      if (list.length) return enter(entry, { fit, chance, station, spots: new Map([[station.room, list]]), home: station.room, at: list[0], heading: station.facing + Math.PI });
+      console.warn('The crew member ' + file + ' aboard ' + ship + ' cannot stand at its station; it is given a room.');
+    }
+    const spots = spotsFor(fit, figure);
     const free = (s) => crew.every((o) => Math.hypot(s.x - o.x, s.z - o.z) >= APART);
+    const taken = new Map();
+    for (const { home } of crew) taken.set(home, (taken.get(home) ?? 0) + 1);
+    const left = new Map([...spots].map(([zone, own]) => [zone, own.filter(free)]));
+    const home = homeOf(file, left, plan, taken);
+    if (!home) return false;
     // a spot of home with a way on from it, else any free spot of home
-    const list = (spots.get(home) ?? []).filter(free);
-    if (!list.length) return false;
+    const list = left.get(home);
     let at = null;
     for (let tries = 0; tries < 12 && !at; tries += 1) {
       const spot = list[Math.floor(chance() * list.length)];
@@ -533,12 +638,17 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
       if (nextSpot(plan, grid, spots, probe, crew, chance, (me, way) => wayFits(fit, figure, me, way))) at = spot;
     }
     at ??= list[Math.floor(chance() * list.length)];
+    return enter(entry, { fit, chance, station: null, spots, home, at });
+  }
+
+  // A figure put in at a spot, at a heading.
+  function enter({ figure, file }, { fit, chance, station, spots, home, at, heading = null }) {
     const copy = copyOf(figure);
     if (figure.triangles > HEAVY) copy.root.traverse((part) => part.isMesh && part.layers.set(PEOPLE));
     scene.add(copy.root);
     const rate = between(RATE, chance);
     const pace = figure.gait?.speed > 0.1 ? figure.gait.speed : 1;
-    const m = { file, figure, copy, fit, spots, chance, rate, pace, home, zone: at.zone, x: at.x, z: at.z, heading: chance() * Math.PI * 2, speed: 0, state: 'stand', until: 0, kind: 'idle', last: {}, clip: null, habitAt: 0, habitOn: false, habitUntil: 0, way: null, goal: null, held: 0, owner: false, greeted: false, greetAt: Infinity, greetUntil: -Infinity, walked: 0, rooms: new Set([at.zone]), started: false };
+    const m = { file, figure, copy, fit, spots, station, chance, rate, pace, home, zone: at.zone, x: at.x, z: at.z, heading: heading ?? chance() * Math.PI * 2, speed: 0, state: 'stand', until: 0, kind: 'idle', last: {}, clip: null, habitAt: 0, habitOn: false, habitUntil: 0, way: null, goal: null, held: 0, owner: false, greeted: false, greetAt: Infinity, greetUntil: -Infinity, walked: 0, rooms: new Set([at.zone]), started: false };
     for (const [name, action] of copy.actions) action.timeScale = name === 'walk' ? 1 : rate;
     crew.push(m);
     return true;
@@ -551,11 +661,11 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
     m.clip = name;
     m.copy.play(name, fade, name === 'walk' || name === 'greet' || /^habit/.test(name) ? 0 : m.chance());
   }
-  // A standing clip that fits where the figure stands at its heading: an idle, look or work, by its stream; else its ease.
+  // A standing clip that fits where the figure stands at its heading, off whoever is near: an idle, look or work, by its stream; else its ease.
   function standClip(m, seconds) {
-    const kinds = ['idle', 'look', 'work'].filter((kind) => clipsOf(m, kind).some((name) => m.fit.at(name, m.x, m.z, m.heading)));
+    const kinds = ['idle', 'look', 'work'].filter((kind) => clipsOf(m, kind).some((name) => fits(m, name)));
     m.kind = kinds[Math.floor(m.chance() * kinds.length)] ?? 'ease';
-    const fitting = m.kind === 'ease' ? [] : clipsOf(m, m.kind).filter((name) => m.fit.at(name, m.x, m.z, m.heading));
+    const fitting = m.kind === 'ease' ? [] : clipsOf(m, m.kind).filter((name) => fits(m, name));
     const name = pickClip(fitting, m.last[m.kind], m.chance) ?? ease(m);
     m.last[m.kind] = name;
     play(m, name);
@@ -569,9 +679,32 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
     return Math.abs(off);
   }
   const check = (m) => (me, way) => wayFits(m.fit, m.figure, me, way);
-  function setOff(m, next) {
-    m.goal = next.spot;
-    m.way = next.way;
+  // Whether a clip at a place and heading reaches nobody else as they stand, or walk and where they are going.
+  const clearOf = (m, name, { x, z, heading } = m) => {
+    const room = envelopeOf(m.figure, name, 1);
+    return !!room && crew.every((o) => {
+      if (o === m) return true;
+      const walk = o.way && envelopeOf(o.figure, 'walk', 1);
+      const theirs = walk ? [{ x: o.x, z: o.z, heading: o.heading, room: walk }, { x: o.goal.x, z: o.goal.z, heading: o.heading, room: walk }] : [{ x: o.x, z: o.z, heading: o.heading, room: envelopeOf(o.figure, o.clip ?? ease(o), 1) }];
+      return theirs.every((other) => !meet({ x, z, heading, room }, other));
+    });
+  };
+  const fits = (m, name) => m.fit.at(name, m.x, m.z, m.heading) && clearOf(m, name);
+  // A straight way clear of the others, walking it and standing at its end.
+  const clearAll = (m, [{ x, z }]) => {
+    const heading = Math.atan2(x - m.x, z - m.z);
+    const parts = Math.ceil(Math.hypot(x - m.x, z - m.z) / STRIDE);
+    for (let i = 1; i <= parts; i += 1) if (!clearOf(m, 'walk', { x: m.x + ((x - m.x) * i) / parts, z: m.z + ((z - m.z) * i) / parts, heading })) return false;
+    return true;
+  };
+  const most = (m) => envelopeOf(m.figure, ease(m), 1)?.most ?? 0;
+  const next = (m) => {
+    const others = crew.filter((o) => o !== m);
+    return m.station ? nextByStation(plan, m.spots.get(m.home), m, others, m.chance, (me, way) => check(m)(me, way) && clearAll(m, way), deck, (o) => Math.max(CLOSE, most(m) + most(o) + SKIN)) : nextSpot(plan, grid, m.spots, m, others, m.chance, check(m));
+  };
+  function setOff(m, { spot, way }) {
+    m.goal = spot;
+    m.way = way;
     m.state = 'turn';
     m.habitOn = false;
   }
@@ -598,7 +731,7 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
       const off = turnTo(m, yaw, dt);           // its ease fits at every heading at its spot
       if (!m.greeted && seconds >= m.greetAt && off <= SETTLE / 2) {
         m.greeted = true;
-        const greet = ['greet', 'salute', ...clipsOf(m, 'look')].find((name) => m.figure.clips.has(name) && m.fit.at(name, m.x, m.z, m.heading));
+        const greet = ['greet', 'salute', ...clipsOf(m, 'look')].find((name) => m.figure.clips.has(name) && fits(m, name));
         if (greet) {
           play(m, greet, 0.25);
           m.greetUntil = seconds + m.figure.clips.get(greet).duration / m.rate - 0.3;
@@ -607,12 +740,18 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
       return;
     }
     if (m.state === 'stand') {
+      const facing = m.station ? m.station.facing + Math.PI : m.heading;
+      if (!m.habitOn && Math.abs(Math.sin((facing - m.heading) / 2)) > 1e-3) {
+        play(m, ease(m), 0.3);                  // back to its station's facing, from its walk or from the owner
+        if (turnTo(m, facing, dt) < 1e-3) standClip(m, seconds);
+        return;
+      }
       if (m.habitOn && seconds >= m.habitUntil) {
         m.habitOn = false;
         standClip(m, seconds);
       }
       if (!m.habitOn && seconds >= m.habitAt) {
-        const habit = pickClip(clipsOf(m, 'habit').filter((name) => m.fit.at(name, m.x, m.z, m.heading)), m.last.habit, m.chance);
+        const habit = pickClip(clipsOf(m, 'habit').filter((name) => fits(m, name)), m.last.habit, m.chance);
         m.habitAt = seconds + between(HABIT_AFTER, m.chance);
         if (habit) {
           m.last.habit = habit;
@@ -623,8 +762,8 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
       }
       if (!m.habitOn && seconds >= m.turnUntil) standClip(m, seconds);
       if (seconds >= m.until && !m.habitOn) {
-        const next = nextSpot(plan, grid, m.spots, m, crew.filter((o) => o !== m), m.chance, check(m));
-        if (next) setOff(m, next);
+        const on = next(m);
+        if (on) setOff(m, on);
         else m.until = seconds + between([2, 5], m.chance);
       }
       return;
@@ -640,13 +779,17 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
       return;
     }
     // walking at the leg's heading: held by the owner or another figure close ahead, or by a doorway another is going through
-    const ahead = (x, z) => {
+    const ahead = (x, z, near = AHEAD) => {
       const dx = x - m.x;
       const dz = z - m.z;
       const far = Math.hypot(dx, dz);
-      return far < AHEAD && (dx * Math.sin(m.heading) + dz * Math.cos(m.heading)) > far * 0.4;
+      return far < near && (dx * Math.sin(m.heading) + dz * Math.cos(m.heading)) > far * 0.4;
     };
-    let hold = (owner && ahead(owner.x, owner.z)) || crew.some((o) => o !== m && ahead(o.x, o.z) && (o.state !== 'walk' || o.held > 0 || o.speed < m.speed + 0.05));
+    let hold = (owner && ahead(owner.x, owner.z)) || crew.some((o) => o !== m && ahead(o.x, o.z, m.station ? CLOSE - 0.01 : AHEAD) && (o.state !== 'walk' || o.held > 0 || o.speed < m.speed + 0.05));
+    // a door shut since it set off is not gone through; one it is already in is walked on out of
+    const far = Math.hypot(target.x - m.x, target.z - m.z);
+    const caught = barred(m.x, m.z);
+    if (!caught && DOOR_AHEAD.some((d) => barred(m.x + Math.sin(m.heading) * Math.min(d, far), m.z + Math.cos(m.heading) * Math.min(d, far)))) hold = true;
     const door = m.way.find((p) => p.door)?.door;
     if (door) {
       const holder = doors.get(door);
@@ -663,17 +806,20 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
         setOff(m, { spot: m.from, way: back });
         return;
       }
-      const other = nextSpot(plan, grid, m.spots, m, crew.filter((o) => o !== m), m.chance, check(m));
+      const other = next(m);
       if (other) {
         setOff(m, other);
         return;
       }
     }
-    const far = Math.hypot(target.x - m.x, target.z - m.z);
     const top = hold ? 0 : m.pace * Math.min(1, Math.max(0.35, m.way.length > 1 ? 1 : far / 0.6));
     m.speed += (top - m.speed) * Math.min(1, dt * 5);
     play(m, 'walk', 0.3);
-    const move = Math.min(far, m.speed * dt);
+    let move = Math.min(far, m.speed * dt);
+    if (!caught && barred(m.x + Math.sin(m.heading) * move, m.z + Math.cos(m.heading) * move)) {
+      move = 0;
+      m.speed = 0;
+    }
     if (far > 1e-6) {
       m.x += ((target.x - m.x) / far) * move;
       m.z += ((target.z - m.z) / far) * move;
@@ -700,7 +846,8 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
         m.speed = 0;
         m.state = 'stand';
         m.until = seconds + between(STAY, m.chance) * (m.zone === m.home ? 1 : 0.6);
-        standClip(m, seconds);
+        if (m.station) play(m, ease(m), 0.3);   // it turns to its station's facing first
+        else standClip(m, seconds);
       }
     }
   }
@@ -749,6 +896,7 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
         root.visible = zones.get(m.zone)?.visible ?? true;
         if (root.visible) m.copy.mixer.update(dt);
       }
+      for (const leaf of leaves) leaf.held = leaf.low === Infinity && crew.some((m) => m.way && touches(leaf, m.x, m.z));
     },
     // Each figure's file, zone, place and what it does, for probes.
     where: () => crew.map((m) => ({ file: m.file, zone: m.zone, home: m.home, x: +m.x.toFixed(2), z: +m.z.toFixed(2), heading: +m.heading.toFixed(3), state: m.state, clip: m.clip, walked: +m.walked.toFixed(1), rooms: [...m.rooms], goal: m.goal && { x: m.goal.x, z: m.goal.z, zone: m.goal.zone }, visible: m.copy.root.visible })),
@@ -773,6 +921,7 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
         m.copy.root.removeFromParent();
       }
       crew.length = 0;
+      for (const leaf of leaves) leaf.held = false;
       doors.clear();
       settle?.([]);
     },

@@ -18,22 +18,12 @@ export const { areas: AREAS, doorways: DOORWAYS } = OWN.corridor;
 
 const BYTES = await read(new URL('./hall.glb', import.meta.url));
 
-// How much of its light each of the model's colours has in 30, the hall with its lamps low: the model
-// has 16's colours, two to four times as bright. The lamps themselves keep all of theirs.
-const LOW = {
-  hull: 0.33, hullTop: 0.3, hullLow: 0.33, seamLight: 0.33, rib: 0.42, ribLight: 0.45, ribEdge: 0.5, rim: 0.4, rimStep: 0.35, pipe: 0.35,
-  floor: 0.25, seam: 0.5, floorLight: 0.25, stain: 0.45, endwall: 0.22, endFrame: 0.32, jamb: 0.32, door: 0.36, windowRim: 0.4, windowGlass: 0.6, glassLight: 0.5, kickPlate: 0.4,
-  unit: 0.33, switch: 0.36, red: 0.5, panel: 0.33, panelLit: 0.22, frame: 0.42, pier: 0.4, grille: 0.42, grilleDark: 0.5, ceiling: 0.23, beam: 0.36, lampHouse: 0.6,
-};
-// The game's hall stands halfway between the two stills, in linear light.
-const LIGHT = Object.fromEntries(Object.entries(LOW).map(([name, low]) => [name, (1 + low) / 2]));
-// The hall's own colours, as its model has them, each in the light of the model's part it goes with.
-const TONES = {
+// The hall's own colours, as its model has them: those of 16, the hall in its ordinary light. (30 is the
+// same hall with its lamps low, and stands darker than ours.)
+const TONE = {
   frame: '#58483A', frameDark: '#3A2D1E', panel: '#7D755F', panelLight: '#938A70', floor: '#532E34', seam: '#230E13',
   rib: '#304F4A', ribLight: '#467E6F', grille: '#456B69', ceiling: '#5E5E45', beam: '#38291A', lamp: '#D9F08A', ochre: '#675320', blue: '#0C3A50',
 };
-const GOES_WITH = { frameDark: 'frame', panelLight: 'panel', ochre: 'endFrame', blue: 'door' };
-const TONE = Object.fromEntries(Object.entries(TONES).map(([name, color]) => [name, new THREE.Color(color).multiplyScalar(LIGHT[GOES_WITH[name] ?? name] ?? 1)]));
 const WALL = [1.12, 1.79];                          // the inboard wall, from the foot of its slope to its back
 const BLUE = { z: LOUNGE_DOOR.at[2], half: 0.66, high: 2.45 };
 const [S0, S1] = SIDE.z;
@@ -124,8 +114,8 @@ function sidePassage(kit) {
   kit.box([x1 - 0.012, 0.72, S0 + 0.12], [x1, high - 0.16, S1 - 0.12], TONE.panel);
   // the galley's door surround
   for (const [a, b] of [[door0 - 0.1, door0 + 0.012], [door1 - 0.012, door1 + 0.1]]) kit.box([a, 0, S1 - 0.03], [b, high, S1 + 0.075], TONE.rib);
-  kit.box([door0, high - 0.04, S1 - 0.03], [door1, high, S1 + 0.075], TONE.rib);
-  kit.box([door0, -0.03, S1 - 0.01], [door1, -0.003, S1 + 0.17], TONE.seam);
+  kit.box([door0 + 0.004, high - 0.04, S1 - 0.03], [door1 - 0.004, high, S1 + 0.075], TONE.rib);
+  kit.box([door0 + 0.004, -0.03, S1 - 0.01], [door1 - 0.004, -0.003, S1 + 0.17], TONE.seam);
 }
 
 ///////////////
@@ -137,7 +127,6 @@ export function build({ zones, parts }) {
   const model = roomModel(zone, BYTES, {
     place: PLACES.hall,
     name: 'hall',
-    light: LIGHT,
     cut: [
       [WALL, [0.004, BLUE.high], [BLUE.z - BLUE.half, BLUE.z + BLUE.half]],
       [WALL, [0.004, SIDE.high - 0.1], [S0, S1]],
@@ -154,14 +143,12 @@ export function build({ zones, parts }) {
   // The portholes' glass, leaning with the hull's curve.
   const ports = Object.assign(zone.clone(false), { name: 'pe-hall-ports', userData: {} });
   zone.add(ports);
-  // Round, and across the back of the bore, a hair wider than it and drawn in on its forward side: past
-  // the bore's lip the rim sinks behind the glass.
+  // Round, and across the back of the bore, a hair wider than it, so its edge is behind the rim's lip.
   const { half: [high, wide], lean } = LAYOUT.hall.glass;
   const turns = Array.from({ length: 41 }, (_, k) => (k * Math.PI) / 20);
   for (const [x, y, z] of LAYOUT.hall.ports) {
     windowPane(ports, 'pe-porthole', [0, 1].map((r) => turns.map((a) => {
-      const out = r * (1.002 - 0.012 * Math.max(0, Math.cos(a)) ** 16);
-      const [up, along] = [out * high * Math.sin(a), out * wide * Math.cos(a)];
+      const [up, along] = [r * 1.002 * high * Math.sin(a), r * 1.002 * wide * Math.cos(a)];
       return [x - 0.001 + lean[0] * up + lean[1] * along, y + up, z + along];
     })));
   }

@@ -13,12 +13,16 @@ import { OWN, PLACES } from './plan.js';
 export const { areas: AREAS, doorways: DOORWAYS } = OWN.galley;
 
 const BYTES = await read(new URL('./galley.glb', import.meta.url));
+// The two arrows on the door's buttons, which lie in the buttons' own faces: stood a millimetre proud,
+// as the square between them is.
+const ARROWS = { box: [[-1.06, -1.015], [1.16, 1.4], [0.0928, 0.0932]], of: ['cream'] };
 const GLASS = { z: 6.69, y: [0.38, 1.92], lights: [[-1.0, -0.15], [-0.15, 2.5]] };
 
 export function build({ scene, zones }) {
-  const model = roomModel(zones.galley, BYTES, { place: PLACES.galley, name: 'galley', apart: ['aqua'] });
-  Object.assign(model.lamps.aqua ?? {}, { transparent: true, opacity: 0.5, depthWrite: false });   // the tumblers are glass
+  const model = roomModel(zones.galley, BYTES, { place: PLACES.galley, name: 'galley', apart: ['aqua'], loose: { arrows: ARROWS } });
+  Object.assign(model.lamps.aqua ?? {}, { transparent: true, opacity: 0.23, depthWrite: false });   // the tumblers are glass, as thin as the model has it
   const { nodes, root } = model;
+  nodes.arrows.position.z = 0.001;
   const panes = new THREE.Group();
   panes.name = 'pe-galley-ports';
   root.add(panes);
