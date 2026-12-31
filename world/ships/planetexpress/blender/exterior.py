@@ -25,15 +25,45 @@ def painted_cel(key):
     mint = [92,228,130]
     if key == 'belly':
         from fairing import curve
-        edge = curve(z.ravel(),[(-6.5,3.75),(-5.7,3.28),(-4.6,2.98),
-                     (-2.2,2.48),(.6,2.61),(3.7,2.72),(5.1,2.73),
-                     (6.15,2.66),(7.4,3.29),(8.5,3.52),(10.26,3.49),(11.5,3.48)])
-        return np.where((y>edge)[...,None],mint,[47,141,81])/255.
+        # Side trace of the cel terminator, sampled in longitudinal
+        # metres from 01 and 05. Continue it round the lip below the belt.
+        edge = curve(z.ravel(),[(-6.5,3.55),(-5.6,3.10),(-4.1,2.84),
+                     (-2.2,2.57),(.2,2.69),(2.4,2.76),(4.2,2.69),
+                     (5.2,2.92),(6.45,3.23),(7.4,3.30),(8.6,3.27),
+                     (9.55,3.26),(10.26,3.22),(11.5,3.21)])
+        # A monotone root at the sill avoids a corner where the
+        # terminator approaches the stripe in a grazing view.
+        from beak import sweep
+        edge=edge+.17*sweep((z-5.1)/1.83)*(1-sweep((z-7.1)/1.6))
+        coverage = np.clip((y-edge)*95+.5,0,1)
+        shadow=np.array([47,141,81])+coverage[...,None]*[45,87,49]
+        ellipse=np.hypot((z-6.42)/.241,(y-2.8)/.061)
+        edge=np.clip((.18-abs(ellipse-1))*6.4,0.,1.)
+        return (shadow+edge[...,None]*(np.array([31,85,61])-shadow))/255.
     if key == 'hull':
         # Return the highlight to the crown ahead of the last light.
-        centre = 5.22-.172*(z-4)-.040*(z-4)**2
-        glint = ((y-centre)/.61)**2+((z-4.93)/4.5)**2<1
-        return np.where(glint[...,None],[158,255,151],mint)/255.
+        # Signed distance to a tilted oval, feathered in the paint.
+        # Measure the glint as a fraction of the local crown depth.
+        # A fixed vertical width clips the inner curve at the pilot lights.
+        from beak import frame
+        from fairing import curve
+        run=z.ravel()
+        _,roof,rail,_=frame(np.clip(run,0.,10.26))
+        position=curve(run,[(-6.5,.67),(1.,.63),(3.2,.65),(5.6,.75),
+                            (7.3,.75),(8.5,.69),(9.6,.57),(10.26,.53),(11.5,.48)])
+        t=(y-rail)/np.maximum(roof-rail,.08)
+        radius=np.hypot((z-5.59)/4.27,(t-position)/.232)
+        fade=np.clip((1.-radius)*10.+.5,0.,1.)
+        fade=fade**2*(3.-2.*fade)
+        paint=mint+fade[...,None]*np.array([66,27,21])
+        # Share both flanks' service-plate reveal in the enamel chart.
+        along=np.maximum(abs(z+.2-.111*(y-4.8))-.243,0.)
+        vertical=np.maximum(abs(y-4.81)-.658,0.)
+        seal=np.hypot(along,vertical)
+        seam=np.clip((.027-abs(seal-.105))*52,0,1)
+        sheen=np.clip((.023-abs(seal-.148))*53,0,1)
+        paint=paint+(np.array([32,80,56])-paint)*seam[...,None]
+        return (paint+sheen[...,None]*(np.array([126,235,153])-paint))/255.
     return np.broadcast_to(np.array([10,181,124])/255.,(128,256,3)).copy()
 
 
@@ -64,13 +94,16 @@ def enamel(model, M, kit, far=False):
     inverse = kit.TO_BLENDER.inverted()
     uv = mesh.uv_layers.active
     from roundel import insignia
-    centre = M.LOGO
+    centre = dict(M.LOGO, z=-5.52, size=1.88)
     for poly in mesh.polygons:
         key = mesh.materials[poly.material_index].name
-        if key not in ('hull', 'belly', 'fin', 'visor_glass'):
+        if key not in ('hull', 'belly', 'fin', 'visor_glass','dome_glass'):
             continue
         for loop in poly.loop_indices:
             x, y, z = inverse @ mesh.vertices[mesh.loops[loop].vertex_index].co
+            if key == 'dome_glass':
+                uv.data[loop].uv = (.5+(z-3.)/.66,.095+(y-6.15)/.40)
+                continue
             if key == 'fin':
                 # Use the same local coordinates as the runtime paint, mirrored to read outboard.
                 if z < -1.33 and y > 5.10:
@@ -104,8 +137,11 @@ def enamel(model, M, kit, far=False):
     v,u=np.ogrid[:2048,:4096]
     run = -abs(u/4096-.5)*4*1.105*centre['size']+centre['z']
     h = (v/2048-.5)*2*1.105*centre['size']+centre['y']-.08
-    shade = h<np.interp(run,[-12.,-8.2,-7.5,-6.7,-6.26,-5.9,-5.4],[8.15,6.78,6.51,6.02,5.48,5.1,4.78])
-    sheet[shade]=[.015,.279,.252]
+    shade = h<np.interp(run,[-12.,-8.2,-7.5,-6.7,-6.26,-5.9,-5.4],[7.62,6.36,6.11,5.69,5.20,4.88,4.59])
+    sheet[shade]=[.020,.328,.269]
+    # One narrow reflection down the swept leading edge.
+    gleam=np.abs(h-(5.84-.588*(run+1.74)))<.047
+    sheet[gleam & (run>-5.22) & (run<-2.14)] = [.056,.611,.428]
     sheet[512:1536,1536:2560] = np.where(
         (np.abs(badge-badge[0,0]).max(2)>.001)[...,None],
         badge,sheet[512:1536,1536:2560])
@@ -119,10 +155,15 @@ def enamel(model, M, kit, far=False):
     sheet[:474,:1152]=np.where(shade[...,None],[.014,.288,.251],
              np.where((flare & (h>1.0) & (h<2.36))[...,None],[.047,.73,.49],badge[0,0]))
     coat(model, 'fin', sheet)
+    # Workbench reads the sky reflection from this chart. The game
+    # supplies its own fixed material on the same dome.
+    v,u=np.ogrid[:128,:256]
+    coat(model, 'dome_glass',np.where((((u-92)/19)**2+((v-82)/34)**2<1)[...,None],
+                                      [242,255,253],[183,225,224])/255.)
     v, u = np.mgrid[0:256,0:512] / np.array([256,512])[:,None,None]
-    band = u + .21*v
-    streak = ((band>.29)&(band<.305)) | ((band>.32)&(band<.39))
-    sky = np.array([.70,.925,.955]) * (1.-.03*v[:,:,None])
+    band = u + .165*v
+    streak = ((band>.29)&(band<.305)) | ((band>.34)&(band<.373))
+    sky = np.array([.697,.882,.896]) * (1.-.03*v[:,:,None])
     sky[streak] = [.90,1.,1.]
     coat(model, 'visor_glass', sky)
     for key in ('hull','belly'):
@@ -163,12 +204,12 @@ def lod(model):
         if ob.name not in model.made or ob == root:
             skins.append(ob)
             key = ob.data.materials[0].name
-            ratio = .425 * RATIOS.get(key, .32)
+            ratio = .355 * RATIOS.get(key, .32)
             # Keep the coloured rim of the motor and the green / cream
             # saddle break. They are long, narrow closed curves at 54 m.
-            keep = {'ink': 0.44, 'fin': 0.37, 'cream': .32, 'bell': .32, 'neck': .33,
-                    'stripe': .78, 'hull': 0.208, 'belly': 0.208, 'stripe_under': .63, 'visor_glass': 1.,
-                    'glass': .8, 'dark': 0.38,  'nozzle': .59, 'nozzle_lip': .72, 'gun': .16, 'grille': 0.45, 'rim': .33}
+            keep = {'ink': .365, 'fin': .365, 'cream': .358, 'bell': .32, 'neck': .36,
+                    'stripe': .79, 'hull': .221, 'belly': .201, 'stripe_under': .63, 'visor_glass': 1.,
+                    'glass': .8, 'dark': 0.38,  'nozzle': .59, 'nozzle_lip': .72, 'gun': .16, 'grille': 0.45, 'rim': .365}
             ratio = keep.get(key,ratio)
         if ratio < 1:
             mod = ob.modifiers.new('Distance', 'DECIMATE')
@@ -287,7 +328,3 @@ if __name__ == '__main__':
     output.mkdir(exist_ok=True)
     for distance in (False, True):
         build(output, distance)
-
-
-
-

@@ -140,17 +140,17 @@ def porthole(stand, at, normal, r, base=0.012, sides=16):
     axis = Vector((math.copysign(.786, normal[0]), .617, normal[2])).normalized()
     door = base > .04
     if not door:
-        r *= .91
-    seat = -.023 if door else -.009
+        r *= .855
+    seat = -.023 if door else -.029
     def set_ring(key, profile):
         ring = lathe([(width * r, lift + seat) for width, lift in profile], sides, closed=True)
         stand.add('body', key, on_axis(ring, centre, axis), smooth=55)
 
-    set_ring('ink', [(1.19,-.115), (1.16,.024), (.72 if door else .765,.018), (.71 if door else .745,-.052)])
-    set_ring('rim', [(1.07,.022), (.995,.046), (.90,.021)])
+    set_ring('ink', [(1.19 if door else 1.115,-.115 if door else -.062), (1.16 if door else 1.088,.024), (.72 if door else .875,.018), (.71 if door else .862,-.052)])
+    set_ring('rim', [(1.065,.022), (1.015,.039), (.963,.021)])
     # A shorter aperture on the side-door face avoids the handle.
-    radius = (.76 if door else .862) * r
-    lift = .018 if door else .016
+    radius = (.76 if door else .924) * r
+    lift = .018 if door else .028
     glass = lathe([(0.,lift), (radius,lift), (radius,-lift), (0.,-lift)], sides)
     stand.add('body', 'glass', on_axis(glass, centre, axis), smooth=30, near=True)
 
@@ -247,10 +247,10 @@ def turret(stand):
     tier('dark', [(.535,.294), (.537,.32), (.499,.32)])
     tier('cream', [(.499,.32), (.477,.384), (.358,.401)])
     tier('dark', [(.358,.401), (.335,.423), (.316,.421)])
-    tier('dome_glass', [(.316,.421), (.295,.524), (.215,.644),
-                        (.121,.710), (0.,.743)])
-    tier('metal', [(.02,.697), (.017,1.278), (0.,1.278)], 6)
-    mount('cream', kit.ball(.035, at=(0., y+1.279, z), segments=6, rings=4))
+    tier('dome_glass', [(.316,.421), (.311,.526), (.242,.642),
+                        (.121,.676), (0.,.704)])
+    tier('metal', [(.02,.69), (.017,1.06), (0.,1.06)], 6)
+    mount('cream', kit.ball(.035, at=(0., y+1.061, z), segments=6, rings=4))
 
     root = Vector((0., 6.247, 3.77))
     mouth = Vector((.245, 6.677, 5.24))
@@ -290,6 +290,10 @@ def turret(stand):
     for v, p in zip(vertices, rest):
         v.co = p
     for paint, shape in parts:
+        # Keep a low stepped bearing and a pearl canopy. The game maps
+        # dome_glass to opaque enamel. Use the translucent lid for the cap.
+        for v in shape.verts:
+            v.co.y -= .07
         shape.normal_update()
         stand.add('body', paint, shape, smooth=48)
 
@@ -326,7 +330,7 @@ def spine(stand):
         stand.add('body', 'dark', bm, smooth=30)
     zb = M.SPINE['band']
     band = [(-0.185, -0.02), (-0.185, 0.012), (-0.172, 0.025), (0.172, 0.025), (0.185, 0.012), (0.185, -0.02)]
-    stand.add('body', 'stripe', sweep(lambda a, dz, lift: M.skin(zb + dz, a, lift), line(PI / 2 - 0.5, PI / 2 + 0.5, 6), band), smooth=40)
+    stand.add('body', 'fin', sweep(lambda a, dz, lift: M.skin(zb + dz, a, lift), line(PI / 2 - 0.5, PI / 2 + 0.5, 6), band), smooth=40)
     zh = M.SPINE['hatch']
     yh = M.roof_at(0.0, zh)
 
@@ -335,7 +339,7 @@ def spine(stand):
         return bm
     stand.add('body', 'fin', at_hatch(lathe([(0.70, -0.043), (0.69, 0.082), (0.52, 0.242), (0.44, 0.235)], 24, closed=True)), smooth=40)
     stand.add('body', 'cream', at_hatch(lathe([(0.51, 0.218), (0.52, 0.257), (0.423, 0.255), (0.407, 0.199)], 24, closed=True)), smooth=50)
-    stand.add('body', 'dark', at_hatch(lathe([(0.0, -0.03), (0.41, -0.03), (0.41, 0.07), (0.0, 0.07)], 24)))
+    stand.add('body', 'dark', at_hatch(lathe([(0.0, -0.03), (0.41, -0.03), (0.435, 0.224), (0.0, 0.224)], 24)))
     stand.add('body', 'metal', at_hatch(lathe([(0.422, 0.165), (0.424, 0.205),
                                                    (0.401, 0.208), (0.401, 0.165)], 24, closed=True)))
     stand.add('body', 'metal', kit.box(0.34, 0.085, 0.095, at=(0.0, yh + 0.247, 0.97), bevel=0.01))
@@ -364,7 +368,7 @@ def lid(stand):
     ring = lathe([(0.478, 0.0), (0.468, 0.04), (0.443, 0.0)], 24, closed=True)
     kit.move(ring, px, py, pz)
     stand.add('hatch', 'metal', ring, smooth=40)
-    rd, hd = M.HATCH['lid'], M.HATCH['lid'] * 0.46
+    rd, hd = M.HATCH['lid'], M.HATCH['lid'] * 0.016
     prof = [(0.0, 0.03)] + [(rd * math.cos(a), 0.03 + hd * math.sin(a)) for a in (0.0, 0.62, 1.15)] + [(0.0, 0.03 + hd)]
     dome = lathe(prof, 24)
     kit.move(dome, px, py, pz)
