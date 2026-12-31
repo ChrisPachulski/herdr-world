@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
 import { readFigure, envelopeOf } from './figure.js';
-import { REACH, STAND, BODY, APART, CLOSE, meet, withDoors, clearAt, clearWay, spotsOf, keptOf, gridOf, wayTo, nearDoorway, createAboard, figuresAboard, readAboard, homeOf, deckOf, HOME, fitOf, SETTLE, SWAY, TIGHT, STRIDE, MARGIN, PREP } from './aboard.js';
+import { REACH, STAND, BODY, APART, CLOSE, meet, withDoors, clearAt, clearWay, spotsOf, keptOf, gridOf, wayTo, nearDoorway, createAboard, prepareAboard, crewListed, figuresAboard, readAboard, homeOf, deckOf, HOME, fitOf, SETTLE, SWAY, TIGHT, STRIDE, MARGIN, PREP } from './aboard.js';
 import { solidOf, poseOf } from './solid.js';
 import { easeOf } from './pilots.js';
 import { SHIPS } from '../ships/index.js';
@@ -99,33 +99,99 @@ function roomOf() {
   return { scene, zones: new Map([['a', a]]) };
 }
 
-// How many ticks of dt seconds a crew of one takes to be in a room of the made-up plan (a copy of its own
-// unless one is given: the spots are kept for a plan), its spots worked out `steps` to each PREP milliseconds.
-async function ticksUntilIn(steps, plan = { ...PLAN }, dt = 0.05) {
+// How many ticks of dt seconds a crew of one takes, on the made-up plan (a copy of its own unless one is
+// given: the spots are kept for a plan), until its spots are worked out ('spots'), `steps` of that work to
+// each PREP milliseconds, or until the figure is in a room ('in').
+async function ticksUntil(what, steps, plan = { ...PLAN }, dt = 0.05) {
   const figure = await standin();
   const { scene, zones } = roomOf();
   const crew = createAboard({ scene, zones, plan, ship: 'test', figures: [{ ...figure, file: 'one.glb' }], now: paced(steps) });
+  const there = what === 'spots' ? () => crew.spotsFound() : () => crew.where().length;
   let ticks = 0;
-  for (; ticks < 6000 && !crew.where().length; ticks += 1) crew.tick(dt, ticks * dt, null);
+  for (; ticks < 6000 && !there(); ticks += 1) crew.tick(dt, ticks * dt, null);
   crew.dispose();
   return ticks;
 }
 
 // A tick's share of the spots is read off the clock the crew is given, not the machine's: the same clock twice
-// puts the figure in at the same tick, and a clock that lets less through, later. The share goes with the time
-// the tick stands for, so a page that ticks less often is no longer about it. And the spots are kept for the
-// plan: boarded again, the figure is in sooner.
+// puts the figure in at the same tick, and a clock that lets less through finds the spots later. The share goes
+// with the time the tick stands for, so a page that ticks less often is no longer about them. And the spots
+// are kept for the plan: boarded again, they are there at the first tick.
 test('the crew work out their spots by the clock they are given, a share a tick, and keep them for the plan', async () => {
-  const [once, same, slow] = [await ticksUntilIn(PACE), await ticksUntilIn(PACE), await ticksUntilIn(2)];
+  const [once, same] = [await ticksUntil('in', PACE), await ticksUntil('in', PACE)];
   assert.equal(once, same, 'the same share a tick, the same tick');
-  assert.ok(once < 6000 && slow < 6000, 'the figure is put in');
-  assert.ok(slow > once + 10, `fewer steps a tick take longer: ${slow} ticks to ${once}`);
-  const short = await ticksUntilIn(2, { ...PLAN }, 1 / 60);
+  assert.ok(once < 6000, 'the figure is put in');
+  const [fast, slow] = [await ticksUntil('spots', PACE), await ticksUntil('spots', 8)];
+  assert.ok(slow < 6000 && slow > fast + 10, `fewer steps a tick take longer: ${slow} ticks to ${fast}`);
+  const short = await ticksUntil('spots', 8, { ...PLAN }, 1 / 60);
   assert.ok(short > slow + 10 && short * (1 / 60) < slow * 0.05 * 1.5, `ticks a third as long take more of them, and about as long: ${short} to ${slow}`);
   const plan = { ...PLAN };
-  const [first, again] = [await ticksUntilIn(2, plan), await ticksUntilIn(2, plan)];
+  const [first, again] = [await ticksUntil('spots', 8, plan), await ticksUntil('spots', 8, plan)];
   assert.equal(first, slow, 'a plan of its own, the same work');
-  assert.ok(again < first - 10, `boarded again, the spots are kept: ${again} ticks to ${first}`);
+  assert.equal(again, 1, `boarded again, the spots are kept: ${again} tick to ${first}`);
+});
+
+// A room made ready ahead of boarding (cabin.js ready) does the crew's own work: the spots, the room's solid
+// and the figures' poses. A crew made after has all three at once and puts its figure in within a few ticks;
+// one made half way goes on from there. A ship with nobody aboard is left alone.
+test('a crew\'s way made ready ahead is done before boarding, and only for a ship with a crew', async () => {
+  const figure = await standin();
+  const one = [{ ...figure, file: 'one.glb' }];
+  const plan = { ...PLAN };
+  const { scene, zones } = roomOf();
+  const ahead = prepareAboard({ scene, zones, plan, ship: 'test', figures: one, now: paced(8) });
+  let ticks = 0;
+  while (ticks < 6000 && !ahead.tick(0.05)) ticks += 1;
+  assert.ok(ticks > 10 && ticks < 6000, `the work takes its ticks ahead: ${ticks}`);
+  const crew = createAboard({ scene, zones, plan, ship: 'test', figures: one, now: paced(8) });
+  assert.ok(crew.solid(), 'the crew has the solid made ahead');
+  let after = 0;
+  for (; after < 6000 && !crew.where().length; after += 1) crew.tick(0.05, after * 0.05, null);
+  assert.ok(crew.spotsFound() && after <= 3, `and its figure is in at once: ${after} ticks, against ${await ticksUntil('in', 8)} from nothing`);
+  crew.dispose();
+  // a later crew in the same room makes a solid of its own again
+  const later = createAboard({ scene, zones, plan, ship: 'test', figures: one, now: paced(8) });
+  assert.equal(later.solid(), null);
+  later.dispose();
+  // begun ahead, the crew goes on from there
+  const full = await ticksUntil('spots', 8);
+  const half = { ...PLAN };
+  const begun = prepareAboard({ plan: half, ship: 'test', figures: one, now: paced(8) });
+  for (let i = 0; i < Math.floor(full / 2); i += 1) begun.tick(0.05);
+  const rest = await ticksUntil('spots', 8, half);
+  assert.ok(rest > 1 && rest < full, `begun ahead, the crew goes on from there: ${rest} ticks more of ${full}`);
+  // nobody aboard: nothing is worked out
+  let asked = 0;
+  const count = () => (asked += 1);
+  assert.equal(prepareAboard({ plan: { ...PLAN }, ship: 'test', figures: [], now: count }).tick(0.05), true);
+  const unlisted = prepareAboard({ plan: { ...PLAN }, ship: 'ahead-unlisted', figures: figuresAboard('ahead-unlisted', async () => ({ other: ['x.glb'] })), now: count });
+  assert.equal(unlisted.tick(0.05), false, 'nothing until the manifest is read');
+  assert.equal(await crewListed('ahead-unlisted'), false);
+  await Promise.resolve();
+  assert.equal(unlisted.tick(0.05), true);
+  assert.equal(asked, 0, 'no spots are worked out for a ship with nobody aboard');
+});
+
+// The figures of a ship the manifest lists come over the network: its spots are begun meanwhile, not after.
+test('the spots are begun while a listed ship\'s figures are still being read', async () => {
+  const figure = await standin();
+  let hand;
+  const read = new Promise((resolve) => { hand = resolve; });
+  const figures = figuresAboard('slow-ship', async () => ({ 'slow-ship': ['one.glb'] }), () => read);
+  const { scene, zones } = roomOf();
+  const crew = createAboard({ scene, zones, plan: { ...PLAN }, ship: 'slow-ship', figures, now: paced(8) });
+  assert.equal(await crewListed('slow-ship'), true);
+  await Promise.resolve();
+  let ticks = 0;
+  for (; ticks < 6000 && !crew.spotsFound(); ticks += 1) crew.tick(0.05, ticks * 0.05, null);
+  assert.ok(ticks > 10 && ticks < 6000, `the spots are found with nobody read yet: ${ticks} ticks`);
+  assert.deepEqual(crew.where(), []);
+  hand(figure);
+  await figures;
+  await Promise.resolve();
+  for (let more = 0; more < 6000 && !crew.where().length; more += 1, ticks += 1) crew.tick(0.05, ticks * 0.05, null);
+  assert.equal(crew.where().length, 1, 'and the figure is put in once it is read');
+  crew.dispose();
 });
 
 // Walks a crew for the given seconds of page time and checks every frame: each figure on floor

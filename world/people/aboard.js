@@ -468,15 +468,19 @@ export async function readAboard(manifest, load, base = ABOARD) {
 }
 
 const loaded = new Map();
+const listed = new Map();                           // ship -> a promise of whether the manifest lists a crew for it, kept long before its figures are read
+export const crewListed = (ship) => listed.get(ship) ?? Promise.resolve(false);
 // The figures aboard one ship, read once a ship and kept: [] when there is no manifest or no entry.
 export function figuresAboard(ship, fetchJson = async (url) => {
   const response = await fetch(url).catch(() => null);
   return response?.ok ? response.json() : null;
 }, load = fetchFigure) {
   if (!loaded.has(ship)) {
+    const read = (async () => fetchJson(ABOARD))();
+    listed.set(ship, read.then((all) => [all?.[ship] ?? []].flat().length > 0, () => false));
     loaded.set(ship, (async () => {
       try {
-        const manifest = await fetchJson(ABOARD);
+        const manifest = await read;
         if (!manifest?.[ship]) return [];
         return (await readAboard({ [ship]: manifest[ship] }, load)).get(ship) ?? [];
       } catch (error) {
@@ -503,8 +507,84 @@ const POSES = 8;                                    // poses of the crew's clips
 const CELLS = 8;                                    // points of the grid worked out between hand-backs (spotsSteps, gridSteps)
 export const PREP = 4;                              // milliseconds a sixtieth of a second of working out the room's spots and grid (spotsSteps), until they are done
 const PREP_MOST = 3;                                // times PREP a tick at the most: a tick that stands for more time (the page ticks half as often while the owner rests) works as much longer
+const shareOf = (dt) => PREP * Math.min(PREP_MOST, Math.max(1, dt * 60));   // milliseconds of that work a tick of dt seconds
+
+// A room's solid begun ahead of boarding (prepareAboard): the crew then made in that room goes on with it.
+const solidsAhead = new WeakMap();                  // a room's scene -> { builder, solid }
+const builderOf = (scene, zones, deck) => {
+  const groups = new Set(zones.values());
+  return solidBuilder(scene, deck, { counted: (object) => groups.has(object) || !!object.userData?.zone });
+};
+
+// A tick's share of some figures' clips' reach (figure.js workOnFigure): POSES poses, the first figure's first
+// and of each its ease and walk before the rest. Gives whether any was left to work out.
+function workPoses(figures) {
+  let budget = POSES;
+  for (const f of figures) {
+    if (budget <= 0) break;
+    const first = [easeOf(f), 'walk', 'greet', 'salute', ...clipsOfKind(f.clips, 'idle'), ...clipsOfKind(f.clips, 'look'), ...clipsOfKind(f.clips, 'work'), ...clipsOfKind(f.clips, 'habit')];
+    budget -= workOnFigure(f, 1, budget, first);
+  }
+  return budget < POSES;
+}
+
+// A crew's way made ready ahead of boarding (cabin.js ready), a share a tick as the crew aboard would: the
+// ship's figures begin to be read at once, and once the manifest says it has a crew its spots are worked
+// out, the room's solid is made (given its scene and zones) and each figure read has its clips' reach
+// worked out. The crew made after goes on from wherever this got to. tick(dt) gives true once there is
+// nothing more to do here: all of it done, or nobody aboard.
+export function prepareAboard({ scene = null, zones = new Map(), plan, ship, keep = [], figures = figuresAboard(ship), now = clock }) {
+  if (!plan?.areas) return { tick: () => true };
+  let list = Array.isArray(figures) ? figures : null;                // the figures, once read
+  let wanted = list ? list.length > 0 : null;                        // null until the manifest is read
+  if (!list) {
+    crewListed(ship).then((yes) => { wanted = yes && wanted !== false; }, () => { wanted = false; });
+    Promise.resolve(figures).then((read) => {
+      list = read ?? [];
+      if (!list.length) wanted = false;
+    }, () => {
+      list = [];
+      wanted = false;
+    });
+  }
+  const deck = deckOf(plan);
+  let work = null;
+  let made = null;
+  return {
+    tick(dt) {
+      if (wanted === null) return false;
+      if (!wanted) return true;
+      work ??= spotsOfPlan(plan, keptOf(plan, keep), deck);
+      const spots = workSpots(work, now, now() + shareOf(dt));
+      if (scene && !made) {
+        if (!solidsAhead.has(scene)) solidsAhead.set(scene, { builder: builderOf(scene, zones, deck), solid: null });
+        made = solidsAhead.get(scene);
+      }
+      if (made && !made.solid) made.solid = made.builder.build(MAP_SHARE);
+      const posed = !!list && !workPoses(list);
+      return !!spots && (!made || !!made.solid) && posed;
+    },
+  };
+}
 const clock = () => globalThis.performance?.now?.() ?? Date.now();
-const spotsKept = new WeakMap();                    // a plan -> its spots, by the places kept clear in it (createAboard): nothing changes them once made
+// A plan's spots, by the places kept clear in it: { found, steps }. Whoever wants them works the same steps
+// (the crew aboard, or the room made ready ahead of boarding), and once found they are kept: nothing changes them.
+const spotsKept = new WeakMap();
+function spotsOfPlan(plan, kept, deck) {
+  const key = kept.map(([x, z]) => x.toFixed(2) + ',' + z.toFixed(2)).join(' ') + '|' + deck;
+  if (!spotsKept.has(plan)) spotsKept.set(plan, new Map());
+  const byKept = spotsKept.get(plan);
+  if (!byKept.has(key)) byKept.set(key, { found: null, steps: spotsSteps(plan, kept, deck) });
+  return byKept.get(key);
+}
+// A share of that work: its steps until the spots are found or the clock passes `until`. Gives the spots, or null.
+function workSpots(work, now, until) {
+  while (!work.found && now() < until) {
+    const { done, value } = work.steps.next();
+    if (done) work.found = value;
+  }
+  return work.found;
+}
 const MAP_SHARE = 3000;                             // triangles of the room's solid drawn a tick (solid.js solidBuilder), as the hall's pilots
 export function fitOf(solid, pose, figure) {
   const room = (name) => envelopeOf(figure, name, 1);
@@ -570,25 +650,17 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
   // PREP milliseconds a sixtieth of a second (spotsSteps), so boarding a big room is not held up by them. The
   // milliseconds are read off `now`: the machine's clock on the page; a test hands in its own, which
   // gives every tick the same share of the work however busy the machine is.
+  // The work is the plan's own (spotsOfPlan): a room made ready ahead has begun it, and a ship boarded
+  // again has its spots at once.
   let candidates = null;
   let grid = null;
-  let preparing = null;
-  const kept = keptOf(plan, keep);
-  const keptAs = kept.map(([x, z]) => x.toFixed(2) + ',' + z.toFixed(2)).join(' ') + '|' + deck;
-  const prepare = function* prepare() {
-    // a ship boarded again has its spots at once: they are kept for the plan, by the places kept clear in it
-    let found = spotsKept.get(plan)?.get(keptAs);
-    if (!found) {
-      found = yield* spotsSteps(plan, kept, deck);
-      if (!spotsKept.has(plan)) spotsKept.set(plan, new Map());
-      spotsKept.get(plan).set(keptAs, found);
-    }
-    grid = gridOf(plan, deck);
-    candidates = found;
-  };
-  const groups = new Set(zones.values());
-  const builder = solidBuilder(scene, deck, { counted: (object) => groups.has(object) || !!object.userData?.zone });
-  let solid = null;
+  const work = spotsOfPlan(plan, keptOf(plan, keep), deck);
+  let coming = false;                               // a ship with a crew, its figures still being read: the spots and the solid are begun meanwhile
+  // The room's solid: the one begun ahead of boarding for this scene (prepareAboard), gone on with here, or
+  // one of its own. A later boarding makes its own again, of the room as it then stands.
+  const made = solidsAhead.get(scene) ?? { builder: builderOf(scene, zones, deck), solid: null };
+  solidsAhead.delete(scene);
+  let solid = made.solid;
   const pose = poseOf(scene);
   const doors = new Map();                          // doorway id -> the figure going through it
   const leaves = [...new Set(plan.areas.filter((area) => Math.abs((area.spawn?.at?.[1] ?? deck) - deck) <= 0.05).flatMap((area) => (area.blocks ?? []).filter(isLeaf)))];
@@ -600,14 +672,20 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
   let waiting = [];                                 // figures read, not yet in: { figure, chance }
   let settle;
   const ready = new Promise((resolve) => { settle = resolve; });
+  let taken = false;
   const take = (list) => {
+    taken = true;
+    coming = false;
     if (gone) return;
     waiting = (list ?? []).map((figure, i) => ({ figure, file: figure.file ?? 'figure-' + i }));
     posts = waiting.map(({ file }) => stationOf(file)).filter(Boolean);
     if (!waiting.length) settle(crew);
   };
   if (Array.isArray(figures)) take(figures);
-  else Promise.resolve(figures).then(take).catch(() => settle(crew));
+  else {
+    crewListed(ship).then((yes) => { coming = yes && !taken && !gone; });
+    Promise.resolve(figures).then(take).catch(() => { coming = false; settle(crew); });
+  }
 
   // A figure's own spots, by zone: the plan's candidates where its ease fits at every heading, off the others' stations.
   function spotsFor(fit, figure) {
@@ -873,21 +951,18 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
     ready,
     tick(dt, seconds, owner = null) {
       if (gone) return;
-      if (!waiting.length && !crew.length) return;
-      if (waiting.length && !candidates) {
-        preparing ??= prepare();
-        const until = now() + PREP * Math.min(PREP_MOST, Math.max(1, dt * 60));
-        while (!candidates && now() < until) preparing.next();
-      }
-      if (!solid) solid = builder.build(MAP_SHARE);
-      if (solid && candidates && waiting.length) {
-        let budget = POSES;
-        for (const entry of waiting) {
-          if (budget <= 0) break;
-          const f = entry.figure;
-          const first = [easeOf(f), 'walk', 'greet', 'salute', ...clipsOfKind(f.clips, 'idle'), ...clipsOfKind(f.clips, 'look'), ...clipsOfKind(f.clips, 'work'), ...clipsOfKind(f.clips, 'habit')];
-          budget -= workOnFigure(f, 1, budget, first);
+      if (!waiting.length && !crew.length && !coming) return;
+      if ((waiting.length || coming) && !candidates) {
+        const found = workSpots(work, now, now() + shareOf(dt));
+        if (found) {
+          grid = gridOf(plan, deck);
+          candidates = found;
         }
+      }
+      if (!solid) solid = made.solid ??= made.builder.build(MAP_SHARE);
+      // each figure's clips' reach, a few poses a tick, beside the spots and the solid, not after them
+      if (waiting.length) workPoses(waiting.map((entry) => entry.figure));
+      if (solid && candidates && waiting.length) {
         // a figure is put in once every one of its clips' reach is worked out, one a tick
         const done = waiting.find((entry) => [...entry.figure.clips.keys()].every((name) => envelopeOf(entry.figure, name, 1)));
         if (done) {
@@ -930,6 +1005,7 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
     },
     spotsOf: () => new Map(crew.map((m) => [m.file, m.spots])),
     solid: () => solid,
+    spotsFound: () => !!candidates,                   // for probes and tests: whether the plan's spots are worked out yet
     dispose() {
       gone = true;
       for (const m of crew) {

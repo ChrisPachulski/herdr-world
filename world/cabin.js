@@ -35,7 +35,7 @@
 import { THREE, glow } from '../storyboard/rig.js';
 import { stockSeat, stockBoarding, stockCockpit } from './ships/stock.js';
 import { createEdgeLook } from './edgelook.js';
-import { createAboard } from './people/aboard.js';
+import { createAboard, prepareAboard } from './people/aboard.js';
 import { PEOPLE } from './people/pilots.js';
 import { standAt, walkThrough, porchAt, grownAt, placeAt, seenFrom, zonesAt, hullMap, doorwayOf, onStorey, walkedHalf, boardingSpot, WALK, STROLL, STRIDE } from './floorplan.js';
 import { createPortal } from './portal.js';
@@ -312,6 +312,13 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   }
 
   // ---- a room ----
+
+  // The places a room's crew keep clear of: its controls, and where the owner stands at them.
+  const keepOf = (room) => {
+    const at = new THREE.Vector3();
+    return room.controls.flatMap(({ control, object }) => [object && (object.getWorldPosition(at), [at.x, at.z]), control.seat?.stand && [control.seat.stand[0], control.seat.stand[2]]].filter(Boolean));
+  };
+  const ahead = new Map();                            // ship id -> its crew's way being made ready ahead of boarding (people/aboard.js prepareAboard)
 
   // Build a ship's room once: its scene, its zones, its lamps gathered into a pool of a few
   // that light whatever is in view, and its controls found by name.
@@ -1665,13 +1672,16 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
 
   return {
     drive,
-    // Build a ship's room ahead of boarding it. Its scene the first time, else null.
+    // Build a ship's room ahead of boarding it. Its scene the first time, else null. Its crew's way (their
+    // spots, the room's solid, their poses) is begun with it (people/aboard.js prepareAboard), a share a
+    // frame from here on (tick).
     ready(key) {
       const craft = sorties.craft(key)?.craft;
       const spec = craft?.userData.spec;
       if (!spec?.interior || rooms.has(spec.id)) return null;
       const room = roomOf(spec, craft.userData.paint);
       asEntered(room, spec);
+      if (room.plan) ahead.set(spec.id, prepareAboard({ scene: room.scene, zones: room.zones, plan: room.plan, ship: spec.id, keep: keepOf(room) }));
       return room.scene;
     },
     // Board a docked ship. False when it cannot be boarded just now. `area` drops the owner
@@ -1696,8 +1706,9 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       // The ship's own crew about its rooms while the owner is aboard (people/aboard.js), kept off its controls.
       if (room?.plan) {
         camera.layers.enable(PEOPLE);
-        const at = new THREE.Vector3();
-        const keep = room.controls.flatMap(({ control, object }) => [object && (object.getWorldPosition(at), [at.x, at.z]), control.seat?.stand && [control.seat.stand[0], control.seat.stand[2]]].filter(Boolean));
+        const keep = keepOf(room);
+        // through the fade and at the seat the crew's way goes on being made ready (tick); afoot, the crew does it
+        if (!ahead.has(spec.id)) ahead.set(spec.id, prepareAboard({ scene: room.scene, zones: room.zones, plan: room.plan, ship: spec.id, keep }));
         ship.crew = createAboard({ scene: room.scene, zones: room.zones, plan: room.plan, ship: spec.id, keep });
         if (globalThis.herdrWorld) globalThis.herdrWorld.aboard = ship.crew;   // for probes, as herdrWorld is
       }
@@ -2031,6 +2042,12 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       }
     },
     tick(dt, seconds) {
+      // A crew's way made ready ahead, a share a frame, one ship at a time and the boarded one first. Afoot
+      // aboard, the crew works its own, so nothing here does.
+      if (ahead.size && !(ship?.crew && (ship.inRoom || ship.where === 'porch'))) {
+        const id = ship && ahead.has(ship.spec.id) ? ship.spec.id : [...ahead.keys()].at(-1);
+        if (ahead.get(id).tick(dt)) ahead.delete(id);
+      }
       if (mode === 'none') return;
       t += dt;
       drive.t = seconds;
