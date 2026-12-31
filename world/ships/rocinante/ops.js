@@ -45,20 +45,23 @@ const ROOM_LAMPS = [
   { at: [0, 1.9, 3.2], color: '#34A2CE', power: 4.4, reach: 6 },
   { at: [0, 4.0, 5.7], color: '#2E9ED0', power: 9.5, reach: 11 },
 ];
-// The lamp in the head of the cockpit's hatch. Up on the gantry the first of the entry's, which is
-// under the deck there, burns in its place.
-const HATCH_LAMP = { at: [0, 4.75, 11.0], color: '#D6F0FA', power: 3.0, reach: 3.4 };
+// Up on the gantry the first two, the entry's, are under the deck: there they burn as the lamp in the
+// head of the cockpit's hatch and the spots over the two stations.
+const ALOFT = [
+  { at: [0, 4.75, 11.0], color: '#D6F0FA', power: 3.0, reach: 3.4 },
+  { at: [0.13, 4.7, 8.9], color: '#A9D8EA', power: 4.0, reach: 4.2 },
+];
 const FROSTED = 4;                                  // the first of them, the frosted panels', which stay white at battle stations
 const LADDER = 8;                                   // the one before the companion ladder, whose steel is grey-pink at battle stations, not red (frame 29)
 const ROSE = new THREE.Color('#D49AB4');
 // The lamps that turn red at battle stations; the frosted panels and the spots stay as they are.
 const BATTLE = /^lamp(Strip|Lens|Edge|Rim|Arch|Well)/;
 // The frosted glass is a cold white, which the file has nearer grey; the walls' frames are darker than
-// the file has them and the grating underfoot paler.
+// the file has them, the grating underfoot paler, and the couches' pads pale enough to show their seams.
 const PAINT = {
   panel_map: { color: '#282F35' }, panel_map_light: { color: '#525E64' }, grate: { color: '#B0B8B0' }, plate_map: { color: '#3A4448' },
   doorEntry: { color: '#B4D8E6' }, lampFrost: { color: '#D2F6FB' }, lampFrostMid: { color: '#C6F0F8' }, lampFrostDim: { color: '#BCEBF6' },
-  lampStrip: { color: '#6CF6FF' },
+  lampStrip: { color: '#6CF6FF' }, rubber: { color: '#2B3339', finish: [0.5, 0.08] },
 };
 // The panels whose light dies away toward their edges, as the model has it on their corners.
 const FALLOFF = /^lamp(Frost|Lens)/;
@@ -456,11 +459,13 @@ export function idle(t, own, drive = {}) {
   const aloft = !!drive.feet && drive.feet.y > (DECKS.ops + DECKS.gantry) / 2;
   if (aloft !== own.aloft) {
     own.aloft = aloft;
-    const [light, { at, color, power, reach }] = [own.lights[0], aloft ? HATCH_LAMP : ROOM_LAMPS[0]];
-    light.position.set(...inOps(at));
-    light.distance = reach;
-    light.userData.rest.set(color);
-    light.userData.power = power;
+    ALOFT.forEach((up, i) => {
+      const [light, { at, color, power, reach }] = [own.lights[i], aloft ? up : ROOM_LAMPS[i]];
+      light.position.set(...inOps(at));
+      light.distance = reach;
+      light.userData.rest.set(color);
+      light.userData.power = power;
+    });
   }
   const cast = castOf(t, own, drive);
   const { phase, shudder } = cast;
