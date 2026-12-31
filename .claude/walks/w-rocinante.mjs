@@ -388,7 +388,7 @@ export default async ({ page, wait, shot: picture, press, point }) => {
   await shot('rocinante-5-machine-hall');
   await to('back along the platform', shop(2.8, 3.0), 'shop', DECKS.shop);
   await to('to the foot of the steps', shop(1.3, 2.2), 'shop', DECKS.shop);
-  await leg('up the steps to the platform', await route(page, [[shop(1.3, 0)[0], 0, shop(0, 4.6)[1]]], { label: 'steps', tol: 0.15 }), 'shop');
+  await leg('up the steps to the platform', await route(page, [2.2, 4.6].map((z) => [shop(1.3, 0)[0], 0, shop(0, z)[1]]), { label: 'steps', tol: 0.15 }), 'shop');
   await to('over the hatch to the foot of the stair', shop(0, 6.85), 'shop', DECKS.landing);
   await climb('up the stair to the bridge', 'shop-stair', 'shop');
   await to('along the bridge to the mezzanine', shop(0, 11.2), 'shop', DECKS.mezzanine);
