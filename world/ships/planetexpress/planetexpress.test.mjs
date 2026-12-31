@@ -478,6 +478,107 @@ test('the top bubble hatch is open on the berth and shuts before the hull tips',
   assert.ok(parts.hatch.rotation.x < -Math.PI / 3);
 });
 
+// The engine's light, the shaft's lining and the portholes' glass are laid on the model: each where its
+// part of the model is, whatever round of the hull is in the file.
+test('a burn disc and a plume stand in each of the hull\'s twenty nozzles, and the pilot light in the topmost', async () => {
+  const { buildShip } = await import('../index.js');
+  const { parts } = buildShip('planetexpress').userData;
+  const [x, y] = [0, 1].map((axis) => Array.from({ length: parts.burn.geometry.attributes.position.count }, (_, i) => parts.burn.geometry.attributes.position.getComponent(i, axis)));
+  const centres = [[0.0019, 3.5361], [0.118, 3.9933], [-0.3155, 3.8631], [0.0021, 4.4895], [-0.2062, 2.8602], [0.8539, 3.6353]];   // from the model's survey: the middle one, two of the inner ring, three of the outer
+  for (const [cx, cy] of centres) {
+    const near = x.map((v, i) => Math.hypot(v - cx, y[i] - cy)).filter((d) => d < 0.17);
+    assert.ok(near.length >= 24 && Math.min(...near) < 0.02, `a disc in the nozzle at ${cx}, ${cy}`);
+  }
+  const { position } = parts.pilot.children[0];
+  assert.ok(Math.hypot(position.x, position.y - 4.4895) < 0.03, `the pilot light at ${position.x}, ${position.y}`);
+});
+
+test('nothing of the lit shaft hangs below the hull round the stair, and in flight the belly\'s leaves close it flush', async () => {
+  const { buildShip, setGear } = await import('../index.js');
+  const { SLOT, lipAt, skinAt, sagAt } = await import('./shape.js');
+  const craft = buildShip('planetexpress');
+  const { parts } = craft.userData;
+  craft.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster();
+  const under = (objects, x, z) => {
+    ray.set(new THREE.Vector3(x, 0, z), new THREE.Vector3(0, 1, 0));
+    return ray.intersectObjects(objects, true)[0]?.point.y ?? null;
+  };
+  const skin = [];
+  craft.traverse((part) => { if (part.userData.surface?.node === 'body') skin.push(part); });
+  for (const z of SLOT.z.slice(1, -1)) for (const side of [-1, 1]) {
+    assert.ok(Math.abs(under(skin, side * 0.7, z) - lipAt(z)) < 0.02, `the slot's edge at ${side * 0.7}, ${z}`);
+    assert.ok(Math.abs(under(skin, side * 0.74, z) - skinAt(z)) < 0.02, `the skin at ${side * 0.74}, ${z}`);
+    const foot = under([parts.lining], side * (P.SHAFT.half - 0.001), z);
+    assert.ok(foot === null || foot >= lipAt(z), `the shaft's wall ends inside the hull at ${side}, ${z}`);
+  }
+  // Up the stair, the doors at its head are the first thing met, from sill to header and jamb to jamb, and
+  // with them apart nothing of the hull stands across the doorway.
+  const ahead = (objects, x, y) => {
+    ray.set(new THREE.Vector3(x, y, 6.9), new THREE.Vector3(0, 0, -1));
+    return ray.intersectObjects(objects, true)[0];
+  };
+  const { DOOR, LOW } = P;
+  for (const x of [-0.55, -0.3, -0.05, 0.05, 0.3, 0.55]) for (const y of [LOW + 0.1, LOW + 1, LOW + 1.85]) {
+    const hit = ahead([...parts.door, ...skin], x, y);
+    assert.ok(hit && hit.point.z > DOOR.z - 0.05 && !skin.includes(hit.object), `the door is seen at ${x}, ${y}`);
+    const beyond = ahead(skin, x, y);
+    assert.ok(!beyond || beyond.point.z < DOOR.z - 0.3, `no hull across the doorway at ${x}, ${y}`);
+  }
+  for (const z of [5.6, 6.5, 7.5]) for (const x of [-0.6, 0, 0.6]) {
+    ray.set(new THREE.Vector3(x, P.LOW + 1, z), new THREE.Vector3(0, 1, 0));
+    const over = ray.intersectObjects(skin, true)[0];
+    assert.ok(!over || over.point.y > P.SHAFT.top, `no hull under the shaft's ceiling at ${x}, ${z}`);
+  }
+  assert.ok(parts.leaves.every((leaf) => !leaf.visible) && parts.lining.visible, 'on the berth the leaves are out of the shaft');
+  setGear(craft, 1);
+  craft.updateMatrixWorld(true);
+  assert.ok(parts.leaves.every((leaf) => leaf.visible) && !parts.lining.visible, 'in flight nothing of the shaft is left under them');
+  for (const z of SLOT.z.slice(1, -1)) for (const x of [-0.6, -0.1, 0.1, 0.6]) {
+    const y = under(parts.leaves, x, z);
+    assert.ok(y !== null && y <= skinAt(z) && y >= skinAt(z) - sagAt(z), `the slot closed at ${x}, ${z} (${y})`);
+  }
+  // and flush with the belly it was cut in, just aft of it and just forward, all across
+  for (const x of [-0.6, 0, 0.6]) for (const [inside, beyond] of [[5.32, 5.24], [7.95, 8.02]]) {
+    const [leaf, belly] = [under(parts.leaves, x, inside), under(skin, x, beyond)];
+    assert.ok(Math.abs(leaf - belly) < 0.04, `a step at the slot's end at ${x}, ${beyond} (${leaf}, ${belly})`);
+  }
+});
+
+// The show draws the hull in flat tones: no seams, no rivets, none of the mesh's faces to be told apart.
+test('the skin is drawn smooth, in its flat tones alone', async () => {
+  const { buildShip } = await import('../index.js');
+  const seen = new Set();
+  buildShip('planetexpress').getObjectByName('pe-hull-body').traverse(({ material, userData }) => {
+    const { paint } = userData.surface ?? {};
+    if (!['hull', 'belly', 'fin', 'stripe', 'stripe_under'].includes(paint)) return;
+    seen.add(paint);
+    assert.ok(material.isMeshBasicMaterial, `${paint} is lit by nothing`);
+    assert.equal(material.vertexColors, false, `${paint} carries no shade of the mesh's corners`);
+    assert.match(material.customProgramCacheKey(), /^pe-paint,1,/, `${paint} takes no step where a face turns`);
+  });
+  assert.equal(seen.size, 5);
+});
+
+test('from outside, every porthole shows its own glass across, no skin before it', async () => {
+  const { buildShip } = await import('../index.js');
+  const craft = buildShip('planetexpress');
+  craft.updateMatrixWorld(true);
+  const body = craft.getObjectByName('pe-hull-body');
+  const ray = new THREE.Raycaster();
+  P.PORTS.at.forEach((_, i) => {
+    for (const side of [-1, 1]) {
+      const at = new THREE.Vector3(...P.portAt(i, side));
+      const out = new THREE.Vector3(at.x, at.y - P.stripeY(at.z), 0).normalize();
+      for (const off of [-0.15, 0, 0.15]) {
+        const from = at.clone().addScaledVector(out, 1).add(new THREE.Vector3(0, 0, 1).cross(out).multiplyScalar(off));
+        ray.set(from, out.clone().negate());
+        assert.equal(ray.intersectObject(body, true)[0]?.object.userData.surface?.paint, 'glass', `port ${i}, ${side}, ${off}`);
+      }
+    }
+  });
+});
+
 test('the powered nozzles still emit a compact plume at cruise', async () => {
   const { buildShip, setGear } = await import('../index.js');
   const craft = buildShip('planetexpress');
@@ -538,9 +639,9 @@ test('each room\'s windows look out from a window of the hull', async () => {
   const at = (name, point) => new THREE.Vector3(...point).applyMatrix4(hullFromRoom(P.LOOKOUTS[name]));
   const off = (a, b) => a.distanceTo(new THREE.Vector3(...b));
   const [aft, middle, fore] = P.LAYOUT.hall.ports.map((port) => at('pe-hall-ports', port));
-  assert.ok(off(middle, P.portAt(3, -1)) < 1e-6, 'the hall\'s middle porthole is the hull\'s fourth');
-  assert.ok(Math.abs(fore.z - P.PORTS.z[0]) < 0.1, 'the forward one abreast of its first');
-  assert.ok(aft.z > -0.3 && aft.z < P.PORTS.z.at(-1), 'the after one just behind its last');
+  assert.ok(off(middle, P.portAt(1, -1)) < 1e-6, 'the hall\'s middle porthole is the hull\'s second');
+  assert.ok(fore.z > P.PORTS.z[0] && fore.z < P.WIN.head, 'the forward one between the row and the strip on the nose');
+  assert.ok(Math.abs(aft.z + 0.183) < 0.1, 'the after one abreast of the light in the side door');
   const eye = at('pe-window', P.HELM.eye);
   assert.ok(P.within(eye.toArray()), 'the captain\'s eye is inside the hull');
   assert.ok(eye.z < P.WIN.head && eye.z > P.WIN.head - 3, 'and just behind the strip on the nose');
@@ -731,8 +832,43 @@ test('the underside shows a green trapezoid with a continuous dark joint inside 
   }
 });
 
+// The ship stands as the show has it (05, 01): on one curved ski forward and the red tips of its two lower fins.
+// The ski comes down with the stair over it, on the same hinge, and nothing else is let down.
+test('landed, the ship stands on its ski and its two fin tips, and has no other leg', async () => {
+  const { buildShip, setGear } = await import('../index.js');
+  const { SKI, TIPS } = await import('./shape.js');
+  const craft = buildShip('planetexpress');
+  const { parts } = craft.userData;
+  craft.updateMatrixWorld(true);
+  assert.deepEqual(parts.gear.map(({ name }) => name), ['leg:stair', 'leg:lips']);
+  const [stair, ski] = parts.gear;
+  const point = new THREE.Vector3();
+  const down = (root, under) => {                   // the corners of what is drawn that lie under a height
+    const found = [];
+    root.traverseVisible((part) => {
+      const position = part.isMesh && part.geometry.attributes.position;
+      for (let i = 0; i < (position?.count ?? 0); i += 1) if (part.localToWorld(point.fromBufferAttribute(position, i)).y < under) found.push(point.toArray());
+    });
+    return found;
+  };
+  const sole = down(ski, 0.002);
+  assert.ok(sole.every(([, y]) => y > -0.002), 'the ski is not sunk in the deck');
+  for (const [axis, low, high] of [[0, -SKI.half, SKI.half], [2, SKI.z0, SKI.z1]]) {
+    const along = sole.map((at) => at[axis]);
+    assert.ok(Math.abs(Math.min(...along) - low) < 0.01 && Math.abs(Math.max(...along) - high) < 0.01, 'the whole sole bears');
+  }
+  const body = down(craft.getObjectByName('pe-hull-body'), 0.3).filter(([, , z]) => z < 4);
+  assert.ok(body.every(([x, y]) => y > -0.002 && Math.abs(x) > 3), 'aft of the ski only the fins come near the deck');
+  for (const [x, z] of TIPS) assert.ok(body.some((at) => Math.hypot(at[0] - x, at[1], at[2] - z) < 0.01), `the tip at ${x}, ${z} is on the deck`);
+  for (const up of [0.1, 0.25, 0.6, 1]) {
+    setGear(craft, up);
+    assert.ok(ski.visible === stair.visible && ski.scale.equals(stair.scale) && ski.quaternion.equals(stair.quaternion) && ski.position.equals(stair.position), `the ski moves with the stair at ${up}`);
+  }
+  assert.equal(ski.visible, false, 'and is put away in flight');
+});
+
 // The two lower fins are fixed to the hull (05, 06, 12): landed, the ship stands on them and on the
-// struts and stair that fold. The contract's check is told so (rests), and finds nothing else low.
+// ski and stair that fold. The contract's check is told so (rests), and finds nothing else low.
 test('the Planet Express ship stands on its two fixed lower fins: with the gear up, nothing else of the hull reaches the deck', async () => {
   const { buildShip, stanceOf, setGear } = await import('../index.js');
   const { lowPoints } = await import('../lowest.mjs');
@@ -757,10 +893,10 @@ test('the Planet Express ship stands on its two fixed lower fins: with the gear 
   const missed = lowPoints(THREE, hull, moved);
   assert.deepEqual(missed.rests, [null, null], 'a rest in the wrong place has no hull on it');
   assert.ok(missed.stray, 'and the fins are found off it');
-  // The legs that fold are not hidden by the rests: gear down, the struts and the stair are found.
+  // The legs that fold are not hidden by the rests: gear down, the ski and the stair are found.
   setGear(craft, 0);
   const landed = lowPoints(THREE, hull, RESTS);
-  assert.ok(landed.stray && landed.stray.y < 0.05, 'gear down, the struts and the stair reach the deck off the rests');
+  assert.ok(landed.stray && landed.stray.y < 0.05, 'gear down, the ski and the stair reach the deck off the rests');
 });
 
 // The crew at their stations (plan.js STATIONS), in the rooms as built with every door shut: for ten minutes

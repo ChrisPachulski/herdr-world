@@ -132,22 +132,31 @@ function apartFrom(list, box, on = () => true) {
 
 const ONDISK = new URL(import.meta.url).protocol === 'file:';  // under node there is nothing to load a picture with
 
-// A glTF material's own picture in a .glb's bytes: `(material)` gives which of the file's pictures it is
-// laid with, null for none, and `map(which)` that picture, read from the file the first time.
-function pictures(bytes) {
+// The pictures in a .glb's bytes, for the rooms and the hull: `materials` is the file's own list, `of(material)`
+// gives which picture one is laid with, null for none, and `map(which)` that picture, read from the file the
+// first time (null under node). `read(which, then)` hands it over to be worked on.
+export function pictures(bytes) {
   const long = new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true);  // the JSON's length; the file's header is before it, the pictures' chunk after
-  const { textures, images, bufferViews } = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + long)));
+  const { materials, textures, images, bufferViews } = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + long)));
   const made = new Map();
+  const load = (which, then = () => {}) => {
+    const { bufferView, mimeType } = images[which];
+    const { byteOffset = 0, byteLength } = bufferViews[bufferView];
+    const from = 28 + long + byteOffset;
+    const url = URL.createObjectURL(new Blob([bytes.subarray(from, from + byteLength)], { type: mimeType }));
+    return new THREE.TextureLoader().load(url, ({ image }) => {
+      URL.revokeObjectURL(url);
+      then(image);
+    });
+  };
   return {
+    materials,
+    read: (which, then) => { if (!ONDISK) load(which, then); },
     of: ({ pbrMetallicRoughness: pbr = {} }) => (pbr.baseColorTexture ? textures[pbr.baseColorTexture.index].source : null),
     map(which) {
       if (ONDISK) return null;
       if (!made.has(which)) {
-        const { bufferView, mimeType } = images[which];
-        const { byteOffset = 0, byteLength } = bufferViews[bufferView];
-        const from = 28 + long + byteOffset;
-        const url = URL.createObjectURL(new Blob([bytes.subarray(from, from + byteLength)], { type: mimeType }));
-        const map = new THREE.TextureLoader().load(url, () => URL.revokeObjectURL(url));
+        const map = load(which);
         map.colorSpace = THREE.SRGBColorSpace;
         map.wrapS = map.wrapT = THREE.RepeatWrapping;
         map.anisotropy = 8;

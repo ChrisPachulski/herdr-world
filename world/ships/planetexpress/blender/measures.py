@@ -1,10 +1,9 @@
 # The Planet Express Ship's measures for its Blender hull, in the contract's frame
 # (world/ships/contract.md): metres, +z the nose, +y up, the deck at y = 0, the ship centred on
-# x = 0, +x the ship's own left (port). Every number is today's hull's (shape.js and hull.js beside
-# this folder, in hull metres, three quarters of true size), so the new hull keeps its bounds
+# x = 0, +x to port. Interface stations follow shape.js and hull.js. Keep the bounds
 # (sizes.json: fore 10.35, aft 12.32, half 4.02, tall 8.71), its stance and every point the page
-# relies on. The skin is not a plain superellipse loft: skin(), flank(), on_top() and on_belly()
-# below are hull.js's own surface, ported, and every part builds on them so the parts meet.
+# relies on. The keel and forward shoulder relief are applied to the envelope below.
+# The doorway and glazing stations are fixed to the original registration surfaces.
 #
 # A point of the skin is named by z along the hull (the SHAPE's z: forward of the window's sill the
 # bow is drawn in, so the tip named z = 11.2 stands at z = 10.26) and an angle a round the section:
@@ -106,10 +105,35 @@ def envelope(x, y, z):
     lower = _smooth(_clamp(-dy / 2.5))
     clear_stair = 1 - _smooth(_clamp((z - 4.35) / 0.95))
     bow = _clamp((z - WIN['sill']) / (ZN - WIN['sill']))
-    tuck = 1 - 0.42 * _smooth(_clamp((z - 5.05) / (ZN - 5.05)))
+    tuck = 1 - 0.49 * _smooth(_clamp((z - 5.05) / (ZN - 5.05)))
+    # Broaden the forward plan below the glazing.
+    fore = _smooth(_clamp((z - 6.85) / 2.7))
+    keel = _smooth(_clamp((z + 5.3) / 3.2)) * _smooth(_clamp((5.25 - z) / 2.25))
+    # Blend the sides into the keel and keep the tops of the leg sleeves registered.
+    bridge = _smooth(_clamp((z + 5.85) / 3.6)) * _smooth(_clamp((5.29 - z) / 2.15))
+    relief = lower * (0.41 * keel + bridge * 0.25)
+    # Carry the underside past the bay to the back edge of the stair well.
+    # Runtime leaves and lining use the original slot return along both jambs.
+    relief += lower * 0.42 * _smooth(_clamp((z - 2.45) / 1.7)) * _smooth(_clamp((7.9 - z) / 2.65))
+    # Ease the bilges into the coaming without raising its forward seat.
+    chine = _smooth(_clamp((abs(x) - .91) / .95))
+    relief += lower * chine * 0.18 * _smooth(_clamp((z - 3.6) / 1.9)) * _smooth(_clamp((8.8 - z) / 1.95))
+    # Tangent return from the forward edge of the opening to the lip.
+    relief += lower * 0.24 * _smooth(_clamp((z - 5.3) / 1.25)) * _smooth(_clamp((10.85 - z) / 2.25))
+    # Skin stations use the width before the shoulder is flared.
+    slot = _smooth(_clamp((z - 4.25) / 0.85)) * _smooth(_clamp((8.49 - z) / 0.14))
+    slot *= 1 - _smooth(_clamp((abs(x) - 1.01) / 1.09))
+    relief *= 1 - slot
+    relief += 0.19 * lower * _smooth(_clamp((z - 8.45) / 1.2)) * (1 - bow)
+    # Blend out at the lower edge of the outermost visor pane. Preserve the
+    # original surface normals across the glazing and the bow window boss.
+    fore *= 1 - _smooth(_clamp((dy - .20) / .46))
+    # Raise the crown between the hatch and glazing.
+    canopy = _smooth(_clamp((z - 1.97) / 1.8)) * _smooth(_clamp((7.05 - z) / 1.6))
+    relief += 0.13 * canopy * _smooth(_clamp((dy - 1.62) / 0.56))
     return (
-        x * (0.65 + 0.35 * neck + amid * (0.20 * shoulder + 0.12 * lower)),
-        stripe_y(z) + dy * (0.72 + 0.28 * neck) * (tuck if dy < 0 else 1) - amid * lower * clear_stair * 0.22,
+        x * (1 + 0.115 * fore * shoulder) * (0.65 + 0.35 * neck + amid * (0.20 * shoulder + 0.12 * lower)),
+        stripe_y(z) + dy * (0.72 + 0.28 * neck) * (tuck if dy < 0 else 1) - amid * lower * clear_stair * 0.22 + relief,
         z - 0.94 * bow * (0.57 + 0.43 * bow),
     )
 
@@ -185,7 +209,7 @@ def roof_at(x, z):
 
 
 def belly_at(x, z):
-    """The shape's belly under x across at z (the envelope's belly hangs up to 0.22 m lower amidships)."""
+    """Shape-space underside before the envelope and ventral relief."""
     w = half(z)
     if abs(x) >= w:
         return stripe_y(z)
@@ -220,6 +244,9 @@ def ring_zs(rows=40):
     ring on each edge of the stair's slot and of the belly's bay so they can be cut clean."""
     edges = [OPENING['z0'], OPENING['z1'], BAY['z'][0], BAY['z'][1]]
     zs = [ZT + (ZN - ZT) * (1 - (1 - k / rows) ** 1.65) for k in range(rows + 1)]
+    if rows == 44:
+        # Keep the old well edges. The forward chart uses closer frames.
+        zs = [z for z in zs if z < 5.16] + [5.3 + i*(ZN-5.3)/40 for i in range(41)]
     return sorted([z for z in zs if all(abs(e - z) > 0.045 for e in edges)] + edges)
 
 
@@ -227,7 +254,7 @@ def ring_zs(rows=40):
 # Body: the stripe, the decks, the way in, the belly
 ###############
 
-STRIPE = {'half': 0.16, 'proud': 0.094}  # the red bumper's lip: half its height, how far it stands off the skin (0.31 of that at ZT)
+STRIPE = {'half': 0.143, 'proud': 0.094}  # the red bumper's lip: half its height, how far it stands off the skin (0.31 of that at ZT)
 # (height / half, depth / proud): the first three its dark underside
 STRIPE_SECTION = [(-1.06, -0.28), (-0.92, 0.55), (-0.42, 1), (0.54, 1), (0.96, 0.60), (1.05, -0.25)]
 LOW = C - 2.1375  # the hold's floor and the stair's head
@@ -241,7 +268,7 @@ DOOR = {'z': 5.3, 'half': 0.6, 'high': 1.95}                             # the s
 BAY = {'z': (-1.35, 3.28), 'half': (1.22, 0.86), 'deep': 0.12}
 # Round plates outlined on the belly: x, z, radius (0.69 as wide as long)
 PLATES = [(-1.48, 0.62, 0.31), (1.48, 0.62, 0.31), (0, 8.85, 0.22)]
-FAIRING = {'z': (3.72, 5.03), 'half': 0.61, 'deep': 0.32}  # the squared fairing under the belly, aft of the stair's slot
+FAIRING = {'z': (3.72, 5.03), 'half': 0.61, 'deep': 0.18}  # the squared fairing under the belly, aft of the stair's slot
 # The flush door on each flank; z leans by lean * (y - its middle)
 SIDE_DOOR = {'z': -0.2, 'y': (4.21, 5.67), 'half': 0.35, 'lean': 0.16, 'round': 0.13, 'window': 0.189, 'lock_y': 4.87}
 SERVICE = {'z': 0.53, 'y': (4.29, 4.93), 'half': 0.15, 'round': 0.072}  # the small cream service plate forward of it
@@ -265,7 +292,7 @@ def bay_half(z):
 ###############
 
 # The tail fin's outline, (z, y) round it
-MAIN_FIN = [(-1.44, 5.76), (-1.94, 6.36), (-2.9, 7.12), (-4.3, 7.88), (-5.48, 8.24), (-7.62, 8.41), (-9.8, 8.52), (-11.7, 8.59), (-11.85, 8.45), (-11.74, 8.29), (-10.08, 7.94), (-8.91, 7.58), (-7.82, 7.12), (-7.18, 6.63), (-6.69, 5.52), (-6.15, 4.94), (-4.0, 5.31), (-2.17, 5.6)]
+MAIN_FIN = [(-1.44, 5.76), (-2.28, 6.36), (-3.42, 7.01), (-4.61, 7.81), (-5.43, 8.18), (-7.62, 8.29), (-9.8, 8.38), (-11.7, 8.59), (-11.85, 8.45), (-11.74, 8.22), (-10.08, 7.60), (-8.91, 7.27), (-7.92, 6.94), (-7.14, 6.56), (-6.42, 5.44), (-6.15, 4.94), (-4.0, 5.31), (-2.17, 5.6)]
 MAIN_TIP = {'collar': (-11.67, -11.95), 'y': 8.44, 'r': 0.18, 'spike': -12.32}  # its cream collar and red spike; the spike's point is the hull's aftmost
 MAIN_ROOT = {'z': (-1.36, -5.86), 'x': (0.22, 0.56)}                            # the bolted cream strip along each side of its root, on the roof
 LOGO = {'z': -5.2, 'y': 7.01, 'size': 2.32, 'x': 0.272}                         # the roundel the page lays on each face, 2.32 m square, standing at |x| = 0.272
@@ -280,12 +307,12 @@ def main_fin_thick(z):
 ROOT = {'z': -3.1, 'y': 2.59, 'long': 1.86, 'high': 0.58, 'slope': 0.13, 'bolts': 9}
 FIN_SECTIONS = [  # a lower fin, port: centre x, y, z, chord, thickness, pitch (radians) of each section
     (2.65, 2.59, -3.10, 3.45, 0.90, 0.10),
-    (3.08, 2.41, -3.20, 3.24, 0.67, 0.18),
-    (3.42, 2.03, -3.62, 2.82, 0.57, 0.23),
-    (3.67, 1.55, -4.06, 2.30, 0.50, 0.30),
-    (3.82, 1.05, -4.54, 1.76, 0.40, 0.51),
-    (3.84, 0.63, -5.05, 1.27, 0.33, 0.84),
-    (3.77, 0.34, -5.66, 0.63, 0.29, 1.37),
+    (3.08, 2.36, -3.08, 3.60, 0.67, 0.16),
+    (3.42, 2.03, -3.23, 3.26, 0.57, 0.18),
+    (3.67, 1.58, -3.55, 3.02, 0.50, 0.25),
+    (3.82, 1.02, -3.99, 2.49, 0.40, 0.45),
+    (3.84, 0.79, -4.64, 1.47, 0.33, 0.77),
+    (3.77, 0.39, -5.54, 0.61, 0.29, 1.37),
     (3.62, 0.23, -6.31, 0.39, 0.29, 1.49),
     (3.51, 0.21, -6.95, 0.38, 0.29, 1.50),
 ]
@@ -326,7 +353,7 @@ def nozzle_mouths():
 # The window strip: five panes between x = -half, -shoulder, -center, center, shoulder, half
 VISOR = {'half': 1.65, 'center': 0.80, 'shoulder': 1.36, 'rise': 0.067, 'frame': 0.104}
 # Six portholes a flank: flank(z, y, side, 0.012); rim to 1.035 r, glass 0.795 r
-PORTS = {'z': (6.5, 5.4, 4.3, 3.2, 2.1, 1.0), 'y': C + 1.24, 'r': 0.262}
+PORTS = {'z': (4.3, 3.2, 2.1, 1.0), 'y': C + 1.24, 'r': 0.262}
 BOW_PORT = {'z': 10.40, 'a': math.pi / 2, 'r': 0.168}                            # the small porthole forward of the window strip, on the middle line
 GRILLE = {'z': (-4.89, -1.72), 'y': (4.28, 5.45), 'louvres': 11, 'round': 0.18}  # the long cream louvred grille on each aft flank
 TURRET = {'z': 3.1, 'r': 0.96, 'dome': 0.417}                                    # the dome turret on the spine, its gun toward the nose
@@ -357,7 +384,8 @@ def visor_point(x, t, lift=0.0):
 STRUTS = [(-1.25, -2.75), (1.25, 0.2)]  # the two cream struts' feet on the deck (x, z)
 # Radii, and where the sleeve ends over the deck
 STRUT = {'sleeve': 0.24, 'rod': 0.125, 'dish': 0.48, 'knuckle_y': 0.30, 'sleeve_y': 0.75}
-STRUT_TOPS = [(x, belly_at(x, z) + 0.18, z) for x, z in STRUTS]  # each strut's node: the top of its sleeve, inside the belly
+# Game pivots are measured on the original shell. The collars follow the new skin.
+STRUT_TOPS = [(-1.25, 2.121183156967163, -2.75), (1.25, 1.7155539989471436, 0.2)]
 STAIR_PIVOT = (0.0, LOW, STAIR['head'])                          # the stair's node, and the hood lips': the stair's head, at the hold's doors
 SKID_Z = STAIR['foot'] - 0.58                                    # the green skid's heel on the deck; its toe turns up 0.6 m forward
 # Everything that touches the deck
@@ -379,35 +407,35 @@ def _hex(code, k=1.0):
 
 
 PAINTS = {                                        # name: ((r, g, b), roughness, metalness); the hexes are today's code's (hull.js, kit.js)
-    'hull': (_hex('#63E18A'), 0.45, 0.0),         # the skin over the stripe, the show's bright mint (SKIN.side; top-lit #97F99A)
-    'belly': (_hex('#48B873'), 0.5, 0.0),         # the skin under the stripe (SKIN.shoulder; #218655 in its shade)
-    'hull2': (_hex('#58D68A'), 0.5, 0.0),         # a few panels a little off the hull (PAL.mucus)
+    'hull': (_hex('#5CE482'), 0.45, 0.0),         # the skin over the stripe, the show's bright mint (SKIN.side; top-lit #97F99A)
+    'belly': (_hex('#2F8D51'), 0.5, 0.0),         # the skin under the stripe (SKIN.shoulder; #218655 in its shade)
+    'hull2': (_hex('#58DE81'), 0.5, 0.0),         # a few panels a little off the hull (PAL.mucus)
     'seam': (_hex('#63E18A', 0.6), 0.6, 0.0),     # the hairline panel seams: 0.6 of the hull
     'door': (_hex('#60CD83'), 0.45, 0.0),         # the side doors' leaves, a shade off the hull
-    'stripe': (_hex('#BE242D'), 0.4, 0.0),        # the red bumper, the fins' spikes, the spine's band
-    'stripe_under': (_hex('#821C2A'), 0.5, 0.0),  # the bumper's dark lower return
-    'fin': (_hex('#116C54'), 0.45, 0.0),          # the three fins, the turret's skirt, the hatch's collar
-    'visor_frame': (_hex('#218761'), 0.45, 0.0),  # the window strip's raised frame and mullions
+    'stripe': (_hex('#AD2934'), 0.4, 0.0),        # the red bumper, the fins' spikes, the spine's band
+    'stripe_under': (_hex('#79172B'), 0.5, 0.0),  # the bumper's dark lower return
+    'fin': (_hex('#077C4F'), 0.45, 0.0),          # the three fins, the turret's skirt, the hatch's collar
+    'visor_frame': (_hex('#08775B'), 0.45, 0.0),  # the window strip's raised frame and mullions
     'visor_wall': (_hex('#195B51'), 0.6, 0.0),    # the frame's inner wall down to the glass
-    'cream': (_hex('#D7E6A9'), 0.5, 0.0),         # the trim: fin roots, plates, the bay's rim, collars
+    'cream': (_hex('#959C69'), 0.5, 0.0),         # the trim: fin roots, plates, the bay's rim, collars
     'grille': (_hex('#BBB58A'), 0.55, 0.0),       # the grilles' bezels and louvres
-    'bell': (_hex('#BCC28F'), 0.45, 0.0),         # the engine's bell
+    'bell': (_hex('#D7E59F'), 0.45, 0.0),         # the engine's bell
     'rim': (_hex('#ADB28D'), 0.4, 0.0),           # the portholes' rims, the service plates' edges
     'bronze': (_hex('#847D55'), 0.4, 0.6),        # bolts and rivets, the grilles' inner step
-    'neck': (_hex('#295C48'), 0.6, 0.0),          # the dark green neck ring between body and bell
-    'bay': (_hex('#21695F'), 0.6, 0.0),           # the belly bay's recessed door
+    'neck': (_hex('#077D50'), 0.6, 0.0),          # the dark green neck ring between body and bell
+    'bay': (_hex('#328F55'), 0.6, 0.0),           # the belly bay's recessed door
     'dark': (_hex('#223730'), 0.8, 0.0),          # vent channels, wells, the gun's root
-    'ink': (_hex('#234B3C'), 0.7, 0.0),           # the rung marks, the stencil ticks, the doors' outline seals
+    'ink': (_hex('#10231E'), 0.7, 0.0),           # the rung marks, the stencil ticks, the doors' outline seals
     'metal': (_hex('#7B8F86'), 0.4, 0.8),         # bare fittings: the antenna, hinges, the vent's slats, the handle
     'gun': (_hex('#495951'), 0.45, 0.6),          # the turret's barrel
     'glass': (_hex('#253C46'), 0.15, 0.0),        # the portholes' dark glass
-    'visor_glass': (_hex('#A4D4E1'), 0.12, 0.0),  # the window strip's pale blue panes
+    'visor_glass': (_hex('#C4EBDE'), 0.12, 0.0),  # the window strip's pale blue panes
     'dome_glass': (_hex('#80B9D8'), 0.18, 0.1),   # the turret's dome
     'lid_glass': (_hex('#8FD8F5'), 0.18, 0.1),    # the top hatch's clear bubble lid (the page draws it see-through)
-    'nozzle_face': (_hex('#514D38'), 0.7, 0.0),   # the engine's dark olive face (the page warms it as it burns)
+    'nozzle_face': (_hex('#393326'), 0.7, 0.0),   # the engine's dark olive face (the page warms it as it burns)
     'nozzle': (_hex('#393931'), 0.6, 0.2),        # the nozzles' black tubes
-    'nozzle_lip': (_hex('#736754'), 0.5, 0.3),    # their tan collars
-    'nozzle_bore': (_hex('#343545'), 0.7, 0.0),   # their bores
+    'nozzle_lip': (_hex('#272625'), 0.5, 0.3),    # their tan collars
+    'nozzle_bore': (_hex('#171422'), 0.7, 0.0),   # their bores
     'shaft': (_hex('#7FB495'), 0.75, 0.0),        # the stair well's carved walls, behind the page's lining
     'gear_cream': (_hex('#C3C692'), 0.5, 0.0),    # the struts' sleeves and dishes, the stair's oleo
     'gear_rod': (_hex('#444D4A'), 0.3, 1.0),      # the pistons
@@ -449,3 +477,5 @@ VIEWS = {                                                        # name: (camera
     'ref15-stair': ((6.5, 1.7, 15.5), (0.0, 3.0, 6.0), 50),      # 15: the nose and its stair from the deck
     'ref49-disc': ((2.6, 6.2, -12.6), (0.0, 3.97, -8.3), 45),    # 49: the nozzle disc close
 }
+
+

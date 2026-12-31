@@ -285,7 +285,12 @@ export default async ({ page, wait, shot, press, point }) => {
   await wait(900);
   await picture('pe-1-stair-foot');
 
-  // Up the stair; the doors open as the owner comes up to them.
+  // Up the stair; the doors open as the owner comes up to them, and the hold shows through.
+  await walkTo(page, [0, 0, DOOR.z + 1.1], { label: 'treads', where: 'porch' });
+  await face(page, [0, 3.0, DOOR.z], 0);
+  await until(page, (r) => r.ajar >= 0.99, 8000);
+  await wait(600);
+  await picture('pe-1b-doors-open');
   await leg('up the nose stair and through the doors', await walkTo(page, [0, 0, DOOR.z - 0.6], { label: 'up', where: 'room' }));
   await leg('into the cargo hold', await walkTo(page, IN_HOLD, { label: 'hold' }), 'hold');
   await walkTo(page, floor('hold', 0.4, 2.6), { label: 'button', tol: 0.25 });

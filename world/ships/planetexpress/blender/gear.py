@@ -1,32 +1,4 @@
-# The Planet Express ship's gear for its Blender hull: what the ship stands on and what stays on
-# the berth. Built in the contract's frame (world/ships/contract.md): metres, +z the nose, +y up,
-# the deck at y = 0, +x port. Every piece is given in ship coordinates; the model sets each node on
-# its pivot (measures.py NODES). Nothing goes below the deck: every foot stands on y = 0.
-#
-# Nodes built here:
-#   stair       the nose stair, which is also the front landing leg: seven treads with a rolled
-#               nosing and three anti-slip grooves, a deep channel stringer each side on a foot
-#               plate, three posts on square foot plates and a round rail each side with
-#               turned-down ends, and under the treads a cream oleo (sleeve, gland ring, bright
-#               rod) with a forked clevis at each end, hung from a cross tube, a knee pin, twin
-#               link plates and a green ski skid with a pivot pin across its heel (frame 05)
-#   lips        the hood round the stair's slot: a lip of the belly's green with wall thickness
-#               and a rolled edge down each long side and across the forward end, following the
-#               belly's curve, its inner face dark (frame 15)
-#   strut_aft   the starboard strut, and strut_fore the port one: a fairing collar where it leaves
-#               the belly, a cream two-stage sleeve with a bolted gland ring, the bright rod, a
-#               ball knuckle, a scissor torque link of forked plates aft with a boss at each pin,
-#               and a domed dish foot with a rolled rim (frames 06, 47)
-#   ground      left EMPTY: the page keeps today's code for the deflector, the tanks and the lamps
-#
-# For the page:
-#   - no face here is left free for livery
-#   - the stair's treads are fixed for the walk: tread i (1 to 7) has its top at y = i * rise,
-#     its middle at z = 7.4 - (i - 0.5) * 0.3 - 0.005, 0.29 deep, 1.18 wide; nothing stands over
-#     them between x = -0.55 and 0.55
-#   - the stair's rails are centred on x = +-0.615, from y 1.172 at z 7.3 to y 2.68 at z 5.42
-#   - the skid's heel pin is at (0, 0.07, 6.82) (M.SKID_Z + 0.0), its pad 0.63 wide, z 6.82 to 7.45
-#   - the struts' dish feet are 0.48 in radius at M.STRUTS on the deck
+"""Boarding stair and the single swept runner in game metres (Y up, Z forward)."""
 import math
 
 import bmesh
@@ -104,6 +76,7 @@ def treads(stand):
             grooves += [(gz + 0.007, top), (gz + 0.005, top - 0.006), (gz - 0.005, top - 0.006), (gz - 0.007, top)]
         outline = [(zb, top - t)] + nose + grooves + [(zb + 0.008, top), (zb, top - 0.008)]
         stand.add('stair', 'gear_tread', prism(outline, -0.59, 0.59))
+        stand.add('stair', 'gear_edge', kit.box(1.15, 0.016, 0.038, at=(0, top, zf - 0.043), bevel=0))
 
 
 def stringers(stand):
@@ -151,111 +124,62 @@ def rails(stand, top_line):
             stand.add('stair', 'gear_edge', plate((0, p.y, p.x), (0, q.y, q.x), 0.012, 0.585 * s, 0.645 * s))  # the post's foot plate on the flange
 
 
-def leg(stand):
-    s0, knee = Vector((0.0, 1.30, 5.55)), Vector((0.0, 0.12, 6.32))
-    v = (knee - s0).normalized()
-    half = (knee - s0).length / 2
-    stand.add('stair', 'gear_cream', turned([(0, 0.02), (0.12, 0.02), (0.12, half - 0.06), (0.15, half - 0.05),
-                                             (0.15, half - 0.01), (0, half - 0.01)], s0, v))  # the sleeve and its gland ring
-    stand.add('stair', 'metal', turned([(0, half - 0.06), (0.07, half - 0.06), (0.07, 2 * half - 0.05), (0, 2 * half - 0.05)], s0, v, 12))
-    stand.add('stair', 'gear_green', rod((-0.575, 1.34, 5.55), (0.575, 1.34, 5.55), 0.045))                                            # the cross tube
-    stand.add('stair', 'gear_edge', turned([(0, -0.10), (0.075, -0.10), (0.075, 0.10), (0, 0.10)], (0.0, 1.34, 5.55), (1, 0, 0), 12))  # the eye on the cross tube
-    stand.add('stair', 'gear_edge', turned([(0, -0.15), (0.06, -0.15), (0.06, 0.15), (0, 0.15)], tuple(knee), (1, 0, 0), 12))          # the knee pin
-    for s in SIDES:
-        x0, x1 = sorted((0.085 * s, 0.11 * s))
-        top = Vector((0.0, 1.34, 5.55))
-        stand.add('stair', 'gear_edge', plate(tuple(top), tuple(top + v * 0.16), 0.09, x0, x1))     # the upper clevis's cheeks
-        stand.add('stair', 'gear_edge', plate(tuple(knee - v * 0.16), tuple(knee), 0.085, x0, x1))  # the lower clevis's cheeks
-        x0, x1 = sorted((0.115 * s, 0.14 * s))
-        stand.add('stair', 'gear_green', plate((0, 0.12, 6.32), (0, 0.07, 6.82), 0.06, x0, x1))  # the link plates to the skid
-    skid = [(6.80, 0.055), (6.81, 0.02), (6.835, 0.0), (7.26, 0.0), (7.34, 0.02), (7.41, 0.07), (7.45, 0.14), (7.43, 0.165),
-            (7.39, 0.15), (7.33, 0.12), (7.26, 0.11), (6.835, 0.11), (6.81, 0.09)]
-    stand.add('stair', 'gear_green', prism(skid, -0.315, 0.315))
-    stand.add('stair', 'gear_edge', turned([(0, -0.35), (0.04, -0.35), (0.04, 0.35), (0, 0.35)], (0.0, 0.07, 6.82), (1, 0, 0), 8))  # the heel pin
+def outlined(stand, paint, profile, width, smooth):
+    """A 22 mm bevel doubles as an ink edge around both side faces."""
+    # The cream runner has a 34 mm rolled return. The contact patch is
+    # 712 mm wide and extends from station 6.334 to 7.186 m.
+    shape=prism(profile,-width,width,.034 if paint=='gear_cream' else .022)
+    shape.normal_update()
+    trim=shape.copy()
+    bmesh.ops.delete(trim,geom=[f for f in trim.faces if abs(f.normal.x)<.2
+                               or abs(f.normal.x)>.98],context='FACES')
+    bmesh.ops.delete(shape,geom=[f for f in shape.faces if .2<=abs(f.normal.x)<=.98],
+                     context='FACES')
+    stand.add('lips',paint,shape,smooth=smooth)
+    stand.add('lips','ink',trim,smooth=smooth)
 
 
-###############
-# The hood's lips
-###############
-
-LIP = [(0.20, -0.05), (0.17, 0.02), (0.10, 0.06), (0.045, 0.082), (0.016, 0.088), (0.0, 0.07), (0.0, -0.07)]  # (out of the slot, lift): the green lip, its edge rolled
-FACE = [(-0.003, 0.068), (-0.003, -0.06), (0.002, -0.06)]                                                     # its dark inner face, 3 mm proud of the wall
-
-
-def lip_path():
-    """(edge x, edge z, out x, out z) round the slot's two long sides and its forward end."""
-    e, z0, z1 = 0.654, M.OPENING['z0'], M.OPENING['z1']
-    r = 0.12
-    path = [(e, z0 + (z1 - r - z0) * k / 5, 1.0, 0.0) for k in range(6)]
-    for a in (45,):  # the rounded forward corner
-        c, sn = math.cos(math.radians(a)), math.sin(math.radians(a))
-        path.append((e - r + r * c, z1 - r + r * sn, c, sn))
-    for x in (e - r, 0.33, 0.0, -0.33, -(e - r)):
-        path.append((x, z1, 0.0, 1.0))
-    for a in (45,):
-        c, sn = math.cos(math.radians(a)), math.sin(math.radians(a))
-        path.append((-(e - r + r * c), z1 - r + r * sn, -c, sn))
-    path += [(-e, z1 - r - (z1 - r - z0) * k / 5, -1.0, 0.0) for k in range(6)]
-    return path
-
-
-def swept(path, section):
-    bm = bmesh.new()
-    rings = [[bm.verts.new(M.on_belly(ex + ox * o, ez + oz * o, lift)) for o, lift in section] for ex, ez, ox, oz in path]
-    count = len(section)
-    for r0, r1 in zip(rings, rings[1:]):
-        for j in range(count):
-            k = (j + 1) % count
-            bm.faces.new((r0[j], r0[k], r1[k], r1[j]))
-    bm.faces.new(rings[0])
-    bm.faces.new(list(reversed(rings[-1])))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    return bm
-
-
-def lips(stand):
-    path = lip_path()
-    stand.add('lips', 'belly', swept(path, LIP), smooth=50)
-    stand.add('lips', 'gear_edge', swept(path, FACE))
-
-
-###############
-# The struts
-###############
-
-def strut(stand, node, top):
-    x, ytop, z = top
-    base = (x, 0.0, z)
-    ring = [M.on_belly(x + 0.38 * math.cos(a), z + 0.38 * math.sin(a))[1] for a in (k * math.pi / 4 for k in range(8))]
-    yb, yt = min(ring) - 0.09, max(ring) + 0.04
-    stand.add(node, 'gear_cream', turned([(0, yb), (0.25, yb), (0.35, yt), (0, yt)], base, segments=24))  # the fairing collar
-    stand.add(node, 'gear_cream', turned([(0, 0.745), (0.235, 0.745), (0.235, 0.82), (0.205, 0.835), (0.205, 1.08),
-                                          (0.24, 1.11), (0.24, ytop + 0.02), (0, ytop + 0.02)], base, segments=24))  # the two-stage sleeve and its gland
-    for k in range(6):
-        a = (k + 0.5) * math.pi / 3
-        out = Vector((math.cos(a), 0.0, math.sin(a)))
-        stand.add(node, 'metal', hexhead(Vector(base) + Vector((0, 0.7825, 0)) + out * 0.23, out))
-    stand.add(node, 'metal', turned([(0, 0.40), (0.125, 0.40), (0.125, 0.80), (0, 0.80)], base))  # the bright rod
-    ky = M.STRUT['knuckle_y']
-    ball = [(0.16 * math.cos(math.radians(a)), ky + 0.16 * math.sin(math.radians(a))) for a in (-90, -54, -18, 18, 54, 90)]
-    stand.add(node, 'gear_cream', turned(ball, base, segments=12))  # the ball knuckle
-    stand.add(node, 'gear_cream', turned([(0, 0.0), (0.48, 0.0), (0.498, 0.025), (0.475, 0.06), (0.41, 0.13), (0.31, 0.21),
-                                          (0, 0.22)], base, segments=24))  # the domed dish, its rim rolled
-    up, apex, low = Vector((x, 0.90, z - 0.235)), Vector((x, 0.66, z - 0.44)), Vector((x, 0.43, z - 0.20))
-    for dx in (-0.045, 0.045):  # the upper arm, forked round the lower
-        stand.add(node, 'gear_cream', plate(up, apex, 0.06, x + dx - 0.011, x + dx + 0.011))
-    stand.add(node, 'gear_cream', plate(apex, low, 0.06, x - 0.025, x + 0.025))
-    for p in (up, apex, low):  # a boss on each pin
-        stand.add(node, 'metal', turned([(0, -0.07), (0.03, -0.07), (0.03, 0.07), (0, 0.07)], tuple(p), (1, 0, 0), 8))
-    stand.add(node, 'gear_cream', kit.box(0.12, 0.07, 0.09, at=(x, 0.90, z - 0.205), bevel=0.0))  # the lugs on the sleeve
-    stand.add(node, 'gear_cream', kit.box(0.06, 0.07, 0.08, at=(x, 0.43, z - 0.17), bevel=0.0))   # and on the knuckle
+def runner(stand):
+    # Sections traced from the pad profile. The curved heel rolls upwards
+    # behind the spring and the toe narrows to a shallow cream return.
+    sole = [(4.91,.53),(5.18,.369),(5.52,.273),(5.97,.19),
+            (6.36,.136),(6.87,.126),(7.40,.136),(7.76,.173),
+            (7.91,.159),(7.89,.086),(7.45,.028),(7.22,0),
+            (6.30,0),(5.94,.038),(5.58,.127),(5.21,.30),(4.91,.4)]
+    spring = [(5.12,1.76),(5.48,1.76),(5.60,1.48),(5.88,1.19),
+              (6.19,.888),(6.49,.608),(6.79,.392),(7.08,.21),
+              (7.65,.196),(7.75,.174),(7.19,.128),(6.64,.116),
+              (5.755,.157),(5.764,.305),(5.731,.50),(5.69,.696),
+              (5.56,.89),(5.34,1.089),(5.15,1.26),(5.05,1.46)]
+    # The shadow follows the front rake and curls over the top of the sole.
+    edge = [(5.57,1.395),(5.80,1.10),(6.07,.804),(6.38,.519),
+            (6.70,.289),(6.98,.168),(7.25,.171),(7.09,.231),
+            (6.80,.411),(6.50,.628),(6.20,.908),(5.89,1.21),
+            (5.62,1.49)]
+    # The sweep stays below the stair treads in the boarding pose.
+    outlined(stand,'gear_cream',sole,.39,42)
+    outlined(stand,'hull',spring,.245,48)
+    stand.add('lips','gear_green',prism(edge,-.252,.252,.008),smooth=42)
+    # Rake follows the underside of the seven fixed tread planes in the
+    # boarding pose. There is no protrusion through the walking surface.
+    for side in SIDES:
+        pivot=(side*.26,1.105,5.60)
+        stand.add('lips','gear_cream',turned([(0,-.04),(.235,-.04),(.239,.018)],
+                  pivot,(side,0,0),16),smooth=38)
+        stand.add('lips','ink',turned([(.239,.018),(.218,.054)],
+                  pivot,(side,0,0),16),smooth=38)
+        stand.add('lips','gear_cream',turned([(.218,.054),(0,.054)],
+                  pivot,(side,0,0),16),smooth=38)
+        stand.add('lips','metal',turned([(0,.052),(.132,.052),(.116,.086),(0,.086)],
+                  pivot,(side,0,0),16),smooth=38)
 
 
 def build(stand):
     treads(stand)
-    top_line = stringers(stand)
-    rails(stand, top_line)
-    leg(stand)
-    lips(stand)
-    strut(stand, 'strut_aft', M.STRUT_TOPS[0])
-    strut(stand, 'strut_fore', M.STRUT_TOPS[1])
+    top_line=stringers(stand)
+    rails(stand,top_line)
+    runner(stand)
+    # Registration meshes stay inside the shell at the two animation axes.
+    # They have no external geometry or weight-bearing surfaces.
+    for key, pivot in zip(('strut_aft','strut_fore'),M.STRUT_TOPS):
+        stand.add(key,'gear_edge',kit.box(.042,.042,.042,at=(pivot[0],pivot[1]+.48,pivot[2]),bevel=0))

@@ -114,14 +114,17 @@ function pitchAt(parts, pitch) {
 function stow(parts, up) {
   const fold = between(up, 0, 1);
   for (const [gear, mount] of parts.mounts) {
-    const stair = gear === parts.stair;
     gear.visible = fold < 0.97;
     gear.scale.setScalar(Math.max(0.001, 1 - fold));
-    if (stair) gear.rotation.x = -0.52 * fold;
+    gear.rotation.x = -0.52 * fold;                 // the stair and the ski under it, as one
     gear.position.copy(mount).sub(parts.turnOffset.copy(mount).multiplyScalar(1 - fold).applyQuaternion(gear.quaternion));
   }
   const shut = between(up, 0.68, 1);
-  for (const leaf of parts.leaves) leaf.rotation.z = -leaf.userData.side * Math.PI / 2 * (1 - shut);
+  for (const leaf of parts.leaves) {
+    leaf.rotation.z = -leaf.userData.side * Math.PI / 2 * (1 - shut);
+    leaf.visible = shut > 0;                        // folded, its curve would stand through the shaft's wall
+  }
+  parts.lining.visible = shut < 1;                  // its walls end lower than the leaves over it
   parts.well.material.opacity = 0.3 * (1 - shut);
 }
 

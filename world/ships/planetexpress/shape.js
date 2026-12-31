@@ -138,11 +138,30 @@ STAIR.foot = STAIR.head + STAIR.risers * STAIR.tread;     // 7.4
 STAIR.rise = LOW / STAIR.risers;                          // 0.252
 // The tread's height at z along the stair.
 export const stairY = (z) => STAIR.rise * Math.min(STAIR.risers, Math.max(0, Math.ceil((STAIR.foot - z) / STAIR.tread - 1e-9)));
-// The slot in the belly the stair comes down out of, under its grey hood, from the doors forward
-// far enough that the eye stays under the hull all the way up.
-export const OPENING = { half: 0.66, z0: STAIR.head, z1: 8.35 };
-// the lit shaft over it, up to just under the main deck
-export const SHAFT = { half: 0.66, top: LOW + 2.02 };
+// The slot in the belly the stair and the ski come down out of, from the doors forward far enough that the
+// eye stays under the hull all the way up.
+export const OPENING = { z0: STAIR.head, z1: 7.985 };
+// The belly round the slot as the model has it (blender/sections.py), at stations `z` along it: how high its `lip`
+// hangs, the edge cut in the skin 0.69 m either side of the middle; the `skin` where the leaves that close it are
+// hinged, 0.74 m out; and how far the belly hangs lower than that along the middle (`sag`), as it does fore and aft
+// of the slot.
+export const SLOT = {
+  z: [5.3, 5.5, 5.8, 6.1, 6.3, 6.5, 6.7, 6.9, 7.1, 7.3, 7.5, 7.7, 7.85, 7.985],
+  lip: [1.372, 1.423, 1.529, 1.685, 1.827, 1.992, 2.19, 2.394, 2.591, 2.763, 2.901, 3.006, 3.064, 3.105],
+  skin: [1.383, 1.44, 1.547, 1.701, 1.841, 2.007, 2.203, 2.404, 2.599, 2.769, 2.906, 3.009, 3.066, 3.107],
+  sag: [0.074, 0.07, 0.063, 0.057, 0.053, 0.049, 0.044, 0.04, 0.036, 0.032, 0.027, 0.023, 0.02, 0.017],
+};
+function along(heights, z) {
+  const k = Math.min(SLOT.z.length - 2, Math.max(0, SLOT.z.findIndex((station) => station > z) - 1));
+  const t = clamp((z - SLOT.z[k]) / (SLOT.z[k + 1] - SLOT.z[k]));
+  return heights[k] + (heights[k + 1] - heights[k]) * t;
+}
+const after = (heights, z) => (z >= SLOT.z.at(-1) ? heights.at(-1) : along(heights, z));
+export const lipAt = (z) => after(SLOT.lip, z);
+export const skinAt = (z) => after(SLOT.skin, z);
+export const sagAt = (z) => after(SLOT.sag, z);
+// the lit shaft over it, up to just under the main deck, as wide as the slot
+export const SHAFT = { half: 0.685, top: LOW + 2.02 };
 // the doors at the stair's head, into the hold
 export const DOOR = { z: STAIR.head, half: 0.6, high: 1.95 };
 
@@ -150,29 +169,29 @@ export const DOOR = { z: STAIR.head, half: 0.6, high: 1.95 };
 // Windows and marks
 ///////////////
 
-// The window strip on top of the nose (13, 08, 15): three panes in a raised frame on the skin,
-// from its head (aft) to its sill (forward), `half` either side of the middle; the middle pane
-// spans `mid` either side and is the longest, the end panes are raked back by up to `rake` at their
-// outer ends. y, a and b are the strip seen from dead ahead, as an ellipse round it: its middle over
-// the stripe aft, its half width and its half height.
-export const WIN = { head: 7.6, sill: 9.6, half: 1.3, mid: 0.6, rake: 0.5, y: 1.2, a: 1.3, b: 0.36 };
-WIN.panes = [[-WIN.half, -WIN.mid], [-WIN.mid, WIN.mid], [WIN.mid, WIN.half]];
-// A point of the strip: x across, t from 0 at its head to 1 at its sill, `lift` off the skin.
-export function winAt(x, t, lift = 0) {
-  const back = WIN.rake * clamp((Math.abs(x) - WIN.mid) / (WIN.half - WIN.mid)) ** 1.5;
-  const z = WIN.head + (WIN.sill - WIN.head) * t - back * (1 - 0.6 * t);
-  const y = roofAt(x, z);
-  if (!lift) return [x, y, z];
-  const a = angleAt(z, y, x >= 0 ? 1 : -1);
-  const n = normalAt(z, a);
-  return [x + n.x * lift, y + n.y * lift, z + n.z * lift];
+// The window strip on the nose (13, 46, 50, 51), measured on the model (blender/windscreen.py): four
+// panes in one wide wrap, two a side of the bar in the middle, from their head (aft) to their sill
+// (forward). `mid` is how far the foremost pane reaches from the middle and `half` the strip; the panes'
+// corners are given to port, from the middle out, and the two sides are alike. y, a and b are the strip seen from dead ahead, as an ellipse round it: its middle
+// over the stripe aft, its half width and its half height.
+export const WIN = { head: 8.4, sill: 8.95, half: 1.9, mid: 0.95, y: 0.47, a: 1.9, b: 0.17 };
+const HEAD = [[0, 4.496, 8.4], [0.92, 4.54, 8.1], [1.284, 4.565, 7.762], [1.68, 4.514, 7.384]];
+const SILL = [[0, 4.225, 8.94], [1, 4.325, 8.5], [1.4, 4.38, 8.13], [1.898, 4.306, 7.708]];
+// A point of the strip: x across, t from 0 at its head to 1 at its sill.
+export function winAt(x, t) {
+  const from = Math.max(0, HEAD.findLastIndex(([corner], i) => i < HEAD.length - 1 && Math.abs(x) >= corner));
+  const along = clamp((Math.abs(x) - HEAD[from][0]) / (HEAD[from + 1][0] - HEAD[from][0]));
+  const [head, sill] = [HEAD, SILL].map((edge) => edge[from].map((v, k) => v + (edge[from + 1][k] - v) * along));
+  return [x, head[1] + (sill[1] - head[1]) * t, head[2] + (sill[2] - head[2]) * t];
 }
 
-// The portholes: one row a side, six, evenly spaced, high on the shoulder (06, 11), their middles
-// at `y` over the deck; their rims and glass. portAt(i, side) is the middle of one on the skin.
-export const PORTS = { z: [6.5, 5.4, 4.3, 3.2, 2.1, 1.0], y: C + 1.24, rim: 0.36, glass: 0.25 };
-PORTS.a = angleAt(3.2, PORTS.y);                    // their angle round the section, about the row's middle
-export const portAt = (i, side = 1, lift = 0) => onSkin(PORTS.z[i], angleAt(PORTS.z[i], PORTS.y, side), lift);
+// The portholes: one row a side, four, evenly spaced, high on the shoulder (05, 01): the middles of their
+// glass as the model has them, to port and from the nose aft. portAt(i, side) is the middle of one.
+export const PORTS = {
+  z: [4.303, 3.202, 2.101, 1.0], y: C + 1.15, rim: 0.36, glass: 0.25,
+  at: [[2.178, 5.105, 4.303], [2.264, 5.056, 3.202], [2.308, 5.052, 2.101], [2.310, 5.051, 1.0]],
+};
+export const portAt = (i, side = 1) => [side * PORTS.at[i][0], ...PORTS.at[i].slice(1)];
 
 // The cream hatch panel on each flank amidships, just aft of the portholes and in line with them
 // (01, 06, 11), with black rung marks over and under the stripe; inside, the round airlock door.
@@ -183,11 +202,10 @@ export const AIRLOCK = { z: -0.2, a: angleAt(-0.2, C + 0.95), wide: 0.75, tall: 
 ///////////////
 
 // Where the ship touches the deck, landed (05, 06, 12): the red tips of its two lower fins at the
-// back, and the dish feet of the two cream struts under the belly, forward of them. The nose stair
-// is its third leg. [x, z] each.
+// back, and forward the sole of the one curved ski under its nose, which comes down with the stair over it
+// (`SKI`: half the width of its sole, and from where to where that is on the deck).
 export const TIPS = [[-3.45, -7.7], [3.45, -7.7]];
-export const STRUTS = [[-1.25, -2.75], [1.25, 0.2]];
-export const FEET = [...STRUTS, ...TIPS];
+export const SKI = { half: 0.356, z0: 6.33, z1: 7.19 };
 // The lower fins are fixed to the hull and fold nowhere: landed, each lies along the deck on its
 // lower edge, from its red tip forward (05: the edge level on the pad; 06, 12: the red tip on the
 // floor). Where the hull itself is on the deck, then, for the contract's check: a strip a fin.

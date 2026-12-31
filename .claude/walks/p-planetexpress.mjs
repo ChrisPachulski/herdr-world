@@ -32,36 +32,38 @@ const { HELM, inRoom } = await import(path.join(partsPath, 'plan.js'));
 const { controls } = await import(path.join(partsPath, 'bridge.js'));
 const { SECONDS, STAGE } = await import(path.join(partsPath, 'darkmatter.js'));
 const SPACE = '#020306';                                            // the sky of a frame taken in space
-const TALL = 600;                                                   // every shot's height
+const TALL = Number(process.env.TALL ?? 600);                       // every shot's height
 // The frames' shapes: seasons 1 to 4 are 4:3 inside a 16:9 frame, season 7 is 16:9.
 const WIDE = new Set(['09', '16', '17', '30', '31', '33', '36', '38', '40', '49', '51', '52', '53', '54', '55']);
 
-// Outside, docked, in the hull's coordinates. `sky` draws only the hull against that colour; `up`
-// is the camera's up, for a frame where the ship is rolled or climbing; `fly` takes it again in orbit
-// from outside; `note` and `missing` go on our half's label.
+// Outside, docked, in the hull's coordinates: each still's own camera as the hull's model was fitted to it:
+// the eye, the way it looks, its up, its focal length in pixels of a 1600 x 900 picture, and where its
+// lens's axis meets that picture. `sky` draws only the hull against that colour; `fly` takes it again in
+// orbit from outside; `note` and `missing` go on our half's label.
+const filmed = (n, eye, ahead, up, f, c, more) => ({ n, eye, look: eye.map((v, k) => v + 10 * ahead[k]), up, fov: (360 / Math.PI) * Math.atan(450 / f), lens: [(800 - c[0]) / 800, (c[1] - 450) / 450], wide: true, ...more });
 const OUTSIDE = [
-  { n: '01', eye: [-28, 5.2, -0.75], look: [0, 4.45, -0.7], fov: 39, sky: SPACE, fly: true },
-  { n: '02', eye: [-36, 5, 0], look: [0, 6, 0.5], fov: 30, sky: SPACE, fly: true, note: 'the asteroids not ours' },
-  { n: '03', eye: [-28, -2.5, 15.5], look: [0, 4.35, -0.35], fov: 35, up: [0, 1, 0.2], sky: '#3FDCC8', fly: true },
-  { n: '04', eye: [-24, -5, 5], look: [0, 4.35, -0.8], fov: 43, up: [0, 1, 0.64], sky: '#3A9AD0', fly: true },
-  { n: '05', eye: [-34, 9, 0], look: [0, 5, -0.5], fov: 34, note: 'on its berth; the pad and the dome not ours' },
-  { n: '06', eye: [9, 2.0, -15.5], look: [0, 6.0, -3], fov: 55, note: 'on its berth in our hangar' },
-  { n: '07', eye: [0, 5.35, -24.5], look: [0, 4.4, -7.5], fov: 42, sky: '#3F6F78', fly: true, note: 'the full tripod from directly aft' },
-  { n: '08', eye: [-15, 13, 28], look: [0, 4.8, 0], fov: 31, sky: SPACE, fly: true },
-  { n: '09', eye: [-1.0, 8.9, -3.5], look: [0, 6.5, 2.5], fov: 66, sky: SPACE, note: 'the spine: vent, finned panel, red band, top hatch' },
-  { n: '10', eye: [-2.15, 8.15, 3.5], look: [0, 6.60, 1.44], fov: 36, sky: '#7FC8E8', note: 'the open bubble hatch' },
-  { n: '11', eye: [-18, 4, 4], look: [0, 7, 3], fov: 42, sky: '#173A4A', fly: true },
-  { n: '12', eye: [-4.1, 0.6, 4.75], look: [0, 2, -0.2], fov: 65, note: 'trapezoid bay, inspection plates and landing gear' },
-  { n: '13', eye: [-9.5, 7.0, 9.0], look: [0, 5.2, 9.0], fov: 36, sky: '#4FD6C8', note: 'the window strip on the nose' },
-  { n: '15', eye: [4.6, 0.95, 14.9], look: [0, 2.55, 7.9], fov: 52, note: 'nose, boarding slot and stair' },
-  { n: '46', eye: [-14, 9, 19], look: [0, 5.5, 3], fov: 36, note: 'on its berth; the pad not ours' },
-  { n: '47', eye: [14, 1.8, -14], look: [0, 5.5, -8], fov: 46, note: 'on its berth, from low behind' },
-  { n: '48', eye: [-6, 5.2, -0.5], look: [0, 5.1, -0.3], fov: 30, note: 'the side door' },
-  { n: '49', eye: [1.7, 5.45, -12.9], look: [0, 4.0, -8.35], fov: 47, sky: SPACE, note: 'the cold engine face and pilot bore' },
-  { n: '50', eye: [-8, 1.6, 13.5], look: [0, 4.3, 8.4], fov: 46, sky: '#7FD0E0', note: 'the windshield and full nose lip' },
-  { n: '41', eye: [-14, 40, -30], look: [0, 4, 0], fov: 45, note: 'our hangar: the shared bay, not the Planet Express shed' },
+  filmed('01', [-16.694, 1.795, -2.278], [0.9639, -0.26522, -0.02364], [0.2656, 0.964, 0.0152], 957.5, [773.3, 751.9], { sky: SPACE, fly: true }),
+  filmed('02', [-114.61, -12.4, -4.571], [0.9832, 0.18251, 0.00224], [-0.1823, 0.9816, 0.0566], 4809.1, [795.3, 452.9], { sky: SPACE, fly: true, note: 'the asteroids not ours' }),
+  filmed('03', [-20.64, -6.956, 16.941], [0.7202, 0.38661, -0.57606], [-0.3371, 0.9207, 0.1965], 1361.6, [710.4, 442.5], { sky: '#3FDCC8', fly: true }),
+  filmed('04', [-27.226, -6.356, -0.917], [0.95941, 0.28063, 0.02796], [-0.2603, 0.843, 0.4708], 1501, [774.7, 452.3], { sky: '#3A9AD0', fly: true }),
+  filmed('05', [-34.311, 9.263, 1.146], [0.98973, -0.14217, -0.01474], [0.1412, 0.9885, -0.0532], 1286.6, [768.1, 430.5], { note: 'on its berth; the pad and the dome not ours' }),
+  filmed('06', [13.815, 0.625, -17.359], [-0.67515, 0.15475, 0.72126], [0.1386, 0.9869, -0.082], 1611.6, [823.4, 465.9], { note: 'on its berth in our hangar' }),
+  filmed('07', [-6.631, 11.569, -33.894], [0.18921, -0.35209, 0.91664], [-0.0534, 0.9284, 0.3676], 1818.6, [794.9, 454], { sky: '#3F6F78', fly: true }),
+  filmed('08', [-9.522, 7.054, 27.173], [0.35209, -0.12553, -0.92751], [0.0993, 0.9904, -0.0963], 1574.5, [805.7, 442.3], { sky: SPACE, fly: true }),
+  filmed('09', [-4.96, 10.22, -6.35], [0.51943, -0.47545, 0.71003], [0.4681, 0.8535, 0.2291], 2560.8, [640, 572], { sky: SPACE, note: 'the spine: vent, finned panel, red band, top hatch' }),
+  filmed('10', [-2.945, 9.213, 10.598], [0.31147, -0.29103, -0.90459], [0.0949, 0.9567, -0.2751], 6239.9, [799, 279], { sky: '#7FC8E8', note: 'the open bubble hatch' }),
+  filmed('11', [-18.809, 0.759, -2.535], [0.9454, 0.1483, 0.29021], [-0.1628, 0.9863, 0.0264], 2456.2, [815, 456], { sky: '#173A4A', fly: true }),
+  filmed('12', [-42.928, -6.165, -2.667], [0.98778, 0.13977, -0.06901], [-0.1328, 0.9864, 0.0971], 4472.2, [800, 459], { sky: '#57D0C0', note: 'the underside; the still\'s eye is below our deck' }),
+  filmed('13', [-30.389, 2.923, 15.055], [0.9795, 0.03807, -0.1978], [-0.0397, 0.9992, -0.0043], 10273.6, [1063.4, 435.4], { sky: '#4FD6C8', note: 'the window strip on the nose' }),
+  filmed('15', [6.398, 2.376, 15.772], [-0.67094, 0.05138, -0.73973], [-0.0666, 0.9894, 0.1292], 1415.8, [809.8, 500.7], { note: 'nose, boarding slot and stair' }),
+  filmed('46', [-18.144, 7.018, 29.848], [0.50595, -0.09127, -0.85772], [-0.2017, 0.9543, -0.2205], 1682.4, [808.6, 452.5], { note: 'on its berth; the pad not ours' }),
+  filmed('47', [29.875, -6.177, -29.965], [-0.6287, 0.1952, 0.75275], [0.0767, 0.9788, -0.1898], 2028.4, [808.2, 458], { sky: SPACE, note: 'from low behind; the still\'s eye is below our deck' }),
+  filmed('48', [-14.407, 2.516, -0.266], [0.98697, 0.14538, -0.06901], [-0.133, 0.9783, 0.1589], 4716.6, [843, 535], { note: 'the side door' }),
+  filmed('49', [3.169, 8.811, -17.623], [-0.29451, -0.38078, 0.87651], [-0.3213, 0.9033, 0.2844], 5651.8, [603.3, 552.3], { sky: SPACE, note: 'the cold engine face and pilot bore' }),
+  filmed('50', [-5.632, 3.427, 17.732], [0.54513, -0.02512, -0.83797], [-0.2015, 0.9663, -0.1601], 2251.4, [794.2, 415.7], { sky: '#7FD0E0', note: 'the windshield and full nose lip' }),
+  filmed('41', [20.274, 22.842, 16.978], [-0.58335, -0.51851, -0.62518], [-0.3607, 0.855, -0.3726], 1435.8, [818, 428], { note: 'our hangar: the shared bay, not the Planet Express shed' }),
+  filmed('51', [-9.22, 6.19, 47.501], [0.18682, -0.04803, -0.98122], [0.0453, 0.9982, -0.0402], 1667.1, [801, 449.1], { sky: SPACE, fly: true }),
   { n: '44', eye: [-6.3, 4.55, -11.1], look: [0, 4.2, -7.7], fov: 48, sky: SPACE, fly: true },
-  { n: '51', eye: [7, 6.2, 58], look: [0, 6, 0], fov: 24, sky: SPACE, fly: true },
 ];
 // Look inboard nearly square to the hull, so the cradle's toothed arc stands clear before the near fin as
 // in the still, with the deflector's floor below and height enough above for the release.
@@ -310,7 +312,7 @@ const toWorld = (page, view) => page.evaluate((v) => {
   const V = w.camera.position.constructor;
   const at = (p) => new V(...p).applyMatrix4(w.peHome).toArray();
   const dir = (p) => new V(...p).transformDirection(w.peHome).toArray();
-  return { eye: at(v.eye), look: at(v.look), up: v.up ? dir(v.up) : null, fov: v.fov, sky: v.sky ?? null };
+  return { eye: at(v.eye), look: at(v.look), up: v.up ? dir(v.up) : null, fov: v.fov, lens: v.lens, sky: v.sky ?? null };
 }, view);
 
 // Outside in the hangar: the other ships hidden, and whatever of the hangar stands between the eye
@@ -456,7 +458,7 @@ export default async ({ page, wait, press, point, evalIn }) => {
   for (const view of wanted(OUTSIDE)) {
     const v = await toWorld(page, view);
     const hidden = await clear(page, v);
-    await fit(page, view.n);
+    await fit(page, view.n, view.wide);
     await pin(page, v);
     await bare(page);
     await wait(1400);
@@ -591,8 +593,8 @@ export default async ({ page, wait, press, point, evalIn }) => {
       await wait(1500);
       console.log('looking out', JSON.stringify((await rep(page)).view));
       for (const view of fly) {
-        await fit(page, view.n);
-        await pin(page, { craft: { eye: view.eye, look: view.look, up: view.up }, fov: view.fov, sky: view.sky });
+        await fit(page, view.n, view.wide);
+        await pin(page, { craft: { eye: view.eye, look: view.look, up: view.up }, fov: view.fov, lens: view.lens, sky: view.sky });
         await bare(page);
         await wait(1400);
         const found = await page.evaluate(() => window.herdrWorld.pinFound);
