@@ -317,6 +317,16 @@ def badges():
     margin = abs(v - np.where(double, 96, 125)) - np.where(double, 83, 49)
     paint((margin > 0) & (margin < 3) & (abs(u-256) < 234),
           (0.47, 0.55, 0.58))
+    # The spare 64 texel strip above the ten labels holds a countersunk
+    # fastener at four texels/mm. Relief gives the hex rim and slotted drive.
+    a, b = abs(x - 128), abs(y - 992)
+    r = np.maximum(a, 0.5*a + 0.866*b)
+    field = (a <= 31) & (b <= 30)
+    paint(field, (0.43, 0.53, 0.59), 0)
+    paint(r < 25, (0.09, 0.13, 0.18), -0.00045)
+    paint(r < 21, (0.88, 0.93, 0.96), 0.00074)
+    paint(r < 18, (0.65, 0.75, 0.81), 0.0001)
+    paint((r < 14) & (abs(x + y - 1120) < 4), (0.08, 0.11, 0.15), -0.00064)
     tile("sign", h, 1, rgb + grain[..., None])
 
 
@@ -519,11 +529,14 @@ def maps() -> None:
     )
     tile("plate", h, PLATE_TILE, tone[..., None] * np.array([0.98, 1.0, 1.0], np.float32))
 
-    # Perforated runner between the arches. The larger transverse webs are mesh.
-    a, b = abs(x * 32 % 1 - 0.5), abs(up * 8 % 1 - 0.5)
-    raised = np.maximum(np.clip((a - 0.29) * 7, 0, 1), np.clip((b - 0.435) * 24, 0, 1))
-    h = raised * 0.0013 + fine * 0.00002
-    tile("deck", h, 0.32, (0.24 + 0.59 * raised + 0.04 * fine)[..., None] * np.array([0.97, 1, 1]))
+    # The runner is textured. The two light wells have open metal grilles.
+    # A 20 x 40 mm cell. Blend through a 2 mm rolled shoulder and
+    # keep 6 mm of flat crest on both axes for the distant mip levels.
+    a = abs(x * 16 % 1 - 0.5) * 0.020
+    b = abs(up * 8 % 1 - 0.5) * 0.040
+    raised = np.clip((0.005 - np.minimum(a, b)) / 0.002, 0, 1)
+    h = raised * 0.00074 + fine * 0.000014
+    tile("deck", h, 0.32, (0.315 + 0.305 * raised + 0.02 * fine)[..., None] * np.array([0.97, 1, 1]))
 
 
 kit.reset()
@@ -778,28 +791,41 @@ def door(at, u, i, reverse=False):
 
 
 def handle(f, x, y=1.16, h=0.48, depth=0.104, radius=0.015, foot=0.026):
-    # A pressed escutcheon seats on the lining. No second plate inside it.
-    for s in (-1, 1):
-        cy = y + s * h / 2
-        panel(f, "edge", x, cy, 0.094, 0.072, foot + 0.007, 0.021, foot - 0.001, 0.008)
-        # Forged rectangular tang. Run four flats from the socket to
-        # the clipped end and break each corner with a triangular shoulder.
-        boss = bmesh.new()
+    # A pressed flange carries a die-cast, tapered socket at each end.
+    # The short door version shares the flange with the deep wall grab.
+    for sign in (-1, 1):
+        cy = y + sign * h / 2
+        flange = shape(x, cy, 0.094, 0.072, 0.023)
+        f("steel", framed(flange, [], foot + 0.007, 0.008, foot - 0.001))
+        # Broad roots, narrowing shoulders and a clipped nose over the tube.
         end = depth + radius + 0.002
-        low = [boss.verts.new((*p, foot + 0.006)) for p in shape(x, cy, 0.046, 0.048)]
-        cap = flat(boss, [shape(x, cy, 0.036, 0.038, 0.004)], end)[0]
-        for i, v in enumerate(low):
-            j = (i + 1) % 4
-            boss.faces.new((v, low[j], cap[2*j], cap[2*i+1]))
-            boss.faces.new((v, cap[2*i+1], cap[2*i]))
-        boss.normal_update()
-        f("edge", boss)
+        casting = bmesh.new()
+        loops = []
+        for half, reach, level in [(0.026, 0.029, foot + 0.006),
+                                   (0.019, 0.020, end - 0.007)]:
+            loops.append([casting.verts.new((x + dx, cy + dy, level))
+                          for dx, dy in rect(-half, -reach, half, reach)])
+        root, neck = loops
+        bridge(casting, root, neck)
+        # Two clipped outer shoulders on each socket, with the inner
+        # corners keyed to the grip. Rotate the lower casting half a turn.
+        profile = [(-13, -14), (13, -14), (13, 9), (8, 14), (-8, 14), (-13, 9)]
+        cap = [casting.verts.new((x + sign * dx/1000, cy + sign * dy/1000, end))
+               for dx, dy in profile]
+        if sign < 0:
+            neck = neck[2:] + neck[:2]
+        for i, (a, b) in enumerate(((0, 1), (1, 2), (3, 4), (5, 0))):
+            casting.faces.new((neck[i], neck[(i + 1) % 4], cap[b], cap[a]))
+        casting.faces.new((neck[2], cap[3], cap[2]))
+        casting.faces.new((neck[3], cap[5], cap[4]))
+        casting.faces.new(cap)
+        casting.normal_update()
+        f("pipe", casting)
         for side in (-1, 1):
-            # Square-drive flush retainers with the slot parallel to the grip.
+            # Flush hex heads with a dark drive cut into each face.
             bolt = x + side * 0.033
-            f("pipe", sheet(shape(bolt, cy, 0.009, 0.009), foot + 0.0075))
-            f("seal", sheet(shape(bolt, cy, 0.002, 0.006), foot + 0.008))
-    f("steel", rod(radius, h, (x, y, depth), "y", 24))
+            f("sign_map", sheet(shape(bolt, cy, 0.013, 0.013), foot + 0.00745))
+    f("pipe", rod(radius, h, (x, y, depth), "y", 24))
 
 
 def wall(f, start, end, h=2.48, opening=None):
@@ -825,6 +851,33 @@ def kick(f, centre, width, height, top, back):
     f("steel", lip)
     for sign in (-1, 1):
         f("edge", sheet(shape(centre, sign * (height * 0.5 - 0.042), width - 0.119, 0.007), top + 0.01))
+
+
+def footlight(f, width, height, depth, bevel, base, gap):
+    """A removable opal cassette with a bead, gasket and four captive bolts."""
+    # Horizontal end lands are shallower on the full-width kick units.
+    seat = shape(0, 0, width + 0.026, height + 2*gap, bevel + 0.013)
+    # Recess the gasket against the casting. Bridge to the lens rim on a slope.
+    outer = inset(seat, -0.009 if width > 0.9 else -0.012)
+    f("seal", ring(outer, 0.009, base + 0.001))
+    rim = bmesh.new()
+    for row, (path, level) in enumerate(((inset(outer, 0.004), base),
+                                         (seat, depth - 0.004),
+                                         (inset(seat, 0.006), depth - 0.004))):
+        loop = [rim.verts.new((*point, level)) for point in path]
+        if row:
+            bridge(rim, previous, loop)
+        previous = loop
+    rim.normal_update()
+    f("pipe", rim)
+    # Mounts sit clear of the outer gasket.
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            px = sx * (width * 0.5 - 0.045)
+            py = sy * (height * 0.5 + gap + 0.020)
+            f("edge", framed(shape(px, py, 0.024, 0.019), [], base + 0.001, 0.001, base))
+            f("pipe", sheet(shape(px, py, 0.014, 0.014, 0.004), base + 0.002))
+            f("seal", sheet(shape(px, py, 0.008, 0.003), base + 0.003))
 
 
 def arch(z):
@@ -867,18 +920,15 @@ def arch(z):
     for sign in (-1, 1):
         # Flush screws with dark centre drives and two cover strap seams.
         if z < 7:
-            for y in (0.452, 1.897):
-                arch_face("seal", sheet(shape(sign * 1.076, y, 0.012, 0.004), 0.0127))
             for y in (0.329, 1.793):
                 arch_face("edge", sheet(shape(sign * 1.088, y, 0.116, 0.004), 0.0123))
         for y in (0.452, 0.528, 1.815, 1.897):
-            arch_face("edge", sheet(shape(sign * 1.076, y, 0.024, 0.024, 0.007), 0.0124))
+            arch_face("sign_map", sheet(shape(sign * 1.076, y, 0.013, 0.013), 0.0127))
         if 3 < z < 4:
             # Line of countersunk fasteners along the corner doubler.
             for i in (6, 7, 8, 9):
                 x, y = path[i]
-                arch_face("edge", sheet(shape(sign * (x + 0.042), y + 0.045, 0.014, 0.014, 0.004), 0.022))
-                arch_face("seal", sheet(shape(sign * (x + 0.042), y + 0.045, 0.007, 0.003), 0.023))
+                arch_face("sign_map", sheet(shape(sign * (x + 0.042), y + 0.045, 0.013, 0.013), 0.022))
         if z <= 6.2:
             add("panel_map_dark", swept([(sign * x, y) for x, y in path[5:11]], z - 0.019, z, -0.059, 0.014))
 
@@ -912,6 +962,29 @@ def arch(z):
             panel(mount, "panel_map_dark", 0, 0, width + 0.088, height + 0.084,
                   0.022, 0.019, -0.015, 0.009)
             lamp(mount, mat, 0, 0, width, height, 0.038, 0.017)
+            if y < 1:
+                # Replaceable heel casting. A metal step surrounds the rubber
+                # liner. The original light stays in its calibrated plane.
+                footlight(mount, width, height, 0.038, 0.012, 0.022, 0.014)
+                for flank in (-1, 1):
+                    mount("steel", sheet(shape(flank * 0.104, 0, 0.012, 0.054, 0.004), 0.0224))
+                # Grooved inspection cover and latch on the sloping return.
+                service = [(0.922, 0.185), (0.987, 0.239), (1.146, 0.160),
+                           (1.122, 0.105), (1.014, 0.109)]
+                f("seal", framed(service, [], 0.017, 0.007, 0.008))
+                f("steel", ring(inset(wound(service), 0.013), 0.004, 0.018))
+                for j in range(3):
+                    h = 0.132 + j * 0.016
+                    f("edge", sheet(shape(1.055 - j*0.018, h, 0.074, 0.006), 0.018))
+                lid = face((-1.046, 0.2365, z + 0.076), (-0.9084, 0.4182, 0), Z)
+                panel(lid, "edge", 0, 0, 0.236, 0.127, 0.006, 0.015, 0, 0.006)
+                lid("seal", ring(shape(0, 0, 0.208, 0.105, 0.009), 0.005, 0.007))
+                for side in (-1, 1):
+                    lid("pipe", sheet(shape(side * 0.088, 0, 0.013, 0.013, 0.004), 0.007))
+                    lid("seal", sheet(shape(side * 0.088, 0, 0.008, 0.0025), 0.008))
+                for i in range(4):
+                    lid("seal", sheet(shape(-0.045 + i*0.03, 0, 0.012, 0.069), 0.007))
+                continue
             # Two recessed screws either side of the opal lens.
             for sign in (-1, 1):
                 for row in (-1, 1):
@@ -942,9 +1015,8 @@ def arch(z):
                 f("edge", sheet([(hand * x, row + dy) for x, dy in
                                  [(1.111, 0), (1.144, -0.033), (1.168, -0.033), (1.135, 0)]], 0.028))
         for x, y in ((1.091, 0.282), (1.202, 0.188)):
-            back("steel", sheet(shape(hand * x, y, 0.014, 0.014), 0.019))
-            f("steel", sheet(shape(hand * x, y, 0.012, 0.012), 0.028))
-            f("seal", sheet(shape(hand * x, y, 0.008, 0.002), 0.029))
+            back("sign_map", sheet(shape(hand * x, y, 0.013, 0.013), 0.019))
+            f("sign_map", sheet(shape(hand * x, y, 0.013, 0.013), 0.028))
     for s in [-1, 1]:
         if z > 10:
             continue
@@ -1104,6 +1176,7 @@ for side in (-1, 1):
 for sign in (-1, 1):
     panel(toe, "edge", sign * 0.217, 0.192, 0.073, 0.045, 0.034, 0.009, 0.026, 0.008)
     toe("seal", sheet(shape(sign * 0.217, 0.192, 0.047, 0.012), 0.035))
+footlight(toe, 0.602, 0.171, 0.043, 0.026, 0.026, 0.018)
 lamp(toe, "lampDiffuser", 0, 0, 0.602, 0.171, 0.043, 0.026)
 for a, b in [(0, 0.994), (11.45, END)]:
     for s in (-1, 1):
@@ -1123,6 +1196,7 @@ for a, b in [(0, 0.994), (11.45, END)]:
         else:
             kick(lens, 0, b - a - 0.01, 0.431, 0.017, -0.257)
         if a == 0:
+            footlight(lens, b - a - 0.046, 0.151, 0.035, 0.025, 0.017, 0.014)
             lamp(lens, "lampDiffuser", 0, 0, b - a - 0.046, 0.151, 0.035, 0.025)
         high = face((s * 1.193, 2.273, (a + b) / 2), Z if s > 0 else NZ, (-s * 0.707, 0.707, 0))
         panel(high, "panel_map_dark", 0, 0, b - a - 0.01, 0.49, 0.025, 0.024, -0.241)
@@ -1142,17 +1216,17 @@ for z in (3.87, 5.483):
     f("steel", ring(shape(0, 0, 0.794, 0.552, 0.035), 0.006, 0.0112))
     for side in (-1, 1):
         for offset in (-0.156, 0, 0.156):
-            panel(f, "seal", side * 0.331, offset, 0.023, 0.057, 0.022, 0.004, 0.016, b=0.002)
+            panel(f, "seal", side * 0.331, offset, 0.023, 0.057, 0.022, 0.007, 0.016, b=0.006)
             f("steel", sheet(shape(side * 0.331, offset, 0.009, 0.009), 0.0222))
-    for j in range(-16, 17):
+    for j in range(-10, 11):
         # Bent longitudinal channels over the cross rails. Keep both side walls.
-        x = j * 0.0191
-        rail = framed(rect(x - 0.0013, -0.245, x + 0.0013, 0.245), [], 0.0145, 0, 0.01)
+        x = j * 0.0305
+        rail = framed(rect(x - 0.0025, -0.245, x + 0.0025, 0.245), [], 0.0145, 0, 0.01)
         bmesh.ops.delete(rail, geom=[q for q in rail.faces if abs(q.normal.y) > 0.9], context="FACES")
         f("steel", rail)
     for j in range(-6, 7):
         v = j * 0.037
-        f("edge", sheet(rect(-0.32, v - 0.0015, 0.32, v + 0.0015), 0.0135))
+        f("edge", framed(rect(-0.32, v - 0.0025, 0.32, v + 0.0025), [], 0.0135, 0, 0.011))
 # The near bulkhead faces down the passage. Its hatch shares the end door profile.
 # Flush continuation through the cavity between the corridor and cabin skins.
 box("plate_map", (-1.468, -0.024, BAY_Z[THROUGH - 1]), (0.116, 0.048, 0.93))
@@ -1402,10 +1476,27 @@ for x, u in [(D, Z), (LEFT, NZ)]:
                         f("steel", sheet(shape(edge, height, 0.013, 0.013, 0.004), 0.0167))
                         f("seal", sheet(shape(edge, height, 0.008, 0.002), 0.017))
         panel(f, "seal", 3.35, 1.358, 0.366, 0.184, 0.031, 0.015, 0.016, 0.004)
+        # Fold the return louvres out from the backing. The leading edge
+        # rolls down, with a black throat immediately underneath the fold.
         for lane in range(6):
-            h = 1.303 + 0.022 * lane
-            f("edge", sheet(rect(3.204, h, 3.496, h + 0.006), 0.0316))
-            f("recess", sheet(rect(3.204, h - 0.005, 3.496, h), 0.0315))
+            level = 1.303 + 0.022 * lane
+            vane = bmesh.new()
+            rows = []
+            for rise, reach in ((0.009, 0.031), (0.004, 0.040), (0, 0.041)):
+                ends = [vane.verts.new((u, level + rise, reach)) for u in (3.204, 3.496)]
+                if rows:
+                    prior = rows[-1]
+                    vane.faces.new((prior[0], ends[0], ends[1], prior[1]))
+                rows.append(ends)
+            # The end tabs return into the steel liner. Leave the mouth open.
+            vane.faces.new(tuple(row[0] for row in reversed(rows)))
+            vane.faces.new(tuple(row[1] for row in rows))
+            vane.normal_update()
+            f("edge", vane)
+            f("recess", sheet(rect(3.204, level - 0.008, 3.496, level - 0.003), 0.0315))
+        for x in (3.19, 3.51):
+            for y in (1.293, 1.423):
+                f("sign_map", sheet(shape(x, y, 0.013, 0.013), 0.0316))
 
 for z, u in [(FRONT, X), (BACK, NX)]:
     f = face((0, 0, z), u)
@@ -1908,6 +1999,18 @@ for obj in model.made.values():
                             if not axis else (v.z - (0.148 if slope == 0.707 else 0.141)
                                               + (0.032 if slope == 0.707 else 0.026) * (1 - slope*slope)**0.5) / slope / height + 0.5)
         if m == "sign_map":
+            # Socket screws share one die on a spare strip of the sign atlas.
+            # Recover local offsets from the vertical and transverse axes.
+            points = [obj.data.vertices[obj.data.loops[k].vertex_index].co for k in p.loop_indices]
+            # The 13 mm drive stamps repeat on sockets, arch straps and vents.
+            span = max(v.z for v in points) - min(v.z for v in points)
+            if abs(span - 0.013) < 1e-5:
+                axis = 0 if abs(p.normal.y) > 0.9 else 1
+                for k in p.loop_indices:
+                    v = obj.data.vertices[obj.data.loops[k].vertex_index].co
+                    uv[k].uv = ((128 + (v[axis] - p.center[axis]) * 4000) / 1024,
+                                (992 + (v.z - p.center.z) * 4000) / 1024)
+                continue
             slot = {"door_entry": 9, "door_end": 0}.get(obj.name)
             if slot is None:
                 slot = int(obj.name.rsplit("_", 1)[1])
