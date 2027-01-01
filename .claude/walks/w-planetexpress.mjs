@@ -34,11 +34,14 @@ const floor = (room, x, z) => inRoom(room, [x, 0, z]);
 const over = (room, ...points) => points.map(([x, z]) => floor(room, x, z));
 
 // The blue room: in at its door, up between its right bench and the wall to the console, and down past
-// its crates and its left bench, which with the way across before the table goes round both.
+// its crates and its left bench, which with the way across before the table goes round both. The way
+// across keeps to the middle between the table and the console's wall, 0.54 m from each, and is turned
+// into over three points: a slow run swings wide of a corner, and one swung 0.3 m wide of the sharp turn
+// there was, to the floor's edge by the wall (2026-12-31).
 export const BLUE = {
   enter: [[0, 1.6], [0, 2.62]],
-  right: [[1.95, 2.62], [2.05, 6.6], [1.5, 7.12], [0, 7.12]],
-  bench: [[-1.6, 7.12], [-1.7, 6.4], [-1.7, 4.7]],
+  right: [[1.95, 2.62], [2.05, 6.3], [1.95, 6.75], [1.55, 7.0], [0, 7.02]],
+  bench: [[-1.6, 7.02], [-1.7, 6.4], [-1.7, 4.7]],
   leave: [[-1.8, 3.2], [-1.7, 2.62], [0, 2.62], [0, 1.6]],
 };
 // What of the blue room's model a body `BODY.r` round, `BODY.low` to `BODY.high` off the floor, passes

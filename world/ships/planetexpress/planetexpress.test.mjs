@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // The hull's lettering and the screens are drawn on a canvas; here one that draws nothing.
 const pen = new Proxy({}, {
@@ -339,6 +340,36 @@ test('a ray straight down from half a metre over every 10 cm of the plan\'s floo
   if (process.env.PROBE_DUMP) writeFileSync(`${process.env.PROBE_DUMP}.floor.json`, JSON.stringify(gaps));
   assert.ok(probes > 2000, `the grid covers the plan (${probes} probes)`);
   assert.deepEqual(gaps.slice(0, 40), [], `${gaps.length} gaps in the floor`);
+});
+
+// The walk's own look at the feet against what is drawn (its through), which reads this checkout through LANE.
+process.env.LANE ??= fileURLToPath(new URL('../../../', import.meta.url));
+const { through, BODY } = await import('../../../.claude/walks/w-planetexpress.mjs');
+
+// 2026-12-31: the blue room's floor ran to 0.17 m from what is drawn on its console wall, 8 cm nearer than a
+// body's half width. The walk keeps to the middle of the way before that wall and found it only in a run slow
+// enough to swing wide of a corner, as far as the floor's edge.
+test("a body standing anywhere on the blue room's floor, along its edge too, is in nothing drawn in the room", () => {
+  const lounge = plan.areas.find((area) => area.id === 'lounge');
+  const own = outline(lounge.shapes[0]);            // the room's own floor: the strip through its doorway lies between the jambs
+  const feet = reach(lounge).filter((cell) => inPoly(own, cell.x, cell.z)).map((cell) => [cell.x, cell.z]);
+  // and its edge, walked in 10 cm steps a centimetre in from it
+  let edge = 0;
+  own.forEach(([ax, az], i) => {
+    const [bx, bz] = own[(i + 1) % own.length];
+    const length = Math.hypot(bx - ax, bz - az);
+    let [nx, nz] = [(bz - az) / length, -(bx - ax) / length];
+    if (!inPoly(own, (ax + bx) / 2 + nx * 0.02, (az + bz) / 2 + nz * 0.02)) [nx, nz] = [-nx, -nz];
+    for (let d = 0; d <= length; d += STEP) {
+      const [x, z] = [ax + ((bx - ax) * d) / length + nx * 0.01, az + ((bz - az) * d) / length + nz * 0.01];
+      if (standing(lounge, x, z) === null) continue;
+      feet.push([x, z]);
+      edge += 1;
+    }
+  });
+  const met = through(feet);
+  assert.ok(met.steps > 1000 && edge > 100, `the grid covers the floor (${met.steps} places, ${edge} of them along its edge)`);
+  assert.deepEqual(met.hits.slice(0, 12), [], `${met.hits.length} places where a body ${BODY.r} m round is in something drawn, the nearest ${met.near} m off`);
 });
 
 test('walking at every wall and doorway jamb of the plan, the eye stops clear of any drawn face and the feet stop before undrawn space', () => {

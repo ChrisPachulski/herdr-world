@@ -346,8 +346,10 @@ export const COUCH = { eye: inBlue([-0.92, 1.2, 4.7]), look: inBlue([0.55, 0.5, 
 export const LOUNGE = {
   id: 'lounge', name: 'Blue room', zone: 'lounge', budget: 49500, lights: 0,
   spawn: nav('blueroom', [0, 2.62], port),
-  // a body's half width off the feet of the door's wall and the console's, and round the corners into the console's alcove
-  shapes: [area('blueroom', [[-2.8, 2.41], [2.8, 2.41], [2.8, 7.42], [0.98, 7.42], [0.8, 7.49], [0.72, 7.68], [-0.72, 7.68], [-0.8, 7.49], [-0.98, 7.42], [-2.8, 7.42]]), SILLS.lounge],
+  // a body's half width off what is drawn along the door's wall and the console's, and round the corners into the
+  // console's alcove. The console's wall is drawn at 7.59 between a body's ankle and its head, and its alcove's jambs
+  // at 0.94: with the floor run to 7.42, a walk that swung wide to its edge stood 0.17 m from the wall (2026-12-31).
+  shapes: [area('blueroom', [[-2.8, 2.41], [2.8, 2.41], [2.8, 7.32], [0.95, 7.32], [0.75, 7.39], [0.66, 7.59], [0.66, 7.68], [-0.66, 7.68], [-0.66, 7.59], [-0.75, 7.39], [-0.95, 7.32], [-2.8, 7.32]]), SILLS.lounge],
   blocks: [
     D.lounge,
     // each a body's half width out from what is drawn
