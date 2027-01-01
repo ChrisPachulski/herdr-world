@@ -101,6 +101,27 @@ test('the others stand on free floor, apart, in the picture, out of the painter\
   assert.ok(behind > 50, behind + ' checked standing behind');
 });
 
+test('they can be counted: with three about them nobody is hidden behind another, and with all six in few pictures', () => {
+  // How much of the width of each, 0.45 either side of its middle, those nearer the painter have before it.
+  const hidden = (view, all) => {
+    const seen = all.map(([x, d]) => { const [dx, dd] = [x - view.eye.x, d - view.eye.d]; const far = Math.hypot(dx, dd); return { far, way: Math.atan2(dx, dd), half: Math.asin(0.45 / far) }; });
+    const turn = (a) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+    return seen.filter((one) => {
+      let before = 0;
+      for (let k = 0; k < 40; k += 1) { const a = one.way + one.half * ((k + 0.5) / 20 - 1); if (seen.some((other) => other.far < one.far && turn(a - other.way) < other.half)) before += 1; }
+      return before > 24;
+    }).length;
+  };
+  let some = 0;
+  for (const you of FLOOR) {
+    const view = vantage(you);
+    const stood = company(PIC, you, MOST, view);
+    assert.equal(hidden(view, [[you.x, you.d], ...stood.slice(0, 3)]), 0, 'three, with ' + JSON.stringify(you));
+    if (hidden(view, [[you.x, you.d], ...stood])) some += 1;
+  }
+  assert.ok(some < FLOOR.length * 0.2, some + ' of ' + FLOOR.length + ' pictures of all six have one hidden');
+});
+
 ///////////////
 // As the page runs it
 ///////////////

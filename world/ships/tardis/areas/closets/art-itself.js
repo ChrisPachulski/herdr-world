@@ -28,6 +28,8 @@ const BODY = 0.5;                                   // the room one of them take
 const APART = 1.2;                                  // from the middle of one to the middle of the next
 const CLEAR = 0.55;                                 // off the line from the painter to whoever looked
 const OPEN = 0.8;                                   // and off the line from them to the picture
+const COUNTED = 0.82;                               // as far as this from the line to another, one of them hides next to none of it
+const HID = 30;                                     // how much worse a place is, in metres, for one being right before another there: anywhere else first
 const BAY = { x: [-4.5 + 0.16 + BODY, 7.5 - 0.16 - BODY], d: [12.35 + 0.2 + BODY, 18 - 0.1 - BODY] };   // the last bay's floor, a body in from its walls
 const BLOCKS = FURNISHED.art.filter((each) => Array.isArray(each));   // what stands in the room (plan.js)
 const NEAR = 3.5;                                   // nearer the painter than this whoever looked would fill the picture,
@@ -101,12 +103,14 @@ export function vantage(you) {
 // Where n of them stand behind you { x, d }, who stand looking at the picture hung at pic { x, d }: two by two,
 // each pair further behind and wider than the last, as near that as the room has floor for; APART from you and
 // from one another, in the picture as it is painted from `view` and not close under the painter, CLEAR of the
-// painter's sight of you and never between you and the picture. [x, d] each, fewer than n when there is no room.
+// painter's sight of you and never between you and the picture, and where there is floor for it none before
+// another, so that they can be counted. [x, d] each, fewer than n when there is no room.
 export function company(pic, you, n, view = vantage(you)) {
   const far = hypot(you.x - pic.x, you.d - pic.d) || 1;
   const back = [(you.x - pic.x) / far, (you.d - pic.d) / far];
   const side = [-back[1], back[0]];
   const at = [you.x, you.d];
+  const from = [view.eye.x, view.eye.d];
   const stood = [];
   for (let k = 0; k < n; k += 1) {
     const row = 1 + floor(k / 2);
@@ -115,11 +119,15 @@ export function company(pic, you, n, view = vantage(you)) {
     let [best, least] = [null, Infinity];
     for (const q of SPOTS) {
       const seen = sight(view, q);
-      if (seen.far < NEAR || seen.askew > WITHIN || [at, ...stood].some((each) => hypot(q[0] - each[0], q[1] - each[1]) < APART) || off(q, [view.eye.x, view.eye.d], at) < CLEAR || off(q, at, [pic.x, pic.d]) < OPEN) continue;
+      if (seen.far < NEAR || seen.askew > WITHIN || [at, ...stood].some((each) => hypot(q[0] - each[0], q[1] - each[1]) < APART) || off(q, from, at) < CLEAR || off(q, at, [pic.x, pic.d]) < OPEN) continue;
       // Beside you is a worse place than one behind you, and further forward than you a worse one than beside;
       // close under the painter is the worst there is.
       const behind1 = (q[0] - at[0]) * back[0] + (q[1] - at[1]) * back[1];
-      const cost = hypot(q[0] - want[0], q[1] - want[1]) + (behind1 < -0.3 ? 2.5 : behind1 < 0.3 ? 1 : 0) + (seen.far < ROOM ? 4 + 2 * (ROOM - seen.far) : 0);
+      const cost1 = hypot(q[0] - want[0], q[1] - want[1]) + (behind1 < -0.3 ? 2.5 : behind1 < 0.3 ? 1 : 0) + (seen.far < ROOM ? 20 + 2 * (ROOM - seen.far) : 0);
+      if (cost1 >= least) continue;
+      // How much of one of them another hides from the painter, here: 0 next to none of it, 1 all.
+      const hid = max(0, ...[at, ...stood].map((each) => 1 - min(off(q, from, each), off(each, from, q)) / COUNTED));
+      const cost = cost1 + HID * hid;
       if (cost < least) [best, least] = [q, cost];
     }
     if (best) stood.push([...best]);
