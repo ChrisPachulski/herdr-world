@@ -480,7 +480,7 @@ function station(name, room, [x, z], [dx, dz]) {
 // drawn. The owner walks by on their starboard side. Bender is before the engine room's switch plate, as in
 // still 34, a metre on from the valve so its wheel can be got at. The Professor is on the side of the board
 // that still 40 seats him, on his feet by the wall behind his bench, clear of the way round it. On the bridge
-// Leela and Fry are by the seats stills 21 and 23 have them in, on their feet: Leela at the port shoulder
+// Leela and Fry are by the seats stills 21 and 23 have them in, on their feet: Leela at the starboard shoulder
 // of the captain's chair, which is the owner's to sit in, looking out over the helm; Fry against the port
 // wall behind his own seat, turned to his radar desk, off the place the owner stands up from that seat.
 export const STATIONS = {
