@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
 import { boneName, readFigure, readCast, copyOf, CLIPS, FILL, MORE, kindOf, clipsOfKind, workOnFigure, envelopeOf, figurePoses } from './figure.js';
-import { WORK_TURN, CALL_CLEAR, PLACES, moodOf, wanted, spotsOf, standable, clearWay, wayOf, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, clearanceOf, easeOf, HEAVY, PEOPLE, streamOf, natureOf, pickClip, greetStart, RATE, SALUTE_GAP, GREET_DELAY, GREET_APART } from './pilots.js';
+import { WORK_TURN, CALL_CLEAR, PLACES, moodOf, wanted, spotsOf, standable, clearWay, wayOf, onBerth, stridesOf, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, clearanceOf, easeOf, HEAVY, PEOPLE, streamOf, natureOf, pickClip, greetStart, RATE, SALUTE_GAP, GREET_DELAY, GREET_APART } from './pilots.js';
 import { solidOf, poseOf, refreshSolid, anyNear } from './solid.js';
 import { planBowl, walkPlan, rectOf, paintedOf, PAINTED } from '../bowl.js';
 import { SHIPS, buildShip } from '../ships/index.js';
@@ -196,6 +196,72 @@ test("a pilot's spots are inside its ship's painted box, LINE in from the line, 
     assert.ok(inside(berth, spot.x, spot.z), 'inside the box ' + JSON.stringify(spot));
     assert.ok(!within(rectOf(berth, 0.29), spot.x, spot.z), 'off the hull ' + JSON.stringify(spot));
   }
+});
+
+// 2026-12-31: the ring's places were chosen for standing alone. The Doctor stands easy on the ring half a
+// metre from the TARDIS, whose walls fill its footprint, and his walk fits no nearer than 0.54 m: he had no
+// way between two of his places and never strolled, while the astronaut, who does not fit standing there,
+// was moved out to the line less LINE and did.
+test('a place of the ring where the pilot can stand and its walk does not fit along the ring is moved out to the line less LINE, and stays where there is no place further out', () => {
+  const f = berth.foot;
+  const c = Math.cos(berth.yaw);
+  const s = Math.sin(berth.yaw);
+  const local = (x, z) => [(x - berth.x) * c - (z - berth.z) * s, (x - berth.x) * s + (z - berth.z) * c];
+  // How far out from the footprint a place is, in its berth's own frame.
+  const outBy = (x, z) => { const [lx, lz] = local(x, z); return Math.max(lx - f.maxX, f.minX - lx, lz - f.maxZ, f.minZ - lz); };
+  const ring = PAINTED - LINE - 0.1;
+  const out = PAINTED - LINE - 0.01;
+  const at = (spot, far) => Math.abs(outBy(spot.x, spot.z) - far) < 1e-6;
+  const round = (spots) => spots.filter((spot) => outBy(spot.x, spot.z) > 0);
+  const under = (spots) => spots.filter((spot) => outBy(spot.x, spot.z) <= 0).map((spot) => [spot.x, spot.z]);
+  const anywhere = () => true;
+  const plain = spotsOf(walk, plan, berth, anywhere);
+  assert.ok(round(plain).length >= 6 && round(plain).every((spot) => at(spot, ring)), 'with no walk asked about, every place round the footprint is on the ring');
+  assert.deepEqual(spotsOf(walk, plan, berth, anywhere, () => true), plain, 'a walk that fits along the ring everywhere leaves every place where it was');
+  // A walk that needs 5 cm more than the ring gives it.
+  const asked = [];
+  const wide = spotsOf(walk, plan, berth, anywhere, (x, z, heading) => { asked.push([x, z, heading]); return outBy(x, z) > ring + 0.05; });
+  assert.equal(wide.length, plain.length, 'no place is lost');
+  assert.deepEqual(under(wide), under(plain), 'the places under the footprint are as they were');
+  const moved = round(wide).filter((spot) => at(spot, out));
+  assert.ok(moved.length >= round(plain).length * 0.75, moved.length + ' of ' + round(plain).length + ' places moved out');
+  for (const spot of round(wide)) {
+    assert.ok(inside(berth, spot.x, spot.z), 'inside the box less LINE');
+    if (at(spot, out)) continue;
+    // One still on the ring: the place 9 cm further out is none (the fixtures before the nose).
+    assert.ok(at(spot, ring), 'on the ring or moved out: ' + outBy(spot.x, spot.z));
+    const [lx, lz] = local(spot.x, spot.z);
+    const [ux, uz] = Math.abs(lz - (f.maxZ + ring)) < 1e-6 ? [0, 1] : Math.abs(lz - (f.minZ - ring)) < 1e-6 ? [0, -1] : lx < f.minX ? [-1, 0] : [1, 0];
+    const further = onBerth(berth, lx + ux * (out - ring), lz + uz * (out - ring));
+    assert.equal(standable(walk, plan, berth, further.x, further.z), false, 'no place further out');
+  }
+  // Its walk is asked about along the ring, both ways.
+  const first = asked.slice(0, 2);
+  assert.ok(Math.abs(Math.abs(Math.atan2(Math.sin(first[0][2] - first[1][2]), Math.cos(first[0][2] - first[1][2]))) - Math.PI) < 1e-9, 'asked both ways');
+  // Nowhere to stand further out: every place stays on the ring.
+  const near = (x, z) => outBy(x, z) < ring + 0.05;
+  assert.deepEqual(spotsOf(walk, plan, berth, near, () => false), spotsOf(walk, plan, berth, near));
+});
+
+// The Doctor's case with the committed figures: the stand-in stands easy on the TARDIS's ring, and the
+// generated pilot's walk fits nowhere along it, so a figure standing as the one and walking as the other has
+// its places where the Doctor's were.
+test('by the TARDIS, a pilot that stands easy on the ring and cannot walk along it has ways between its places once they are made for its walk', () => {
+  const { bowl, floor, ships } = stable();
+  const { berth: b, hull } = ships.find((ship) => ship.berth.id === 'tardis');
+  const solid = solidOf(hull, b.y);
+  const pose = poseOf(hull);
+  const clear = { place: clearanceOf(solid, pose, standin).place, stride: clearanceOf(solid, pose, figure).stride, walks: true };
+  // The ways of each place to its nearest places past 1.2 m, as a pilot asks them, and the places a stroll can start from.
+  const ways = (spots) => {
+    const onward = (a) => spots.filter((o) => Math.hypot(o.x - a.x, o.z - a.z) > 1.2).sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z)).slice(0, 12);
+    const open = new Map(spots.map((a) => [a, onward(a).filter((o) => wayOf(floor, bowl, b, a, o, clear))]));
+    return { places: spots.length, ways: [...open.values()].reduce((n, list) => n + list.length, 0), starts: spots.filter((a) => open.get(a).some((o) => open.get(o).length)).length };
+  };
+  const standing = ways(spotsOf(floor, bowl, b, clear.place));
+  const walking = ways(spotsOf(floor, bowl, b, clear.place, stridesOf(clear)));
+  assert.equal(walking.places, standing.places);
+  assert.ok(walking.starts >= 6 && walking.starts > standing.starts, 'places a stroll can start from: ' + walking.starts + ' made for its walk, ' + standing.starts + ' for standing alone');
 });
 
 test('for every ship of the stable, every spot and every clear way between two spots lies inside its painted box less LINE', () => {
@@ -1160,7 +1226,8 @@ test('every ship of the stable has its places made a share a tick, never more th
   assert.equal(spotsMade, ships.length);
   for (const { berth: b, hull } of ships) {
     const p = pilots.where().find((q) => q.ship === 'a:' + b.id);
-    const want = spotsOf(floor, bowl, b, clearanceOf(solidOf(hull, b.y), poseOf(hull), figure).place);
+    const clear = clearanceOf(solidOf(hull, b.y), poseOf(hull), figure);
+    const want = spotsOf(floor, bowl, b, clear.place, stridesOf(clear));
     assert.deepEqual(p.spots.map((spot) => [spot.x, spot.z, spot.rank]), want.map((spot) => [spot.x, spot.z, spot.rank]), b.id);
   }
 });

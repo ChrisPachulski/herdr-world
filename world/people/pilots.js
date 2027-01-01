@@ -315,6 +315,10 @@ export function clearanceOf(solid, pose, figure) {
   };
 }
 
+// What spotsJob is given for a clearance's walk: whether it fits at a place going along a heading
+// as on a tight way (TIGHT either side); null while the figure's walk is not worked out.
+export const stridesOf = (clear) => (clear.walks ? (x, z, heading) => clear.stride(x, z, heading, TIGHT) : null);
+
 // wayOf a share at a time: step(units) works out up to units more of the way (a quarter metre
 // stood on, STAND_COST units, the walker's floor asked nine times round it; then an eighth of a
 // metre walked, one unit, SWAY either side, then, when that fails, TIGHT either side) and gives how
@@ -376,9 +380,11 @@ export function hullClear(hull, floorY, figure = null) {
 // footprint, half a metre out, which no hull reaches into, and places under the hull's
 // footprint where the hull leaves the floor clear (beside a nose, under a wing), each standable.
 // Each looks at the ship's middle. The one marked work, the nearest the middle of the nose, is
-// where it works. spotsJob asked to the end.
-export function spotsOf(walk, plan, berth, clear = () => true) {
-  const job = spotsJob(walk, plan, berth, clear);
+// where it works. Given strides(x, z, heading), whether the pilot's walk fits there going along
+// heading, a place of the ring is one its walk fits at along the ring, both ways, where there is
+// one (spotsJob). spotsJob asked to the end.
+export function spotsOf(walk, plan, berth, clear = () => true, strides = null) {
+  const job = spotsJob(walk, plan, berth, clear, strides);
   job.step(Infinity);
   return job.value;
 }
@@ -387,26 +393,38 @@ export function spotsOf(walk, plan, berth, clear = () => true) {
 // asked whether a pilot may stand there (standable), in spotsOf's order, and gives how many it
 // asked; once done, value is what spotsOf gives. So the pilots make their places a few at a tick
 // (PLACES) and none holds up a frame.
-export function spotsJob(walk, plan, berth, clear = () => true) {
+export function spotsJob(walk, plan, berth, clear = () => true, strides = null) {
   const f = berth.foot;
   const mid = (f.minX + f.maxX) / 2;
   const avoid = fixtures(berth);
   const middle = onBerth(berth, mid, (f.minZ + f.maxZ) / 2);
   const out = [];
-  const add = (lx, lz) => {
+  const placeAt = (lx, lz) => {
     const at = onBerth(berth, lx, lz);
-    if (!standable(walk, plan, berth, at.x, at.z, avoid, clear)) return false;
-    out.push({ x: at.x, z: at.z, look: middle, rank: f.maxZ + PAINTED - lz + Math.abs(lx - mid) * 0.5 });
-    return true;
+    if (!standable(walk, plan, berth, at.x, at.z, avoid, clear)) return null;
+    return { x: at.x, z: at.z, look: middle, rank: f.maxZ + PAINTED - lz + Math.abs(lx - mid) * 0.5 };
+  };
+  // Whether the pilot's walk fits at a place going along the ring there, both ways (along: the
+  // ring's direction in the berth's own frame).
+  const walksAlong = (lx, lz, [tx, tz]) => {
+    const a = onBerth(berth, lx, lz);
+    const b = onBerth(berth, lx + tx, lz + tz);
+    const heading = Math.atan2(b.x - a.x, b.z - a.z);
+    return strides(a.x, a.z, heading) && strides(a.x, a.z, heading + Math.PI);
   };
   // Each try is a list of candidates in their berth's own frame, the next asked only when the one
   // before is not a place.
   const tries = [];
   // The ring, and where a figure standing easy does not fit on it, the same place moved out to
   // the line less LINE (a centimetre in), as far from the hull as the box lets a pilot stand.
+  // Where it can stand on the ring and its walk does not fit along it (strides), the place moved
+  // out is taken too, and the ring's own only when that one is no place: the Doctor stands easy
+  // half a metre from the TARDIS, whose walls fill its footprint, and walks no nearer than 0.54 m,
+  // so with every place on the ring he had no way between two of them and never strolled
+  // (2026-12-31), while the astronaut, who does not fit standing on that ring, was moved out and did.
   const ring = PAINTED - LINE - 0.1;                 // out from the footprint
   const out2 = PAINTED - LINE - 0.01;
-  const around = (lx, lz, ux, uz) => tries.push([[lx, lz], [lx + ux * (out2 - ring), lz + uz * (out2 - ring)]]);
+  const around = (lx, lz, ux, uz) => tries.push({ at: [[lx, lz], [lx + ux * (out2 - ring), lz + uz * (out2 - ring)]], along: [uz, ux] });
   for (let lx = f.minX - ring; lx <= f.maxX + ring + 1e-6; lx += 0.6) {
     around(lx, f.maxZ + ring, 0, 1);
     around(lx, f.minZ - ring, 0, -1);
@@ -418,20 +436,33 @@ export function spotsJob(walk, plan, berth, clear = () => true) {
   // Under the footprint, within 3 m of its edge, where the hull is clear.
   for (let lx = f.minX + 0.3; lx <= f.maxX - 0.3; lx += 0.6) {
     for (let lz = f.minZ + 0.3; lz <= f.maxZ - 0.3; lz += 0.6) {
-      if (Math.min(lx - f.minX, f.maxX - lx, lz - f.minZ, f.maxZ - lz) <= 3) tries.push([[lx, lz]]);
+      if (Math.min(lx - f.minX, f.maxX - lx, lz - f.minZ, f.maxZ - lz) <= 3) tries.push({ at: [[lx, lz]], along: null });
     }
   }
   let at = 0;
   let next = 0;
+  let kept = null;                                  // the ring's own place, stood at though its walk does not fit along the ring, while the place moved out is asked
   const job = {
     done: false,
     value: undefined,
     step(units) {
       let used = 0;
       while (at < tries.length && used < units) {
-        const [lx, lz] = tries[at][next];
+        const { at: places, along } = tries[at];
+        const [lx, lz] = places[next];
+        const more = next + 1 < places.length;
+        const spot = placeAt(lx, lz);
         used += 1;
-        if (add(lx, lz) || ++next >= tries[at].length) [at, next] = [at + 1, 0];
+        if (spot && !(more && strides && along && !walksAlong(lx, lz, along))) {
+          out.push(spot);
+          [at, next, kept] = [at + 1, 0, null];
+        } else if (more) {
+          kept ??= spot;
+          next += 1;
+        } else {
+          if (kept) out.push(kept);
+          [at, next, kept] = [at + 1, 0, null];
+        }
       }
       if (at >= tries.length && !job.done) {
         out.sort((a, b) => a.rank - b.rank);
@@ -721,17 +752,14 @@ export function createPilots(scene, figure, sources, camera) {
     const pose = poseOf(hull);
     const key = [berth.x, berth.z, berth.y, berth.yaw].map((v) => v.toFixed(2)).join() + '|' + hull.uuid + '|' + solid.version + '|' + pose.key;
     const making = pilot.making;
-    if (making ? key === making.key && walk === making.walk : key === pilot.spotKey && walk === pilot.walkSeen) {
-      // Its walk worked out since: the ways asked before, none clear without it, are asked again.
-      if (!pilot.clear.walks && envelopeOf(pilot.figure, 'walk', SCALE)) {
-        pilot.clear.walks = true;
-        pilot.clear.ways.clear();
-      }
-      return;
-    }
+    const same = making ? key === making.key && walk === making.walk : key === pilot.spotKey && walk === pilot.walkSeen;
+    // Its walk worked out since: its places are made again, the ring's now where its walk fits
+    // (spotsJob), and every way, none of them clear without it, is asked again.
+    if (same && (pilot.clear.walks || !envelopeOf(pilot.figure, 'walk', SCALE))) return;
     const started = clock();
-    pilot.clear = clearanceOf(solid, pose, pilot.figure);
-    Object.assign(pilot, { spots: [], spotKey: '', walkSeen: null, workAt: undefined, job: null, making: { key, walk, job: spotsJob(walk, plan, berth, pilot.clear.place) } });
+    const clear = clearanceOf(solid, pose, pilot.figure);
+    pilot.clear = clear;
+    Object.assign(pilot, { spots: [], spotKey: '', walkSeen: null, workAt: undefined, job: null, making: { key, walk, job: spotsJob(walk, plan, berth, clear.place, stridesOf(clear)) } });
     if (pilot.state === 'walk') Object.assign(pilot, { state: 'idle', speed: 0, until: 0 });
     if (pilot.before?.state === 'walk') Object.assign(pilot.before, { state: 'idle', until: 0 });
     if (pilot.before) pilot.before.goal = null;
