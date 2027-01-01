@@ -1761,7 +1761,42 @@ test('eight pilots are all out in at most 60% of the ticks at 1/30 s that they n
   assert.ok(slow <= 0.6 * fast, 'out in ' + slow + ' ticks at 1/30 s against ' + fast + ' at 1/60 s');
 });
 
-// The count follows the eight hulls' triangles: 117 until their shared parts got rounded edges (10,642 more).
-test('at 1/60 s the eight pilots are all out in 120 ticks, as before the budgets kept their pace', { timeout: 600000 }, () => {
-  assert.equal(eightOut(1 / 60), 120);
+// The count follows the eight hulls' triangles: 117 until their shared parts got rounded edges (10,642 more),
+// then 120 until the owner's nearest pilot not yet out had ways' work of its own (pilots.js LEAD, 2026-12-31).
+test('at 1/60 s the eight pilots are all out in 118 ticks, as before the budgets kept their pace', { timeout: 600000 }, () => {
+  assert.equal(eightOut(1 / 60), 118);
+});
+
+// 2026-12-31: what the pilots not yet out need was worked out for one of them at a time, in the order their
+// ships were listed. With the whole stable docked the last listed was out 12 seconds after the first, wherever
+// the owner stood, and every pilot waited on whoever before it had most to ask (the TARDIS's, four seconds).
+test('the pilots of the ship the owner stands by are out first, however many ships are docked and wherever it is listed', { timeout: 600000 }, () => {
+  const { bowl, floor, ships } = stable();
+  for (const list of castOf.values()) ready(...list);
+  const cast = { ...figure, cast: castOf };
+  const crewed = ships.filter((ship) => crewOf(ship.berth.id, cast).length);
+  assert.ok(crewed.length >= 12, 'the twelve original ships at the least: ' + crewed.length);
+  const camera = new THREE.PerspectiveCamera();
+  const keyOf = (ship) => 'a:' + ship.berth.id;
+  // The tick by which a ship's pilots are all shown, of those listed, the owner standing by it; and by which all are.
+  const out = (list, ship) => {
+    camera.position.set(ship.berth.x + 6, 2.3, ship.berth.z + 6);
+    const pilots = createPilots(new THREE.Scene(), cast, () => ({ spaces: list.map((s) => ({ berth: keyOf(s), workspaces: [{ agents: [{ status: 'idle' }] }] })), berths: list.map((s) => ({ machine: 'a', id: s.berth.id, berth: s.berth, still: true })), flight: () => ({ state: 'docked' }), walk: floor, plan: bowl, droids: [], ships: list.map((s) => ({ key: keyOf(s), hull: s.hull })) }), camera);
+    let own = Infinity;
+    for (let i = 0; i < 900; i += 1) {
+      pilots.tick(1 / 60, i / 60);
+      const all = pilots.where();
+      const mine = all.filter((pilot) => pilot.ship === keyOf(ship));
+      if (own === Infinity && mine.length && mine.every((pilot) => pilot.copy.root.visible)) own = i;
+      if (own < Infinity && all.every((pilot) => pilot.copy.root.visible)) return { own, all: i };
+    }
+    return { own, all: Infinity };
+  };
+  for (const ship of [crewed[0], crewed[Math.floor(crewed.length / 2)], crewed.at(-1)]) {
+    const alone = out([ship], ship);
+    const crowded = out(crewed, ship);
+    assert.ok(alone.own < 300, ship.berth.id + ' alone is out: ' + alone.own);
+    assert.ok(crowded.own <= alone.own + 15, `${ship.berth.id}, the owner by it: out at tick ${crowded.own} among ${crewed.length} ships, ${alone.own} alone`);
+    assert.ok(crowded.all < 900, 'and everybody is out in the end: ' + crowded.all);
+  }
 });

@@ -92,6 +92,7 @@ const LOOPS = new Set(['idle', 'look', 'work', 'ease']);   // the kinds of clip 
 const TRIES = 12;
 const STARTS = 30;                                  // spots a pilot put out for the first time is asked to start at, for one with a way out                                   // spots a strolling pilot tries for one it can walk to straight
 const WAY_WORK = 12;                                // units of ways worked out a tick at PACE ticks a second over all pilots (wayJob), under a millisecond: no decision fits a way itself; grows with a slower tick, up to CATCH_UP times
+const LEAD = 3;                                     // ticks' way work the owner's nearest pilot not yet out has of its own each tick (waysWork), over and above the tick's: some 2 to 3 ms more while it is out of sight
 const STAND_COST = 4;                               // units a quarter metre of a way stood on costs, against an eighth of a metre walked
 const MOVES = 3;                                    // clip fits a tick at PACE ticks a second over all pilots asking whether one of a pilot's loops fits at a spot (movesWork); grows with a slower tick, up to CATCH_UP times
 export const PLACES = 60;                           // candidates for places asked a tick at PACE ticks a second over all pilots (spotsJob, placesWork); grows with a slower tick, up to CATCH_UP times
@@ -583,6 +584,12 @@ export function createPilots(scene, figure, sources, camera) {
   const solids = new Map();                         // each ship's solid by its hull (solid.js), made for a ship with a pilot out
   let making = null;                                // the solid being made: { hull, ship, job, ticks }
   let turn = 0;                                     // the pilot out whose turn it is to have a way worked out (waysWork)
+  let waitTurn = 0;                                 // whose turn it is among the pilots not yet out, for their ways (waysWork)
+  let moveTurn = 0;                                 // and for where each works (movesWork)
+  // The pilots of a list the owner is nearest to first, by their berths; those as near as each other in the
+  // order they came. What is worked out for the pilots not yet out goes in this order, so the ones by the
+  // ship the owner stands at are out first, and the order follows the owner about the hall.
+  const nearest = (list) => list.map((pilot) => [Math.hypot(pilot.berth.x - camera.position.x, pilot.berth.z - camera.position.z), pilot]).sort((a, b) => a[0] - b[0]).map(([, pilot]) => pilot);
   const costs = { maps: [], mapTick: 0, rooms: 0, roomTicks: 0, roomTime: 0, roomSlow: 0, looks: 0, looked: 0, look: 0, spotsMade: 0, spotsMost: 0, spotsAsked: 0, decideMost: 0, wayTick: 0, wayUnits: 0, ways: 0, wayTime: 0, wayMost: 0 };   // what the solids and the rooms have taken, in milliseconds
   let placesTime = 0;                               // milliseconds spent on places this tick (spotsFor, placesWork)
   let share = 1;                                    // this tick's share of a second over a tick at PACE, 1 to CATCH_UP: each budget is so many times its own this tick
@@ -617,16 +624,19 @@ export function createPilots(scene, figure, sources, camera) {
 
   // The ships' solids: one made at a time, for a ship with a pilot out that has none, a share of it
   // each tick (MAP_SHARE), so thirty pilots coming out together hold up no frame; each looked at again
-  // twice a second (solid.js refreshSolid). One no longer listed is let go.
+  // twice a second (solid.js refreshSolid). One no longer listed is let go. The next made is the
+  // owner's nearest ship that has none.
   function solidsFor(want, hulls, seconds) {
     const used = new Set();
+    let next = null;                                // the ship whose solid is made next: the owner's nearest that has none
     for (const { ship, berth } of want) {
       const hull = hulls.get(ship);
       if (!hull || used.has(hull)) continue;
       used.add(hull);
       const solid = solids.get(hull);
       if (!solid) {
-        if (!making) making = { hull, ship, job: solidBuilder(hull, berth.y), ticks: 0 };
+        const far = Math.hypot(berth.x - camera.position.x, berth.z - camera.position.z);
+        if (!next || far < next.far) next = { hull, ship, berth, far };
       } else if (seconds - solid.looked >= LOOK_AGAIN) {
         const started = clock();
         refreshSolid(solid, berth.y);
@@ -638,6 +648,7 @@ export function createPilots(scene, figure, sources, camera) {
       }
     }
     if (making && !used.has(making.hull)) making = null;
+    if (!making && next) making = { hull: next.hull, ship: next.ship, job: solidBuilder(next.hull, next.berth.y), ticks: 0 };
     if (making) {
       making.ticks += 1;
       const started = clock();
@@ -730,7 +741,8 @@ export function createPilots(scene, figure, sources, camera) {
   }
 
   // The places being made, PLACES candidates a tick over all pilots (spotsJob), in a steady order:
-  // the pilots not yet out first, then the others, each in the order they came. Counted in
+  // the pilots not yet out first, the owner's nearest before the rest (nearest), then the others in
+  // the order they came. Counted in
   // candidates asked, never in time. A pilot has its places from the tick after they are made;
   // where it works among them is found after that (movesWork).
   function placesWork() {
@@ -738,7 +750,7 @@ export function createPilots(scene, figure, sources, camera) {
     const most = budget(PLACES);
     let left = most;
     const all = [...pilots.values()].filter((pilot) => pilot.making);
-    for (const pilot of [...all.filter((pilot) => !pilot.placed), ...all.filter((pilot) => pilot.placed)]) {
+    for (const pilot of [...nearest(all.filter((pilot) => !pilot.placed)), ...all.filter((pilot) => pilot.placed)]) {
       if (left <= 0) break;
       const { job, key, walk } = pilot.making;
       left -= job.step(left);
@@ -768,11 +780,13 @@ export function createPilots(scene, figure, sources, camera) {
   // till one fits.
   function movesWork() {
     let left = budget(MOVES);
+    const most = left;
+    let floor = 0;                                  // what of the budget the pilot being asked about leaves to the others
     const fit = (pilot, spot, names) => {
       while (spot.moves === undefined) {
         const k = spot.tried ?? 0;
         if (k >= 2 * names.length) spot.moves = false;
-        else if (left <= 0) break;
+        else if (left <= floor) break;
         else {
           left -= 1;
           spot.tried = k + 1;
@@ -785,20 +799,46 @@ export function createPilots(scene, figure, sources, camera) {
     };
     const namesOf = (pilot) => ['idle', 'look', 'work'].flatMap((kind) => ofKind(pilot.figure, kind));
     const all = [...pilots.values()];
-    for (const pilot of [...all.filter((pilot) => !pilot.placed), ...all.filter((pilot) => pilot.placed)]) {
-      if (pilot.workAt !== undefined || !pilot.clear || !pilot.spots.length) continue;
+    // Where a pilot works: its spots in their order till one where a loop fits, the first of all when none
+    // does, with at most `share` fits of what is left of this tick's. Gives whether it is settled.
+    const settle = (pilot, share) => {
+      floor = Math.max(0, left - share);
       const names = namesOf(pilot);
       let busy = null;
+      let asked = true;
       for (const spot of pilot.spots) {
         const moves = fit(pilot, spot, names);
-        if (moves === undefined) return;
+        if (moves === undefined) {
+          asked = false;
+          break;
+        }
         if (moves) {
           busy = spot;
           break;
         }
       }
+      floor = 0;
+      if (!asked) return false;
       pilot.workAt = busy ?? pilot.spots[0];
       for (const spot of pilot.spots) spot.work = spot === pilot.workAt;
+      return true;
+    };
+    const asks = (pilot) => pilot.workAt === undefined && pilot.clear && pilot.spots.length;
+    // The pilots not yet out: the owner's nearest with up to half the tick's fits, the rest a fit each in
+    // turn, the turn moving on every tick, and what is then left back to the nearest. One with every spot to
+    // ask about (the TARDIS's, where no loop fits anywhere) so holds up nobody behind it.
+    const waiting = nearest(all.filter((pilot) => !pilot.placed)).filter(asks);
+    if (waiting.length) {
+      const [lead, ...rest] = waiting;
+      const done = settle(lead, rest.length ? Math.ceil(most / 2) : most);
+      let served = 0;
+      for (; served < rest.length && left > 0; served += 1) settle(rest[(moveTurn + served) % rest.length], 1);
+      moveTurn += served;
+      if (!done && left > 0) settle(lead, left);
+    }
+    for (const pilot of all) {
+      if (!pilot.placed || !asks(pilot)) continue;
+      if (!settle(pilot, left)) return;
     }
     for (const pilot of all) {
       if (!pilot.placed || !pilot.clear || pilot.mood !== 'free' || !pilot.near || pilot.nearOf !== pilot.spots) continue;
@@ -816,8 +856,8 @@ export function createPilots(scene, figure, sources, camera) {
   const wayKey = (a, b) => [a.x, a.z, b.x, b.z].map((v) => Math.round(v * 100)).join();
 
   // The ways the pilots will ask about, worked out WAY_WORK units a tick over all of them (wayJob),
-  // in a steady order: first the pilots not yet out, in the order they came, each till it knows
-  // where to start; then the others in turn, a way each, the turn going round them so that none
+  // in a steady order: first the pilots not yet out, the owner's nearest ahead and none waiting on
+  // another (below), each till it knows where to start; then the others in turn, a way each, the turn going round them so that none
   // waits on the rest (the first pilots, always with more to ask, once kept the last ten from
   // walking at all); for each the next way it does not know (nextWay). Counted in work for the
   // length of the tick it is given, never in measured time, so the same run of tick lengths gives
@@ -829,10 +869,10 @@ export function createPilots(scene, figure, sources, camera) {
     const all = [...pilots.values()];
     const out = all.filter((pilot) => pilot.placed);
     const first = turn % Math.max(1, out.length);
-    const order = [...all.filter((pilot) => !pilot.placed), ...out.slice(first), ...out.slice(0, first)];
-    for (const pilot of order) {
-      if (left <= 0) break;
-      let through = true;
+    // A pilot's ways, with at most `share` units of what is left of this tick's: whether it got through all
+    // it asks about now (one out asks a way a turn).
+    const work = (pilot, share) => {
+      let mine = Math.min(left, share);
       while (pilot.clear && pilot.spots.length) {
         if (pilot.job && (pilot.job.clear !== pilot.clear || known(pilot, pilot.job.a, pilot.job.b) !== undefined)) pilot.job = null;
         if (!pilot.job) {
@@ -840,11 +880,10 @@ export function createPilots(scene, figure, sources, camera) {
           if (!next) break;
           pilot.job = { ...next, clear: pilot.clear, fit: wayJob(source.walk, source.plan, pilot.berth, next.a, next.b, pilot.clear) };
         }
-        if (left <= 0) {
-          through = false;
-          break;
-        }
-        left -= pilot.job.fit.step(left);
+        if (mine <= 0) return false;
+        const used = pilot.job.fit.step(mine);
+        left -= used;
+        mine -= used;
         if (pilot.job.fit.done) {
           pilot.clear.ways.set(wayKey(pilot.job.a, pilot.job.b), pilot.job.fit.value);
           costs.ways += 1;
@@ -852,7 +891,34 @@ export function createPilots(scene, figure, sources, camera) {
           if (pilot.placed) break;                  // a way each, then the next pilot's turn
         }
       }
-      if (pilot.placed) turn = out.indexOf(pilot) + (through ? 1 : 0);
+      return true;
+    };
+    // The pilots not yet out, each till it knows where to start: the owner's nearest with up to half the
+    // tick's work, the rest a sixth of it each in turn, the turn moving on every tick, what is then left to
+    // the nearest again, and LEAD ticks' work of its own after that. The TARDIS's pilot asks every way it has before it knows it has no
+    // stroll (3103 units, 2026-12-31) and Slave I's finds its start at 1938, three and four seconds at a
+    // tick's 12, and every pilot after them once waited those out.
+    const waiting = nearest(all.filter((pilot) => !pilot.placed));
+    if (waiting.length) {
+      const [lead, ...rest] = waiting;
+      let done = work(lead, rest.length ? Math.ceil(most / 2) : most);
+      const each = Math.max(1, Math.floor(most / 6));
+      let served = 0;
+      for (; served < rest.length && left > 0; served += 1) work(rest[(waitTurn + served) % rest.length], each);
+      waitTurn += served;
+      if (!done && left > 0) done = work(lead, left);
+      if (!done) {
+        // and LEAD ticks' work of its own besides, which takes nothing from the others and is not counted in the tick's
+        const kept = left;
+        left = LEAD * most;
+        work(lead, left);
+        left = kept;
+      }
+    }
+    for (const pilot of [...out.slice(first), ...out.slice(0, first)]) {
+      if (left <= 0) break;
+      const through = work(pilot, left);
+      turn = out.indexOf(pilot) + (through ? 1 : 0);
     }
     if (left < most) {
       costs.wayTick = Math.max(costs.wayTick, clock() - started);
