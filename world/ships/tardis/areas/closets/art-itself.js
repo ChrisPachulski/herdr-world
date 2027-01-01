@@ -1,18 +1,19 @@
 // The gallery's picture of itself, on the pier of the last bay: the room as it is, painted from the corner by the
 // far wall over the heads of whoever stands there. It is only ever painted again while nobody is looking at it,
-// and as the room then stood: whoever looked, where they stood to look, and about them one more of their make
-// than the time before, each in another of the wardrobe's outfits. Turned round to, they are never there. Left,
-// the room is painted empty again.
+// and as the room then stood: whoever looked, where they stood to look, and behind them one more of the Silents
+// (silent.js) than the time before, looking straight out of it. Turned round to, they are never there, which is as
+// much as anybody ever remembers of one. Left, the room is painted empty again.
 import { THREE } from './kit.js';
 import { sighted } from './art-stance.js';
 import { age, cover } from './art-paintings.js';
-import { WORN, selfIn } from '../../self.js';
+import { selfIn } from '../../self.js';
+import { POSES } from '../../silent.js';
 import { FURNISHED } from '../../plan.js';
 
 const { PI, abs, atan2, floor, hypot, max, min, tan } = Math;
 const clamp = (v, a = 0, b = 1) => min(b, max(a, v));
 
-export const MOST = Object.keys(WORN).length;       // as many as there are outfits to stand in
+export const MOST = POSES.length;                   // as many as there are ways they stand
 // Where it is painted from and what that looks at: from the corner by the far wall, over the rope, the pier it
 // hangs on and the arch beside it; and from across the bay, for whoever stands where the first does not show.
 export const VIEWS = [
@@ -211,7 +212,7 @@ export function itself({ room, canvas, texture, pic, later, whole = () => true, 
     if (!met) {
       met = true;
       const me = selfIn(scene);
-      for (let k = 0; k <= MOST; k += 1) later(() => { me.rehearse(); }, 3);
+      for (let k = 0; k < MOST; k += 1) later(() => { me.rehearse(); }, 3);
       later(() => { renderer.compileAsync?.(me.body, eye, scene)?.catch?.(() => {}); }, 3);
     }
     if (job) { const sat = job; job = null; take(renderer, scene, sat); }
@@ -227,18 +228,19 @@ export function itself({ room, canvas, texture, pic, later, whole = () => true, 
   const turned = (a) => atan2(Math.sin(a), Math.cos(a));
   let target = null;
 
-  // Who is in it: you where you stood, looking up at it; the others behind, the nearest two with an eye on you.
+  // Who is in it: you where you stood, looking up at it; and the others behind, half turned from what they were
+  // about to whoever paints it, and every face of them straight to the front.
   function cast({ count, you }, view) {
     const hung = spot(pic.x, 0, pic.d);
-    const stand = (x, d) => { const at = spot(x, 0, d); return { at: at.toArray(), yaw: facing(at, hung), nod: 0.2 }; };
-    const mine = stand(you.x, you.d);
-    const yours = new THREE.Vector3(...mine.at);
+    const painter = spot(view.eye.x, 0, view.eye.d);
+    const mine = spot(you.x, 0, you.d);
     const others = company(pic, you, count, view).map(([x, d], k) => {
-      const one = stand(x, d);
-      const at = new THREE.Vector3(...one.at);
-      return k % 3 === 0 ? { ...one, turn: clamp(turned(facing(at, yours) - one.yaw), -1.3, 1.3), nod: -0.08 } : { ...one, turn: (k % 2 ? 0.16 : -0.12), nod: 0.14 };
+      const at = spot(x, 0, d);
+      const [front, round] = [facing(at, painter), turned(facing(at, mine) - facing(at, painter))];
+      const turn = clamp(round * 0.35, -0.5, 0.5);
+      return { at: at.toArray(), yaw: front + turn, turn: -turn, nod: k % 2 ? 0.02 : 0.1 };
     });
-    return { ...mine, others, light: {
+    return { at: mine.toArray(), yaw: facing(mine, hung), nod: 0.2, others, light: {
       sky: '#5E627C', side: '#4C4244', ground: '#3C2C20',
       lamps: [
         { at: spot(1.5, 5.6, 14.9).toArray(), color: '#FFD9A8', power: 10 },

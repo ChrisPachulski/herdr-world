@@ -6,6 +6,7 @@
 import { THREE } from '../../../storyboard/rig.js';
 import { PLAN } from './plan.js';
 import { plain as LOW } from './worn.js';
+import { POSES, silent } from './silent.js';
 
 export const SELF = 1;                              // the layer reflections alone draw (sonics.js and eggs.js know it too)
 const TAU = Math.PI * 2;
@@ -671,7 +672,6 @@ function create(scene) {
   muzzle.add(gun().done(material, 'self-gun'));
   const grip = new THREE.Group();                   // what the plunger holds, its foot in the cup
   grip.matrixAutoUpdate = false;
-  [stood.name, head.name, eye.name, grip.name] = ['self-stood', 'self-head', 'self-stalk', 'self-grip'];   // for the others of its make (sat)
   { const along = new THREE.Vector3(-0.1, 0.86, -0.5).normalize(); const up = new THREE.Vector3(0, 0.5, 1).addScaledVector(along, -new THREE.Vector3(0, 0.5, 1).dot(along)).normalize(); grip.matrix.makeBasis(new THREE.Vector3().crossVectors(up, along), up, along).setPosition(0, -0.012, -0.05); }
   last.add(grip);
   const own = (object) => object.traverse((each) => { each.layers.set(SELF); each.castShadow = each.receiveShadow = false; });
@@ -971,43 +971,37 @@ function create(scene) {
   // Sat for
   ///////////////
 
-  // Others of its make, for a picture with company in it: each shares its shapes and its stuffs, wears the
-  // wardrobe's outfits one after another, and is on the layer no eye in the ship draws.
-  const company = new Map();
-  const other = (wears) => {
-    const key = wears ?? 'bare';
-    if (company.has(key)) return company.get(key);
-    const on = wears ? [suit(wears).name, WORN[wears].hat ? cut('hat', head, fedora).name : null] : [];
-    const one = body.clone(true);
-    one.name = 'self-other-' + key;
-    one.userData.wears = wears;
-    one.getObjectByName('self-grip')?.clear();
-    one.traverse((part) => { if (/^self-(worn-|hat$|fez$)/.test(part.name)) part.visible = on.includes(part.name); });
-    one.visible = false;
-    scene.add(one);
-    company.set(key, one);
-    return one;
+  // Who stands behind it in such a picture (silent.js): each made when first wanted, and on the layer no eye in the
+  // ship draws.
+  const [company, shared] = [[], {}];
+  const behind = (k) => {
+    if (!company[k]) {
+      const one = silent({ grid, upright, pile, few, KIND }, material, k, shared);
+      own(one);
+      one.visible = false;
+      scene.add(one);
+      company[k] = one;
+    }
+    return company[k];
   };
-  // One more of the others made ahead of being wanted: true while there are more to make.
+  // One more of them made ahead of being wanted: true while there are more to make.
   me.rehearse = () => {
-    const next = [...Object.keys(WORN), null].find((wears) => !company.has(wears ?? 'bare'));
-    if (next === undefined) return false;
-    other(next);
+    const next = POSES.findIndex((_, k) => !company[k]);
+    if (next < 0) return false;
+    behind(next);
     return true;
   };
-  // What the others wear, in the order they come: every outfit but the one worn here, then, where one is worn
-  // here, nothing at all. So no two in a picture are dressed alike.
-  me.others = () => [...Object.keys(WORN).filter((name) => name !== me.outfit), ...(me.outfit ? [null] : [])];
-  const posed = (one, { at, yaw = 0, turn = 0, nod = 0 }) => {
-    one.position.set(...at);
-    one.rotation.set(0, yaw, 0, 'YXZ');
-    one.getObjectByName('self-head').rotation.y = turn;
-    one.getObjectByName('self-stalk').rotation.x = nod;
+  const posed = ({ at, yaw = 0, turn = 0, nod = 0 }) => {
+    body.position.set(...at);
+    body.rotation.set(0, yaw, 0, 'YXZ');
+    head.rotation.y = turn;
+    eye.rotation.x = nod;
   };
   // For a picture painted of the room with whoever walks it in it (areas/closets/art-itself.js): draw() drawn
   // with it stood where it is not, at `at` [x, y, z] of the ship turned `yaw`, its dome turned `turn` more and
-  // its eye raised `nod`, and `others` like it stood about it, each given the same way. light as me.light has
-  // it; coded as me.seen has it. Then it is back where it was, as it was, and the others are gone.
+  // its eye raised `nod`, and `others` (silent.js) stood behind, each given the same way, its head turned and
+  // bent. light as me.light has it; coded as me.seen has it. Then it is back where it was, as it was, and the
+  // others are gone.
   me.sat = (renderer, camera, { at = null, yaw = 0, turn = 0, nod = 0, others = [], light = null, coded = false } = {}, draw) => {
     if (me.busy || !at) { draw(); return false; }
     me.busy = true;
@@ -1016,13 +1010,19 @@ function create(scene) {
     const kept = { at: body.position.clone(), way: body.rotation.clone(), turn: head.rotation.y, nod: eye.rotation.x, mask: camera.layers.mask, grip: grip.visible, coded: uniforms.coded.value };
     uniforms.coded.value = coded ? 1 : 0;
     const lit = [uniforms.sky.value, uniforms.side.value, uniforms.ground.value, ...uniforms.lampTint.value, ...uniforms.lampAt.value].map((each) => [each, each.clone()]);
-    posed(body, { at, yaw, turn, nod });
+    posed({ at, yaw, turn, nod });
     me.light(light ?? {});
     for (const [part] of real) part.visible = false;    // the sonic itself is where they are now: the one in the plunger is drawn
     grip.visible = true;
     camera.layers.enable(SELF);
-    const wardrobe = me.others();
-    const stood1 = others.slice(0, wardrobe.length).map((spot, k) => { const one = other(wardrobe[k]); posed(one, spot); one.visible = true; return one; });
+    const stood1 = others.slice(0, POSES.length).map((spot, k) => {
+      const one = behind(k);
+      one.position.set(...spot.at);
+      one.rotation.y = spot.yaw;
+      one.getObjectByName('silent-head').rotation.set(spot.nod, spot.turn, 0, 'YXZ');
+      one.visible = true;
+      return one;
+    });
     body.visible = true;
     draw();
     body.visible = false;

@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AWAY, MOST, VIEWS, company, itself, sitting, vantage, watched } from './art-itself.js';
 import { THREE } from './kit.js';
-import { selfIn, WORN } from '../../self.js';
+import { selfIn } from '../../self.js';
+import { POSES } from '../../silent.js';
 import { FURNISHED } from '../../plan.js';
 
 const PIC = { x: 6.42, d: 12.35 };
@@ -135,7 +136,7 @@ const renderer = () => {
     setRenderTarget(target) { r.target = target; },
     render(scene, camera) {
       const shown = [];
-      scene.traverse((part) => { if (part.isMesh && part.visible && part.layers.test(camera.layers) && /^self-(body|worn-)/.test(part.name)) { let up = part; let seen = true; while (up) { seen &&= up.visible; if (/^self(-other-.*)?$/.test(up.name)) break; up = up.parent; } if (seen && up) shown.push([up.name, part.name, up.position.toArray().map((v) => +v.toFixed(2))]); } });
+      scene.traverse((part) => { if (part.isMesh && part.visible && part.layers.test(camera.layers) && /^(self-(body|worn-)|silent-suit)/.test(part.name)) { let up = part; let seen = true; while (up) { seen &&= up.visible; if (/^(self|silent-\d)$/.test(up.name)) break; up = up.parent; } if (seen && up) shown.push([up.name, part.name, up.position.toArray().map((v) => +v.toFixed(2))]); } });
       r.drawn.push({ into: r.target, at: camera.position.toArray().map((v) => +v.toFixed(2)), shown });
     },
     readRenderTargetPixels(target, x, y, w, h, bytes) { bytes.fill(120); },
@@ -221,16 +222,16 @@ test('in the room: taken only in the page\'s own drawing, with whoever looked an
       const from = room.worldToLocal(new THREE.Vector3(...at));
       assert.deepEqual([from.x, from.y, -from.z].map((v) => +v.toFixed(2)), [VIEWS[0].eye.x, VIEWS[0].eye.y, VIEWS[0].eye.d], 'from the painter\'s corner');
       const who = shown.filter(([, part]) => part === 'self-body');
-      assert.equal(who.length, k + 1, 'whoever looked and ' + k + ' more');
-      const mine = room.worldToLocal(new THREE.Vector3(...who.find(([name]) => name === 'self')[2]));
+      assert.deepEqual(who.map(([name]) => name), ['self'], 'whoever looked, once');
+      const mine = room.worldToLocal(new THREE.Vector3(...who[0][2]));
       assert.ok(Math.hypot(mine.x - you.x, -mine.z - you.d) < 0.02 && Math.abs(mine.y) < 0.02, 'where they stood');
       const worn = shown.filter(([, part]) => part.startsWith('self-worn-')).map(([name, part]) => [name === 'self', part.slice(10)]);
-      assert.deepEqual(worn.filter(([own]) => own), [[true, 'scarf']], 'in what they wear');
-      const theirs = worn.filter(([own]) => !own).map(([, wears]) => wears);
-      assert.ok(theirs.length === k && new Set(theirs).size === k && !theirs.includes('scarf'), 'and no two of the others alike, none as they are: ' + theirs);
+      assert.deepEqual(worn, [[true, 'scarf']], 'in what they wear');
+      const others = shown.filter(([, part]) => part === 'silent-suit').map(([name]) => name);
+      assert.deepEqual(others, Array.from({ length: k }, (_, j) => 'silent-' + j), 'and ' + k + ' of the Silents, each once');
       assert.equal(changed, k + 1);
       assert.equal(me.body.visible, false);
-      assert.ok(scene.children.filter((one) => one.name.startsWith('self-other-')).every((one) => !one.visible), 'afterwards none of them is anywhere');
+      assert.ok(scene.children.filter((one) => /^silent-\d$/.test(one.name)).every((one) => !one.visible), 'afterwards none of them is anywhere');
     }
     assert.equal(me.outfit, 'scarf');
     // Looked back at before the brush is done: what is on the wall stays until it is out of sight again.
@@ -250,14 +251,22 @@ test('in the room: taken only in the page\'s own drawing, with whoever looked an
   }
 });
 
-test('nobody in the ship is dressed as the six of them', () => {
-  assert.equal(MOST, Object.keys(WORN).length);
-  const me = selfIn(new THREE.Scene());
-  assert.deepEqual(me.others(), Object.keys(WORN));
-  for (const id of Object.keys(WORN)) {
-    me.wear(id);
-    const others = me.others();
-    assert.equal(others.length, MOST);
-    assert.ok(!others.includes(id) && others.includes(null) && new Set(others).size === MOST, id + ': ' + others);
+test('there are six Silents, no two standing alike, each on its feet, taller than whoever looks and under the painter\'s eye', () => {
+  assert.equal(MOST, POSES.length);
+  assert.equal(new Set(POSES.map((pose) => JSON.stringify(pose))).size, MOST);
+  const scene = new THREE.Scene();
+  const me = selfIn(scene);
+  let made = 1;
+  while (me.rehearse()) made += 1;
+  const they = scene.children.filter((one) => /^silent-\d$/.test(one.name));
+  assert.deepEqual([they.length, made - 1], [MOST, MOST], 'made one at a time ahead of being wanted');
+  for (const one of they) {
+    assert.equal(one.visible, false, 'nobody sees one');
+    one.traverse((part) => assert.ok(!part.isMesh || !part.layers.test(new THREE.Layers()), 'nor is it on a layer an eye in the ship draws'));
+    one.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(one, true);
+    assert.ok(Math.abs(box.min.y) < 0.02, one.name + ' stands on the floor: ' + box.min.y.toFixed(3));
+    assert.ok(box.max.y > 2.1 && box.max.y < 2.6, one.name + ' is ' + box.max.y.toFixed(2) + ' m tall');
+    assert.ok(box.min.x > -0.6 && box.max.x < 0.6 && box.min.z > -0.85 && box.max.z < 0.45, one.name + ' keeps to its own place');
   }
 });
