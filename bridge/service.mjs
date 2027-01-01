@@ -18,7 +18,9 @@
 // `update` reads that file; the machine holding the original has none. It takes the
 // original's last commit (git archive over ssh), not its folder as it stands, so edits
 // still being made there stay there; a machine's own fleet.json and keep folder are left
-// alone. An original that is not a git checkout is copied as it stands, with a warning.
+// alone. An original that is not a git checkout is copied as it stands, with a warning. What the
+// repository leaves out and a copy needs all the same (LOCAL, the ships' pilots and crew) comes
+// with either, as it stands at the original.
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -247,6 +249,7 @@ async function update() {
       process.exit(1);
     }
     console.log(`PASS: copied the last commit of ${origin}`);
+    for (const own of LOCAL) copyLocal(origin, host, folder, own);
   } else {
     console.error(`WARNING: ${origin} is not a git checkout this machine can read, so it is copied as it stands, edits in progress included`);
     try {
@@ -258,6 +261,38 @@ async function update() {
     console.log(`PASS: copied from ${origin}`);
   }
   if ((mac || systemd) && loaded()) await restart();
+}
+
+// What the repository leaves out and a copy needs all the same: the original's own folders, copied
+// as they stand once its last commit is unpacked and kept the same as the original's, so what it
+// no longer has goes here too. world/people/cast holds the ships' pilots and crew, which stay out
+// of the repository (world/people/.gitignore): a copy without it has no pilots by its ships and
+// nobody aboard them, and one copied by hand never hears of a change.
+export const LOCAL = ['world/people/cast'];
+
+// rsync's words for one such folder of the origin's, over this copy's.
+export function localArgs(origin, root, folder) {
+  const base = origin.endsWith(':') ? origin : `${origin.replace(/\/+$/, '')}/`;
+  return ['-a', '--delete', '-e', 'ssh -o BatchMode=yes -o ConnectTimeout=10', `${base}${folder}/`, `${path.join(root, folder)}${path.sep}`];
+}
+
+// One of the original's own folders, where it has it: said when it is copied and when it could not
+// be, and never the update's failure. `base` is the original's folder there, `host` its machine or null.
+function copyLocal(origin, host, base, folder) {
+  const there = path.posix.join(base, folder);
+  try {
+    if (host) execFileSync('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', host, `test -d '${there.replace(/'/g, "'\\''")}'`], { stdio: 'ignore' });
+    else if (!existsSync(there)) return;
+  } catch {
+    return;                                           // the original has none, as a fresh checkout of the repository has none
+  }
+  try {
+    mkdirSync(path.join(root, folder), { recursive: true });
+    execFileSync('rsync', localArgs(origin, root, folder), { stdio: ['ignore', 'inherit', 'inherit'] });
+    console.log(`PASS: copied ${folder} as it stands at ${origin}`);
+  } catch {
+    console.error(`WARNING: could not copy ${folder} from ${origin}, so this copy keeps what it had`);
+  }
 }
 
 // rsync's words for copying the origin's folder as it stands over this copy. The origin is read
