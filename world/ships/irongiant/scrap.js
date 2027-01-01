@@ -1,9 +1,9 @@
 // The scrap heap beside him, as a thing to point at from his shoulder. He eats metal, as he eats
 // his way through Dean's scrapyard in the film: click the heap and his left arm reaches out and
 // down to the next piece on top of it, without bending at the waist, so the shoulder under the
-// owner stays put. He picks it up, lifts it to his mouth, chews it three times and narrows his
-// eyes, pleased. The six pieces go in a fixed order, the bent rooftop TV aerial first (the
-// antenna he bites off Hogarth's house); once all six are gone the next click finds them back on
+// owner stays put. He picks it up, swings it to his mouth, bites it off, chews and narrows his
+// eyes, pleased. The six pieces go in a fixed order, a whole car first, which he takes in three
+// bites, then the bent rooftop TV aerial (the antenna he bites off Hogarth's house); once all six are gone the next click finds them back on
 // the heap and the order starts again.
 //
 // The heap is a wide, low mound of dark tangled rust, rising to plan.js HEAP.high against his left
@@ -16,7 +16,7 @@
 import { THREE } from '../../../storyboard/rig.js';
 import { smoothed, roundedBox } from '../../../storyboard/shipkit.js';
 import { ground } from '../stock.js';
-import { SEAT, PIECES, TIMING, HEAP, PALM_TOP, EAT } from './plan.js';
+import { SEAT, PIECES, TIMING, HEAP, CAR, GRAB, mealOf } from './plan.js';
 import { aimAt, aim, hash, merge } from './kit.js';
 import { weld } from './skeleton.js';
 
@@ -27,7 +27,6 @@ export const DOORWAYS = [];
 export const TOP = [0, 1, 2].map((i) => PIECES.reduce((sum, piece) => sum + piece.at[i], 0) / PIECES.length);
 const ACROSS = 1.4;                                 // how wide the disc for the heap's top is, metres there: the pieces on top, not the whole heap, so it stays clear of his ear
 const NEAR = 0.6;                                   // how far from the eye its disc is: nearer than his head and ear, which stand between the seat and the heap
-const GRAB = 2.2;                                   // seconds in: the heap's copy hides and his hand's shows
 
 // Which piece he eats for the `fed`th click since he was boarded, counted from 1. They go in
 // order, so the pieces before it are the ones gone from the heap; the seventh finds all six back.
@@ -95,7 +94,7 @@ export function idle(t, own, drive = {}, inner = {}) {
   own.asked = false;
   if (own.eat) {
     own.eat.p = t - own.eat.from;
-    if (own.eat.p >= TIMING.eat) stop(own);
+    if (own.eat.p >= mealOf(own.eat.n).done) stop(own);
   }
   // Nothing to point at in flight, or while he is still eating the last.
   own.target.visible = docked && !own.eat;
@@ -179,8 +178,77 @@ function add(parent, shape, material, x, y, z, shadow = true) {
   return mesh;
 }
 
+// The car he eats: a 1950s sedan 2.9 m long, nose toward +z, in three lengths, each closed at its
+// ends, laid nose first in one mesh, so a bite is the lengths left out of what is drawn
+// (userData.from: where each length starts among its vertices).
+const SEDAN = { paint: '#4FA79F', roof: '#E4DCC4', glass: '#10161B', chrome: '#C9CED2', tyre: '#17181A', torn: '#8A4A2C', lamp: '#F3E7B8' };
+function sedan() {
+  const at = [];
+  const turned_ = [];
+  const shade = [];
+  const from = [];
+  const put = (shape, colour, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    const loose = shape.index ? shape.toNonIndexed() : shape;
+    loose.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)));
+    const c = new THREE.Color(colour);
+    at.push(...loose.attributes.position.array);
+    turned_.push(...loose.attributes.normal.array);
+    for (let i = 0; i < loose.attributes.position.count; i += 1) shade.push(c.r, c.g, c.b);
+  };
+  const wheels = (z) => {
+    for (const side of [-1, 1]) {
+      put(new THREE.CylinderGeometry(0.27, 0.27, 0.2, 8, 1, true), SEDAN.tyre, side * 0.62, -0.17, z, 0, 0, Math.PI / 2);
+      put(new THREE.CircleGeometry(0.27, 8), SEDAN.tyre, side * 0.72, -0.17, z, 0, side * Math.PI / 2);
+      put(new THREE.CircleGeometry(0.13, 6), SEDAN.chrome, side * 0.725, -0.17, z, 0, side * Math.PI / 2);
+    }
+  };
+  const [nose, front, back, tail] = CAR.ends;
+  // the bonnet, its grille, lamps and bumper
+  from.push(0);
+  put(eased(1.36, 0.44, nose - front - 0.04, 0.1), SEDAN.paint, 0, 0, (nose + front) / 2);
+  put(new THREE.BoxGeometry(1.4, 0.12, 0.1), SEDAN.chrome, 0, -0.14, nose + 0.02);
+  put(new THREE.PlaneGeometry(0.72, 0.16), SEDAN.glass, 0, 0.04, nose + 0.002);
+  for (const side of [-1, 1]) put(new THREE.CircleGeometry(0.11, 7), SEDAN.lamp, side * 0.52, 0.08, nose + 0.004);
+  wheels((nose + front) / 2 + 0.02);
+  // the cabin, its glass and roof
+  from.push(at.length / 3);
+  put(new THREE.BoxGeometry(1.36, 0.44, front - back - 0.02), SEDAN.paint, 0, 0, 0);
+  put(new THREE.BoxGeometry(1.18, 0.34, front - back - 0.12), SEDAN.glass, 0, 0.36, 0);
+  put(new THREE.BoxGeometry(1.16, 0.08, front - back - 0.16), SEDAN.roof, 0, 0.56, 0);
+  for (const z of [-0.4, 0.02]) put(new THREE.BoxGeometry(1.22, 0.36, 0.06), SEDAN.paint, 0, 0.36, z);
+  put(new THREE.PlaneGeometry(1.1, 0.3), SEDAN.torn, 0, 0, front - 0.006);
+  // the boot, its lamps and bumper
+  from.push(at.length / 3);
+  put(eased(1.34, 0.42, back - tail - 0.04, 0.1), SEDAN.paint, 0, 0, (back + tail) / 2);
+  put(new THREE.BoxGeometry(1.4, 0.12, 0.1), SEDAN.chrome, 0, -0.14, tail - 0.02);
+  put(new THREE.PlaneGeometry(1.08, 0.3), SEDAN.torn, 0, 0, back - 0.016);
+  for (const side of [-1, 1]) put(new THREE.PlaneGeometry(0.16, 0.12), '#A8281E', side * 0.5, 0.08, tail - 0.002, 0, Math.PI);
+  wheels((back + tail) / 2);
+  const shape = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(turned_, 3))
+    .setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
+  const mesh = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }));
+  mesh.castShadow = true;
+  mesh.userData.from = from;
+  return mesh;
+}
+
+// What flies off at a bite: bits of bodywork and hot sparks, thrown by pose.js (crumbs).
+export const CRUMBS = 30;
+function crumbs(b) {
+  const mesh = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: '#FFFFFF', fog: false }), CRUMBS);
+  for (let i = 0; i < CRUMBS; i += 1) mesh.setColorAt(i, new THREE.Color('#FFFFFF'));
+  mesh.name = 'ig-crumbs';
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  b.root.add(mesh);
+  b.crumbs = mesh;
+}
+
 // One piece of scrap he can eat, made in metres round its own middle, as one mesh.
 function piece(id, own) {
+  if (id === 'car') return sedan();
   const shapes = [];
   const put = (shape, x, y, z, rx = 0, ry = 0, rz = 0) => shapes.push([shape, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1))]);
   let material = own.rust;
@@ -205,10 +273,6 @@ function piece(id, own) {
     put(eased(0.08, 0.42, 0.05, 0.015), -0.45, 0.33, 0);
     put(eased(0.85, 0.06, 0.05, 0.015), 0.0, 0.52, 0, 0, 0, -0.06);
     put(eased(0.06, 0.4, 0.05, 0.015), 0.42, 0.3, 0, 0, 0, 0.12);
-  } else if (id === 'elbow') {
-    put(new THREE.TorusGeometry(0.3, 0.11, 10, 6, Math.PI / 2), 0, 0, 0);
-    put(new THREE.CylinderGeometry(0.11, 0.11, 0.3, 10, 1, true), 0.3, -0.15, 0);
-    material = own.rust2;
   } else {
     material = own.drum;
     // Its two rolled hoops stand proud of it, the drum he holds up close.
@@ -330,21 +394,20 @@ export function heap(g, b, own) {
 
   // The six he eats, where plan.js puts them, and where each sits in his left hand once he has
   // picked it up: the same piece, moved (pose).
-  const p = b.arms[EAT].p;
-  const hold = PALM_TOP(p);
+  crumbs(b);
   const rests = {};
   for (const { id, at: spot, turn } of PIECES) {
     const top = piece(id, own);
     set(top, [spot[0] - HEAP.at[0], spot[1], spot[2] - HEAP.at[1]], ...turn);
     top.name = `ig-piece-${id}`;
-    top.userData = { yard, at: top.position.clone(), turn: top.rotation.clone(), grip: new THREE.Vector3(hold[0] + p * 0.2, hold[1] - 0.05, hold[2]), tilt: new THREE.Euler(turn[0] * 0.5, 0, p * Math.PI / 2) };
+    top.userData = { yard, at: top.position.clone(), turn: top.rotation.clone(), from: top.userData.from ?? null };
     b.pieces.heap.push(top);
     rests[id] = lowPoints(top);
   }
 
   // What each piece lies on: a lump of bent junk under its lowest point, its top at that point and
   // its foot down in the mound.
-  const SUPPORTS = { aerial: 'cream', rail: 'rust', door: 'rust', hubcap: 'drum', elbow: 'rust2', drum: 'red' };
+  const SUPPORTS = { car: 'rust2', aerial: 'cream', rail: 'rust', door: 'rust', hubcap: 'drum', drum: 'red' };
   for (const [id, metal] of Object.entries(SUPPORTS)) {
     const low = rests[id][0];
     const foot = Math.max(skin(low.x + HEAP.at[0], low.z + HEAP.at[1]) - 0.6, 0);

@@ -214,7 +214,7 @@ test('his face is pointed at from the seat although nothing of it is drawn', () 
 // ---- the scrap heap (scrap.js) ----
 const scrap = await import('./scrap.js');
 const { reachOf, frameOf } = await import('./hull.js');
-const { PIECES } = await import('./plan.js');
+const { PIECES, GRAB, mealOf } = await import('./plan.js');
 
 // The whole Giant with his carry built, the owner standing on his shoulder, ticked at 30 frames a
 // second through the ship's own idle, and the heap clicked through its control as cabin.js does.
@@ -244,12 +244,12 @@ function onShoulder() {
   };
   return { craft, parts, scene, inner, control, drive, tick, click, skip };
 }
-const inHand = (parts, piece) => piece.parent === parts.arms[EAT].wrist;
+const inHand = (parts, piece) => piece.parent === parts.root;
 const heapShows = (parts) => parts.pieces.heap.map((piece) => (piece.visible && !inHand(parts, piece) ? 1 : 0)).join('');
 
-test('each click on the heap feeds him the next piece of scrap, the TV aerial first, and the seventh finds all six back', () => {
+test('each click on the heap feeds him the next piece of scrap, a whole car first, and the seventh finds all six back', () => {
   const { parts, tick, click } = onShoulder();
-  assert.equal(PIECES[0].id, 'aerial');
+  assert.equal(PIECES[0].id, 'car');
   const eaten = [];
   for (let n = 1; n <= 7; n += 1) {
     click();
@@ -268,30 +268,35 @@ test('each click on the heap feeds him the next piece of scrap, the TV aerial fi
     assert.equal(heapShows(parts), '0'.repeat(left) + '1'.repeat(PIECES.length - left), `after click ${n}`);
     assert.ok(parts.pieces.heap.every((piece) => !inHand(parts, piece)), `after click ${n} nothing is left in his hand`);
   }
-  assert.deepEqual(eaten, [...PIECES.map((piece) => piece.id), 'aerial']);
+  assert.deepEqual(eaten, [...PIECES.map((piece) => piece.id), 'car']);
 });
 
-test('the piece leaves the heap for his hand as his hand closes, and he chews with his jaw open 0.32 at most', () => {
+test('the car leaves the heap as his hand closes, goes in three bites nose first, and he is pleased after', () => {
   const { parts, tick, click } = onShoulder();
   click();
-  const seen = [];
-  let jaw = 0;
+  const { bites, done } = mealOf(0);
+  const car = parts.pieces.heap[0];
+  const { from } = car.userData;
   let narrowed = false;
+  let flew = 0;
+  const wide = bites.map(() => 0);
   for (let i = 0; i < Math.ceil(TIMING.eat * 30) + 5; i += 1) {
     tick((p) => {
       if (p === null) return;
-      const piece = parts.pieces.heap[0];
-      seen.push([p, piece.visible && !inHand(parts, piece) && piece.parent !== parts.head, piece.visible && inHand(parts, piece), piece.visible && piece.parent === parts.head]);
-      jaw = Math.max(jaw, parts.jaw.rotation.x);
-      if (p > 5.6 && p < 6.3 && parts.lids.length) narrowed ||= parts.lids.every((lid) => lid.userData.shut > 0.25);
+      assert.equal(car.visible && !inHand(parts, car), p < GRAB, `on the heap at ${p.toFixed(2)} s`);
+      assert.equal(car.visible && inHand(parts, car), p >= GRAB && p < bites[2], `in his hand at ${p.toFixed(2)} s`);
+      if (inHand(parts, car)) assert.equal(car.geometry.drawRange.start, from[bites.filter((bite) => p >= bite).length], `bitten at ${p.toFixed(2)} s`);
+      bites.forEach((bite, k) => {
+        if (p > bite - 0.3 && p < bite) wide[k] = Math.max(wide[k], parts.jaw.rotation.x);
+        if (p > bite + 0.1 && p < bite + 0.3 && parts.crumbs.visible) flew |= 1 << k;
+      });
+      if (p > bites[2] + 2.2 && p < done && parts.lids.length) narrowed ||= parts.lids.every((lid) => lid.userData.shut > 0.25);
     });
   }
-  for (const [p, onHeap, inHand, inMouth] of seen) {
-    assert.equal(onHeap, p < 2.2, `on the heap at ${p.toFixed(2)} s`);
-    assert.equal(inHand, p >= 2.2 && p < 3.1, `in his hand at ${p.toFixed(2)} s`);
-    assert.equal(inMouth, p >= 3.1 && p < 5.4, `in his mouth at ${p.toFixed(2)} s`);
-  }
-  assert.ok(Math.abs(jaw - 0.32) < 0.01, `jaw ${jaw.toFixed(3)}`);
+  assert.ok(wide.every((jaw) => jaw > 0.5 && jaw <= 0.55 + 1e-9), `jaw ${wide.map((jaw) => jaw.toFixed(2))}`);
+  assert.equal(flew, 7, 'bits fly off at every bite');
+  assert.equal(parts.crumbs.visible, false);
+  assert.equal(car.geometry.drawRange.start, 0, 'the car is whole again for the heap');
   if (parts.lids.length) assert.ok(narrowed, 'his eyes narrow, pleased');
 });
 
@@ -311,7 +316,7 @@ test('while he eats, the shoulder under the owner stays within 3 cm and nothing 
       craft.traverse((child) => {
         if (!child.isMesh || !child.visible) return;
         const points = child.geometry.attributes.position;
-        for (let k = 0; k < points.count; k += 1) nearest = Math.min(nearest, at.fromBufferAttribute(points, k).applyMatrix4(child.matrixWorld).distanceTo(eye));
+        for (let k = child.geometry.drawRange.start; k < points.count; k += 1) nearest = Math.min(nearest, at.fromBufferAttribute(points, k).applyMatrix4(child.matrixWorld).distanceTo(eye));
       });
       assert.ok(nearest > 0.18, `${nearest.toFixed(3)} m at ${p.toFixed(2)} s`);
     });
@@ -349,7 +354,7 @@ test('a stall in the page while he eats does not put the eaten scrap back on the
   tick();
   assert.equal(inner.scrap.fed, 1);
   assert.ok(inner.scrap.eat, 'he is still eating');
-  assert.equal(heapShows(parts)[0], '0', 'the aerial is not back on the heap');
+  assert.equal(heapShows(parts)[0], '0', 'the car is not back on the heap');
 });
 
 test('the heap cannot be pointed at while he eats, nor once he has left his berth', () => {
@@ -812,18 +817,37 @@ test('the jaw drops when he reacts, and never past 0.32; the head cocks to one s
   assert.ok(Math.abs(b.head.rotation.z) < 1e-6 && b.jaw.rotation.x === 0);
 });
 
-test('eating, the piece goes into his wide open mouth and stays there, sticking out, while he chews', () => {
+test('eating, the car comes nose first to his mouth, held out to his left clear of his face, and goes back whole if he stops', () => {
   const b = irongiant.build(new THREE.Group(), kit(ACCENT, PAINT));
-  let widest = 0;
-  for (let p = 0; p <= TIMING.eat; p += 0.1) {
-    pose(b, { eat: { n: 0, p }, eaten: p >= 2.2 ? 1 : 0 });
-    widest = Math.max(widest, b.jaw.rotation.x);
-    if (p > 4.2 && p < 5.0) assert.equal(b.pieces.heap[0].parent, b.head, `the piece is in his mouth at ${p.toFixed(1)} s`);
-    if (p > 0.1 && p < 2.1) assert.notEqual(b.pieces.heap[0].parent, b.head);
-  }
-  assert.ok(widest > 0.3 && widest <= SKULL.jaw.open + 1e-9, `jaw ${widest}`);
+  const car = b.pieces.heap[0];
+  const { bites } = mealOf(0);
+  pose(b, { eat: { n: 0, p: bites[0] - 0.05 }, eaten: 1 });
+  b.root.updateMatrixWorld(true);
+  const nose = car.localToWorld(new THREE.Vector3(0, 0, 1.45));
+  const tail = car.localToWorld(new THREE.Vector3(0, 0, -1.45));
+  const lips = b.jaw.getWorldPosition(new THREE.Vector3());
+  assert.ok(nose.distanceTo(lips) < 1.4, `the nose is ${nose.distanceTo(lips).toFixed(2)} m from his jaw's hinge`);
+  assert.ok(tail.x - nose.x > 2, 'the rest of it is out to his left');
+  const hand = new THREE.Vector3(...palmTop(b, EAT));
+  const grip = car.localToWorld(new THREE.Vector3(0, 0.3, -1.15));
+  assert.ok(hand.distanceTo(grip) < 0.1, `his palm is ${hand.distanceTo(grip).toFixed(2)} m off the boot`);
   pose(b, {});
-  assert.ok(b.pieces.heap[0].parent !== b.head && b.pieces.heap[0].scale.x === 1, 'a piece he is not holding goes back to the heap, whole');
+  assert.ok(car.parent !== b.root && car.geometry.drawRange.start === 0, 'a piece he is not holding goes back to the heap, whole');
+});
+
+test('round a planet, whichever way up is there, he looks ahead and not at the sky', () => {
+  const b = joints();
+  const craft = new THREE.Group();
+  craft.add(b.root.parent ?? b.root);
+  for (const tip of [0, 1.2, 2.8]) {
+    craft.rotation.set(tip, 0.4, 0);
+    craft.updateMatrixWorld(true);
+    pose(b, { fly: 1, lean: 1, burn: 0.35, space: 1 });
+    craft.updateMatrixWorld(true);
+    const ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(b.head.getWorldQuaternion(new THREE.Quaternion()));
+    const way = new THREE.Vector3(0, 0, 1).applyQuaternion(craft.quaternion);
+    assert.ok(ahead.dot(way) > 0.95, `tipped ${tip}: ${ahead.dot(way).toFixed(2)}`);
+  }
 });
 
 test('showing the S from the shoulder, both hands frame it, clear of its ring, and the seat stays 18 cm clear', () => {
