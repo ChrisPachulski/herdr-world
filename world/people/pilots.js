@@ -27,7 +27,7 @@
 // has a greet of its own. One with no spot to stroll to picks its idle again each time it idles on,
 // and one time in three looks the ship over instead.
 import { THREE, basic } from '../../storyboard/rig.js';
-import { EYE, rampRect, foreOf, rectOf, PAINTED } from '../bowl.js';
+import { EYE, rampRect, foreOf, rectOf, PAINTED, paintedBy } from '../bowl.js';
 import { known } from '../words.js';
 import { standAt, within } from '../floorplan.js';
 import { copyOf, clipsOfKind, kindOf, envelopeOf, workOnFigure, figureWork, fadeRoomOf, BINS } from './figure.js';
@@ -174,7 +174,7 @@ function without(walk, berth) {
 // of what stands before the nose.
 export function standable(walk, plan, berth, x, z, avoid = fixtures(berth), clear = () => true) {
   if (!walk) return false;
-  if (!within(rectOf(berth, PAINTED - LINE), x, z)) return false;
+  if (!within(rectOf(berth, paintedBy(berth) - LINE), x, z)) return false;
   const y = berth.y;
   const floor = without(walk, berth);
   const ring = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]];
@@ -423,11 +423,19 @@ export function spotsJob(walk, plan, berth, clear = () => true, strides = null) 
   // so with every place on the ring he had no way between two of them and never strolled
   // (2026-12-31), while the astronaut, who does not fit standing on that ring, was moved out and did.
   const ring = PAINTED - LINE - 0.1;                 // out from the footprint
-  const out2 = PAINTED - LINE - 0.01;
+  const out2 = paintedBy(berth) - LINE - 0.01;
   const around = (lx, lz, ux, uz) => tries.push({ at: [[lx, lz], [lx + ux * (out2 - ring), lz + uz * (out2 - ring)]], along: [uz, ux] });
+  let last = f.minX - ring;
   for (let lx = f.minX - ring; lx <= f.maxX + ring + 1e-6; lx += 0.6) {
     around(lx, f.maxZ + ring, 0, 1);
     around(lx, f.minZ - ring, 0, -1);
+    last = lx;
+  }
+  // The ring's far corners too, where the steps from its near end stop short of them: with a place at two
+  // corners only, a pilot had no way round the other two and kept to one side of the TARDIS (2026-12-31).
+  if (f.maxX + ring - last > 0.1) {
+    around(f.maxX + ring, f.maxZ + ring, 0, 1);
+    around(f.maxX + ring, f.minZ - ring, 0, -1);
   }
   for (let lz = f.minZ - ring + 0.6; lz <= f.maxZ + ring - 0.6 + 1e-6; lz += 0.6) {
     around(f.minX - ring, lz, -1, 0);

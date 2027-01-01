@@ -7,7 +7,7 @@ import { THREE } from '../../storyboard/rig.js';
 import { boneName, readFigure, readCast, copyOf, CLIPS, FILL, MORE, kindOf, clipsOfKind, workOnFigure, envelopeOf, figurePoses } from './figure.js';
 import { WORK_TURN, CALL_CLEAR, PLACES, moodOf, wanted, spotsOf, standable, clearWay, wayOf, onBerth, stridesOf, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, clearanceOf, easeOf, HEAVY, PEOPLE, streamOf, natureOf, pickClip, greetStart, RATE, SALUTE_GAP, GREET_DELAY, GREET_APART } from './pilots.js';
 import { solidOf, poseOf, refreshSolid, anyNear } from './solid.js';
-import { planBowl, walkPlan, rectOf, paintedOf, PAINTED } from '../bowl.js';
+import { planBowl, walkPlan, rectOf, paintedOf, paintedBy, PAINTED } from '../bowl.js';
 import { SHIPS, buildShip } from '../ships/index.js';
 import { within } from '../floorplan.js';
 
@@ -168,7 +168,7 @@ const hullOn = (b) => {
   mesh.updateMatrixWorld(true);
   return mesh;
 };
-const inside = (b, x, z) => within(rectOf(b, PAINTED - LINE + 1e-6), x, z);
+const inside = (b, x, z) => within(rectOf(b, paintedBy(b) - LINE + 1e-6), x, z);
 // The same hull standing half a metre in from its footprint all round: a pilot standing easy on
 // the ring half a metre out from the footprint reaches past a hull on the footprint's line itself.
 const hullIn = (b) => {
@@ -1403,7 +1403,7 @@ test('a way clear only for a walk fitted a tenth of a radian either side is walk
   const { bowl, floor, ships } = stable();
   const { berth: b, hull } = ships.find((ship) => ship.berth.id === 'tardis');
   const clear = clearanceOf(solidOf(hull, b.y), poseOf(hull), figure);
-  const spots = spotsOf(floor, bowl, b, clear.place);
+  const spots = spotsOf(floor, bowl, b, clear.place, stridesOf(clear));
   const kinds = spots.flatMap((a) => spots.filter((s) => s !== a).map((s) => wayOf(floor, bowl, b, a, s, clear)));
   assert.ok(kinds.filter((k) => k === 'tight').length >= 20, 'tight ways at the TARDIS: ' + kinds.filter((k) => k === 'tight').length + ', clear ' + kinds.filter((k) => k === true).length + ' of ' + kinds.length);
   const scene = new THREE.Scene();
@@ -1662,6 +1662,28 @@ test("the TARDIS's own pilot (the astronaut in a checkout without the cast), fre
   }
   assert.ok(walks >= 2, 'it walked ' + walks + ' times in five minutes');
   assert.equal(deep, 0, 'skin ' + deep.toFixed(3) + ' m inside the TARDIS: ' + JSON.stringify(worst));
+});
+
+// 2026-12-31: the TARDIS's box left 5 cm too little beside its walls for a walk, and the ring had a place at
+// two of its corners only, so its pilot kept to one side of it.
+test("the TARDIS's own pilot gets round its corners: in five minutes it has stood on three sides of it", () => {
+  const { bowl, floor, ships } = stable();
+  const { berth: b, hull } = ships.find((ship) => ship.berth.id === 'tardis');
+  const own = castOf.get('tardis')?.[0] ?? figure;
+  ready(own);
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 400);
+  const pilots = createPilots(new THREE.Scene(), { ...figure, cast: new Map([['tardis', [own]]]) }, () => ({ spaces: [{ berth: 'a:tardis', workspaces: [{ agents: [{ status: 'idle' }] }] }], berths: [{ machine: 'a', id: 'tardis', berth: b, still: true }], flight: () => ({ state: 'docked' }), walk: floor, plan: bowl, droids: [], ships: [{ key: 'a:tardis', hull }] }), camera);
+  const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
+  const sides = new Set();
+  for (let i = 0; i < 60 * 300; i += 1) {
+    pilots.tick(1 / 60, i / 60);
+    const p = pilots.where()[0];
+    if (!p.copy.root.visible) continue;
+    const [lx, lz] = [(p.x - b.x) * c - (p.z - b.z) * s, (p.x - b.x) * s + (p.z - b.z) * c];
+    sides.add(Math.abs(lx) > Math.abs(lz) ? (lx > 0 ? 'right' : 'left') : lz > 0 ? 'front' : 'back');
+  }
+  assert.ok(sides.size >= 3, 'the sides it stood on: ' + [...sides].join(', '));
 });
 
 test("a pilot whose figure has every room finished before it is first put out still strolls: the stand-in by the TARDIS, put out where a stroll can start", () => {

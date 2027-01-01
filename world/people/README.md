@@ -188,7 +188,7 @@ is opened; `reach.test.mjs` pins the committed figures' rooms to it by checksum,
 they change without it), or delete the database `herdr-world-reach` in the browser's storage.
 
 **Its places** (`spotsOf`) are inside its ship's painted box (bowl.js `paintedOf`, the box
-deck.js draws: the hull's footprint and 1.2 m more), `LINE` (0.65 m) in from the line: a ring round
+deck.js draws: the hull's footprint and 1.2 m more, 1.45 m for the TARDIS, whose walls fill its footprint), `LINE` (0.65 m) in from the line: a ring round
 the footprint half a metre out, or, where the figure does not fit there or its walk does not fit
 along the ring there (both ways, as on a tight way), the same place moved out to the line less
 `LINE`, and places under the footprint, within 3 m of its edge. A place is one

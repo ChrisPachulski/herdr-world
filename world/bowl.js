@@ -343,8 +343,12 @@ export function holoOf(berth) {
 // The box painted on a berth's floor round its ship (deck.js), and what stands in it (a ship's
 // pilots, people/pilots.js): the hull's footprint and PAINTED metres more all round.
 export const PAINTED = 1.2;
+// The TARDIS's walls fill its footprint, and 1.2 m beside them is 5 cm short of what a pilot needs to walk
+// along one and keep inside the box (people/pilots.js LINE): its box is painted this much wider.
+const WIDER = { tardis: 0.25 };
+export const paintedBy = (berth) => PAINTED + (WIDER[berth.id] ?? 0);
 export function paintedOf(berth) {
-  return rectOf(berth, PAINTED);
+  return rectOf(berth, paintedBy(berth));
 }
 
 // A berth's footprint as a rectangle in the world: its middle, its half sizes along its own
