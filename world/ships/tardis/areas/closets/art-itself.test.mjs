@@ -135,6 +135,7 @@ const renderer = () => {
     getRenderTarget: () => r.target,
     setRenderTarget(target) { r.target = target; },
     render(scene, camera) {
+      if (camera.isOrthographicCamera) return;      // (what was drawn, brought down to the size it is painted from)
       const shown = [];
       scene.traverse((part) => { if (part.isMesh && part.visible && part.layers.test(camera.layers) && /^(self-(body|worn-)|silent-suit)/.test(part.name)) { let up = part; let seen = true; while (up) { seen &&= up.visible; if (/^(self|silent-\d)$/.test(up.name)) break; up = up.parent; } if (seen && up) shown.push([up.name, part.name, up.position.toArray().map((v) => +v.toFixed(2))]); } });
       r.drawn.push({ into: r.target, at: camera.position.toArray().map((v) => +v.toFixed(2)), shown });
@@ -185,7 +186,7 @@ test('in the room: taken only in the page\'s own drawing, with whoever looked an
     const you = { x: 6.3, d: 14.5 };
     let t = 0;
     // The page for `seconds`: whoever walks it at `from` looking at (x, y, d) of the room; each picture drawn as
-    // three.js draws one (what is in it is told so), a mirror's picture first, and one piece of the brush's work.
+    // three.js draws one (what is in it is told so), a mirror's picture first, and three pieces of the brush's work.
     const page = (seconds, from, look) => {
       for (const until = t + seconds; t < until; t += 1 / 30) {
         tick(t, from);
@@ -198,7 +199,7 @@ test('in the room: taken only in the page\'s own drawing, with whoever looked an
           if (sees.intersectsObject(hung)) hung.onBeforeRender(r, scene, eye);
           painter.onBeforeRender(r, scene, eye);
         }
-        queue.shift()?.();
+        for (let k = 0; k < 3; k += 1) queue.shift()?.();
       }
     };
     const wall = [1.5, 2.4, 17.9];
@@ -264,7 +265,8 @@ test('there are six Silents, no two standing alike, each on its feet, taller tha
     assert.equal(one.visible, false, 'nobody sees one');
     one.traverse((part) => assert.ok(!part.isMesh || !part.layers.test(new THREE.Layers()), 'nor is it on a layer an eye in the ship draws'));
     one.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(one, true);
+    const box = new THREE.Box3();
+    one.traverse((part) => { if (part.isMesh && part.name !== 'silent-shade') box.expandByObject(part, true); });
     assert.ok(Math.abs(box.min.y) < 0.02, one.name + ' stands on the floor: ' + box.min.y.toFixed(3));
     assert.ok(box.max.y > 2.1 && box.max.y < 2.6, one.name + ' is ' + box.max.y.toFixed(2) + ' m tall');
     assert.ok(box.min.x > -0.6 && box.max.x < 0.6 && box.min.z > -0.85 && box.max.z < 0.45, one.name + ' keeps to its own place');

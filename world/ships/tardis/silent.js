@@ -60,7 +60,7 @@ const face = (a, h) => {
 };
 
 function skull({ grid, pile, few, KIND }) {
-  const skin = { c: '#B4A598', r: 0.6, m: 0, k: KIND.linen };
+  const skin = { c: '#93867B', r: 0.62, m: 0, k: KIND.linen };
   const b = pile();
   // Closer together at the front, where the face is.
   const round = (u) => { const a = TAU * u - 0.62 * sin(TAU * u); return a > PI ? a - TAU : a; };
@@ -98,7 +98,7 @@ function limb(grid, points, radii, sides, rows, crease = 0) {
 }
 
 function hand(b, { grid, few, KIND }, { wrist, along, palm, curl, one = false }, s) {
-  const skin = { c: '#B4A598', r: 0.6, m: 0, k: KIND.linen };
+  const skin = { c: '#93867B', r: 0.62, m: 0, k: KIND.linen };
   const D = new THREE.Vector3(...along).normalize();
   const N = new THREE.Vector3(...palm).addScaledVector(D, -new THREE.Vector3(...palm).dot(D)).normalize();
   const A = new THREE.Vector3().crossVectors(D, N).multiplyScalar(s);
@@ -137,7 +137,7 @@ function suited(kit, { arms }) {
   for (const y of [1.11, 1.0]) b.put(grid(8, 2, (u, v) => front(sin(u * TAU) * 0.011 * (1 - v), y + cos(u * TAU) * 0.011 * (1 - v), 0.01 + 0.004 * v), { closed: true }), { c: '#4A4650', r: 0.3, m: 0, k: KIND.linen });
   // The collar, and a neck in it that is all cords.
   b.put(upright([[0.07, 1.575], [0.074, 1.6], [0.07, 1.632], [0.062, 1.634]], few(28, 16)), { c: '#F1ECE2', r: 0.8, m: 0, k: KIND.linen });
-  b.put(upright([[0.057, 1.57], [0.056, 1.63], [0.055, 1.66], [0.045, 1.68]], few(40, 24), (a) => 1 + 0.06 * sin(a * 11)), { c: '#A89887', r: 0.6, m: 0, k: KIND.linen }, null, { dark: () => 0.6 });
+  b.put(upright([[0.057, 1.57], [0.056, 1.63], [0.055, 1.66], [0.045, 1.68]], few(40, 24), (a) => 1 + 0.06 * sin(a * 11)), { c: '#85786C', r: 0.6, m: 0, k: KIND.linen }, null, { dark: () => 0.6 });
   // Legs, and long shoes.
   for (const s of [-1, 1]) {
     b.put(limb(grid, [[s * 0.088, 0.88, 0], [s * 0.1, 0.5, -0.012], [s * 0.112, 0.06, 0.012]], [0.098, 0.08, 0.07, 0.066, 0.064], few(18, 12), few(20, 12), 0.0022), { ...cloth, c: '#26242C' });
@@ -152,6 +152,19 @@ function suited(kit, { arms }) {
     hand(b, kit, arm, s);
   });
   return b;
+}
+
+// Its shade on the floor: nothing in the ship casts one for it. Multiplied in, so dark in the middle and none at the rim.
+function shade() {
+  const round = new THREE.CircleGeometry(0.62, 40, 0, TAU).rotateX(-PI / 2).scale(1, 1, 0.8);
+  const tint = new Float32Array(round.attributes.position.count * 3).fill(1);
+  tint.set([0.16, 0.14, 0.15]);
+  round.setAttribute('color', new THREE.BufferAttribute(tint, 3));
+  const mesh = new THREE.Mesh(round, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, premultipliedAlpha: true, blending: THREE.MultiplyBlending, depthWrite: false, toneMapped: false }));
+  mesh.name = 'silent-shade';
+  mesh.position.y = 0.012;
+  mesh.raycast = () => {};
+  return mesh;
 }
 
 // The k-th of them: a group that stands on its own feet facing -z, its head one of its own (named silent-head) to
@@ -169,7 +182,10 @@ export function silent(kit, material, k, shared = {}) {
   bare.rotation.z = pose.lean;
   bare.scale.setScalar(1.25);                       // (larger than life)
   head.add(bare);
-  one.add(suited(kit, pose).done(material, 'silent-suit'), head);
+  shared.shade ??= shade();
+  const under = shared.shade.clone();
+  under.raycast = shared.shade.raycast;
+  one.add(suited(kit, pose).done(material, 'silent-suit'), head, under);
   one.scale.setScalar(pose.tall);
   return one;
 }

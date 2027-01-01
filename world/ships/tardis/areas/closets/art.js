@@ -669,7 +669,7 @@ export function build(ctx) {
     if (!material) {
       const picture = PICTURES[id];
       if (picture) {
-        const scale = { sunset: 0.95, storm: 1, burst: 1, lilies: 0.92, portrait: 0.92, dreams: 0.72, itself: 1 }[id] ?? 0.8;
+        const scale = { sunset: 0.95, storm: 1, burst: 1, lilies: 0.92, portrait: 0.92, dreams: 0.72, itself: plain ? 1 : 2 }[id] ?? 0.8;
         material = std('#FFFFFF', { flat: false, rough: { gold: 0.3, winter: 0.6, dots: 0.6, wave: 0.7, dreams: 0.9, lilies: 0.55 }[id] ?? 0.36, metal: id === 'gold' ? 0.35 : 0, emissive: '#FFFFFF', ei: 0.08 });
         material.map = easel(...picture.px, scale, picture.ground, picture.paint, rank);
         material.emissiveMap = material.map;

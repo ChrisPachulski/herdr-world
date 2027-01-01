@@ -140,43 +140,60 @@ export function company(pic, you, n, view = vantage(you)) {
 // The painting of it
 ///////////////
 
-// Laid on with the room's own brush (art-paintings.js cover) from a picture of the room, `bytes` (wide by high,
-// four to a point, its first row the lowest): a ground of it all first, so that nothing of the picture before
-// shows through, then broad and bristly, then closer, then fine where there is something to draw. Each is a
-// piece of work short enough to do between two frames.
+// Laid on with the room's own brush (art-paintings.js cover) over a picture of the room, `bytes` (wide by high,
+// four to a point, its first row the lowest), which is its drawing and stays under it: broad where there is nothing
+// but wall and floor, closer where there is something, and with a brush of a few hairs on faces, hands and gilding.
+// Each is a piece of work short enough to do between two frames.
+const FINE = 4;                                     // points of the picture to one of the map of where it is busy
 function strokes(pen, W, H, bytes, wide, high, plain) {
-  // The picture a sixth as fine, for the broad work and for which way things run.
-  const [w, h] = [floor(wide / 6), floor(high / 6)];
+  const [w, h] = [floor(wide / FINE), floor(high / FINE)];
   const small = new Float32Array(w * h * 3);
-  for (let j = 0; j < h; j += 1) for (let i = 0; i < w; i += 1) {
-    let [r, g, b] = [0, 0, 0];
-    for (let q = 0; q < 6; q += 2) for (let p = 0; p < 6; p += 2) { const at = ((high - 1 - (j * 6 + q)) * wide + i * 6 + p) * 4; r += bytes[at]; g += bytes[at + 1]; b += bytes[at + 2]; }
-    small.set([r / 9, g / 9, b / 9], (j * w + i) * 3);
-  }
-  const soft = (u, v) => { const at = (clamp(floor(v * h), 0, h - 1) * w + clamp(floor(u * w), 0, w - 1)) * 3; return [small[at], small[at + 1], small[at + 2]]; };
+  const busy = new Float32Array(w * h);             // how far apart the lights and darks are about each point of the map
+  const light = (at) => bytes[at] * 0.3 + bytes[at + 1] * 0.59 + bytes[at + 2] * 0.11;
+  // The map, a band of it at a time.
+  const map = (from, to) => () => {
+    for (let j = from; j < to; j += 1) for (let i = 0; i < w; i += 1) {
+      let [r, g, b, least, most] = [0, 0, 0, 255, 0];
+      for (let q = 0; q < FINE; q += 1) for (let p = q % 2; p < FINE; p += 2) { const at = ((high - 1 - (j * FINE + q)) * wide + i * FINE + p) * 4; r += bytes[at]; g += bytes[at + 1]; b += bytes[at + 2]; const l = light(at); least = min(least, l); most = max(most, l); }
+      const many = FINE * FINE / 2;
+      small.set([r / many, g / many, b / many], (j * w + i) * 3);
+      busy[j * w + i] = most - least;
+    }
+  };
+  const cell = (u, v) => clamp(floor(v * h), 0, h - 1) * w + clamp(floor(u * w), 0, w - 1);
   const grey = (i, j) => { const at = (clamp(j, 0, h - 1) * w + clamp(i, 0, w - 1)) * 3; return small[at] * 0.3 + small[at + 1] * 0.59 + small[at + 2] * 0.11; };
   const slope = (u, v) => { const [i, j] = [floor(u * w), floor(v * h)]; return [grey(i + 1, j) - grey(i - 1, j), grey(i, j + 1) - grey(i, j - 1)]; };
+  // How much there is to draw at a place: within a point of the map and from one to the next.
+  const much = (u, v) => { const [gx, gy] = slope(u, v); return max(busy[cell(u, v)], hypot(gx, gy)); };
   // Along an edge where there is one; where there is none, the way a right hand lays it on.
-  const way = (u, v) => { const [gx, gy] = slope(u, v); return hypot(gx, gy) > 5 ? atan2(gy, gx) + PI / 2 : -0.62; };
+  const way = (u, v) => { const [gx, gy] = slope(u, v); return hypot(gx, gy) > 4 ? atan2(gy, gx) + PI / 2 : -0.62; };
+  const soft = (u, v) => { const at = cell(u, v) * 3; return [small[at], small[at + 1], small[at + 2]]; };
   const sharp = (u, v) => { const x = clamp(floor(u * wide), 0, wide - 1); const y = clamp(floor((1 - v) * high), 0, high - 1); const at = (y * wide + x) * 4; return [bytes[at], bytes[at + 1], bytes[at + 2]]; };
-  const drawn = (u, v) => { const [gx, gy] = slope(u, v); return hypot(gx, gy) > 9 ? sharp(u, v) : null; };
+  const where = (least, most, colour) => (u, v) => { const k = much(u, v); return k >= least && k < most ? colour(u, v) : null; };
   const tiles = (n) => Array.from({ length: n * n }, (_, k) => [(k % n) / n, floor(k / n) / n, (k % n + 1) / n, (floor(k / n) + 1) / n]);
-  const fine = plain ? 0.45 : 1;
-  const ground = () => {
-    const sheet = Object.assign(globalThis.document.createElement('canvas'), { width: w, height: h });
+  const [many, size] = plain ? [0.3, 0.6] : [1, 1];
+  const pass = (n, each, colour, how) => tiles(n).map((box, k) => () => cover(pen, W, H, colour, { ...how, n: each * many / (n * n), l: how.l * size, w: how.w * size, way, seed: how.seed + k, box }));
+  let sheet = null;
+  const drawing = () => {
+    sheet = Object.assign(globalThis.document.createElement('canvas'), { width: wide, height: high });
     const on = sheet.getContext('2d');
-    const all = on.createImageData(w, h);
-    for (let k = 0; k < w * h; k += 1) all.data.set([small[k * 3], small[k * 3 + 1], small[k * 3 + 2], 255], k * 4);
+    const all = on.createImageData(wide, high);
+    for (let y = 0; y < high; y += 1) all.data.set(bytes.subarray((high - 1 - y) * wide * 4, (high - y) * wide * 4), y * wide * 4);
     on.putImageData(all, 0, 0);
     pen.drawImage(sheet, 0, 0, W, H);
   };
+  // The drawing found again through the paint, before the last of it goes on.
+  const found = () => { pen.globalAlpha = 0.55; pen.drawImage(sheet, 0, 0, W, H); pen.globalAlpha = 1; };
+  const bands = plain ? 2 : 6;
   return [
-    ground,
-    ...tiles(2).map((box, k) => () => cover(pen, W, H, soft, { n: 700 * fine / 4, l: 38, w: 17, way, sway: 0.4, tone: 0.06, bristle: 0.1, seed: 301 + k, box })),
-    ...tiles(3).map((box, k) => () => cover(pen, W, H, soft, { n: 9000 * fine / 9, l: 15, w: 6.5, way, sway: 0.28, tone: 0.05, bristle: 0.12, seed: 311 + k, box })),
-    ...tiles(4).map((box, k) => () => cover(pen, W, H, sharp, { n: 24000 * fine / 16, l: 6.5, w: 2.8, way, sway: 0.22, tone: 0.035, bristle: 0, seed: 331 + k, box })),
-    ...tiles(4).map((box, k) => () => cover(pen, W, H, drawn, { n: 44000 * fine / 16, l: 4, w: 1.5, way, sway: 0.15, tone: 0.02, bristle: 0, seed: 351 + k, box })),
-    () => age(pen, W, H, { glaze: 0.035, weave: 0.03, edge: 0.2, seed: 371 }),
+    drawing,
+    ...Array.from({ length: bands }, (_, k) => map(floor((h * k) / bands), floor((h * (k + 1)) / bands))),
+    ...pass(3, 9000, where(0, 13, soft), { l: 30, w: 10, sway: 0.34, tone: 0.045, bristle: 0.12, seed: 301 }),
+    ...pass(4, 30000, where(0, 34, soft), { l: 13, w: 4.4, sway: 0.24, tone: 0.04, bristle: 0.1, seed: 311 }),
+    ...pass(6, 62000, where(13, 90, sharp), { l: 6, w: 1.9, sway: 0.14, tone: 0.03, bristle: 0, seed: 331 }),
+    found,
+    ...pass(6, 90000, where(34, 999, sharp), { l: 4, w: 1.25, sway: 0.1, tone: 0.015, bristle: 0, seed: 371 }),
+    () => age(pen, W, H, { glaze: 0.03, weave: 0.022, edge: 0.2, seed: 411 }),
   ];
 }
 
@@ -219,14 +236,20 @@ export function itself({ room, canvas, texture, pic, later, whole = () => true, 
   };
   room.add(hand);
 
-  const [wide, high] = plain ? [600, 450] : [1200, 900];
+  const [wide, high] = plain ? [800, 600] : [1600, 1200];
   const eye = new THREE.PerspectiveCamera((2 * Math.atan(tan((ACROSS * PI) / 360) / SHAPE) * 180) / PI, SHAPE, 0.1, 90);
   const bytes = new Uint8Array(wide * high * 4);
+  // It is drawn twice as large each way and brought down, four points to one, so that no edge in it is ragged;
+  // and lighter than the room, as a picture is that has only its own lamp to be seen by.
+  const over = plain ? 1 : 2;
+  const [lens, glass] = [new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), new THREE.Scene()];
+  const down = new THREE.ShaderMaterial({ uniforms: { from: { value: null } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D from; varying vec2 at; void main() { gl_FragColor = vec4(pow(texture2D(from, at).rgb, vec3(0.6)), 1.0); }' });
+  glass.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), down), { frustumCulled: false }));
   const spot = (x, y, d) => room.localToWorld(new THREE.Vector3(x, y, -d));
   // Turned to face `to` from `from`, as self.js has a turn: 0 looks along -z.
   const facing = (from, to) => atan2(-(to.x - from.x), -(to.z - from.z));
   const turned = (a) => atan2(Math.sin(a), Math.cos(a));
-  let target = null;
+  let [target, brought] = [null, null];
 
   // Who is in it: you where you stood, looking up at it; and the others behind, half turned from what they were
   // about to whoever paints it, and every face of them straight to the front.
@@ -255,7 +278,9 @@ export function itself({ room, canvas, texture, pic, later, whole = () => true, 
   // anew for it; read back, and laid on a canvas of its own a little at a time.
   function take(renderer, scene, sat) {
     if (!target) {
-      target = new THREE.WebGLRenderTarget(wide, high);
+      target = new THREE.WebGLRenderTarget(wide * over, high * over);
+      brought = new THREE.WebGLRenderTarget(wide, high, { depthBuffer: false });
+      down.uniforms.from.value = target.texture;
       target.isXRRenderTarget = true;
       target.texture.colorSpace = THREE.SRGBColorSpace;
     }
@@ -273,8 +298,10 @@ export function itself({ room, canvas, texture, pic, later, whole = () => true, 
     taking = true;
     const draw = () => renderer.render(scene, eye);
     if (sat.you) selfIn(scene).sat(renderer, eye, { ...cast(sat, view), coded: true }, draw); else draw();
+    renderer.setRenderTarget(brought);
+    renderer.render(glass, lens);
     taking = false;
-    renderer.readRenderTargetPixels(target, 0, 0, wide, high, bytes);
+    renderer.readRenderTargetPixels(brought, 0, 0, wide, high, bytes);
     renderer.autoClear = clear;
     renderer.xr.enabled = xr;
     renderer.shadowMap.autoUpdate = shadows;
