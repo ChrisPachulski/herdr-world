@@ -331,11 +331,14 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   // Put the ship and the camera on the path. `late` is how much of the arrival is still to
   // come, from 1 to 0: the ship runs in from behind and the camera closes up.
   const offset = new THREE.Vector3();
+  // A ship the owner rides in the open (interior.flight.ride) is flown level round a planet, so they sit
+  // level on it; it goes over into its own flying pose itself. Any other upright hull is tipped nose first.
+  const tipped = () => ship.upright && !flightOf().ride;
   function ride(seconds, late = 0, swing = 0) {
     const craft = ship.craft;
     const sublight = flightOf().hangarStyle === 'sublight';
     const run = sublight ? -ship.span * 9 : -900;
-    craft.quaternion.copy(banked(path.nose, ship.upright, path.roll, path.toward, path.out));
+    craft.quaternion.copy(banked(path.nose, tipped(), path.roll, path.toward, path.out));
     craft.position.copy(path.at).addScaledVector(path.heading, run * late ** 2);
     if (inside() && vanishes()) {
       tumble(craft, seconds);                       // the TARDIS hangs upright and turns slowly, as it does in space
@@ -1092,7 +1095,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     ship.craft.scale.set(1, 1, 1);
     const down = Math.PI / 2 - Math.asin(Math.min(0.95, path.radius / path.far)) + (flightOf().dip ?? DIP);
     along.copy(path.nose).multiplyScalar(Math.cos(down)).addScaledVector(path.out, -Math.sin(down));
-    ship.craft.quaternion.copy(banked(along, ship.upright, path.roll, path.toward, path.out));
+    ship.craft.quaternion.copy(banked(along, tipped(), path.roll, path.toward, path.out));
   }
 
   // Home: the ship is on its berth again, the owner still in the room.

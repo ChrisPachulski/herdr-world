@@ -275,16 +275,16 @@ export const PADS = {
 // frame 21, outboard of his hanging left arm, and falls away outward and back. Its middle on the
 // deck and its radius there, its crest (where it stands highest, beside him) and that height, and
 // the scrap-art mobile on its pole at the far side (22). The six pieces on the crest he eats in
-// turn, the bent rooftop TV aerial first (the antenna he bites off Hogarth's house), then the
-// length of rail and the car door. Each is { id, at, turn } in the hull, within his left arm's
+// turn: a whole car first, then the bent rooftop TV aerial (the antenna he bites off Hogarth's
+// house), the length of rail and the car door. Each is { id, at, turn } in the hull, within his left arm's
 // reach as he stands.
 export const HEAP = { at: [7.0, -0.4], r: 4.4, crest: [5.6, 0.3], high: 7.1, mobile: { at: [9.9, 2.6], high: 7.2 } };
 export const PIECES = [
+  { id: 'car', at: [5.1, 8.8, 0.35], turn: [0.05, 0.12, 0.06] },
   { id: 'aerial', at: [4.9, 8.05, 0.5], turn: [0.3, 0.6, 0.2] },
   { id: 'rail', at: [5.4, 7.85, -0.3], turn: [0.0, 1.2, 0.15] },
   { id: 'door', at: [4.8, 7.7, 1.3], turn: [-0.4, 0.9, 0.3] },
   { id: 'hubcap', at: [5.15, 7.95, 1.05], turn: [1.1, 0.4, 0.0] },
-  { id: 'elbow', at: [5.5, 7.75, 0.75], turn: [0.6, -0.3, 0.9] },
   { id: 'drum', at: [5.0, 7.65, -0.7], turn: [1.4, 0.2, 0.0] },
 ];
 
@@ -315,13 +315,21 @@ export const PORCH = {
   hint: 'Walk up his fingers into his hand and stand still, or press F',
 };
 
+// A meal: when his hand closes on the piece, when it is up at his mouth, the bites and when he is
+// done. The car is bitten off in lengths, nose first: CAR.ends are where each bite starts, along it.
+export const CAR = { ends: [1.45, 0.5, -0.5, -1.45], grip: [0, 0.3, -1.15], into: 0.38 };
+export const GRAB = 1.7;
+export const mealOf = (n) => (PIECES[n].id === 'car'
+  ? { up: 3.0, bites: [3.6, 5.1, 6.5], done: 9.4 }
+  : { up: 2.9, bites: [3.5], done: 6.4 });
+
 // How long each thing he does takes, in seconds. The blinks come on a fixed table of gaps, cycled.
 export const TIMING = {
   kneel: 2.6,
   stand: 3.0,
   carry: 8.5,
   beam: 1.6,
-  eat: 6.4,
+  eat: 9.4,                                         // the car, in three bites; a small piece is done sooner (mealOf)
   chest: 4.6,
   nod: 0.9,
   drop: 1.6,                                        // the hand drops from beside his head to hang at his side
@@ -349,7 +357,7 @@ PADS.room.then = { at: SPOT, from: RAISED, facing: SEAT_YAW, turn: true, pitch: 
 export const HULL_BUDGET = {
   model: 36000,                                     // his steel as Blender models it (hull.glb): head, body, arms, legs, the S, the eyes and shutters
   effects: 340,                                     // the rockets' plumes, their light on the deck, the steam
-  scrap: 3500,                                      // the heap, its pieces and the mobile
+  scrap: 3660,                                      // the heap, its pieces and the mobile
 };
 
 // Each room file and the most triangles it may add, all zones together; and the most any zone with
