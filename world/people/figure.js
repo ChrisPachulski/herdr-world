@@ -560,6 +560,8 @@ export async function loadFigure(url, fallback = STANDIN) {
   }
   const response = await fetch(CAST).catch(() => null);
   const manifest = response?.ok ? await response.json().catch(() => null) : null;
+  // The cast is kept out of the repository (cast/.gitignore): a fresh checkout has none, and said nothing.
+  if (!manifest) console.warn("The ships' own pilots and crew are not on this machine (world/people/cast): every ship has the astronaut, and nobody is aboard.");
   const cast = createCast(manifest ?? {});
   figure.cast = cast.figures;
   figure.loadCast = cast.load;
