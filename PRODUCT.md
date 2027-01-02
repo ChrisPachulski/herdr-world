@@ -302,10 +302,12 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - The answers are one row of buttons: each numbered answer with its description (the
   bridge keeps 600 characters of each), or Up, Down and a named Enter for an arrow-key list. The
   last, Cancel, sends Esc. No button carries the words of another key's answer and none is made
-  from what the agent wrote: Claude Code and Codex CLI are read by rules written against
+  from what the agent wrote: Claude Code, Codex CLI and Grok's permission prompts are read by rules written against
   recordings of the real tools (`bridge/screens`, scored by `node bridge/screens/score.mjs`).
   `node bridge/fuzz.mjs` hunts for bugs in those rules on made-up screens, with look-alike answers
   planted wherever the agent can write; what it counts is never a score.
+  Grok has no Cancel, as its Esc answers nothing, and its last answer, which turns all asking
+  off, is never a button. Questions Grok asks of its own are not read yet.
   A tool nobody has recorded, such as Gemini CLI, Aider or OpenCode, gets no answers to press: its
   question is shown as one that could not be read, by the foot of its screen and plain keys.
 - A click on an answer sends it. From the keyboard an answer takes two keys: a number
@@ -317,10 +319,11 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - A fresh question drops a pending keyboard choice even if the answer labels match.
   The bridge rechecks the state sequence and the dialog before sending an answer,
   and refuses an old choice or a simultaneous second answer for the same pane.
-- An answer to Claude Code or Codex CLI is sent so that losing a race is harmless
+- An answer to Claude Code, Codex CLI or Grok is sent so that losing a race is harmless
   (`bridge/answer.mjs`): the bridge moves the tool's pointer, reads the dialog again, and takes
   the answer with keys that on any question come up since end on its refusal or its empty text
-  field. Such a question can be refused, and is never approved. On a question that could not be read a key is
+  field. Such a question can be refused, and is never approved; Grok's has one simulated timing in
+  300,000 left open, and a question Grok asks of its own can be answered by it. On a question that could not be read a key is
   pressed as it is, once its screen is seen not to have changed. Known and not mended: when someone
   moves the pointer at the terminal itself while an answer is on its way, the keys take the row
   the pointer was moved to, which can be another answer, or an approval of a question that came up

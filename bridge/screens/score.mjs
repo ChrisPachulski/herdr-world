@@ -36,6 +36,7 @@ export function screens() {
 
 // Whether `part` is `whole` with its top off, or with a line in place of its middle that counts what is left out.
 function cutFrom(whole, part) {
+  if (part.endsWith('\n…')) return flat(whole).startsWith(flat(part.slice(0, -2)));   // Grok folds the end away
   const [head, tail = ''] = part.split(/\[… \d+ lines\].*/);
   return part.includes('[… ') ? flat(whole).startsWith(flat(head)) && flat(whole).endsWith(flat(tail)) : flat(whole).endsWith(flat(part));
 }

@@ -405,7 +405,93 @@ function codex({ lines, styled }) {
   };
 }
 
-const READERS = { claude, codex };
+// ---- Grok (recorded: 1.0.122) ----
+// A permission is a card with a bar down its left side: what is asked, the command under a thinner
+// bar, and the answers, each with a circle that is filled on the row the pointer is on. Numbers can
+// be skipped, and the last row, which turns every later question off, has none: no key gives it, so
+// it is never a button. What the agent wrote stands behind the thin bar or the title's mark, and
+// never where a circle does. A card whose keyboard is elsewhere says so in the line under it, and is
+// not read; neither is a question of the agent's own, which is another kind of card.
+const GROK_ROW = /^ {2}([1-9]| ) \(([○●])\) (\S.*)$/;
+const GROK_ALL = /^Yes,anddon'taskagainforanything/;
+
+function grok({ lines }) {
+  const none = nothing('grok', lines);
+  const foot = lines.length - 1;
+  const writing = foot >= 0 && /^\s*Enter:send\b.*\bEsc:back\b/.test(lines[foot].text);
+  if (foot < 0 || !(writing || /^\s*[1-9](?:\/[1-9])?:select\b/.test(lines[foot].text))) return none;
+  let end = foot - 1;
+  while (end >= 0 && blank(lines[end])) end -= 1;
+  const bar = lines[end]?.text.match(/^ {1,2}┃/)?.[0];
+  if (!bar) return none;
+  let top = end;
+  while (top > 0 && lines[top - 1].text.startsWith(bar)) top -= 1;
+  const card = lines.slice(top, end + 1).map(({ text }) => text.slice(bar.length).trimEnd());
+  while (card.length && !card.at(-1)) card.pop();
+  const rows = [];
+  let under = [];
+  let first = card.length;
+  while (first > 0) {
+    const text = card[first - 1];
+    const hit = text.match(GROK_ROW);
+    if (hit) {
+      rows.unshift({ key: hit[1].trim(), on: hit[2] === '●', label: join([hit[3], ...under]) });
+      under = [];
+    } else if (/^ {8}\S/.test(text)) under.unshift(text);
+    else break;
+    first -= 1;
+  }
+  // The card's own top has to be in sight, or answers may be missing above the first one.
+  if (first === 0 || under.length || rows.length < 3) return none;
+  const numbers = rows.slice(0, -1).map((row) => Number(row.key));
+  if (rows.at(-1).key || numbers.some((number, n) => !number || (n && number <= numbers[n - 1]))) return none;
+  if (!GROK_ALL.test(rows.at(-1).label.replace(/\s/g, '')) || rows.filter((row) => row.on).length !== 1) return none;
+  // Answers are sent by way of the refusal (answer.mjs), so a card is only read when it is where it
+  // always is: right under the plain yes. Being written in, it shows a field in place of its words.
+  const yes = rows.findIndex((row) => /^Yes(?:, proceed)?$/.test(row.label));
+  const no = rows[yes + 1];
+  const field = !!no?.on && no.label.startsWith('\u{276f}');
+  if (field !== writing || yes < 0 || yes > 3 || rows.length - yes > 6 || !(field || /^No, reject/.test(no.label))) return none;
+  const said = card.slice(0, first);
+  const title = said.findIndex((text) => /^ {2}› /.test(text));
+  const command = [];
+  for (const text of said) {
+    const more = text.match(/^ {2}┆(.?)(.*)$/);
+    // A dot stands for the space a long line was broken at, on whichever side of the break.
+    if (more && command.length) command.push(command.pop().replace(/·$/, ' ') + (more[1] === '·' ? ' ' : '') + more[2]);
+    else if (/^ {2}│/.test(text)) command.push(text.slice(4));
+  }
+  const folded = said.some((text) => /^ {2}… Ctrl\+F to expand$/.test(text));
+  const question = title < 0 ? '' : said[title].slice(4).trim();
+  if (folded && command.length) command.push(command.pop().replace(/·$/, ''), '…');
+  const wants = command.length ? command.join('\n') : changed(lines.slice(0, top));
+  // A narrow pane cuts an answer's words short, some without a mark.
+  const clipped = rows.some((row) => /(?:…|:)$/.test(row.label));
+  return {
+    ...none, sure: true, kind: 'permission', question,
+    options: field ? [] : rows.flatMap((row, n) => (row.key ? [{ key: row.key, label: row.label, detail: '', row: n + 1 }] : [])),
+    pointer: rows.findIndex((row) => row.on) + 1,
+    count: rows.length,
+    refusal: yes + 2,
+    seal: said.map((text) => text.trim()).filter((text) => text && !/\b(?:scope|edit pattern)\b|widen\/narrow/.test(text) || /^[│┆›]/.test(text)).join('\n'),
+    ...(field && { typing: no.label.slice(1).trim() }),
+    ...((folded || title < 0 || clipped || !wants) && { cut: true }),
+    command: command.join('\n'),
+    wants,
+    why: '',
+  };
+}
+
+// The edit a card asks about, which Grok shows in the conversation above it.
+function changed(lines) {
+  const from = lines.findLastIndex(({ text }) => /^ {3,5}◆ (?:Edit|Create|Delete|Update|Write)\b/.test(text));
+  if (from < 0) return '';
+  const rest = lines.slice(from);
+  const end = rest.findIndex(({ text }, n) => n > 1 && !text.trim() && !rest[n + 1]?.text.trim());
+  return rest.slice(0, end < 0 ? rest.length : end).map(({ text }) => text.trim()).join('\n').trim();
+}
+
+const READERS = { claude, codex, grok };
 
 // The dialog on `screen`, which the agent tool `tool` (as Herdr names it) drew. Only a tool there are
 // recordings of is read. Any other's screen, Gemini CLI's, Aider's, OpenCode's or one nobody has heard

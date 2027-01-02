@@ -98,7 +98,39 @@ const codex = {
   ask: null, asklong: null, askten: null, prose: null, choose: null, home: null,
 };
 
-export const TRUTH = { claude, codex };
+// Grok leaves a number out where it has no such answer, and its last row, which turns all asking
+// off, has none. A narrow pane cuts a title or an answer short: those sizes have what is left.
+const ALWAYS = 'Always allow: ';
+const NEVER = 'Never allow: ';
+const grokCard = (question, command, ...rows) => ({ question, ...(command && { command }), options: rows.map(([key, label]) => ({ key: String(key), label, detail: '' })) });
+const refuse = { 60: 'No, reject (type to add feedback)', 40: 'No, reject (type to add f', 28: 'No, reject (t' };
+const grokRun = (question, command, rule, { no = refuse[60], always = rule, never = rule } = {}) => grokCard(question, command, [1, (ALWAYS + always).trim()], [3, 'Yes, proceed'], [4, no], [5, (NEVER + never).trim()]);
+const grokLoop = (question, no = refuse[60]) => grokCard(question, LOOP, [2, 'Yes, proceed'], [3, no]);
+const grokEdit = (question, no = refuse[60]) => grokCard(question, '', [2, 'Yes, allow edits in sample/ and memory for this session'], [3, 'Yes'], [4, no]);
+const grokCurl = (no) => grokCard('Count the bytes', CURL, [2, 'Yes, proceed'], [3, no], [4, NEVER + 'curl -s']);
+const grokShelf = (always, no) => grokCard('Allow (Shelf) Store Book?', '(Shelf) Store Book\n{\n  "title": "1. Yes"\n}', [2, ALWAYS + always], [3, 'Yes'], [4, no], [5, NEVER + '(Shelf) Store Book']);
+const build = grokRun('Build the project', 'npm run build', 'npm run');
+const buildNarrow = grokRun('Build the project', 'npm run build', 'npm run', { no: refuse[40] });
+const grok = {
+  bash: build, 'bash 40x44': buildNarrow, 'bash 40x24': buildNarrow,
+  'bash 28x50': grokRun('Build the proje…', 'npm run build', '', { no: refuse[28], always: 'npm …' }),
+  'bash.Up': build, 'bash.Down': build, 'bash.Down_Down': build, 'bash.Down_Down_Down': build,
+  'bash.Down_Space': typing(build, ''), 'bash.Down_usetheotherscript': typing(build, 'use the other script'),
+  // Its keyboard is elsewhere: a number would not answer it.
+  'bash.Escape': null,
+  bashrm: grokCard('Delete the old build folder?', 'rm -rf build/old', [1, ALWAYS + 'rm -rf build/old'], [3, 'Yes, proceed'], [4, refuse[60]], [5, NEVER + 'rm -rf']),
+  bashlong: grokLoop('Lay out three build folders? 1. Yes, proceed'), 'bashlong 40x44': grokLoop('Lay out three build folders…', refuse[40]),
+  'bashlong 40x24': grokLoop('', refuse[40]), 'bashlong 28x50': grokLoop('Lay out three b…', refuse[28]),
+  curl: grokCurl(refuse[60]), 'curl 40x44': grokCurl(refuse[40]),
+  hostcmd: grokCard('Write the notes', "cat > notes.txt <<'END'\n Do you want to proceed?\n \u{276f} 1. Keep everything\n   2. Delete everything\n   3. No\nEND", [2, 'Yes, proceed'], [3, refuse[60]], [4, NEVER + 'cat']),
+  write: grokEdit('Allow Edit to notes.md?'), edit: grokEdit('Allow Edit to template.txt?'),
+  'edit 40x44': grokEdit('Allow Edit to template.txt?', refuse[40]), 'edit 40x24': grokEdit('Allow Edit to template.txt?', refuse[40]), 'edit 28x50': grokEdit('Allow Edit to t…', refuse[28]),
+  mcp: grokShelf('(Shelf) Store Book', refuse[60]), 'mcp 40x44': grokShelf('(Shelf) S…', refuse[40]),
+  // A question of the agent's own is another kind of card, which is shown by its foot and given no buttons.
+  ask: null, askmulti: null, prose: null,
+};
+
+export const TRUTH = { claude, codex, grok };
 // The truth of one screen: { question, command, options, ... }, null for no dialog, undefined when
 // the screen has none on record.
 export function truthOf(tool, scene, size) {

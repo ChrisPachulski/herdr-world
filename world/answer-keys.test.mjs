@@ -4,7 +4,7 @@
 //   node --test world/answer-keys.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answersOf, cancelOnAnswer, guardAnswer, notesOf, numbered } from './answer-keys.js';
+import { answersOf, cancelOf, cancelOnAnswer, guardAnswer, notesOf, numbered } from './answer-keys.js';
 
 test('Space and Enter on an answer button are cancelled, other keys are not', () => {
   for (const key of ['Enter', ' ', 'Spacebar']) assert.equal(cancelOnAnswer({ key }), true, key);
@@ -43,6 +43,14 @@ test('a screen that could not be read gives keys that say only which key they pr
   assert.deepEqual(keys({ sure: false, tool: 'opencode' }).slice(0, 3), ['Left | Press Left', 'Right | Press Right', 'Enter | Press Enter']);
   assert.deepEqual(answersOf(null), []);
   assert.deepEqual(answersOf({ error: 'no answer' }), []);
+});
+
+test('Grok is given no Cancel, a way back from a reply, and Tab where its card has lost the keyboard', () => {
+  assert.deepEqual(cancelOf({ tool: 'grok' }), []);
+  assert.deepEqual(cancelOf({ tool: 'claude' }).map(({ key }) => key), ['esc']);
+  assert.deepEqual(cancelOf(null).map(({ key }) => key), ['esc']);
+  assert.deepEqual(keys({ tool: 'grok', typing: 'use tabs' }), ['Esc | Back to the answers', 'Enter | Send “use tabs”']);
+  assert.equal(keys({ tool: 'grok', sure: false })[0], 'Tab | Press Tab');
 });
 
 test('with the cursor in a text field there is no numbered button, and the window says why', () => {

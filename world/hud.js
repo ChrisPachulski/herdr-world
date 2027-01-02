@@ -15,7 +15,7 @@ import { createSessions } from './sessions.js';
 import { createDesk } from './desk.js';
 import { createAdvicePick } from './rules-page.js';
 import { createDrafts } from './drafts.js';
-import { answersOf, begunLine, guardAnswer, notesOf, numbered, UNREAD } from './answer-keys.js';
+import { answersOf, begunLine, cancelOf, guardAnswer, notesOf, numbered, UNREAD } from './answer-keys.js';
 import { LEVEL, LEVELS } from './graphics.js';
 import { LEVELS as LOUDNESS } from './sound.js';
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
@@ -545,7 +545,7 @@ export function createHud({ token, canvas, stale }) {
       return;
     }
     const who = `${found.machine.name}, ${nameOf(found.agent)}`;
-    el('panel-keys').replaceChildren(...[...answersOf(found.agent.dialog), { key: 'esc', cap: 'Esc', label: 'Cancel', detail: '' }].map(({ key, cap, label, detail }) => {
+    el('panel-keys').replaceChildren(...[...answersOf(found.agent.dialog), ...cancelOf(found.agent.dialog)].map(({ key, cap, label, detail }) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.key = key;

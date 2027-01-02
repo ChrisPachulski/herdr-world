@@ -10,6 +10,9 @@
 // "No" for a permission, the empty text field for a question. In an input box, where the dialog is
 // gone, they send nothing. Every line of that was tried on the real tools (see HOW).
 //
+// Left open for Grok: one of 300,000 simulated timings approved an unseen card. Grok was held up for
+// seconds while its card was replaced twice, the first time by the very same one.
+//
 // What this cannot do is take a key back: a question that changed in that instant may be refused
 // though nobody refused it. It is never approved, and never answered with another question's answer.
 
@@ -33,6 +36,17 @@ const rest = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 //   pointer goes to the row and Enter takes it. A list that may have answers its pane does not show
 //   has no known last row (count null), and its last one in sight is then not taken: the row below
 //   it is never seen.
+//   Grok 1.0.122: both ends stay, and the last row turns every later question off, so the keys must
+//   not end there. A space does nothing on any row but the refusal, which it opens for writing; from
+//   then on Up, Down and Space are kept inside and Enter refuses. A card that has just come up has
+//   its pointer on the plain yes, or above it on the "always" answer last given, so four times Down
+//   and Space are caught by its refusal. From the refusal itself, or under it, they go to the last
+//   row instead, and Up counts back from there to the answer. The refusal is taken from the yes
+//   above it, and with the same keys is refused from any row. Only the first card after Grok starts can
+//   have its pointer on the refusal (a setting of its own), and a card that comes after another is not
+//   the first. In the input box they send nothing. Tab is never used: there it takes up the prompt
+//   Grok suggests. A question of the agent's own that came up instead would be given an answer, as
+//   it has no refusal; that takes the card being answered elsewhere and the next call being asked at once.
 export const HOW = {
   claude(row, last, marks) {
     const take = marks ? 'space' : 'enter';
@@ -41,6 +55,10 @@ export const HOW = {
   codex(row, last, marks, kind) {
     if (kind === 'notice') return { from: row, keys: ['enter'] };
     return { from: row === last ? 1 : row + 1, keys: ['up', 'space', 'space', 'space', 'space', 'enter'] };
+  },
+  grok(row, last, marks, kind, refusal) {
+    const trap = Array(4).fill(['down', 'space']).flat();
+    return { from: row === refusal ? refusal - 1 : refusal, keys: [...trap, ...Array(last - row).fill('up'), 'enter'] };
   },
 };
 
@@ -68,6 +86,8 @@ function rowsOf(dialog) {
 // gone to, or null when the key answers nothing there.
 export function meaning(dialog, key, tool) {
   if (!dialog.sure) return { press: [key] };        // the owner reads the screen itself, and presses what it says
+  // Grok's Esc leaves a card unanswered with its keyboard elsewhere; it is only the way out of a reply being written.
+  if (tool === 'grok' && key === 'esc' && dialog.typing === undefined) return null;
   if (['up', 'down', 'left', 'right', 'esc'].includes(key)) return { press: [key] };
   const option = dialog.options.find((entry) => entry.key === key);
   const { at, last } = rowsOf(dialog);
@@ -77,7 +97,7 @@ export function meaning(dialog, key, tool) {
     return dialog.typing === undefined ? null : { press: ['enter'] };
   }
   if (!option) return null;
-  const row = Number(key);
+  const row = option.row ?? Number(key);
   const field = tool === 'claude' && row === dialog.count && (!!dialog.sends || (dialog.kind === 'ask' && !/^Submit answers/.test(dialog.options[0]?.label)) || dialog.kind === 'plan');
   return { row, ...(field && { stop: true }), ...(dialog.sends && { marks: true }) };
 }
@@ -110,7 +130,7 @@ export async function answer({ tool, seen, key, look, press, owed = {}, wait = r
   }
   if (!Object.hasOwn(HOW, tool)) return { none: true };
   const { last } = rowsOf(now);
-  const { from, keys } = what.stop ? { from: what.row, keys: null } : HOW[tool](what.row, last, what.marks, now.kind);
+  const { from, keys } = what.stop ? { from: what.row, keys: null } : HOW[tool](what.row, last, what.marks, now.kind, now.refusal);
   const { at } = rowsOf(now);
   if (!at || Math.abs(from - at) > FAR || waiting()) return { stuck: true };
   if (at !== from) {
