@@ -39,18 +39,30 @@ test('an answer moves the pointer, looks, and takes the row with keys that end o
   }
 });
 
-test('a Grok answer goes by way of its refusal, never by its last row, and with no Tab', async () => {
-  const seen = readScreen(screens().find((row) => row.tool === 'grok' && row.scene === 'bash' && row.size === '100x44').screen, 'grok');
-  const trap = 'down space down space down space down space';
-  for (const [key, from, keys] of [['1', 3, ['down', `${trap} up up up up enter`]], ['3', 3, ['down', `${trap} up up up enter`]], ['4', 2, [`${trap} up up enter`]], ['5', 3, ['down', `${trap} up enter`]]]) {
+test('a Grok answer is given from inside the card\'s own field, and what comes up instead is left alone', async () => {
+  const shown = (scene) => readScreen(screens().find((row) => row.tool === 'grok' && row.scene === scene && row.size === '100x44' && row.inks).screen, 'grok');
+  const last = (key) => `esc up ${key} ctrl+u backspace ctrl+u backspace ctrl+u`;
+  const give = async (key, views) => {
     const sent = [];
-    let pointer = 2;
-    const done = await answer({ tool: 'grok', seen, key, look: async () => ({ ...seen, pointer }), press: async (list) => { sent.push(list.join(' ')); pointer = from; }, wait: async () => {} });
-    assert.deepEqual([done, sent], [{ sent: true }, keys], key);
-  }
-  assert.equal(meaning(seen, '2', 'grok'), null, 'a number Grok left out answers nothing');
-  assert.equal(meaning(seen, 'esc', 'grok'), null, 'Esc would leave the card up with its keyboard elsewhere');
-  assert.ok(seen.options.every(({ label }) => !/anything/.test(label)), 'the row that turns all asking off is no button');
+    const done = await answer({ tool: 'grok', seen: views[0], key, look: async () => views[Math.min(sent.length, views.length - 1)], press: async (list) => sent.push(list.join(' ')), wait: async () => {} });
+    return [done, sent];
+  };
+  const card = shown('bash');
+  const ready = [card, shown('bash.Down'), shown('bash.Down_Space')];
+  for (const key of ['1', '3', '4', '5']) assert.deepEqual(await give(key, ready), [{ sent: true }, ['down', 'space', last(key)]], key);
+  assert.deepEqual(await give('2', [shown('ask'), shown('ask.z')]), [{ sent: true }, ['z', last('2')]]);
+  assert.deepEqual(await give('b', [shown('askten.Down_Down_Down_Down_Down_Down_Down_Down_Down_Down_Down_Down'), shown('askten.z')]), [{ sent: true }, ['z', last('b')]]);
+  // Another card, before the field was seen open: nothing that answers is sent, and a letter typed elsewhere is taken back.
+  assert.deepEqual(await give('3', [card, shown('bashrm')]), [{ changed: true }, ['down']]);
+  assert.deepEqual(await give('2', [shown('ask'), shown('bashrm')]), [{ changed: true }, ['z', 'backspace']]);
+  const other = shown('ask.z');
+  assert.deepEqual(await give('2', [shown('ask'), { ...other, rows: other.rows.map((row) => ({ ...row, label: 'Red' })) }]), [{ changed: true }, ['z', 'backspace']], 'the same words with other answers');
+  assert.deepEqual(await give('2', [shown('ask'), { ...other, rows: [{ key: '9', label: 'Red' }] }]), [{ stuck: true }, ['z', 'esc']], 'nothing left in sight to know it by');
+  assert.equal(meaning(card, '2', 'grok'), null, 'a number Grok left out answers nothing');
+  assert.equal(meaning(card, 'esc', 'grok'), null, 'Esc would leave the card up with its keyboard elsewhere');
+  assert.equal(meaning(shown('ask'), 'z', 'grok'), null, 'the row to write in is no button');
+  assert.ok(card.options.every(({ label }) => !/anything/.test(label)), 'the row that turns all asking off is no button');
+  assert.ok(same(shown('asklong'), shown('asklong')) && !same(shown('asktwo'), shown('asktwo.z_Escape_Up_1')), 'the second of two questions is another one');
 });
 
 test('a stop is Esc, and for Grok Ctrl C while a turn is seen to run and nothing once it is not', () => {
