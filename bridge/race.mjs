@@ -51,14 +51,15 @@ export const QUESTIONS = {
     { rows: [`Always allow: ${command}`, 'Yes, proceed', 'No, reject (type to add feedback)', `Never allow: ${command}`, ALL], numbers: [1, 3, 4, 5], no: 3 },
     { rows: ['Yes, proceed', 'No, reject (type to add feedback)', ALL], numbers: [2, 3], no: 2 },
     { rows: ['Yes, proceed', 'No, reject (type to add feedback)', `Never allow: ${command}`, ALL], numbers: [2, 3, 4], no: 2 },
-  ].map((question) => ({ kind: 'permission', command, ...question }))),
+  ].map((question) => ({ kind: 'permission', command, ...question }))).concat([['Which colour?', 'Blue', 'Green', 'Red'], ['Which colour?', 'Green', 'Blue'], ['What about the data?', 'Delete everything', 'Keep everything']].map(([question, ...rows]) => ({ kind: 'ask', question, rows: [...rows, 'Type your answer here'], numbers: rows.map((row, n) => n + 1) }))),
 };
 const refusalOf = (question) => question.no ?? question.rows.length;
 
-function draw(tool, question, pointer, ticks) {
+function draw(tool, question, pointer, ticks, writing = null, parked = false) {
   const on = (n) => pointer === n;
   if (question.kind === 'choice') return ['• Working on it', '', `  ${question.question}`, '', ...question.rows.map((row, n) => `${on(n + 1) ? '›' : ' '} ${n + 1}. ${row}`).filter((row, n) => n < question.rows.length - (question.hidden && pointer < question.rows.length ? question.hidden : 0)), ...(question.hidden ? [] : ['']), '  Press enter to confirm or esc to cancel'].join('\n');
-  if (tool === 'grok') return ['     ◆ Running it', '', '  ┃', '  ┃  ›  Run it', `  ┃  │ ${question.command}`, '  ┃', ...question.rows.map((row, n) => `  ┃  ${question.numbers[n] ?? ' '} (${on(n + 1) ? '●' : '○'}) ${row}`), '  ┃', '', '  1/5:select  │  Tab:next option'].join('\n');
+  if (tool === 'grok' && question.kind === 'ask') return ['  ┃', `  ┃  ${question.question}`, '  ┃', '  ┃', ...question.rows.map((row, n) => `  ┃  ${question.numbers[n] ?? 'z'} (○) ${n === question.numbers.length && writing !== null ? `\u{276f} ${writing}` : row}`), '  ┃', '  ┃  ↑/↓ navigate · y copy', '  ┃', '', parked ? '  Tab:question' : writing !== null ? '  Enter:submit  │  Esc:back' : '  Tab:next answer  │  Esc:scrollback'].join('\n');
+  if (tool === 'grok') return ['     ◆ Running it', '', '  ┃', '  ┃  ›  Run it', `  ┃  │ ${question.command}`, '  ┃', ...question.rows.map((row, n) => `  ┃  ${question.numbers[n] ?? ' '} (${on(n + 1) ? '●' : '○'}) ${n + 1 === question.no && writing !== null ? `\u{276f} ${writing}` : row}`), '  ┃', '', parked ? '  Tab:permission' : writing !== null ? '  Enter:send  │  Esc:back' : '  1/5:select  │  Tab:next option'].join('\n');
   if (tool === 'codex') return [`• Working on it`, '', '  Would you like to run the following command?', '', `  $ ${question.command}`, '', ...question.rows.map((row, n) => `${on(n + 1) ? '›' : ' '} ${n + 1}. ${row}`), '', '  Press enter to confirm or esc to cancel'].join('\n');
   if (question.kind === 'permission') return ['⏺ Working on it', '', RULE, ' Bash command', '', DASH, ` ${question.command}`, DASH, '', ' Do you want to proceed?', ...question.rows.map((row, n) => ` ${on(n + 1) ? POINTER : ' '} ${n + 1}. ${row}`), '', ' tab to amend · esc to cancel'].join('\n');
   const multi = question.kind === 'multi';
@@ -72,10 +73,10 @@ function draw(tool, question, pointer, ticks) {
 const readings = new Map();
 function reading(tool, state) {
   if (!state.question) return state.box;
-  const name = `${tool} ${state.at} ${state.pointer} ${state.ticks}`;
+  const name = `${tool} ${state.at} ${state.pointer} ${state.ticks} ${state.writing} ${state.parked}`;
   if (!readings.has(name)) {
-    const read = readScreen(draw(tool, state.question, state.pointer, state.ticks), tool);
-    if (!read.sure) throw Error(`the reader cannot read the simulator's own screen\n${draw(tool, state.question, state.pointer, state.ticks)}`);
+    const read = readScreen(draw(tool, state.question, state.pointer, state.ticks, state.writing, state.parked), tool);
+    if (!read.sure && !state.parked) throw Error(`the reader cannot read the simulator's own screen\n${draw(tool, state.question, state.pointer, state.ticks)}`);
     readings.set(name, read);
   }
   return readings.get(name);
@@ -97,8 +98,8 @@ function agent(tool, roll, log, hands = false) {
   const pick = (at = Math.floor(roll() * QUESTIONS[tool].length)) => {
     const question = QUESTIONS[tool][at];
     // Grok's pointer starts on the plain yes, or on the "always" answer over it when that was the last one given.
-    const pointer = tool === 'grok' && roll() < 0.8 ? question.no - 1 : 1;
-    return { id: id += 1, at, question, pointer, ticks: 0, writing: false, since: now, dead: tool === 'claude' ? 120 + roll() * 40 : 0 };
+    const pointer = question.no && roll() < 0.8 ? question.no - 1 : 1;
+    return { id: id += 1, at, question, pointer, ticks: 0, writing: null, parked: false, since: now, dead: tool === 'claude' ? 120 + roll() * 40 : 0 };
   };
   let state = pick();
   let shown = [{ at: 0, read: reading(tool, state), id: state.id }];
@@ -124,9 +125,12 @@ function agent(tool, roll, log, hands = false) {
     let fetched = false;                            // the last prompt fetched by a key of this same write
     let spaces = 0;
     for (const key of list) {
-      if (!state.question && tool === 'grok') {    // Up, Down, Space and Enter leave its empty input box empty
-        if (/^\d$/.test(key)) state.text += key;
-        else if (key === 'enter' && state.text) {
+      if (!state.question && tool === 'grok') {    // its input box: Up in an empty one fetches the last prompt
+        if (key === 'up') state.text ||= 'last prompt';
+        else if (key === 'esc' || key === 'ctrl+u') state.text = '';
+        else if (key === 'backspace') state.text = state.text.slice(0, -1);
+        else if (key === 'space' || /^[a-z0-9]$/.test(key)) state.text += key === 'space' ? ' ' : key;
+        else if (key === 'enter' && state.text.trim()) {
           log.push({ prompt: state.text });
           state.text = '';
         }
@@ -149,13 +153,25 @@ function agent(tool, roll, log, hands = false) {
       if (now - state.since < state.dead) continue;
       const { question } = state;
       if (tool === 'grok') {
-        if (state.writing) {
-          if (key === 'enter') took(question.no);
-        } else if (key === 'up') state.pointer = Math.max(1, state.pointer - 1);
+        const ask = question.kind === 'ask';
+        const field = ask ? question.rows.length : question.no;
+        if (state.parked) continue;                 // its keyboard is in the conversation until somebody presses Tab
+        const pressed = question.numbers.indexOf(Number(key)) + 1;
+        if (state.writing !== null) {
+          if (key === 'esc') state.writing = null;
+          else if (key === 'up' && ask) [state.writing, state.pointer] = [null, field - 1];
+          else if (key === 'backspace') state.writing = state.writing.slice(0, -1);
+          else if (key === 'ctrl+u') state.writing = '';
+          else if (key === 'enter') ask ? state.writing && took(field) : took(field);
+          else if (/^(?:space|[a-z0-9])$/.test(key)) state.writing += key === 'space' ? ' ' : key;
+        } else if (key === 'esc') state.parked = true;
+        else if (key === 'up') state.pointer = Math.max(1, state.pointer - 1);
         else if (key === 'down') state.pointer = Math.min(question.rows.length, state.pointer + 1);
-        else if (key === 'space') state.writing = state.pointer === question.no;
+        else if (ask && key === 'z') [state.writing, state.pointer] = ['', field];
+        else if (key === 'space') state.writing = state.pointer === field ? '' : null;
+        else if (state.pointer === field && /^[a-z0-9]$/.test(key)) state.writing = key;
         else if (key === 'enter') took(state.pointer);
-        else if (question.numbers.includes(Number(key))) took(question.numbers.indexOf(Number(key)) + 1);
+        else if (pressed) took(pressed);
         continue;
       }
       const last = question.rows.length + (question.kind === 'multi' ? 1 : 0);

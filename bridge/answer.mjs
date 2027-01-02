@@ -10,9 +10,6 @@
 // "No" for a permission, the empty text field for a question. In an input box, where the dialog is
 // gone, they send nothing. Every line of that was tried on the real tools (see HOW).
 //
-// Left open for Grok: one of 300,000 simulated timings approved an unseen card. Grok was held up for
-// seconds while its card was replaced twice, the first time by the very same one.
-//
 // What this cannot do is take a key back: a question that changed in that instant may be refused
 // though nobody refused it. It is never approved, and never answered with another question's answer.
 
@@ -38,17 +35,7 @@ const rest = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 //   pointer goes to the row and Enter takes it. A list that may have answers its pane does not show
 //   has no known last row (count null), and its last one in sight is then not taken: the row below
 //   it is never seen.
-//   Grok 1.0.122: both ends stay, and the last row turns every later question off, so the keys must
-//   not end there. A space does nothing on any row but the refusal, which it opens for writing; from
-//   then on Up, Down and Space are kept inside and Enter refuses. A card that has just come up has
-//   its pointer on the plain yes, or above it on the "always" answer last given, so four times Down
-//   and Space are caught by its refusal. From the refusal itself, or under it, they go to the last
-//   row instead, and Up counts back from there to the answer. The refusal is taken from the yes
-//   above it, and with the same keys is refused from any row. Only the first card after Grok starts can
-//   have its pointer on the refusal (a setting of its own), and a card that comes after another is not
-//   the first. In the input box they send nothing. Tab is never used: there it takes up the prompt
-//   Grok suggests. A question of the agent's own that came up instead would be given an answer, as
-//   it has no refusal; that takes the card being answered elsewhere and the next call being asked at once.
+//   Grok 1.0.122 is answered in another way: see byField.
 export const HOW = {
   claude(row, last, marks) {
     const take = marks ? 'space' : 'enter';
@@ -57,10 +44,6 @@ export const HOW = {
   codex(row, last, marks, kind) {
     if (kind === 'notice') return { from: row, keys: ['enter'] };
     return { from: row === last ? 1 : row + 1, keys: ['up', 'space', 'space', 'space', 'space', 'enter'] };
-  },
-  grok(row, last, marks, kind, refusal) {
-    const trap = Array(4).fill(['down', 'space']).flat();
-    return { from: row === refusal ? refusal - 1 : refusal, keys: [...trap, ...Array(last - row).fill('up'), 'enter'] };
   },
 };
 
@@ -72,6 +55,12 @@ export function stopKeys(tool, screen = '') {
   return drawn(screen).lines.some(({ text }) => /^ {2,5}[\u2800-\u28ff◆◇◈] .*\[stop\]$/.test(text)) ? ['ctrl+c'] : null;
 }
 
+const alike = (one, other) => one === other || [[one, other], [other, one]].some(([cut, whole]) => cut.endsWith('…') && whole.startsWith(cut.slice(0, -1)));
+
+// The answers two looks at one of Grok's questions both show, as pairs of their words. A long list
+// scrolls, and words are shown whole only on the row the pointer is on.
+const shared = (one, other) => one.rows.flatMap(({ key, label }) => other.rows.filter((row) => row.key === key).map((row) => [label, row.label]));
+
 // Whether `now` is still the question `then` was, wherever its pointer is and however far its list
 // has scrolled: the same words above the answers, and the same words on every answer both show.
 export function same(then, now) {
@@ -79,6 +68,7 @@ export function same(then, now) {
   if ((then.typing === undefined) !== (now.typing === undefined)) return false;
   if (!now.sure) return true;
   if (JSON.stringify(then.choices.map((row) => row.label)) !== JSON.stringify(now.choices.map((row) => row.label))) return false;
+  if (now.tool === 'grok' && now.kind === 'ask') return shared(then, now).every(([one, other]) => alike(one, other));
   const were = new Map(then.options.map((option) => [option.key, JSON.stringify(option)]));
   return now.options.every((option) => !were.has(option.key) || were.get(option.key) === JSON.stringify(option));
 }
@@ -107,7 +97,8 @@ export function meaning(dialog, key, tool) {
     return dialog.typing === undefined ? null : { press: ['enter'] };
   }
   if (!option) return null;
-  const row = option.row ?? Number(key);
+  if (tool === 'grok') return { key };
+  const row = Number(key);
   const field = tool === 'claude' && row === dialog.count && (!!dialog.sends || (dialog.kind === 'ask' && !/^Submit answers/.test(dialog.options[0]?.label)) || dialog.kind === 'plan');
   return { row, ...(field && { stop: true }), ...(dialog.sends && { marks: true }) };
 }
@@ -138,9 +129,10 @@ export async function answer({ tool, seen, key, look, press, owed = {}, wait = r
     await press(what.press);
     return { sent: true };
   }
+  if (tool === 'grok') return byField({ key: what.key, now, still, look, press, owed, waiting, wait, clock });
   if (!Object.hasOwn(HOW, tool)) return { none: true };
   const { last } = rowsOf(now);
-  const { from, keys } = what.stop ? { from: what.row, keys: null } : HOW[tool](what.row, last, what.marks, now.kind, now.refusal);
+  const { from, keys } = what.stop ? { from: what.row, keys: null } : HOW[tool](what.row, last, what.marks, now.kind);
   const { at } = rowsOf(now);
   if (!at || Math.abs(from - at) > FAR || waiting()) return { stuck: true };
   if (at !== from) {
@@ -155,5 +147,48 @@ export async function answer({ tool, seen, key, look, press, owed = {}, wait = r
   }
   owed.until = 0;
   if (keys) await press(keys);
+  return { sent: true };
+}
+
+// Grok 1.0.122: an answer is given from inside the card's own text field. The field is opened first,
+// which answers nothing, and seen to be open. Then one write has Esc, which goes back to the answers,
+// Up, which leaves the field's row, where a letter or a number would be typed, and the answer's own key.
+// On any card that has come up since, whose field is not open, that Esc moves the keyboard off the
+// card instead, and nothing after it reaches it: the card stays up, neither approved nor refused.
+// With no card up, Up fetches the last prompt into the input box; the rest of the keys empty the box
+// again, and none of them sends. Tab is never used: there it takes up the prompt Grok suggests.
+const TIDY = ['ctrl+u', 'backspace', 'ctrl+u', 'backspace', 'ctrl+u'];
+async function byField({ key, now, still, look, press, owed, waiting, wait, clock }) {
+  if (waiting()) return { stuck: true };
+  const asks = now.kind === 'ask';
+  // Press, and look until `done` can be seen: true, or what to tell the owner instead.
+  const go = async (keys, done) => {
+    Object.assign(owed, { seal: now.seal, at: rowsOf(now).at, until: clock() + OWED });
+    await press(keys);
+    for (let looks = 0; looks < LOOKS; looks += 1) {
+      await wait(PAUSE);
+      now = await look();
+      if (!still(now)) return { changed: true };
+      if (done(now)) return true;
+    }
+    return { stuck: true };
+  };
+  // A permission's field is its refusal. Space opens it there and does nothing on any other row.
+  const far = asks ? 0 : now.refusal - now.pointer;
+  if (far) {
+    const there = await go(Array(Math.abs(far)).fill(far > 0 ? 'down' : 'up'), (seen) => seen.pointer === seen.refusal);
+    if (there !== true) return there;
+  }
+  const seen = now;
+  const open = await go([asks ? 'z' : 'space'], (seen) => seen.typing !== undefined);
+  if (open.changed) await press(['backspace']);     // what opened the field may have been typed into the input box
+  if (open !== true) return open;
+  owed.until = 0;
+  // In a short pane the list may have scrolled so far that nothing on it says it is the same one.
+  if (asks && !shared(seen, now).length) {
+    await press(['esc']);
+    return { stuck: true };
+  }
+  await press(['esc', 'up', key, ...TIDY]);
   return { sent: true };
 }

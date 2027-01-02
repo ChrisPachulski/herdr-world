@@ -411,14 +411,15 @@ function codex({ lines, styled }) {
 // be skipped, and the last row, which turns every later question off, has none: no key gives it, so
 // it is never a button. What the agent wrote stands behind the thin bar or the title's mark, and
 // never where a circle does. A card whose keyboard is elsewhere says so in the line under it, and is
-// not read; neither is a question of the agent's own, which is another kind of card.
+// not read. A question of the agent's own is another kind of card, read by grokAsk.
 const GROK_ROW = /^ {2}([1-9]| ) \(([○●])\) (\S.*)$/;
 const GROK_ALL = /^Yes,anddon'taskagainforanything/;
 
-function grok({ lines }) {
+function grok({ lines, styled }) {
   const none = nothing('grok', lines);
   const foot = lines.length - 1;
-  const writing = foot >= 0 && /^\s*Enter:send\b.*\bEsc:back\b/.test(lines[foot].text);
+  if (foot >= 0 && /^\s*(?:Tab:next answer|Enter:submit)\b/.test(lines[foot].text)) return grokAsk(lines, styled, none);
+  const writing = foot >= 0 && /^\s*Enter:send\b/.test(lines[foot].text);
   if (foot < 0 || !(writing || /^\s*[1-9](?:\/[1-9])?:select\b/.test(lines[foot].text))) return none;
   let end = foot - 1;
   while (end >= 0 && blank(lines[end])) end -= 1;
@@ -445,8 +446,9 @@ function grok({ lines }) {
   if (first === 0 || under.length || rows.length < 3) return none;
   const numbers = rows.slice(0, -1).map((row) => Number(row.key));
   if (rows.at(-1).key || numbers.some((number, n) => !number || (n && number <= numbers[n - 1]))) return none;
+  if (rows.some((row) => !/^(?:Always allow|Never allow|Yes|No|\u{276f})(?![a-z])/u.test(row.label))) return none;   // half of another card
   if (!GROK_ALL.test(rows.at(-1).label.replace(/\s/g, '')) || rows.filter((row) => row.on).length !== 1) return none;
-  // Answers are sent by way of the refusal (answer.mjs), so a card is only read when it is where it
+  // Answers are sent from the refusal's own field (answer.mjs), so a card is only read when it is where it
   // always is: right under the plain yes. Being written in, it shows a field in place of its words.
   const yes = rows.findIndex((row) => /^Yes(?:, proceed)?$/.test(row.label));
   const no = rows[yes + 1];
@@ -480,6 +482,107 @@ function grok({ lines }) {
     wants,
     why: '',
   };
+}
+
+// A question of the agent's own. Its answers go by 1 to 9 and then a to f, and the last row, z, is a
+// field for other words. The circle is filled on a row that was picked, not where the pointer is;
+// whether the field is being written in shows in the line under the card. What an answer means
+// stands beside it in another colour, whole only for the row the pointer is on. Where boxes stand in
+// place of circles several can be ticked; Herdr calls such a card working, so it is not read.
+const GROK_ORDER = [...'123456789', ...'abcdef'];
+const GROK_PICK = /^ {2}([1-9a-f]) \([○●]\) (\S.*)$/;
+const GROK_FIELD = /^ {2}z \([○●]\) (\u{276f}.*|Type your a.*)$/u;
+function grokAsk(lines, styled, none) {
+  const foot = lines.length - 1;
+  const writing = /^\s*Enter:submit\b/.test(lines[foot].text);
+  let end = foot - 1;
+  while (end >= 0 && blank(lines[end])) end -= 1;
+  const bar = lines[end]?.text.match(/^ {1,2}┃/)?.[0];
+  if (!bar) return none;
+  let top = end;
+  while (top > 0 && lines[top - 1].text.startsWith(bar)) top -= 1;
+  const card = lines.slice(top, end + 1).map(({ text, ink, cursor }) => ({ text: text.slice(bar.length).trimEnd(), ink: ink.slice(bar.length), cursor }));
+  let at = card.length - 1;
+  while (at >= 0 && !card[at].text) at -= 1;
+  const part = card[at]?.text.match(/^ {2}(\[\d+\/\d+\] )?↑\/[↓…]/);
+  if (!part) return none;
+  at -= 1;
+  while (at >= 0 && !card[at].text) at -= 1;
+  while (writing && at > 0 && /^ {8}/.test(card[at].text)) at -= 1;   // a reply of more than one line
+  const field = card[at]?.text.match(GROK_FIELD);
+  if (!field || (writing && !field[1].startsWith('\u{276f}'))) return none;
+  const last = at;
+  const rows = [];
+  let under = [];
+  for (at -= 1; at >= 0 && card[at].text; at -= 1) {
+    const hit = card[at].text.match(GROK_PICK);
+    if (hit) {
+      rows.unshift({ key: hit[1], lines: [card[at], ...under] });
+      under = [];
+    } else if (/^ {8}/.test(card[at].text)) under.unshift(card[at]);
+    else return none;
+  }
+  if (at < 0 || under.length || !rows.length) return none;
+  const from = GROK_ORDER.indexOf(rows[0].key);
+  if (rows.some((row, n) => row.key !== GROK_ORDER[from + n])) return none;
+  const options = rows.map((row) => {
+    const [label, detail] = styled ? byInk(row.lines) : byColumn(row.lines);
+    return label === null ? null : { key: row.key, label, detail };
+  });
+  if (options.includes(null)) return none;
+  // The question ends at two empty lines. What an answer would look like may stand under them.
+  const said = card.slice(0, at);
+  const start = said.findIndex(({ text }) => text);
+  const gap = said.findIndex(({ text }, n) => n > start && !text && !(said[n + 1] ?? card[at]).text);
+  if (start < 0 || gap < 0) return none;
+  const question = join(said.slice(start, gap).map(({ text }) => text));
+  const wants = said.slice(gap).map(({ text }) => text.slice(2)).join('\n').trim();
+  // A list longer than its card has a bar at its right edge, drawn in reverse. The card's edge can
+  // then cut the last answer in sight, which Grok does not mark.
+  const more = from > 0 || card.slice(at, last).some(({ cursor }) => cursor.length);
+  const edge = options.at(-1);
+  if (more && rows.at(-1).lines.length > 1 && edge.detail && !/[.?!…]$/.test(edge.detail)) edge.detail += ' …';
+  return {
+    ...none, sure: true, kind: 'ask', question,
+    options: writing ? [] : options,
+    rows: options.map(({ key, label }) => ({ key, label })),   // also while the field is open, to know the card by
+    pointer: 0,
+    count: null,
+    seal: `${part[1] ?? ''}${question}`,
+    ...(writing && { typing: field[1].slice(1).trim() }),
+    ...(more && { more: true }),
+    ...((wants || question.endsWith('…') || options.some((option) => /…$/.test(option.detail || option.label))) && { cut: true }),
+    wants,
+    why: '',
+  };
+}
+
+// An answer's words and what they mean, told apart by their colour.
+function byInk(lines) {
+  const hue = (line, n) => line.ink[n]?.split('/')[0];
+  const own = hue(lines[0], 8);
+  const words = [[], []];
+  let second = false;
+  for (const line of lines) {
+    const parts = ['', ''];
+    for (let n = 8; n < line.text.length; n += 1) {
+      if (line.text[n] !== ' ') second = hue(line, n) !== own;
+      parts[second ? 1 : 0] += line.text[n];
+    }
+    parts.forEach((text, n) => text.trim() && words[n].push(text));
+  }
+  return words.map((part) => join(part));
+}
+
+// The same without colours: by the column the meaning starts in. Where it stands under the answer
+// instead, the two cannot be told apart.
+function byColumn(lines) {
+  const text = lines[0].text.slice(8);
+  const gap = text.search(/ {2,}/);
+  if (gap < 0) return lines.length > 1 ? [null] : [text, ''];
+  const column = 8 + gap + text.slice(gap).search(/\S/);
+  if (lines.slice(1).some((line) => indent(line.text) < column)) return [null];
+  return [text.slice(0, gap), join([text.slice(gap), ...lines.slice(1).map((line) => line.text)])];
 }
 
 // The edit a card asks about, which Grok shows in the conversation above it.

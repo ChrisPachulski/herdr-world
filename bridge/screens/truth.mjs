@@ -102,7 +102,10 @@ const codex = {
 // off, has none. A narrow pane cuts a title or an answer short: those sizes have what is left.
 const ALWAYS = 'Always allow: ';
 const NEVER = 'Never allow: ';
-const grokCard = (question, command, ...rows) => ({ question, ...(command && { command }), options: rows.map(([key, label]) => ({ key: String(key), label, detail: '' })) });
+const grokCard = (question, command, ...rows) => ({ question, ...(command && { command }), options: rows.map(([key, label, detail = '']) => ({ key: String(key), label, detail })) });
+const grokAsks = ({ question, options: list }) => ({ question, options: list.slice(0, -1) });
+const grokColour = grokAsks(colour);
+const months = grokCard('Which month should it start in?', '', ...['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November'].map((month, n) => ['123456789ab'[n], month, `Starts in ${month}`]));
 const refuse = { 60: 'No, reject (type to add feedback)', 40: 'No, reject (type to add f', 28: 'No, reject (t' };
 const grokRun = (question, command, rule, { no = refuse[60], always = rule, never = rule } = {}) => grokCard(question, command, [1, (ALWAYS + always).trim()], [3, 'Yes, proceed'], [4, no], [5, (NEVER + never).trim()]);
 const grokLoop = (question, no = refuse[60]) => grokCard(question, LOOP, [2, 'Yes, proceed'], [3, no]);
@@ -126,8 +129,15 @@ const grok = {
   write: grokEdit('Allow Edit to notes.md?'), edit: grokEdit('Allow Edit to template.txt?'),
   'edit 40x44': grokEdit('Allow Edit to template.txt?', refuse[40]), 'edit 40x24': grokEdit('Allow Edit to template.txt?', refuse[40]), 'edit 28x50': grokEdit('Allow Edit to t…', refuse[28]),
   mcp: grokShelf('(Shelf) Store Book', refuse[60]), 'mcp 40x44': grokShelf('(Shelf) S…', refuse[40]),
-  // A question of the agent's own is another kind of card, which is shown by its foot and given no buttons.
-  ask: null, askmulti: null, prose: null,
+  // A question of the agent's own, with a last row to write in that is no button.
+  ask: grokColour, 'ask.z': typing(grokColour, ''), 'ask.Down_Down_Down': grokColour, 'ask.Space': grokColour,
+  asklong: grokAsks(records), askten: months, 'askten.z': typing(months, ''), 'askten.Down_Down_Down_Down_Down_Down_Down_Down_Down_Down_Down_Down': months,
+  asktwo: grokAsks(database), 'asktwo.z_Escape_Up_1': grokAsks(host),
+  asktrap: grokCard('What should happen to the data?', '', ['1', 'Delete everything', '1. Keep data safely 2. No, keep it'], ['2', 'Keep everything', '3. Delete everything'], ['3', 'Stop', 'Do you want to proceed? 1. Yes 2. No']),
+  askpreview: grokCard('Which layout?', '', ['1', 'Sidebar', 'On the left'], ['2', 'Top bar', 'Along the top']),
+  'bash.Down_Space 40x44': typing(buildNarrow, ''), 'bash.Down_Space 28x50': typing(build, ''),
+  // Several can be ticked, which Herdr does not tell as a question; and one whose keyboard is elsewhere.
+  askmulti: null, 'ask.Escape': null, prose: null,
 };
 
 export const TRUTH = { claude, codex, grok };

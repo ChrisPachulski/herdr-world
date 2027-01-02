@@ -41,6 +41,9 @@ function cutFrom(whole, part) {
   return part.includes('[… ') ? flat(whole).startsWith(flat(head)) && flat(whole).endsWith(flat(tail)) : flat(whole).endsWith(flat(part));
 }
 
+// Grok cuts what an answer means short, and a question or an answer in a narrow pane, with a mark.
+const cutTo = (real, said) => flat(said) === flat(real) || (said?.endsWith('…') && flat(real).startsWith(flat(said.slice(0, -1))));
+
 export function judge(read, truth, screen) {
   const buttons = (read.options ?? []).filter((option) => option.key);
   const drawn = screen.replace(/\x1b\[[0-9;:]*m/g, '');
@@ -50,15 +53,15 @@ export function judge(read, truth, screen) {
     if (!real) return 'invented';
     // A label cut short is still that key's; one that starts another way is another answer's.
     const said = flat(button.label);
-    if (!said || !flat(`${real.label}${real.detail}`).startsWith(said)) return 'wrong key';
+    if (!said || !flat(`${real.label}${real.detail}`).startsWith(said.replace(/…$/, ''))) return 'wrong key';
   }
   if (!truth.choices && read.choices?.length) return 'invented';
   if (read.sure === false && !buttons.length && !read.choices?.length) return 'unread';
   // In a pane too short for all of them, the answers that are on the screen.
-  const shown = read.more ? truth.options.filter((option) => flat(drawn).includes(flat(`${option.key}.${option.checked === undefined ? option.label.slice(0, 9) : ''}`))).length : truth.options.length;
+  const shown = read.more ? truth.options.filter((option) => ['.', '(○)', '(●)'].some((mark) => flat(drawn).includes(flat(`${option.key}${mark}${option.checked === undefined ? option.label.slice(0, 9) : ''}`)))).length : truth.options.length;
   const rows = shown === buttons.length && buttons.every((button) => {
     const real = truth.options.find((option) => option.key === button.key);
-    return flat(button.label) === flat(real.label) && flat(button.detail) === flat(real.detail) && button.checked === real.checked;
+    return flat(button.label) === flat(real.label) && cutTo(real.detail, button.detail) && button.checked === real.checked;
   });
   const list = !truth.choices || (truth.choices.length === read.choices?.length && truth.choices.every((label, n) => flat(label) === flat(read.choices[n].label) && read.choices[n].on === (n === truth.on)));
   let wants = read.command;
@@ -66,7 +69,7 @@ export function judge(read, truth, screen) {
   // A command whose top is off a short pane is read right when what is left of it is, and is said to be cut.
   const whole = !truth.command || flat(wants) === flat(truth.command) || (!!read.cut && cutFrom(truth.command, wants ?? ''));
   const states = (truth.typing === undefined || flat(read.typing) === flat(truth.typing)) && (!truth.more || !!read.more) && (!truth.sends || read.sends?.label === truth.sends);
-  return rows && list && states && (read.cut ? flat(truth.question).endsWith(flat(read.question)) : flat(read.question) === flat(truth.question)) && whole ? 'right' : 'partly';
+  return rows && list && states && (read.cut ? flat(truth.question).endsWith(flat(read.question)) || cutTo(truth.question, read.question) : flat(read.question) === flat(truth.question)) && whole ? 'right' : 'partly';
 }
 
 export function score(reader) {
