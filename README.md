@@ -58,7 +58,7 @@ Started from the repository, open http://127.0.0.1:4180. The bridge serves the p
 
 The first run needs no setup: without a `fleet.json` the bridge uses `fleet.example.json` and stands this machine at the hub under its own host name, beside four made-up machines that stay dark. Which machines sit where in the hangar, how many berths each bay has, the pool of ships and the launchers offered for new sessions are set in `fleet.json`: copy `fleet.example.json` to `fleet.json` and put your own machines in it. `fleet.json` stays out of git.
 
-The launchers are yours to change on the page: in the New space sheet, **Edit launchers** opens the list, where each one gets the engine it starts (Claude, Codex, Gemini or your own word, and the sheets group them by it), whether it skips the agent's own checks, and what it runs. A saved list is kept for that machine in `~/.config/herdr-world/launchers.json` and wins over `fleet.json`'s. A launcher is typed into the new tab's shell as it stands, so it has to be an alias or command that machine's shell knows.
+The launchers are yours to change on the page: in the New space sheet, **Edit launchers** opens the list, where each one gets the engine it starts (Claude, Codex, Gemini, Grok or your own word, and the sheets group them by it), whether it skips the agent's own checks, and what it runs. A saved list is kept for that machine in `~/.config/herdr-world/launchers.json` and wins over `fleet.json`'s. A launcher is typed into the new tab's shell as it stands, so it has to be an alias or command that machine's shell knows.
 
 ### Which Herdr
 

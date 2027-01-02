@@ -1,11 +1,11 @@
 // The owner's launchers: the words typed into a new tab's shell to start an agent. Grouped by
-// the engine each one drives, so a list reads Claude, then Codex, then Gemini, then the owner's
+// the engine each one drives, so a list reads Claude, then Codex, Gemini and Grok, then the owner's
 // own; and edited in place, where a sheet offers them. The bridge keeps an edited list for its
 // machine (bridge/server.mjs, saveLaunchers) and offers it to every open page.
 
 export const LAUNCHER = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;   // as the bridge has it
 const ENGINE = /^[A-Za-z][A-Za-z0-9 .+-]{0,23}$/;
-const ORDER = ['Claude', 'Codex', 'Gemini'];                 // the engines named first, in this order; others after, Other last
+const ORDER = ['Claude', 'Codex', 'Gemini', 'Grok'];         // the engines named first, in this order; others after, Other last
 
 // A launcher's entry, with what differs on `machineId`'s own profile laid over it.
 export function infoOf(state, name, machineId = null) {

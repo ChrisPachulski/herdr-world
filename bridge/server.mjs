@@ -104,7 +104,7 @@ const KEY = /^(?:[0-9a-z]|[1-9][0-9]|enter|esc|tab|space|up|down|left|right|back
 const LAUNCHER = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;   // one word: the alias or command that starts an agent
 export const FOLDER = /^(~|~?(\/[A-Za-z0-9._ -]+)+\/?)$/;  // a folder from home or from the root, plain names only, nothing to quote
 export const NAME = /^[^\u0000-\u001f\u007f]{1,60}$/;  // a name the owner gives a space or a session: one line, up to 60 characters
-export const ENGINE = /^[A-Za-z][A-Za-z0-9 .+-]{0,23}$/;  // a launcher's engine: Claude, Codex, Gemini, or the owner's own word
+export const ENGINE = /^[A-Za-z][A-Za-z0-9 .+-]{0,23}$/;  // a launcher's engine: Claude, Codex, Gemini, Grok, or the owner's own word
 
 // A launcher list as fleet.json or the page gives it, kept to what the bridge will type and the
 // page can show: names that are one word, each once, at most 40; for each, an engine, whether
@@ -120,7 +120,7 @@ export function cleanLaunchers(source) {
     const engine = line(entry.engine, 24);
     info[name] = {
       ...entry,
-      engine: ENGINE.test(engine) ? engine : /^claude/i.test(name) ? 'Claude' : /^codex/i.test(name) ? 'Codex' : /^gemini/i.test(name) ? 'Gemini' : 'Other',
+      engine: ENGINE.test(engine) ? engine : /^claude/i.test(name) ? 'Claude' : /^codex/i.test(name) ? 'Codex' : /^gemini/i.test(name) ? 'Gemini' : /^(?:grok|gork)/i.test(name) ? 'Grok' : 'Other',
       checks: entry.checks === 'none' ? 'none' : 'reviewed',
       says: line(entry.says, 300),
       runs: line(entry.runs, 200) || name,

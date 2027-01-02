@@ -175,7 +175,7 @@ function agentOf(terminal, pane) {
   const title = String(terminal.status.title || terminal.title || '');
   return {
     ...pane,
-    agent: app.match(/claude|codex|gemini/)?.[0] ?? (app.slice(0, 40) || 'agent'),
+    agent: app.match(/claude|codex|gemini|grok/)?.[0] ?? (app.slice(0, 40) || 'agent'),
     agent_status: stateOf(terminal),
     name: terminal.name ?? undefined,
     state_change_seq: terminal.status_ms ?? 0,

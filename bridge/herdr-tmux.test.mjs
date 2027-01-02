@@ -67,7 +67,7 @@ function server(t) {
 
 test('a process is an agent by its command, not by a word in it', () => {
   const cases = { claude: 'claude', '/home/me/.local/bin/claude --resume': 'claude', '/home/me/.local/share/claude/versions/2.1.354 -c': 'claude', 'node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js': 'claude',
-    'node --no-warnings /opt/bin/codex -m x': 'codex', '/opt/x/codex-darwin/vendor/bin/codex': 'codex', 'python3 /usr/bin/aider': 'aider', gemini: 'gemini',
+    'node --no-warnings /opt/bin/codex -m x': 'codex', '/opt/x/codex-darwin/vendor/bin/codex': 'codex', 'python3 /usr/bin/aider': 'aider', gemini: 'gemini', 'grok --always-approve': 'grok', gork: 'grok',
     'vim claude.md': null, 'tail -f codex': null, '-zsh': null, 'sh -c claude': null, 'node server.mjs claude': null, constructor: null, '': null };
   for (const [command, kind] of Object.entries(cases)) assert.equal(agentOf(command), kind, command);
 });

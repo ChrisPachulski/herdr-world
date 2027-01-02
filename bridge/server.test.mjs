@@ -664,6 +664,7 @@ test('a launcher with no engine given or a malformed one is placed by its name, 
   const { launcherInfo } = cleanLaunchers({ launchers: ['claude2', 'mytool'], launcherInfo: { mytool: { engine: '<b>' } } });
   assert.equal(launcherInfo.claude2.engine, 'Claude');
   assert.equal(launcherInfo.mytool.engine, 'Other');
+  assert.equal(cleanLaunchers({ launchers: ['grok'] }).launcherInfo.grok.engine, 'Grok');
 });
 
 test('a launcher whose checks are not said is counted as reviewed, never as skipping them', () => {

@@ -95,7 +95,7 @@ const FIELDS = {
 
 // The agents known by the name of their command. Which of them can be read is for
 // bridge/tmux-state.mjs; one that cannot is there, and its state is unknown.
-const KINDS = { claude: 'claude', codex: 'codex', gemini: 'gemini', opencode: 'opencode', aider: 'aider', goose: 'goose', amp: 'amp', copilot: 'copilot', 'cursor-agent': 'cursor', agy: 'antigravity', grok: 'grok', qwen: 'qwen' };
+const KINDS = { claude: 'claude', codex: 'codex', gemini: 'gemini', opencode: 'opencode', aider: 'aider', goose: 'goose', amp: 'amp', copilot: 'copilot', 'cursor-agent': 'cursor', agy: 'antigravity', grok: 'grok', gork: 'grok', qwen: 'qwen' };
 
 // The agent a process is, from its command line, or null: the command itself, or the script an
 // interpreter was given. A name further along, as in "vim claude.md", is only a word.
