@@ -503,7 +503,7 @@ export function createHud({ token, canvas, stale }) {
     }
   }
 
-  // Stop a working agent (Ctrl C in the window). Esc is what interrupts it in its own terminal.
+  // Stop a working agent (Ctrl C in the window). The bridge sends what interrupts it in its own terminal.
   async function stop() {
     const found = lookup(openKey);
     if (!found) return;

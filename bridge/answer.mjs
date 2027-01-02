@@ -16,6 +16,8 @@
 // What this cannot do is take a key back: a question that changed in that instant may be refused
 // though nobody refused it. It is never approved, and never answered with another question's answer.
 
+import { drawn } from './reader.mjs';
+
 const FAR = 60;                                     // more moves than any list has rows: something else is on the screen
 const LOOKS = 24;                                   // times the screen is read for a pointer that was moved
 const PAUSE = 60;                                   // ms before each of them: the tool has to draw it first
@@ -61,6 +63,14 @@ export const HOW = {
     return { from: row === refusal ? refusal - 1 : refusal, keys: [...trap, ...Array(last - row).fill('up'), 'enter'] };
   },
 };
+
+// The keys that stop a turn at work, or null when `screen` does not show one. Esc does it in every
+// tool but Grok (1.0.122), where only Ctrl C does; there a second one with nothing running quits
+// Grok, so it is only sent while the line over the input box still has its [stop].
+export function stopKeys(tool, screen = '') {
+  if (tool !== 'grok') return ['esc'];
+  return drawn(screen).lines.some(({ text }) => /^ {2,5}[\u2800-\u28ff◆◇◈] .*\[stop\]$/.test(text)) ? ['ctrl+c'] : null;
+}
 
 // Whether `now` is still the question `then` was, wherever its pointer is and however far its list
 // has scrolled: the same words above the answers, and the same words on every answer both show.

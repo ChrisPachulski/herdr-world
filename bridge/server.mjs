@@ -35,7 +35,7 @@ import { fileURLToPath } from 'node:url';
 import { meterOf, plainOf } from '../world/screen.js';
 import { createDialogs, createStream, indexSnapshot } from './live.mjs';
 import { createHerdr, PANE, socketOf } from './herdr.mjs';
-import { answer } from './answer.mjs';
+import { answer, stopKeys } from './answer.mjs';
 import { readScreen } from './reader.mjs';
 import { changed, createFar, createKnock, socketDir } from './far.mjs';
 import { asRequest, createLine } from './line.mjs';
@@ -2183,7 +2183,7 @@ async function api(req, res, url) {
       send(res, 400, { error: 'Those keys are not ones this page may send.' });
       return;
     }
-    // Stop and Cancel both send Esc, but are decisions about different states.
+    // Stop and Cancel both come as Esc, but are decisions about different states.
     const stopping = body.stop === true && keys[0] === 'esc';
     const matches = (now) => now && (stopping
       ? now.status === 'working' && now.seq === body.seq
@@ -2205,7 +2205,9 @@ async function api(req, res, url) {
       if (!fresh || fresh.agent_status !== agent.status || (fresh.state_change_seq ?? 0) !== agent.seq || !matches(find(machine.id, agent.pane).agent)) return changed();
       const press = (list) => run(['agent', 'send-keys', agent.pane, ...list], label(machine), 20000);
       if (stopping) {
-        await press(keys);
+        const stops = stopKeys(agent.kind, agent.kind === 'grok' ? await screenOf(machine, agent) : '');
+        if (!stops) return changed();
+        await press(stops);
       } else {
         const seen = dialogs.reading(agent);
         dialogs.delete(agent.key);                     // never accept this receipt twice

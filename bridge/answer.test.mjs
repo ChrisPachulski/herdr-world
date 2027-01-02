@@ -2,7 +2,7 @@
 //   node --test bridge/answer.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answer, meaning, same } from './answer.mjs';
+import { answer, meaning, same, stopKeys } from './answer.mjs';
 import { readScreen } from './reader.mjs';
 import { race } from './race.mjs';
 import { screens } from './screens/score.mjs';
@@ -51,6 +51,13 @@ test('a Grok answer goes by way of its refusal, never by its last row, and with 
   assert.equal(meaning(seen, '2', 'grok'), null, 'a number Grok left out answers nothing');
   assert.equal(meaning(seen, 'esc', 'grok'), null, 'Esc would leave the card up with its keyboard elsewhere');
   assert.ok(seen.options.every(({ label }) => !/anything/.test(label)), 'the row that turns all asking off is no button');
+});
+
+test('a stop is Esc, and for Grok Ctrl C while a turn is seen to run and nothing once it is not', () => {
+  const box = ['  ╭────╮', '  │ >  │', '  ╰────╯'];
+  for (const tool of ['claude', 'codex', 'gemini']) assert.deepEqual(stopKeys(tool), ['esc']);
+  for (const line of ['    \u2838 Responding… 11s                 12s ⇣1.38k [stop]', '    ◆ Wait a minute… 12s              12s ⇣2 [↓][stop]', '   ◆ Build the…    [stop]']) assert.deepEqual(stopKeys('grok', [line, ...box].join('\n')), ['ctrl+c'], line);
+  for (const line of ['     Turn cancelled by user in 12s.', '     Worked for 0.2s', '     It says [stop]', '']) assert.equal(stopKeys('grok', [line, ...box].join('\n')), null, line);
 });
 
 test('a question that changed before the look, or while the pointer moved, is sent nothing that answers it', async () => {

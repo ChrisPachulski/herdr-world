@@ -25,6 +25,24 @@ test('the bridge refuses stale, missing and simultaneous approvals, even before 
   assert.equal(inputs().length, 1);
 });
 
+test('a stop for Grok goes out as Ctrl C while its screen shows a running turn, and not at all once it does not', { timeout: 20000 }, async (t) => {
+  const { base, state, save, inputs } = await fixture(t);
+  const box = '\n  ╭────╮\n  │ >  │\n  ╰────╯';
+  Object.assign(state.agents[1], { agent: 'grok', agent_status: 'working' });
+  state.screens['w1:p2'] = '    \u2838 Responding… 11s     12s [stop]' + box;
+  save();
+  const { until, keys } = await connect(t, base);
+  await until((agent) => agent.dialog?.revision);
+  const request = { pane: 'w1:p2', seq: state.agents[1].state_change_seq, stop: true, keys: ['esc'] };
+  assert.equal((await keys(request)).status, 200);
+  assert.match(JSON.stringify(await inputs()), /ctrl\+c/);
+  const sent = JSON.stringify(await inputs());
+  state.screens['w1:p2'] = '     Worked for 0.2s' + box;
+  save();
+  assert.equal((await keys(request)).status, 409);
+  assert.equal(JSON.stringify(await inputs()), sent, 'a second one would quit Grok');
+});
+
 test('an interrupt is specific to the working pane and cannot become a dialog cancellation', { timeout: 20000 }, async (t) => {
   const { base, state, save, inputs } = await fixture(t);
   const { until, keys } = await connect(t, base);
