@@ -15,10 +15,11 @@ export function answersOf(dialog) {
   if (!dialog || dialog.error) return [];
   if (dialog.sure === false) {
     const ways = dialog.tool === 'opencode' ? [press('left', 'Left'), press('right', 'Right')] : [press('up', 'Up'), press('down', 'Down')];
+    if (dialog.tool === 'grok') ways.unshift(press('tab', 'Tab'));   // brings its keyboard back to a card it has left
     return [...ways, press('enter', 'Enter'), ...['1', '2', '3'].map((key) => press(key, key))];
   }
   if (typeof dialog.typing === 'string') {
-    return [{ ...UP, label: 'Back to the answers' }, ...(EMPTY.test(dialog.typing) || !dialog.typing ? [] : [{ key: 'enter', cap: 'Enter', label: `Send “${dialog.typing}”`, detail: '' }])];
+    return [dialog.tool === 'grok' ? { key: 'esc', cap: 'Esc', label: 'Back to the answers', detail: '' } : { ...UP, label: 'Back to the answers' }, ...(EMPTY.test(dialog.typing) || !dialog.typing ? [] : [{ key: 'enter', cap: 'Enter', label: `Send “${dialog.typing}”`, detail: '' }])];
   }
   const on = dialog.choices?.find((choice) => choice.on);
   if (on) return [UP, DOWN, { key: 'enter', cap: 'Enter', label: `Accept “${on.label}”`, detail: '' }];
@@ -29,6 +30,10 @@ export function answersOf(dialog) {
     ...(dialog.more ? [UP, DOWN] : []),
   ];
 }
+
+// The button after the answers. Grok has none: its Esc neither answers a card nor closes it, and its
+// refusal is one of the answers.
+export const cancelOf = (dialog) => (dialog?.tool === 'grok' ? [] : [{ key: 'esc', cap: 'Esc', label: 'Cancel', detail: '' }]);
 
 // What the owner has to know about the dialog beside its question, as sentences.
 export function notesOf(dialog) {

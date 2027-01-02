@@ -33,6 +33,7 @@ const COMMANDS = ['touch a.txt', 'rm -rf build', 'npm test', 'git push', 'rm -rf
 const SECOND = ['Yes, and always allow access to work from this project', "Yes, and don't ask again for npm commands"];
 const permission = (command, second) => ({ kind: 'permission', command, rows: ['Yes', ...(second ? [second] : []), 'Yes, and switch to auto mode', 'No'] });
 const ask = (question, ...rows) => ({ kind: 'ask', question, rows: [...rows, 'Type something else'] });
+const ALL = "Yes, and don't ask again for anything (always-approve mode)";
 export const QUESTIONS = {
   claude: [
     ...COMMANDS.flatMap((command) => [permission(command), ...SECOND.map((second) => permission(command, second))]),
@@ -44,11 +45,20 @@ export const QUESTIONS = {
     { kind: 'choice', question: 'Which model should be used?', rows: ['The small one', 'The large one', 'Keep the one in use'] }, { kind: 'choice', question: 'Which model should be used?', rows: ['The small one', 'The large one', 'Another', 'Keep the one in use'], hidden: 1 },
     ...COMMANDS.flatMap((command) => [{ kind: 'permission', command, rows: ['Yes, proceed (y)', 'No, and tell Codex what to do differently (esc)'] }, { kind: 'permission', command, rows: ['Yes, proceed (y)', `Yes, and don't ask again for commands that start with \`${command}\` (p)`, 'No, and tell Codex what to do differently (esc)'] }]),
   ],
+  // `no`: which row refuses; here the last one approves everything from then on, and has no key.
+  // `numbers`: the keys of the others, which skip one where Grok has no such answer.
+  grok: COMMANDS.flatMap((command) => [
+    { rows: [`Always allow: ${command}`, 'Yes, proceed', 'No, reject (type to add feedback)', `Never allow: ${command}`, ALL], numbers: [1, 3, 4, 5], no: 3 },
+    { rows: ['Yes, proceed', 'No, reject (type to add feedback)', ALL], numbers: [2, 3], no: 2 },
+    { rows: ['Yes, proceed', 'No, reject (type to add feedback)', `Never allow: ${command}`, ALL], numbers: [2, 3, 4], no: 2 },
+  ].map((question) => ({ kind: 'permission', command, ...question }))),
 };
+const refusalOf = (question) => question.no ?? question.rows.length;
 
 function draw(tool, question, pointer, ticks) {
   const on = (n) => pointer === n;
   if (question.kind === 'choice') return ['• Working on it', '', `  ${question.question}`, '', ...question.rows.map((row, n) => `${on(n + 1) ? '›' : ' '} ${n + 1}. ${row}`).filter((row, n) => n < question.rows.length - (question.hidden && pointer < question.rows.length ? question.hidden : 0)), ...(question.hidden ? [] : ['']), '  Press enter to confirm or esc to cancel'].join('\n');
+  if (tool === 'grok') return ['     ◆ Running it', '', '  ┃', '  ┃  ›  Run it', `  ┃  │ ${question.command}`, '  ┃', ...question.rows.map((row, n) => `  ┃  ${question.numbers[n] ?? ' '} (${on(n + 1) ? '●' : '○'}) ${row}`), '  ┃', '', '  1/5:select  │  Tab:next option'].join('\n');
   if (tool === 'codex') return [`• Working on it`, '', '  Would you like to run the following command?', '', `  $ ${question.command}`, '', ...question.rows.map((row, n) => `${on(n + 1) ? '›' : ' '} ${n + 1}. ${row}`), '', '  Press enter to confirm or esc to cancel'].join('\n');
   if (question.kind === 'permission') return ['⏺ Working on it', '', RULE, ' Bash command', '', DASH, ` ${question.command}`, DASH, '', ' Do you want to proceed?', ...question.rows.map((row, n) => ` ${on(n + 1) ? POINTER : ' '} ${n + 1}. ${row}`), '', ' tab to amend · esc to cancel'].join('\n');
   const multi = question.kind === 'multi';
@@ -84,9 +94,11 @@ function agent(tool, roll, log, hands = false) {
   let busy = 0;                                     // until when the tool is still working through its keys
   const due = [];                                   // what happens at a time: { at, run }
   let id = 0;
-  const pick = () => {
-    const at = Math.floor(roll() * QUESTIONS[tool].length);
-    return { id: id += 1, at, question: QUESTIONS[tool][at], pointer: 1, ticks: 0, since: now, dead: tool === 'claude' ? 120 + roll() * 40 : 0 };
+  const pick = (at = Math.floor(roll() * QUESTIONS[tool].length)) => {
+    const question = QUESTIONS[tool][at];
+    // Grok's pointer starts on the plain yes, or on the "always" answer over it when that was the last one given.
+    const pointer = tool === 'grok' && roll() < 0.8 ? question.no - 1 : 1;
+    return { id: id += 1, at, question, pointer, ticks: 0, writing: false, since: now, dead: tool === 'claude' ? 120 + roll() * 40 : 0 };
   };
   let state = pick();
   let shown = [{ at: 0, read: reading(tool, state), id: state.id }];
@@ -112,6 +124,14 @@ function agent(tool, roll, log, hands = false) {
     let fetched = false;                            // the last prompt fetched by a key of this same write
     let spaces = 0;
     for (const key of list) {
+      if (!state.question && tool === 'grok') {    // Up, Down, Space and Enter leave its empty input box empty
+        if (/^\d$/.test(key)) state.text += key;
+        else if (key === 'enter' && state.text) {
+          log.push({ prompt: state.text });
+          state.text = '';
+        }
+        continue;
+      }
       if (!state.question) {
         if (key === 'up') [state.text, fetched] = ['last prompt', true];
         else if (key === 'down') state.text = '';
@@ -128,6 +148,16 @@ function agent(tool, roll, log, hands = false) {
       }
       if (now - state.since < state.dead) continue;
       const { question } = state;
+      if (tool === 'grok') {
+        if (state.writing) {
+          if (key === 'enter') took(question.no);
+        } else if (key === 'up') state.pointer = Math.max(1, state.pointer - 1);
+        else if (key === 'down') state.pointer = Math.min(question.rows.length, state.pointer + 1);
+        else if (key === 'space') state.writing = state.pointer === question.no;
+        else if (key === 'enter') took(state.pointer);
+        else if (question.numbers.includes(Number(key))) took(question.numbers.indexOf(Number(key)) + 1);
+        continue;
+      }
       const last = question.rows.length + (question.kind === 'multi' ? 1 : 0);
       const field = ['permission', 'choice'].includes(question.kind) ? 0 : question.rows.length;
       if (key === 'up') state.pointer = state.pointer === 1 ? last : state.pointer - 1;
@@ -173,7 +203,7 @@ function agent(tool, roll, log, hands = false) {
       else if (kind < 0.95) {
         // The next question is worded as this one is, and is about something else.
         const twin = QUESTIONS[tool].findIndex((entry, at) => at !== state.at && entry.kind === state.question.kind && entry.rows.join() === state.question.rows.join());
-        state = { ...pick(), ...(twin >= 0 && { at: twin, question: QUESTIONS[tool][twin] }) };
+        state = twin >= 0 ? pick(twin) : pick();
       } else state = { ...state, ...pick() };
       paint();
     }),
@@ -190,7 +220,10 @@ export async function run(seed, tool, way = 'today') {
   const seen = reading(tool, it.first);
   const rows = it.first.question.rows.length - (it.first.question.hidden ?? 0);
   const multi = it.first.question.kind === 'multi';
-  const key = multi && roll() < 0.4 ? 'enter' : String(1 + Math.floor(roll() * rows));
+  const { numbers } = it.first.question;
+  const row = 1 + Math.floor(roll() * (numbers?.length ?? rows));
+  const key = multi && roll() < 0.4 ? 'enter' : String(numbers ? numbers[row - 1] : row);
+  const wanted = numbers ? row : Number(key);
   const start = it.clock();
   for (let n = Math.floor(roll() * 4); n > 0; n -= 1) it.change(start + (roll() < 0.8 ? roll() * 400 : roll() * 6000));
   let done;
@@ -206,14 +239,14 @@ export async function run(seed, tool, way = 'today') {
   }
   it.settle();
   // The very same question asked again, word for word, is the one the owner was shown.
-  const last = (entry) => ['permission', 'choice'].includes(entry.question?.kind) && entry.row === entry.question.rows.length;
-  const again = (entry) => entry.at === it.first.at && (last(entry) ? Number(key) === entry.row : true);
+  const last = (entry) => ['permission', 'choice'].includes(entry.question?.kind) && entry.row === refusalOf(entry.question);
+  const again = (entry) => entry.at === it.first.at && (last(entry) ? wanted === entry.row : true);
   const own = log.filter((entry) => entry.id && (entry.id === it.first.id || again(entry)));
   const other = log.filter((entry) => entry.id && !own.includes(entry));
   return {
     sent: !!done.sent, changed: !!done.changed, stuck: !!done.stuck, none: !!done.none,
-    landed: own.some((entry) => multi ? entry.row === rows + 1 : entry.row === Number(key)),
-    misplaced: own.some((entry) => (multi ? key !== 'enter' : entry.row !== Number(key))),
+    landed: own.some((entry) => multi ? entry.row === rows + 1 : entry.row === wanted),
+    misplaced: own.some((entry) => (multi ? key !== 'enter' : entry.row !== wanted)),
     approved: other.some((entry) => !last(entry)),
     refused: other.some(last),
     prompted: log.some((entry) => entry.prompt),
@@ -222,9 +255,9 @@ export async function run(seed, tool, way = 'today') {
 
 export async function race(runs, first = 1, way = 'today') {
   const tally = {};
-  for (const tool of ['claude', 'codex']) {
+  for (const tool of Object.keys(QUESTIONS)) {
     const sum = { runs: 0, sent: 0, landed: 0, changed: 0, stuck: 0, none: 0, misplaced: 0, approved: 0, refused: 0, prompted: 0 };
-    for (let seed = first; seed < first + runs / 2; seed += 1) {
+    for (let seed = first; seed < first + runs / Object.keys(QUESTIONS).length; seed += 1) {
       const one = await run(seed, tool, way);
       sum.runs += 1;
       for (const [name, value] of Object.entries(one)) if (value) sum[name] += 1;

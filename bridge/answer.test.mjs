@@ -39,6 +39,20 @@ test('an answer moves the pointer, looks, and takes the row with keys that end o
   }
 });
 
+test('a Grok answer goes by way of its refusal, never by its last row, and with no Tab', async () => {
+  const seen = readScreen(screens().find((row) => row.tool === 'grok' && row.scene === 'bash' && row.size === '100x44').screen, 'grok');
+  const trap = 'down space down space down space down space';
+  for (const [key, from, keys] of [['1', 3, ['down', `${trap} up up up up enter`]], ['3', 3, ['down', `${trap} up up up enter`]], ['4', 2, [`${trap} up up enter`]], ['5', 3, ['down', `${trap} up enter`]]]) {
+    const sent = [];
+    let pointer = 2;
+    const done = await answer({ tool: 'grok', seen, key, look: async () => ({ ...seen, pointer }), press: async (list) => { sent.push(list.join(' ')); pointer = from; }, wait: async () => {} });
+    assert.deepEqual([done, sent], [{ sent: true }, keys], key);
+  }
+  assert.equal(meaning(seen, '2', 'grok'), null, 'a number Grok left out answers nothing');
+  assert.equal(meaning(seen, 'esc', 'grok'), null, 'Esc would leave the card up with its keyboard elsewhere');
+  assert.ok(seen.options.every(({ label }) => !/anything/.test(label)), 'the row that turns all asking off is no button');
+});
+
 test('a question that changed before the look, or while the pointer moved, is sent nothing that answers it', async () => {
   const early = pane('rm -rf old');
   assert.deepEqual(await answer({ ...early, tool: 'claude', seen: read(bash('ls')), key: '1' }), { changed: true });
